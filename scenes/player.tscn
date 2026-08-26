@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://b6uurkauugwr1"]
+
+[ext_resource type="Script" uid="uid://1b7xxbucik6t" path="res://scripts/player.gd" id="1_3vyb7"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_7rk62"]
+size = Vector2(30, 30)
+
+[node name="Player" type="CharacterBody2D" unique_id=1928464351]
+script = ExtResource("1_3vyb7")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1229252449]
+shape = SubResource("RectangleShape2D_7rk62")
+
+[node name="Polygon2D" type="Polygon2D" parent="." unique_id=934539364]
+polygon = PackedVector2Array(-15, -15, 15, -15, 15, 15, -15, 15)

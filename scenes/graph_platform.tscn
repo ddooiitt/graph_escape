@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://c64ljh8ae3w4m"]
+
+[ext_resource type="Script" uid="uid://dy5yaxead7psm" path="res://scripts/graph_platform.gd" id="1_6lavn"]
+
+[node name="GraphPlatform" type="Node2D" unique_id=2142267933]
+script = ExtResource("1_6lavn")
+
+[node name="Line2D" type="Line2D" parent="." unique_id=1135688649]
+
+[node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1735457937]
+
+[node name="Label" type="Label" parent="." unique_id=1115884800]
+offset_right = 40.0
+offset_bottom = 23.0
