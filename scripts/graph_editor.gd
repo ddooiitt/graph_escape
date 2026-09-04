@@ -696,7 +696,7 @@ func create_mini_hud() -> void:
 	label.text = (
 		"A/D : 이동    "
 		+ "Space : 점프    "
-		+ "R : 재시작    "
+		+ "R : 편집으로    "
 		+ "H : 도움말"
 	)
 
@@ -1099,25 +1099,26 @@ func get_graph_color(
 # ==========================================
 
 func _on_start_pressed() -> void:
+	print("START BUTTON PRESSED")
+
 	if editor_panel.visible:
+		print("START FAIL: editor_panel.visible")
 		status_label.text = (
 			"현재 그래프 편집을 먼저 끝내세요."
 		)
-
 		return
 
-
 	if graphs.is_empty():
+		print("START FAIL: graphs.is_empty()")
 		status_label.text = (
 			"그래프를 하나 이상 추가하세요."
 		)
-
 		return
 
+	print("START CHECK OK")
 
 	for graph in graphs:
 		graph.activate_collision()
-
 
 	if player.has_method(
 		"set_gameplay_enabled"
@@ -1127,17 +1128,91 @@ func _on_start_pressed() -> void:
 			true
 		)
 
-
 	game_started = true
 
-
 	bottom_panel.hide()
-
 	mini_hud.show()
 
-
 	print("GAME START")
+		
+# ==========================================
+# 플레이 → 그래프 편집 상태 복귀
+# ==========================================
+func reset_attempt_state() -> void:
 
+	# Player 위치 초기화
+	if player.has_method("reset_to_start_position"):
+		player.call("reset_to_start_position")
+
+
+	# Coin 개수 초기화
+	if player.has_method("reset_coin_count"):
+		player.call("reset_coin_count")
+
+
+	# Coin / 아이템 / 장애물 등의 상태 초기화
+	var reset_nodes: Array[Node] = (
+		get_tree().get_nodes_in_group(
+			"attempt_resettable"
+		)
+	)
+
+	for node: Node in reset_nodes:
+
+		if node.has_method("reset_for_attempt"):
+			node.call("reset_for_attempt")
+
+func return_to_edit_mode() -> void:
+	if not game_started:
+		return
+	
+	reset_attempt_state()
+	
+	# 그래프는 그대로 유지하고 Collision만 OFF
+	for graph: GraphPlatform in graphs:
+		graph.deactivate_collision()
+
+	# 플레이어 이동 정지
+	if player.has_method("set_gameplay_enabled"):
+		player.call(
+			"set_gameplay_enabled",
+			false
+		)
+
+
+	# PLAY → EDIT
+	game_started = false
+
+	# 혹시 수식 Editor가 열려 있었다면 닫기
+	editor_panel.hide()
+
+	# 플레이 UI 닫기
+	mini_hud.hide()
+
+	# 그래프 편집 UI 다시 열기
+	bottom_panel.show()
+
+	refresh_graph_list()
+
+	status_label.text = (
+		"그래프를 수정한 뒤 다시 게임을 시작하세요."
+	)
+
+	print("RETURN TO EDIT MODE")
+
+func respawn_player() -> void:
+	if not game_started:
+		return
+
+	reset_attempt_state()
+
+	if player.has_method("set_gameplay_enabled"):
+		player.call(
+			"set_gameplay_enabled",
+			true
+		)
+
+	print("PLAYER RESPAWN")
 
 # ==========================================
 # 도움말 ON/OFF

@@ -394,6 +394,10 @@ func activate_collision() -> void:
 
 	update_graph_state()
 
+func deactivate_collision() -> void:
+	collision_active = false
+
+	update_graph_state()
 
 # ==========================================
 # 그래프 상태 적용

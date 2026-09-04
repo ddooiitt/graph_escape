@@ -26,6 +26,11 @@ var coin_count: int = 0
 # 처음에는 그래프 제작 단계이므로 움직이지 못함
 var gameplay_enabled: bool = false
 
+var start_global_position: Vector2 = Vector2.ZERO
+
+@onready var graph_editor: Node = get_node("../GraphEditor")
+
+@export var fall_death_y: float = 720.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -35,6 +40,7 @@ func _ready() -> void:
 	floor_stop_on_slope = true
 	floor_block_on_wall = true
 	floor_snap_length = 4.0
+	start_global_position = global_position
 
 
 func _physics_process(delta: float) -> void:
@@ -44,7 +50,12 @@ func _physics_process(delta: float) -> void:
 	# ======================================
 
 	if Input.is_action_just_pressed("restart"):
-		get_tree().reload_current_scene()
+		if (
+			gameplay_enabled
+			and graph_editor.has_method("return_to_edit_mode")
+		):
+			graph_editor.call("return_to_edit_mode")
+
 		return
 
 
@@ -55,7 +66,13 @@ func _physics_process(delta: float) -> void:
 	if not gameplay_enabled:
 		velocity = Vector2.ZERO
 		return
+	# ======================================
+	# 낙사
+	# ======================================
 
+	if global_position.y > fall_death_y:
+		die()
+		return
 
 	# ======================================
 	# 중력
@@ -135,9 +152,18 @@ func _physics_process(delta: float) -> void:
 
 func set_gameplay_enabled(enabled: bool) -> void:
 	gameplay_enabled = enabled
+	velocity = Vector2.ZERO
+
+func reset_to_start_position() -> void:
+	global_position = start_global_position
 
 	velocity = Vector2.ZERO
 
+	steep_sliding = false
+	steep_slide_direction = Vector2.ZERO
+	steep_surface_normal = Vector2.UP
+
+	visual.rotation = 0.0
 
 # ==========================================
 # 급경사 검사
@@ -193,7 +219,13 @@ func detect_steep_surface() -> void:
 
 			return
 
+func die() -> void:
+	if not gameplay_enabled:
+		return
 
+	if graph_editor.has_method("respawn_player"):
+		graph_editor.call("respawn_player")
+		
 # ==========================================
 # 네모 회전
 # ==========================================
@@ -239,6 +271,14 @@ func update_visual_rotation(
 func add_coin(amount: int = 1) -> void:
 
 	coin_count += amount
+
+	print(
+		"COIN : ",
+		coin_count
+	)
+	
+func reset_coin_count() -> void:
+	coin_count = 0
 
 	print(
 		"COIN : ",

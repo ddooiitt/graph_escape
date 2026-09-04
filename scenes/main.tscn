@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://o86duh6mffye" path="res://scenes/coin.tscn" id="3_jyhfs"]
 [ext_resource type="Script" uid="uid://ckphmjr5yqpuu" path="res://scripts/graph_editor.gd" id="4_jyhfs"]
 [ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="4_tbgi4"]
+[ext_resource type="PackedScene" uid="uid://dleiyl6mckh3n" path="res://scenes/hazard.tscn" id="5_tbgi4"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_7rk62"]
 size = Vector2(160, 40)
@@ -40,3 +41,6 @@ position = Vector2(800, 400)
 
 [node name="GraphEditor" type="CanvasLayer" parent="." unique_id=510602909]
 script = ExtResource("4_jyhfs")
+
+[node name="Hazard" parent="." unique_id=1232549382 instance=ExtResource("5_tbgi4")]
+position = Vector2(300, 500)
