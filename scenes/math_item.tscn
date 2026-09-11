@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/math_item.gd" id="1"]
+[sub_resource type="CircleShape2D" id="Shape"]
+radius = 18.0
+[node name="MathItem" type="Area2D"]
+script = ExtResource("1")
+collision_layer = 0
+collision_mask = 1
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("Shape")

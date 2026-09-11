@@ -1,0 +1,72 @@
+[gd_scene format=3 uid="uid://c7hi55hnjuq60"]
+
+[ext_resource type="PackedScene" uid="uid://o86duh6mffye" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="Resource" path="res://stages/stage_5.tres" id="Data"]
+[ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="PackedScene" uid="uid://dleiyl6mckh3n" path="res://scenes/hazard.tscn" id="Hazard"]
+[ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
+[ext_resource type="PackedScene" path="res://scenes/moving_hazard.tscn" id="Moving"]
+[ext_resource type="Script" uid="uid://d4dt6varka1sp" path="res://scripts/stage.gd" id="Stage"]
+
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(160, 40)
+
+[node name="Stage5" type="Node2D" unique_id=306598321]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Ground" type="StaticBody2D" parent="." unique_id=2000873186]
+position = Vector2(80, 580)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground" unique_id=1776055968]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="Ground" unique_id=1046850541]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="GoalGround" type="StaticBody2D" parent="." unique_id=820985948]
+position = Vector2(1180, 480)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround" unique_id=543556570]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="GoalGround" unique_id=702710325]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="Coins" type="Node2D" parent="." unique_id=1501485094]
+
+[node name="Coin1" parent="Coins" unique_id=1332924554 instance=ExtResource("Coin")]
+position = Vector2(300, 517)
+
+[node name="Coin2" parent="Coins" unique_id=1400375505 instance=ExtResource("Coin")]
+position = Vector2(460, 501)
+
+[node name="Coin3" parent="Coins" unique_id=1201674976 instance=ExtResource("Coin")]
+position = Vector2(680, 479)
+
+[node name="Coin4" parent="Coins" unique_id=387881828 instance=ExtResource("Coin")]
+position = Vector2(880, 459)
+
+[node name="Coin5" parent="Coins" unique_id=102564923 instance=ExtResource("Coin")]
+position = Vector2(1060, 441)
+
+[node name="Exit" parent="." unique_id=345221565 instance=ExtResource("Exit")]
+position = Vector2(1150, 430)
+
+[node name="Hazard" parent="." unique_id=87273521 instance=ExtResource("Hazard")]
+position = Vector2(570, 505)
+scale = Vector2(0.6, 0.8)
+
+[node name="MovingHazardH" parent="." unique_id=748590135 instance=ExtResource("Moving")]
+position = Vector2(750, 490)
+
+[node name="MovingHazardV" parent="." unique_id=1454697309 instance=ExtResource("Moving")]
+position = Vector2(1010, 370)
+movement_axis = 1
+travel_distance = 150.0
+move_speed = 60.0
+
+[node name="MathItem1" parent="." unique_id=1951953801 instance=ExtResource("Item")]
+position = Vector2(240, 525)

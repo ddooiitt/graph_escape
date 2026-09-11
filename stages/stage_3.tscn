@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://bgv6ntr6i4eaa"]
+
+[ext_resource type="PackedScene" uid="uid://o86duh6mffye" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="Resource" uid="uid://bggypceijf0t2" path="res://stages/stage_3.tres" id="Data"]
+[ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="Script" uid="uid://d4dt6varka1sp" path="res://scripts/stage.gd" id="Stage"]
+
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(160, 40)
+
+[node name="Stage3" type="Node2D" unique_id=343484194]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Ground" type="StaticBody2D" parent="." unique_id=484287996]
+position = Vector2(80, 580)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground" unique_id=1967902690]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="Ground" unique_id=1427244224]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="GoalGround" type="StaticBody2D" parent="." unique_id=912520849]
+position = Vector2(1180, 580)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround" unique_id=1354915054]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="GoalGround" unique_id=1279080218]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="Coins" type="Node2D" parent="." unique_id=1908644257]
+
+[node name="Coin1" parent="Coins" unique_id=221450438 instance=ExtResource("Coin")]
+position = Vector2(320, 535)
+
+[node name="Coin2" parent="Coins" unique_id=741569422 instance=ExtResource("Coin")]
+position = Vector2(600, 535)
+
+[node name="Coin3" parent="Coins" unique_id=1763847791 instance=ExtResource("Coin")]
+position = Vector2(900, 535)
+
+[node name="Coin4" parent="Coins" unique_id=1916886173 instance=ExtResource("Coin")]
+position = Vector2(320, 385)
+
+[node name="Coin5" parent="Coins" unique_id=988683460 instance=ExtResource("Coin")]
+position = Vector2(600, 385)
+
+[node name="Coin6" parent="Coins" unique_id=1723491238 instance=ExtResource("Coin")]
+position = Vector2(900, 385)
+
+[node name="Exit" parent="." unique_id=2143540319 instance=ExtResource("Exit")]
+position = Vector2(1080, 385)

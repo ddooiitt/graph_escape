@@ -20,4 +20,5 @@ func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("player"):
 		return
 
-	print("STAGE CLEAR!")
+	if body.has_method("reach_exit"):
+		body.call("reach_exit")

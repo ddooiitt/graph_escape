@@ -1,0 +1,50 @@
+[gd_scene format=3 uid="uid://cdxjgwqmumsd6"]
+
+[ext_resource type="PackedScene" uid="uid://o86duh6mffye" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="Resource" uid="uid://lval6ebw5du0" path="res://stages/stage_2.tres" id="Data"]
+[ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="Script" uid="uid://d4dt6varka1sp" path="res://scripts/stage.gd" id="Stage"]
+
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(160, 40)
+
+[node name="Stage2" type="Node2D" unique_id=2072622598]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Ground" type="StaticBody2D" parent="." unique_id=124678618]
+position = Vector2(80, 580)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground" unique_id=1979516067]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="Ground" unique_id=488832913]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="GoalGround" type="StaticBody2D" parent="." unique_id=1690470851]
+position = Vector2(1180, 330)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround" unique_id=70235000]
+shape = SubResource("GroundShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="GoalGround" unique_id=219797486]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="Coins" type="Node2D" parent="." unique_id=825570122]
+
+[node name="Coin1" parent="Coins" unique_id=431735856 instance=ExtResource("Coin")]
+position = Vector2(320, 486)
+
+[node name="Coin2" parent="Coins" unique_id=482685470 instance=ExtResource("Coin")]
+position = Vector2(520, 436)
+
+[node name="Coin3" parent="Coins" unique_id=304851197 instance=ExtResource("Coin")]
+position = Vector2(720, 386)
+
+[node name="Coin4" parent="Coins" unique_id=1626845969 instance=ExtResource("Coin")]
+position = Vector2(920, 336)
+
+[node name="Exit" parent="." unique_id=1426145742 instance=ExtResource("Exit")]
+position = Vector2(1150, 280)

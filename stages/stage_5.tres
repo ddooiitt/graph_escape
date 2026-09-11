@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://og3jwy5tyhi4"]
+
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 5 · 위험물과 미분"
+hint = "0.05x^2로 시작해 보라색 d/dx를 획득하세요. 보유함에서 Graph A에 미분을 사용하면 이동하기 좋은 그래프로 변합니다. 위험물을 피해 출구까지 이동하세요."
+max_graph_count = 1
+allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")
+allowed_items = PackedStringArray("differentiate")

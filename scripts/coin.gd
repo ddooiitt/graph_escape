@@ -1,13 +1,17 @@
 extends Area2D
 
-@export var value: int = 1
+
+const ATTEMPT_RESET_GROUP: StringName = &"attempt_resettable"
+
+@export_range(1, 100) var value: int = 1
 
 var collected: bool = false
 
 
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
-	add_to_group("attempt_resettable")
+	add_to_group(ATTEMPT_RESET_GROUP)
+	add_to_group("coins")
 	queue_redraw()
 
 
@@ -27,15 +31,22 @@ func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("player"):
 		return
 
+	if not body.has_method("is_gameplay_active") or not bool(body.call("is_gameplay_active")):
+		return
+
 	collected = true
 
 	if body.has_method("add_coin"):
-		body.add_coin(value)
+		body.call("add_coin", value)
 
-	visible = false
-	set_deferred("monitoring", false)
+	_set_active(false)
+
 
 func reset_for_attempt() -> void:
 	collected = false
-	visible = true
-	set_deferred("monitoring", true)
+	_set_active(true)
+
+
+func _set_active(active: bool) -> void:
+	visible = active
+	set_deferred("monitoring", active)

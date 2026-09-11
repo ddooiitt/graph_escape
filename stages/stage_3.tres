@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://bggypceijf0t2"]
+
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 3 · 다중 그래프"
+hint = "두 개의 그래프를 이용해 위·아래 코인을 모두 모아 보세요."
+recommended_graph_count = 2
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()

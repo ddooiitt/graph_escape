@@ -364,10 +364,7 @@ func update_label_from_current_formula() -> void:
 
 func set_preview_mode() -> void:
 	confirmed = false
-
-	collision_active = false
-
-	update_graph_state()
+	_set_collision_active(false)
 
 
 # ==========================================
@@ -376,27 +373,26 @@ func set_preview_mode() -> void:
 
 func confirm_graph() -> void:
 	confirmed = true
-
-	collision_active = false
-
-	update_graph_state()
+	_set_collision_active(false)
 
 
 # ==========================================
-# 게임 시작
+# 게임 시작 / 편집 복귀
 # ==========================================
 
 func activate_collision() -> void:
 	if not confirmed:
 		return
 
-	collision_active = true
+	_set_collision_active(true)
 
-	update_graph_state()
 
 func deactivate_collision() -> void:
-	collision_active = false
+	_set_collision_active(false)
 
+
+func _set_collision_active(active: bool) -> void:
+	collision_active = active
 	update_graph_state()
 
 # ==========================================

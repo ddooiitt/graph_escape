@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://lval6ebw5du0"]
+
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 2 · 기울기"
+hint = "높은 출구까지 이어지는 경사를 만들어 보세요. 너무 가파른 그래프에서는 미끄러집니다."
+max_graph_count = 2
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()

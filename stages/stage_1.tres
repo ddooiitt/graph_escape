@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://lngk43iqoxkq"]
+
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 1 · 첫 번째 그래프"
+hint = "수식 입력창에 0을 입력해 수평 그래프를 만든 뒤 게임을 시작하세요. 코인을 모아 초록색 출구까지 이동하세요."
+max_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
