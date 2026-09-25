@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 9 · 지수와 가우시안"
+hint = "NEW MECHANIC · exp(x)와 exp(-((x-10)^2)/8) 형태의 봉우리를 이동 경로로 활용하세요."
+max_graph_count = 2
+recommended_graph_count = 1
+allowed_functions = PackedStringArray("exp")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
+allowed_items = PackedStringArray()
+

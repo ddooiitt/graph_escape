@@ -11,12 +11,16 @@ config_version=5
 [application]
 
 config/name="GraphEscape"
-run/main_scene="uid://du8wrxu5klfvm"
+run/main_scene="res://scenes/home.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
 
+window/size/viewport_width=1900
+window/size/viewport_height=960
+window/size/window_width_override=1900
+window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

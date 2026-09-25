@@ -8,7 +8,7 @@ signal coin_count_changed(current: int)
 # ==========================================
 
 const MOVE_SPEED: float = 250.0
-const JUMP_SPEED: float = -450.0
+const JUMP_SPEED: float = 450.0
 
 
 # ==========================================
@@ -26,6 +26,7 @@ const STEEP_CONTROL_SPEED: float = 60.0
 # ==========================================
 
 @export var fall_death_y: float = 720.0
+@export var play_bounds: Rect2 = Rect2(-120.0, -220.0, 1840.0, 940.0)
 
 
 # ==========================================
@@ -49,10 +50,14 @@ var coin_count: int = 0
 var steep_sliding: bool = false
 var steep_slide_direction: Vector2 = Vector2.ZERO
 var steep_surface_normal: Vector2 = Vector2.UP
+var gravity_direction: Vector2 = Vector2.DOWN
+var gravity_strength: float = 980.0
 
 
 func _ready() -> void:
 	add_to_group("player")
+	gravity_strength = float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+	set_gravity_direction(gravity_direction)
 
 	floor_max_angle = deg_to_rad(STEEP_ANGLE)
 	floor_stop_on_slope = true
@@ -75,13 +80,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# 낙사
-	if global_position.y > fall_death_y:
+	if not _expanded_play_bounds().has_point(global_position):
 		die()
 		return
 
 	# 중력
 	if not is_on_floor():
-		velocity += get_gravity() * delta
+		velocity += gravity_direction * gravity_strength * delta
 
 	var direction: float = Input.get_axis(
 		"move_left",
@@ -98,7 +103,7 @@ func _physics_process(delta: float) -> void:
 		Input.is_action_just_pressed("jump")
 		and is_on_floor()
 	):
-		velocity.y = JUMP_SPEED
+		velocity += up_direction * JUMP_SPEED
 
 	move_and_slide()
 
@@ -123,6 +128,33 @@ func reset_to_start_position() -> void:
 	_reset_movement_state()
 
 
+func set_gravity_direction(direction: Vector2) -> void:
+	if direction.is_zero_approx():
+		direction = Vector2.DOWN
+	gravity_direction = direction.normalized()
+	up_direction = -gravity_direction
+	_reset_movement_state()
+
+
+func get_gravity_direction() -> Vector2:
+	return gravity_direction
+
+
+func get_movement_axis() -> Vector2:
+	return Vector2(absf(gravity_direction.y), absf(gravity_direction.x))
+
+
+func _expanded_play_bounds() -> Rect2:
+	var half_extents: Vector2 = Vector2(15.0, 15.0)
+	if player_shape != null and player_shape.shape is RectangleShape2D:
+		var rectangle: RectangleShape2D = player_shape.shape as RectangleShape2D
+		half_extents = rectangle.size * 0.5
+	return Rect2(
+		play_bounds.position - half_extents,
+		play_bounds.size + half_extents * 2.0
+	)
+
+
 func _request_return_to_edit_mode() -> void:
 	if graph_editor.has_method("return_to_edit_mode"):
 		graph_editor.call("return_to_edit_mode")
@@ -141,9 +173,9 @@ func _reset_movement_state() -> void:
 
 	steep_sliding = false
 	steep_slide_direction = Vector2.ZERO
-	steep_surface_normal = Vector2.UP
+	steep_surface_normal = up_direction
 
-	visual.rotation = 0.0
+	visual.rotation = gravity_direction.angle() - PI / 2.0
 
 
 # ==========================================
@@ -154,8 +186,10 @@ func _apply_horizontal_movement(
 	direction: float,
 	delta: float
 ) -> void:
+	var movement_axis: Vector2 = get_movement_axis()
 	if not steep_sliding:
-		velocity.x = direction * MOVE_SPEED
+		var gravity_velocity: Vector2 = gravity_direction * velocity.dot(gravity_direction)
+		velocity = gravity_velocity + movement_axis * direction * MOVE_SPEED
 		return
 
 	var target_velocity: Vector2 = (
@@ -163,10 +197,7 @@ func _apply_horizontal_movement(
 		* STEEP_SLIDE_SPEED
 	)
 
-	target_velocity.x += (
-		direction
-		* STEEP_CONTROL_SPEED
-	)
+	target_velocity += movement_axis * direction * STEEP_CONTROL_SPEED
 
 	velocity = velocity.move_toward(
 		target_velocity,
@@ -184,13 +215,13 @@ func detect_steep_surface() -> void:
 
 		var normal: Vector2 = collision.get_normal()
 
-		# 위쪽 표면만 검사
-		if normal.y >= -0.05:
+		# 현재 중력의 반대쪽을 향하는 표면만 검사
+		if normal.dot(up_direction) <= 0.05:
 			continue
 
 		var surface_angle: float = absf(
 			rad_to_deg(
-				Vector2.UP.angle_to(normal)
+				up_direction.angle_to(normal)
 			)
 		)
 
@@ -200,16 +231,7 @@ func detect_steep_surface() -> void:
 		steep_sliding = true
 		steep_surface_normal = normal
 
-		var tangent: Vector2 = Vector2(
-			-normal.y,
-			normal.x
-		).normalized()
-
-		# 항상 경사의 아래 방향으로 미끄러짐
-		if tangent.y < 0.0:
-			tangent = -tangent
-
-		steep_slide_direction = tangent
+		steep_slide_direction = gravity_direction.slide(normal).normalized()
 		return
 
 
@@ -218,7 +240,7 @@ func detect_steep_surface() -> void:
 # ==========================================
 
 func update_visual_rotation(delta: float) -> void:
-	var target_rotation: float = 0.0
+	var target_rotation: float = gravity_direction.angle() - PI / 2.0
 
 	if is_on_floor():
 		var floor_normal: Vector2 = get_floor_normal()

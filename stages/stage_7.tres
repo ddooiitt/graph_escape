@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 7 · 삼각함수의 파동"
+hint = "NEW MECHANIC · sin(x), cos(x)의 높낮이를 따라 코인을 모으고 출구로 이동하세요."
+max_graph_count = 2
+recommended_graph_count = 1
+allowed_functions = PackedStringArray("sin", "cos")
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+graph_origin = Vector2(120, 510)
+

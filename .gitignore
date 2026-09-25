@@ -1,3 +1,18 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Codex / project working markdown files
+/AGENTS.md
+/EX_GOAL.md
+/EX_PLAN.md
+/FIX_GOAL.md
+/FIX_PLAN.md
+/GOAL.md
+/PLAN.md
+/PROMPT.md
+/STATUS.md
+/UI_GOAL.md
+/UI_PLAN.md
+
+/UI_Imageset/

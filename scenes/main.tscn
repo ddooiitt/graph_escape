@@ -7,6 +7,14 @@
 [ext_resource type="PackedScene" uid="uid://bgv6ntr6i4eaa" path="res://stages/stage_3.tscn" id="Stage3"]
 [ext_resource type="PackedScene" uid="uid://cy1vlgdx2gl0l" path="res://stages/stage_4.tscn" id="Stage4"]
 [ext_resource type="PackedScene" uid="uid://c7hi55hnjuq60" path="res://stages/stage_5.tscn" id="Stage5"]
+[ext_resource type="PackedScene" path="res://stages/stage_6.tscn" id="Stage6"]
+[ext_resource type="PackedScene" path="res://stages/stage_7.tscn" id="Stage7"]
+[ext_resource type="PackedScene" path="res://stages/stage_8.tscn" id="Stage8"]
+[ext_resource type="PackedScene" path="res://stages/stage_9.tscn" id="Stage9"]
+[ext_resource type="PackedScene" path="res://stages/stage_10.tscn" id="Stage10"]
+[ext_resource type="PackedScene" path="res://stages/stage_11.tscn" id="Stage11"]
+[ext_resource type="PackedScene" path="res://stages/stage_12.tscn" id="Stage12"]
+[ext_resource type="PackedScene" path="res://stages/stage_13.tscn" id="Stage13"]
 
 [node name="Main" type="Node2D" unique_id=1049908049]
 
@@ -20,4 +28,4 @@ z_index = -1
 
 [node name="GraphEditor" type="CanvasLayer" parent="." unique_id=68680033]
 script = ExtResource("Editor")
-stage_scenes = Array[PackedScene]([ExtResource("Stage1"), ExtResource("Stage2"), ExtResource("Stage3"), ExtResource("Stage4"), ExtResource("Stage5")])
+stage_scenes = Array[PackedScene]([ExtResource("Stage1"), ExtResource("Stage2"), ExtResource("Stage3"), ExtResource("Stage4"), ExtResource("Stage5"), ExtResource("Stage6"), ExtResource("Stage7"), ExtResource("Stage8"), ExtResource("Stage9"), ExtResource("Stage10"), ExtResource("Stage11"), ExtResource("Stage12"), ExtResource("Stage13")])

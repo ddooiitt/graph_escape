@@ -6,9 +6,13 @@ const GRAPH_SCENE: PackedScene = preload(
 )
 
 const ATTEMPT_RESET_GROUP: StringName = &"attempt_resettable"
+const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
+const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
+const MATH_INTEGRATION: GDScript = preload("res://scripts/math_integration.gd")
+const UI_THEME: Theme = preload("res://ui_theme.tres")
 
 @export var stage_scenes: Array[PackedScene] = []
-@export_range(0, 4) var initial_stage_index: int = 0
+@export_range(0, 12) var initial_stage_index: int = 0
 
 var current_stage: EscapeStage
 var current_stage_index: int = -1
@@ -18,8 +22,13 @@ var transition_pending: bool = false
 var attempt_serial: int = 0
 var attempt_time: float = 0.0
 var inventory: Dictionary = {}
+var inventory_order: Array[StringName] = []
 var item_use_pending: bool = false
 var last_score: Dictionary = {}
+var pending_integration_graph_index: int = -1
+var pending_integration_base: String = ""
+var pending_integration_original: String = ""
+var pending_integration_serial: int = -1
 
 var add_button: Button
 var stage_selector: OptionButton
@@ -31,13 +40,39 @@ var inventory_box: HBoxContainer
 var item_message: Label
 var item_panel: PanelContainer
 var item_targets: VBoxContainer
+var integration_panel: PanelContainer
+var integration_constant_input: LineEdit
+var integration_preview_label: Label
+var integration_apply_button: Button
+var gravity_panel: PanelContainer
+var gravity_current_label: Label
+var context_normal_box: VBoxContainer
+var context_mode_label: Label
+var context_graph_label: Label
+var context_status_label: Label
+var context_edit_button: Button
+var context_delete_button: Button
+var context_move_left_button: Button
+var context_move_right_button: Button
+var selected_graph_index: int = -1
+var help_mode: bool = false
 var clear_overlay: ColorRect
 var clear_details: Label
 var next_button: Button
+var pause_overlay: ColorRect
 
 @onready var stage_container: Node2D = get_node("../StageContainer")
 
-const ITEM_NAMES: Dictionary = {&"differentiate": "미분 d/dx"}
+const ITEM_NAMES: Dictionary = {
+	&"differentiate": "미분 d/dx",
+	&"integrate": "적분 ∫",
+	&"gravity": "중력 전환",
+}
+const ITEM_SHORT_NAMES: Dictionary = {
+	&"differentiate": "d/dx",
+	&"integrate": "∫",
+	&"gravity": "Gravity",
+}
 
 
 # ==========================================
@@ -61,12 +96,17 @@ var editing_graph: GraphPlatform = null
 var editing_is_new: bool = false
 
 var original_formula: String = ""
+var original_domain_enabled: bool = false
+var original_domain_min: float = 0.0
+var original_domain_max: float = 0.0
 
 var attempt_start_formulas: Array[String] = []
 
 var formula_valid: bool = false
+var domain_valid: bool = true
 
 var suppress_formula_signal: bool = false
+var suppress_domain_signal: bool = false
 
 var game_started: bool = false
 
@@ -91,7 +131,7 @@ var graph_colors: Array[Color] = [
 
 var bottom_panel: PanelContainer
 
-var graph_list: VBoxContainer
+var graph_list: HBoxContainer
 
 var status_label: Label
 
@@ -107,6 +147,11 @@ var formula_input: LineEdit
 var formula_error: Label
 
 var save_button: Button
+var domain_row: HBoxContainer
+var domain_toggle: CheckBox
+var domain_min_input: LineEdit
+var domain_max_input: LineEdit
+var domain_error: Label
 
 
 var help_panel: PanelContainer
@@ -125,17 +170,21 @@ var mini_hud: PanelContainer
 
 func _ready() -> void:
 	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 	create_bottom_ui()
 
 	create_editor_ui()
 
-	create_help_ui()
-
 	create_mini_hud()
+
+	create_help_ui()
 	create_stage_hud()
 	create_item_ui()
+	create_integration_ui()
+	create_gravity_ui()
 	create_clear_ui()
+	create_pause_ui()
 	player.connect("coin_count_changed", _on_coin_count_changed)
 	load_stage(initial_stage_index)
 
@@ -163,8 +212,30 @@ func _unhandled_input(
 	):
 		return
 
+	if gravity_panel != null and gravity_panel.visible:
+		if key_event.keycode == KEY_ESCAPE:
+			_cancel_gravity_selection()
+			get_viewport().set_input_as_handled()
+			return
+		var selected_direction: Vector2 = _gravity_direction_for_key(key_event)
+		if not selected_direction.is_zero_approx():
+			_apply_gravity_selection(selected_direction)
+			get_viewport().set_input_as_handled()
+		return
 
-	if key_event.keycode != KEY_H:
+	var inventory_slot: int = _inventory_slot_for_key(key_event)
+	if inventory_slot >= 0 and is_play_active() and not get_tree().paused:
+		_use_inventory_slot(inventory_slot)
+		get_viewport().set_input_as_handled()
+		return
+
+
+	if key_event.keycode == KEY_ESCAPE:
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+
+	if key_event.keycode != KEY_H or get_tree().paused:
 		return
 
 
@@ -185,19 +256,17 @@ func _unhandled_input(
 
 func create_bottom_ui() -> void:
 	bottom_panel = PanelContainer.new()
-
-	bottom_panel.set_anchors_preset(
-	Control.PRESET_TOP_LEFT
-	)
-
-	bottom_panel.offset_left = 20.0
-	bottom_panel.offset_right = 500.0
-	bottom_panel.offset_top = 125.0
-	bottom_panel.offset_bottom = 315.0
+	bottom_panel.name = "GraphEditorBar"
+	bottom_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_panel.offset_left = 16.0
+	bottom_panel.offset_right = -16.0
+	bottom_panel.offset_top = -280.0
+	bottom_panel.offset_bottom = -16.0
+	bottom_panel.theme = UI_THEME
 
 	bottom_panel.add_theme_stylebox_override(
 		"panel",
-		make_panel_style(0.80)
+		make_panel_style(0.94)
 	)
 
 	add_child(bottom_panel)
@@ -233,6 +302,7 @@ func create_bottom_ui() -> void:
 	var main_box: VBoxContainer = (
 		VBoxContainer.new()
 	)
+	main_box.add_theme_constant_override("separation", 8)
 
 	margin.add_child(main_box)
 
@@ -250,12 +320,13 @@ func create_bottom_ui() -> void:
 
 	var title: Label = Label.new()
 
-	title.text = "그래프"
+	title.text = "GRAPH EDITOR  ·  EDIT MODE"
 
 	title.add_theme_font_size_override(
 		"font_size",
-		20
+		18
 	)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 
 	title.size_flags_horizontal = (
 		Control.SIZE_EXPAND_FILL
@@ -264,20 +335,11 @@ func create_bottom_ui() -> void:
 	header.add_child(title)
 
 
-	var help_button: Button = Button.new()
-
-	help_button.text = "H : 수식 도움말"
-
-	help_button.pressed.connect(
-		toggle_help
-	)
-
-	header.add_child(help_button)
-
-
 	start_button = Button.new()
 
-	start_button.text = "게임 시작"
+	start_button.text = "PLAY"
+	start_button.custom_minimum_size = Vector2(150.0, 42.0)
+	style_primary_button(start_button)
 
 	start_button.pressed.connect(
 		_on_start_pressed
@@ -290,29 +352,15 @@ func create_bottom_ui() -> void:
 	# 그래프 목록
 	# ======================================
 
-	var scroll: ScrollContainer = (
-		ScrollContainer.new()
-	)
-
-	scroll.custom_minimum_size = Vector2(
-		0.0,
-		65.0
-	)
-
-	scroll.size_flags_vertical = (
-		Control.SIZE_EXPAND_FILL
-	)
-
-	main_box.add_child(scroll)
-
-
-	graph_list = VBoxContainer.new()
+	graph_list = HBoxContainer.new()
+	graph_list.custom_minimum_size.y = 82.0
+	graph_list.add_theme_constant_override("separation", 8)
 
 	graph_list.size_flags_horizontal = (
 		Control.SIZE_EXPAND_FILL
 	)
 
-	scroll.add_child(graph_list)
+	main_box.add_child(graph_list)
 
 
 	# ======================================
@@ -321,7 +369,8 @@ func create_bottom_ui() -> void:
 
 	add_button = Button.new()
 
-	add_button.text = "+ 그래프 추가"
+	add_button.text = "+  ADD GRAPH"
+	add_button.custom_minimum_size = Vector2(0.0, 40.0)
 
 	add_button.pressed.connect(
 		_on_add_pressed
@@ -333,6 +382,8 @@ func create_bottom_ui() -> void:
 	status_label = Label.new()
 
 	status_label.text = ""
+	status_label.add_theme_font_size_override("font_size", 14)
+	status_label.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
 
 	main_box.add_child(status_label)
 
@@ -350,72 +401,126 @@ func refresh_graph_list() -> void:
 
 
 	if graphs.is_empty():
+		selected_graph_index = -1
 		var empty_label: Label = Label.new()
 
 		empty_label.text = (
 			"아직 생성된 그래프가 없습니다."
 		)
+		empty_label.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
 
 		graph_list.add_child(empty_label)
 
+		_update_context_panel()
 		return
 
-
+	selected_graph_index = clampi(selected_graph_index, 0, graphs.size() - 1)
 	for i in range(graphs.size()):
 		var graph: GraphPlatform = graphs[i]
+		var graph_button: Button = Button.new()
+		graph_button.text = "%s\ny = %s" % [graph.graph_name, graph.formula]
+		if graph.domain_enabled:
+			graph_button.text += "\nx ∈ [%s, %s]" % [
+				_format_numeric_constant(graph.domain_min),
+				_format_numeric_constant(graph.domain_max),
+			]
+		graph_button.custom_minimum_size = Vector2(250.0, 78.0)
+		graph_button.toggle_mode = true
+		graph_button.clip_text = true
+		graph_button.tooltip_text = graph.formula
+		graph_button.modulate = graph.graph_color
+		graph_button.disabled = game_started
+		graph_button.button_pressed = i == selected_graph_index
+		graph_button.pressed.connect(_select_graph.bind(i))
+		graph_list.add_child(graph_button)
+	_update_context_panel()
 
 
-		var row: HBoxContainer = (
-			HBoxContainer.new()
-		)
-
-		graph_list.add_child(row)
-
-
-		var graph_label: Label = Label.new()
-
-		graph_label.text = (
-			graph.graph_name
-			+ "    y = "
-			+ graph.formula
-		)
-
-		graph_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		graph_label.tooltip_text = graph.formula
-
-		graph_label.modulate = (
-			graph.graph_color
-		)
-
-		graph_label.size_flags_horizontal = (
-			Control.SIZE_EXPAND_FILL
-		)
-
-		row.add_child(graph_label)
+func _select_graph(index: int) -> void:
+	if game_started or index < 0 or index >= graphs.size():
+		return
+	selected_graph_index = index
+	refresh_graph_list()
 
 
-		var edit_button: Button = Button.new()
-
-		edit_button.text = "수정"
-		edit_button.disabled = game_started
-
-		edit_button.pressed.connect(
-			_on_edit_pressed.bind(i)
-		)
-
-		row.add_child(edit_button)
+func _edit_selected_graph() -> void:
+	if selected_graph_index >= 0:
+		_on_edit_pressed(selected_graph_index)
 
 
-		var delete_button: Button = Button.new()
+func _delete_selected_graph() -> void:
+	if selected_graph_index >= 0:
+		_on_delete_pressed(selected_graph_index)
 
-		delete_button.text = "삭제"
-		delete_button.disabled = game_started
 
-		delete_button.pressed.connect(
-			_on_delete_pressed.bind(i)
-		)
+func _move_selected_graph(direction: int) -> void:
+	if game_started or selected_graph_index < 0:
+		return
+	var target_index: int = selected_graph_index + direction
+	if target_index < 0 or target_index >= graphs.size():
+		return
+	var moved_graph: GraphPlatform = graphs[selected_graph_index]
+	graphs[selected_graph_index] = graphs[target_index]
+	graphs[target_index] = moved_graph
+	selected_graph_index = target_index
+	refresh_graph_metadata()
+	refresh_graph_list()
 
-		row.add_child(delete_button)
+
+func _update_context_panel() -> void:
+	if context_normal_box == null or current_stage == null:
+		return
+	context_mode_label.text = "PLAY · OBJECTIVE" if game_started else "EDIT · GRAPH MANAGEMENT"
+	stage_title_label.text = current_stage.data.stage_title
+	stage_hint_label.text = current_stage.data.hint
+	if game_started:
+		var current_coins: int = int(player.get("coin_count"))
+		var score: Dictionary = current_stage.data.calculate_score(current_coins, total_coins, graphs.size())
+		var gravity: Vector2 = player.call("get_gravity_direction") as Vector2
+		context_graph_label.text = "Coins\n%d / %d\n\nGraphs Used\n%d\n\nScore\n%d\n\nGravity\n%s" % [
+			current_coins, total_coins, graphs.size(), int(score.get("total", 0)),
+			_gravity_direction_symbol(gravity),
+		]
+		context_status_label.text = "GOAL\nReach the Exit\n\nItems: number keys 1–9"
+		stage_rules_label.text = ""
+		context_edit_button.hide()
+		context_delete_button.hide()
+		context_move_left_button.hide()
+		context_move_right_button.hide()
+	else:
+		var functions_text: String = "none" if current_stage.data.allowed_functions.is_empty() else ", ".join(current_stage.data.allowed_functions)
+		stage_rules_label.text = "Graph %d / %d · Operators %s\nFunctions %s" % [
+			graphs.size(), current_stage.data.max_graph_count,
+			" ".join(current_stage.data.allowed_operators), functions_text,
+		]
+		if selected_graph_index >= 0 and selected_graph_index < graphs.size():
+			var graph: GraphPlatform = graphs[selected_graph_index]
+			var domain_text: String = "Full stage range"
+			if graph.domain_enabled:
+				domain_text = "%s ~ %s" % [
+					_format_numeric_constant(graph.domain_min),
+					_format_numeric_constant(graph.domain_max),
+				]
+			context_graph_label.text = "%s\n\ny = %s\n\nDOMAIN\n%s" % [
+				graph.graph_name, graph.formula, domain_text,
+			]
+		else:
+			context_graph_label.text = "SELECT A GRAPH"
+		context_status_label.text = ""
+		context_edit_button.visible = selected_graph_index >= 0
+		context_delete_button.visible = selected_graph_index >= 0
+		context_move_left_button.visible = selected_graph_index > 0
+		context_move_right_button.visible = selected_graph_index >= 0 and selected_graph_index + 1 < graphs.size()
+
+
+func _gravity_direction_symbol(direction: Vector2) -> String:
+	if direction.is_equal_approx(Vector2.UP):
+		return "↑  UP"
+	if direction.is_equal_approx(Vector2.LEFT):
+		return "←  LEFT"
+	if direction.is_equal_approx(Vector2.RIGHT):
+		return "→  RIGHT"
+	return "↓  DOWN"
 
 
 # ==========================================
@@ -424,20 +529,17 @@ func refresh_graph_list() -> void:
 
 func create_editor_ui() -> void:
 	editor_panel = PanelContainer.new()
-
-	editor_panel.set_anchors_preset(
-		Control.PRESET_TOP_RIGHT
-	)
-
-	editor_panel.offset_left = -570.0
-	editor_panel.offset_right = -20.0
-
-	editor_panel.offset_top = 125.0
-	editor_panel.offset_bottom = 365.0
+	editor_panel.name = "FormulaEditorBar"
+	editor_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	editor_panel.offset_left = 16.0
+	editor_panel.offset_right = -16.0
+	editor_panel.offset_top = -280.0
+	editor_panel.offset_bottom = -16.0
+	editor_panel.theme = UI_THEME
 
 	editor_panel.add_theme_stylebox_override(
 		"panel",
-		make_panel_style(0.88)
+		make_panel_style(0.98)
 	)
 
 	add_child(editor_panel)
@@ -473,6 +575,7 @@ func create_editor_ui() -> void:
 	var box: VBoxContainer = (
 		VBoxContainer.new()
 	)
+	box.add_theme_constant_override("separation", 9)
 
 	margin.add_child(box)
 
@@ -483,8 +586,9 @@ func create_editor_ui() -> void:
 
 	editor_title.add_theme_font_size_override(
 		"font_size",
-		22
+		20
 	)
+	editor_title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 
 	box.add_child(editor_title)
 
@@ -504,12 +608,14 @@ func create_editor_ui() -> void:
 		"font_size",
 		22
 	)
+	y_label.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 
 	expression_row.add_child(y_label)
 
 
 	formula_input = LineEdit.new()
 	formula_input.max_length = 4096
+	formula_input.custom_minimum_size.y = 46.0
 
 	formula_input.placeholder_text = (
 		"x^2 + 3x + 2"
@@ -527,12 +633,39 @@ func create_editor_ui() -> void:
 		formula_input
 	)
 
+	domain_row = HBoxContainer.new()
+	domain_row.add_theme_constant_override("separation", 8)
+	box.add_child(domain_row)
+	domain_toggle = CheckBox.new()
+	domain_toggle.text = "X RANGE"
+	domain_toggle.toggled.connect(_on_domain_toggled)
+	domain_row.add_child(domain_toggle)
+	domain_min_input = LineEdit.new()
+	domain_min_input.placeholder_text = "min"
+	domain_min_input.custom_minimum_size = Vector2(110.0, 40.0)
+	domain_min_input.text_changed.connect(_on_domain_value_changed)
+	domain_row.add_child(domain_min_input)
+	var to_label: Label = Label.new()
+	to_label.text = "to"
+	domain_row.add_child(to_label)
+	domain_max_input = LineEdit.new()
+	domain_max_input.placeholder_text = "max"
+	domain_max_input.custom_minimum_size = Vector2(110.0, 40.0)
+	domain_max_input.text_changed.connect(_on_domain_value_changed)
+	domain_row.add_child(domain_max_input)
+	domain_error = Label.new()
+	domain_error.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	domain_error.add_theme_font_size_override("font_size", 14)
+	domain_error.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
+	domain_row.add_child(domain_error)
+	domain_row.hide()
+
 
 	formula_error = Label.new()
 
 	formula_error.text = ""
 	formula_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	formula_error.custom_minimum_size.x = 470.0
+	formula_error.custom_minimum_size.y = 24.0
 
 	box.add_child(formula_error)
 
@@ -543,6 +676,8 @@ func create_editor_ui() -> void:
 		"예: x^2 + 3x + 2   |   sin(x)   |   "
 		+ "5e^(-((x-5)^2)/2)"
 	)
+	example.add_theme_font_size_override("font_size", 14)
+	example.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
 
 	box.add_child(example)
 
@@ -566,6 +701,7 @@ func create_editor_ui() -> void:
 	var cancel_button: Button = Button.new()
 
 	cancel_button.text = "취소"
+	cancel_button.custom_minimum_size = Vector2(110.0, 40.0)
 
 	cancel_button.pressed.connect(
 		_on_cancel_pressed
@@ -577,6 +713,8 @@ func create_editor_ui() -> void:
 	save_button = Button.new()
 
 	save_button.text = "확정"
+	save_button.custom_minimum_size = Vector2(130.0, 40.0)
+	style_primary_button(save_button)
 
 	save_button.pressed.connect(
 		_on_save_pressed
@@ -594,110 +732,51 @@ func create_editor_ui() -> void:
 
 func create_help_ui() -> void:
 	help_panel = PanelContainer.new()
-
-
-	help_panel.anchor_left = 1.0
-	help_panel.anchor_right = 1.0
-
-	help_panel.anchor_top = 0.0
-	help_panel.anchor_bottom = 0.0
-
-
-	help_panel.offset_left = -430.0
-	help_panel.offset_right = -20.0
-
-	help_panel.offset_top = 135.0
-	help_panel.offset_bottom = 630.0
-
-
-	help_panel.add_theme_stylebox_override(
-		"panel",
-		make_panel_style(0.72)
-	)
-
-	add_child(help_panel)
-
-
-	var margin: MarginContainer = (
-		MarginContainer.new()
-	)
-
-	margin.add_theme_constant_override(
-		"margin_left",
-		18
-	)
-
-	margin.add_theme_constant_override(
-		"margin_right",
-		18
-	)
-
-	margin.add_theme_constant_override(
-		"margin_top",
-		16
-	)
-
-	margin.add_theme_constant_override(
-		"margin_bottom",
-		16
-	)
-
+	help_panel.name = "HelpContext"
+	help_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	help_panel.theme = UI_THEME
+	help_panel.add_theme_stylebox_override("panel", make_panel_style(0.98))
+	mini_hud.get_node("ContextRoot").add_child(help_panel)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	help_panel.add_child(margin)
-
-
-	var box: VBoxContainer = (
-		VBoxContainer.new()
-	)
-
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
-
-
 	var title: Label = Label.new()
-
-	title.text = "수식 도움말"
-
-	title.add_theme_font_size_override(
-		"font_size",
-		22
-	)
-
+	title.text = "HELP"
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 	box.add_child(title)
-
-
 	var help_text: Label = Label.new()
-
+	help_text.add_theme_font_size_override("font_size", 14)
+	help_text.add_theme_color_override("font_color", Color(0.76, 0.84, 0.87))
 	help_text.text = (
-		"+  더하기   -  빼기   *  곱하기\n"
-		+ "/  나누기   %  나머지   ^  거듭제곱\n\n"
-		+ "곱셈 생략: 3x, 2(x+1), 3sin(x)\n"
-		+ "sin(x), cos(x), tan(x)\n"
-		+ "sqrt(x) 제곱근 / abs(x) 절댓값\n"
-		+ "exp(x) 지수 / log(x) 자연로그\n"
-		+ "pi = π / e = 자연상수\n\n"
-		+ "예: x^2+3x+2, (x-3)^2, e^(-x^2)\n"
-		+ "현재 허용 범위는 상단에서 확인하세요.\n\n"
-		+ "보라색 d/dx: 획득 후 아래 보유함에서 사용\n"
-		+ "미분: 상수, x, 다항식, sin/cos/exp\n"
-		+ "곱/합성함수, 상수로 나누기도 지원\n"
-		+ "미지원 식: 아이템 유지 + 오류 안내\n\n"
-		+ "R: 그래프 유지, EDIT 복귀\n"
-		+ "사망: 그래프 유지, PLAY에서 재출발"
+		"FORMULA\n"
+		+ "+  -  *  /  %  ^\n"
+		+ "3x · 2(x+1) · 3sin(x)\n"
+		+ "sin cos tan sqrt abs exp log\n"
+		+ "constants: pi · e\n\n"
+		+ "CONTROLS\n"
+		+ "Move  A / D  ·  ← / →\n"
+		+ "Jump  SPACE\n"
+		+ "Items  1 ... 9\n"
+		+ "Return to Edit  R\n"
+		+ "Help  H\n\n"
+		+ "ITEMS\n"
+		+ "d/dx  Differentiate graph\n"
+		+ "∫  Integrate + choose C\n"
+		+ "Gravity  choose ↑ ↓ ← →"
 	)
-
 	box.add_child(help_text)
-
-
 	var close_button: Button = Button.new()
-
-	close_button.text = "H : 닫기"
-
-	close_button.pressed.connect(
-		toggle_help
-	)
-
+	close_button.text = "CLOSE  [H]"
+	close_button.custom_minimum_size.y = 42.0
+	close_button.pressed.connect(toggle_help)
 	box.add_child(close_button)
-
-
 	help_panel.hide()
 
 
@@ -707,24 +786,78 @@ func create_help_ui() -> void:
 
 func create_mini_hud() -> void:
 	mini_hud = PanelContainer.new()
+	mini_hud.name = "RightContextPanel"
 	mini_hud.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	mini_hud.offset_left = -500.0
-	mini_hud.offset_right = -20.0
-	mini_hud.offset_top = 125.0
-	mini_hud.offset_bottom = 215.0
-	mini_hud.add_theme_stylebox_override("panel", make_panel_style(0.72))
+	mini_hud.offset_left = -330.0
+	mini_hud.offset_right = -16.0
+	mini_hud.offset_top = 120.0
+	mini_hud.offset_bottom = 664.0
+	mini_hud.theme = UI_THEME
+	mini_hud.add_theme_stylebox_override("panel", make_panel_style(0.94))
 	add_child(mini_hud)
-	var box: VBoxContainer = VBoxContainer.new()
-	mini_hud.add_child(box)
-	var label: Label = Label.new()
-	label.text = "A/D 이동 · Space 점프 · R 편집 · H 도움말"
-	box.add_child(label)
-	inventory_box = HBoxContainer.new()
-	box.add_child(inventory_box)
-	item_message = Label.new()
-	item_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(item_message)
-	mini_hud.hide()
+	var root_control: Control = Control.new()
+	root_control.name = "ContextRoot"
+	root_control.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mini_hud.add_child(root_control)
+	context_normal_box = VBoxContainer.new()
+	context_normal_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	context_normal_box.offset_left = 18.0
+	context_normal_box.offset_right = -18.0
+	context_normal_box.offset_top = 16.0
+	context_normal_box.offset_bottom = -16.0
+	context_normal_box.add_theme_constant_override("separation", 10)
+	root_control.add_child(context_normal_box)
+	context_mode_label = Label.new()
+	context_mode_label.add_theme_font_size_override("font_size", 18)
+	context_mode_label.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	context_normal_box.add_child(context_mode_label)
+	stage_title_label = Label.new()
+	stage_title_label.add_theme_font_size_override("font_size", 18)
+	stage_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_normal_box.add_child(stage_title_label)
+	stage_hint_label = Label.new()
+	stage_hint_label.add_theme_font_size_override("font_size", 13)
+	stage_hint_label.add_theme_color_override("font_color", Color(0.56, 0.68, 0.73))
+	stage_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_normal_box.add_child(stage_hint_label)
+	stage_rules_label = Label.new()
+	stage_rules_label.add_theme_font_size_override("font_size", 12)
+	stage_rules_label.add_theme_color_override("font_color", Color(0.39, 0.56, 0.62))
+	stage_rules_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_normal_box.add_child(stage_rules_label)
+	context_graph_label = Label.new()
+	context_graph_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_graph_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	context_graph_label.add_theme_font_size_override("font_size", 16)
+	context_normal_box.add_child(context_graph_label)
+	context_status_label = Label.new()
+	context_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_status_label.add_theme_font_size_override("font_size", 16)
+	context_normal_box.add_child(context_status_label)
+	var move_row: HBoxContainer = HBoxContainer.new()
+	context_normal_box.add_child(move_row)
+	context_move_left_button = Button.new()
+	context_move_left_button.text = "←"
+	context_move_left_button.pressed.connect(_move_selected_graph.bind(-1))
+	move_row.add_child(context_move_left_button)
+	context_move_right_button = Button.new()
+	context_move_right_button.text = "→"
+	context_move_right_button.pressed.connect(_move_selected_graph.bind(1))
+	move_row.add_child(context_move_right_button)
+	context_edit_button = Button.new()
+	context_edit_button.text = "EDIT"
+	context_edit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_edit_button.pressed.connect(_edit_selected_graph)
+	move_row.add_child(context_edit_button)
+	context_delete_button = Button.new()
+	context_delete_button.text = "DELETE"
+	context_delete_button.pressed.connect(_delete_selected_graph)
+	move_row.add_child(context_delete_button)
+	var help_button: Button = Button.new()
+	help_button.text = "HELP  [H]"
+	help_button.pressed.connect(toggle_help)
+	context_normal_box.add_child(help_button)
+	mini_hud.show()
 
 
 # ==========================================
@@ -763,11 +896,15 @@ func _on_add_pressed() -> void:
 
 
 	var index: int = graphs.size()
+	selected_graph_index = index
 
 
 	graph.position = graph_origin
 	graph.x_min = current_stage.data.graph_x_min
 	graph.x_max = current_stage.data.graph_x_max
+	graph.domain_min = graph.x_min
+	graph.domain_max = graph.x_max
+	graph.domain_enabled = current_stage.data.domain_unlocked
 	graph.pixels_per_unit = current_stage.data.pixels_per_unit
 	graph.formula = "0"
 
@@ -816,6 +953,7 @@ func _on_edit_pressed(
 
 
 	var graph: GraphPlatform = graphs[index]
+	selected_graph_index = index
 
 
 	editing_graph = graph
@@ -823,6 +961,9 @@ func _on_edit_pressed(
 	editing_is_new = false
 
 	original_formula = graph.formula
+	original_domain_enabled = graph.domain_enabled
+	original_domain_min = graph.domain_min
+	original_domain_max = graph.domain_max
 
 
 	graph.set_preview_mode()
@@ -856,6 +997,10 @@ func _on_delete_pressed(
 
 
 	graphs.remove_at(index)
+	if graphs.is_empty():
+		selected_graph_index = -1
+	else:
+		selected_graph_index = mini(index, graphs.size() - 1)
 
 
 	graph.queue_free()
@@ -881,6 +1026,8 @@ func open_editor(
 	graph: GraphPlatform,
 	title_text: String
 ) -> void:
+	_set_help_mode(false)
+	bottom_panel.hide()
 
 	editor_title.text = title_text
 
@@ -890,9 +1037,19 @@ func open_editor(
 	formula_input.text = graph.formula
 
 	suppress_formula_signal = false
+	suppress_domain_signal = true
+	domain_row.visible = current_stage.data.domain_unlocked
+	domain_toggle.button_pressed = graph.domain_enabled
+	domain_min_input.text = _format_numeric_constant(graph.domain_min)
+	domain_max_input.text = _format_numeric_constant(graph.domain_max)
+	domain_min_input.editable = graph.domain_enabled
+	domain_max_input.editable = graph.domain_enabled
+	domain_error.text = "전체 Stage 범위 안에서 min < max"
+	suppress_domain_signal = false
 
 
 	formula_valid = true
+	domain_valid = true
 
 	formula_error.text = (
 		"실시간 미리보기 중"
@@ -915,6 +1072,48 @@ func open_editor(
 
 	formula_input.select_all()
 	_on_formula_text_changed(formula_input.text)
+	_validate_and_preview_domain()
+
+
+func _on_domain_toggled(enabled: bool) -> void:
+	domain_min_input.editable = enabled
+	domain_max_input.editable = enabled
+	_validate_and_preview_domain()
+
+
+func _on_domain_value_changed(_new_text: String) -> void:
+	_validate_and_preview_domain()
+
+
+func _validate_and_preview_domain() -> bool:
+	if suppress_domain_signal or editing_graph == null or not current_stage.data.domain_unlocked:
+		return true
+	if not domain_toggle.button_pressed:
+		domain_valid = editing_graph.set_domain(false, editing_graph.x_min, editing_graph.x_max)
+		domain_error.text = "전체 Graph 범위를 사용합니다."
+		domain_error.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
+		save_button.disabled = not formula_valid or not domain_valid
+		return domain_valid
+	var minimum_text: String = domain_min_input.text.strip_edges()
+	var maximum_text: String = domain_max_input.text.strip_edges()
+	if not minimum_text.is_valid_float() or not maximum_text.is_valid_float():
+		domain_valid = false
+		domain_error.text = "Domain에는 숫자만 입력하세요."
+		domain_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		save_button.disabled = true
+		return false
+	var minimum: float = minimum_text.to_float()
+	var maximum: float = maximum_text.to_float()
+	domain_valid = editing_graph.set_domain(true, minimum, maximum)
+	if not domain_valid:
+		domain_error.text = "Domain은 Stage 범위 안에서 min < max여야 합니다."
+		domain_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		save_button.disabled = true
+		return false
+	domain_error.text = "Preview / Line / Collision: x ∈ [%s, %s]" % [minimum_text, maximum_text]
+	domain_error.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6))
+	save_button.disabled = not formula_valid
+	return true
 
 
 # ==========================================
@@ -950,7 +1149,7 @@ func _on_formula_text_changed(
 
 	formula_valid = success
 
-	save_button.disabled = not success
+	save_button.disabled = not success or not domain_valid
 
 
 	if success:
@@ -983,6 +1182,8 @@ func _on_formula_text_changed(
 
 func _on_save_pressed() -> void:
 	if game_started or editing_graph == null:
+		return
+	if not _validate_and_preview_domain():
 		return
 
 
@@ -1020,6 +1221,7 @@ func _on_save_pressed() -> void:
 		graphs.append(
 			editing_graph
 		)
+		selected_graph_index = graphs.size() - 1
 
 
 	var saved_name: String = (
@@ -1032,9 +1234,13 @@ func _on_save_pressed() -> void:
 	editing_is_new = false
 
 	original_formula = ""
+	original_domain_enabled = false
+	original_domain_min = 0.0
+	original_domain_max = 0.0
 
 
 	editor_panel.hide()
+	bottom_panel.show()
 
 
 	refresh_graph_metadata()
@@ -1055,6 +1261,7 @@ func _on_save_pressed() -> void:
 func _on_cancel_pressed() -> void:
 	if editing_graph == null:
 		editor_panel.hide()
+		bottom_panel.show()
 		return
 
 
@@ -1065,6 +1272,11 @@ func _on_cancel_pressed() -> void:
 		editing_graph.try_set_formula(
 			original_formula
 		)
+		editing_graph.set_domain(
+			original_domain_enabled,
+			original_domain_min,
+			original_domain_max
+		)
 
 		editing_graph.confirm_graph()
 
@@ -1074,9 +1286,13 @@ func _on_cancel_pressed() -> void:
 	editing_is_new = false
 
 	original_formula = ""
+	original_domain_enabled = false
+	original_domain_min = 0.0
+	original_domain_max = 0.0
 
 
 	editor_panel.hide()
+	bottom_panel.show()
 
 
 	refresh_graph_list()
@@ -1206,10 +1422,23 @@ func reset_attempt_state() -> void:
 	attempt_serial += 1
 	attempt_time = 0.0
 	inventory.clear()
+	inventory_order.clear()
 	item_use_pending = false
 	item_panel.hide()
+	if integration_panel != null:
+		integration_panel.hide()
+	if gravity_panel != null:
+		gravity_panel.hide()
+	if get_tree().paused:
+		get_tree().paused = false
+	pending_integration_graph_index = -1
+	pending_integration_base = ""
+	pending_integration_original = ""
+	pending_integration_serial = -1
 	item_message.text = ""
 	last_score.clear()
+	if current_stage != null and player.has_method("set_gravity_direction"):
+		player.call("set_gravity_direction", current_stage.data.default_gravity_direction)
 	_reset_player_attempt_state()
 	_reset_attempt_objects()
 	_refresh_inventory()
@@ -1300,16 +1529,18 @@ func _set_player_gameplay_enabled(enabled: bool) -> void:
 
 func _show_edit_ui() -> void:
 	item_panel.hide()
-	help_panel.hide()
+	_set_help_mode(false)
 	editor_panel.hide()
-	mini_hud.hide()
+	mini_hud.show()
 	bottom_panel.show()
+	_update_context_panel()
 
 
 func _show_play_ui() -> void:
-	help_panel.hide()
+	_set_help_mode(false)
 	bottom_panel.hide()
 	mini_hud.show()
+	_update_context_panel()
 
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 
@@ -1322,9 +1553,18 @@ func _show_play_ui() -> void:
 # ==========================================
 
 func toggle_help() -> void:
-	help_panel.visible = (
-		not help_panel.visible
-	)
+	if editor_panel.visible:
+		_set_help_mode(false)
+		return
+	_set_help_mode(not help_mode)
+
+
+func _set_help_mode(enabled: bool) -> void:
+	help_mode = enabled
+	if help_panel == null or context_normal_box == null:
+		return
+	help_panel.visible = enabled
+	context_normal_box.visible = not enabled
 
 
 # ==========================================
@@ -1341,20 +1581,70 @@ func make_panel_style(
 
 
 	style.bg_color = Color(
-		0.04,
-		0.05,
-		0.07,
+		0.025,
+		0.059,
+		0.082,
 		alpha
 	)
 
-
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.18, 0.55, 0.59, minf(alpha, 0.62))
+	style.content_margin_left = 12.0
+	style.content_margin_top = 9.0
+	style.content_margin_right = 12.0
+	style.content_margin_bottom = 9.0
+	style.corner_radius_top_left = 10
+	style.corner_radius_top_right = 10
+	style.corner_radius_bottom_left = 10
+	style.corner_radius_bottom_right = 10
 
 
 	return style
+
+
+func make_action_style(
+	background: Color,
+	border: Color,
+	pressed: bool = false
+) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.border_color = border
+	style.corner_radius_top_left = 9
+	style.corner_radius_top_right = 9
+	style.corner_radius_bottom_left = 9
+	style.corner_radius_bottom_right = 9
+	style.content_margin_left = 20.0
+	style.content_margin_right = 20.0
+	style.content_margin_top = 11.0 if pressed else 10.0
+	style.content_margin_bottom = 9.0 if pressed else 10.0
+	return style
+
+
+func style_primary_button(button: Button) -> void:
+	button.add_theme_color_override("font_color", Color(0.025, 0.106, 0.122))
+	button.add_theme_color_override("font_hover_color", Color(0.018, 0.09, 0.106))
+	button.add_theme_color_override("font_pressed_color", Color(0.93, 1.0, 1.0))
+	button.add_theme_color_override("font_disabled_color", Color(0.28, 0.39, 0.41))
+	button.add_theme_stylebox_override(
+		"normal",
+		make_action_style(Color(0.18, 0.85, 0.83), Color(0.43, 1.0, 0.97, 0.85))
+	)
+	button.add_theme_stylebox_override(
+		"hover",
+		make_action_style(Color(0.27, 0.94, 0.91), Color(0.68, 1.0, 0.98))
+	)
+	button.add_theme_stylebox_override(
+		"pressed",
+		make_action_style(Color(0.11, 0.65, 0.65), Color(0.18, 0.85, 0.83), true)
+	)
 
 
 # ==========================================
@@ -1371,6 +1661,7 @@ func load_stage(index: int) -> void:
 		graphs_root.remove_child(graph)
 		graph.queue_free()
 	graphs.clear()
+	selected_graph_index = -1
 	attempt_start_formulas.clear()
 	if current_stage != null:
 		stage_container.remove_child(current_stage)
@@ -1382,8 +1673,11 @@ func load_stage(index: int) -> void:
 	current_stage_index = index
 	stage_container.add_child(current_stage)
 	graph_origin = current_stage.data.graph_origin
-	player.set("start_global_position", current_stage.to_global(current_stage.data.spawn_position))
+	player.set("start_global_position", current_stage.to_global(current_stage.data.get_spawn_position()))
 	player.set("fall_death_y", current_stage.data.fall_death_y)
+	player.set("play_bounds", current_stage.data.play_bounds)
+	if player.has_method("set_gravity_direction"):
+		player.call("set_gravity_direction", current_stage.data.default_gravity_direction)
 	total_coins = current_stage.get_coin_total()
 	stage_cleared = false
 	clear_overlay.hide()
@@ -1391,7 +1685,7 @@ func load_stage(index: int) -> void:
 	reset_attempt_state()
 	_show_edit_ui()
 	refresh_graph_list()
-	status_label.text = "그래프를 만들고 [게임 시작]을 누르세요."
+	status_label.text = "그래프를 만들고 [PLAY]를 누르세요."
 
 
 func is_play_active() -> bool:
@@ -1399,33 +1693,45 @@ func is_play_active() -> bool:
 
 
 func _process(delta: float) -> void:
-	if is_play_active():
+	if not get_tree().paused and is_play_active():
 		attempt_time += delta
 
 
 func clear_stage() -> void:
 	if not is_play_active():
 		return
+	var collected_coins: int = int(player.get("coin_count"))
+	last_score = current_stage.data.calculate_score(collected_coins, total_coins, graphs.size())
+	var progress_save_error: Error = STAGE_PROGRESS.mark_stage_cleared(
+		current_stage_index,
+		collected_coins,
+		total_coins,
+		int(last_score.get("total", 0))
+	)
+	if progress_save_error != OK:
+		push_warning("Stage progress could not be saved: %s" % error_string(progress_save_error))
 	stage_cleared = true
 	_set_player_gameplay_enabled(false)
 	current_stage.set_gameplay_enabled(false)
 	item_panel.hide()
-	help_panel.hide()
+	_set_help_mode(false)
 	_finish_clear.call_deferred()
 
 
 func _finish_clear() -> void:
 	if not stage_cleared or transition_pending:
 		return
-	last_score = current_stage.data.calculate_score(int(player.get("coin_count")), total_coins, graphs.size())
 	clear_details.text = (
-		"%s\n\nCoin  %d / %d\nGraph  %d개  (권장 %d개)\n\nScore  %d / 100\n코인 %d / 70   +   그래프 효율 %d / 30\n\n이번 시도  %.1f초"
-		% [current_stage.data.stage_title, int(player.get("coin_count")), total_coins,
-			graphs.size(), current_stage.data.recommended_graph_count, int(last_score["total"]),
-			int(last_score["coin_score"]), int(last_score["graph_score"]), attempt_time]
+		"COINS\n%d / %d\n\nGRAPHS USED\n%d\n\nSCORE\n%d"
+		% [
+			int(player.get("coin_count")),
+			total_coins,
+			graphs.size(),
+			int(last_score.get("total", 0)),
+		]
 	)
 	next_button.disabled = current_stage_index + 1 >= stage_scenes.size()
-	next_button.text = "모든 스테이지 완료" if next_button.disabled else "다음 스테이지"
+	next_button.visible = not next_button.disabled
 	clear_overlay.show()
 	_update_stage_hud()
 
@@ -1433,6 +1739,11 @@ func _finish_clear() -> void:
 func _on_retry_pressed() -> void:
 	# Retrying returns to EDIT with the current graphs, just like R.
 	return_to_edit_mode()
+
+
+func _on_stage_select_pressed() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)
 
 
 func _on_next_pressed() -> void:
@@ -1481,61 +1792,80 @@ func _on_stage_selected(index: int) -> void:
 # ==========================================
 
 func create_stage_hud() -> void:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.name = "StageHUD"
-	panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	panel.offset_left = 16.0
-	panel.offset_right = -16.0
-	panel.offset_top = 12.0
-	panel.add_theme_stylebox_override("panel", make_panel_style(0.92))
-	add_child(panel)
-	var box: VBoxContainer = VBoxContainer.new()
-	panel.add_child(box)
+	var hud: PanelContainer = PanelContainer.new()
+	hud.name = "TopInventoryBar"
+	hud.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hud.offset_left = 16.0
+	hud.offset_right = -16.0
+	hud.offset_top = 14.0
+	hud.offset_bottom = 104.0
+	hud.theme = UI_THEME
+	hud.add_theme_stylebox_override("panel", make_panel_style(0.94))
+	add_child(hud)
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	hud.add_child(margin)
 	var row: HBoxContainer = HBoxContainer.new()
-	box.add_child(row)
+	row.add_theme_constant_override("separation", 10)
+	margin.add_child(row)
+	var inventory_title: Label = Label.new()
+	inventory_title.text = "ITEM INVENTORY"
+	inventory_title.custom_minimum_size.x = 130.0
+	inventory_title.add_theme_font_size_override("font_size", 15)
+	inventory_title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	row.add_child(inventory_title)
+	inventory_box = HBoxContainer.new()
+	inventory_box.custom_minimum_size.x = 1080.0
+	inventory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_box.add_theme_constant_override("separation", 8)
+	row.add_child(inventory_box)
+	item_message = Label.new()
+	item_message.custom_minimum_size.x = 260.0
+	item_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	item_message.add_theme_font_size_override("font_size", 13)
+	item_message.add_theme_color_override("font_color", Color(0.56, 0.68, 0.73))
+	row.add_child(item_message)
 	stage_selector = OptionButton.new()
 	for index: int in range(stage_scenes.size()):
 		stage_selector.add_item("Stage %d" % (index + 1))
 	stage_selector.item_selected.connect(_on_stage_selected)
+	stage_selector.hide()
 	row.add_child(stage_selector)
-	stage_title_label = Label.new()
-	stage_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stage_title_label.add_theme_font_size_override("font_size", 21)
-	row.add_child(stage_title_label)
 	coin_hud_label = Label.new()
-	coin_hud_label.add_theme_font_size_override("font_size", 21)
-	coin_hud_label.modulate = Color(1.0, 0.85, 0.35)
+	coin_hud_label.custom_minimum_size.x = 230.0
+	coin_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coin_hud_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	coin_hud_label.add_theme_font_size_override("font_size", 18)
+	coin_hud_label.add_theme_color_override("font_color", Color(1.0, 0.79, 0.25))
 	row.add_child(coin_hud_label)
-	stage_hint_label = Label.new()
-	stage_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(stage_hint_label)
-	stage_rules_label = Label.new()
-	stage_rules_label.modulate = Color(0.67, 0.77, 0.91)
-	stage_rules_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(stage_rules_label)
 
 
 func _update_stage_hud() -> void:
 	if current_stage == null or stage_title_label == null:
 		return
 	var data: StageData = current_stage.data
-	var mode_text: String = "CLEAR" if stage_cleared else ("PLAY" if game_started else "EDIT")
-	stage_title_label.text = "%s   [%s]" % [data.stage_title, mode_text]
-	stage_hint_label.text = data.hint
-	var functions_text: String = "없음" if data.allowed_functions.is_empty() else ", ".join(data.allowed_functions)
-	stage_rules_label.text = "Graph %d / %d개 · 권장 %d개  |  연산자 %s  |  함수 %s" % [
-		graphs.size(), data.max_graph_count, data.recommended_graph_count,
-		" ".join(data.allowed_operators), functions_text]
-	coin_hud_label.text = "Coin %d / %d" % [int(player.get("coin_count")), total_coins]
+	var current_coins: int = int(player.get("coin_count"))
+	var current_score: Dictionary = data.calculate_score(current_coins, total_coins, graphs.size())
+	coin_hud_label.text = "COINS  %d / %d    SCORE  %d" % [
+		current_coins, total_coins, int(current_score.get("total", 0)),
+	]
 	stage_selector.disabled = game_started or transition_pending
 	stage_selector.select(current_stage_index)
 	add_button.disabled = game_started or graphs.size() >= data.max_graph_count
 	start_button.disabled = game_started
+	_update_context_panel()
 
 
 func _on_coin_count_changed(current: int) -> void:
 	if coin_hud_label != null:
-		coin_hud_label.text = "Coin %d / %d" % [current, total_coins]
+		var current_score: Dictionary = current_stage.data.calculate_score(current, total_coins, graphs.size()) if current_stage != null else {}
+		coin_hud_label.text = "COINS  %d / %d    SCORE  %d" % [
+			current, total_coins, int(current_score.get("total", 0)),
+		]
+	_update_context_panel()
 
 
 # ==========================================
@@ -1547,33 +1877,72 @@ func collect_math_item(item_id: StringName) -> bool:
 		return false
 	if not current_stage.data.allowed_items.has(String(item_id)):
 		return false
-	inventory[item_id] = int(inventory.get(item_id, 0)) + 1
+	_register_inventory_item(item_id)
 	_refresh_inventory()
-	item_message.text = "%s 획득! 보유함에서 [사용]을 누른 뒤 그래프를 선택하세요." % String(ITEM_NAMES[item_id])
+	item_message.text = "%s 획득 · 숫자키 또는 클릭으로 사용" % String(ITEM_NAMES[item_id])
 	return true
+
+
+func _register_inventory_item(item_id: StringName) -> void:
+	if int(inventory.get(item_id, 0)) <= 0:
+		inventory_order.append(item_id)
+	inventory[item_id] = int(inventory.get(item_id, 0)) + 1
+
+
+func _consume_inventory_item(item_id: StringName) -> bool:
+	var count: int = int(inventory.get(item_id, 0))
+	if count <= 0:
+		return false
+	count -= 1
+	inventory[item_id] = count
+	if count == 0:
+		inventory_order.erase(item_id)
+	_refresh_inventory()
+	return true
+
+
+func _inventory_slot_for_key(event: InputEventKey) -> int:
+	for code: int in [event.keycode, event.physical_keycode]:
+		if code >= KEY_1 and code <= KEY_9:
+			return code - KEY_1
+	return -1
+
+
+func _use_inventory_slot(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= inventory_order.size():
+		return
+	var item_id: StringName = inventory_order[slot_index]
+	if item_id == &"gravity":
+		_open_gravity_selector()
+	else:
+		_open_item_targets(item_id)
 
 
 func _refresh_inventory() -> void:
 	for child: Node in inventory_box.get_children():
 		inventory_box.remove_child(child)
 		child.queue_free()
-	var label: Label = Label.new()
-	label.text = "보유 아이템: "
-	inventory_box.add_child(label)
-	var has_items: bool = false
-	for key: Variant in inventory:
-		var item_id: StringName = StringName(key)
+	if inventory_order.is_empty():
+		var empty_label: Label = Label.new()
+		empty_label.text = "No items"
+		empty_label.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
+		inventory_box.add_child(empty_label)
+		_update_context_panel()
+		return
+	for slot_index: int in range(inventory_order.size()):
+		var item_id: StringName = inventory_order[slot_index]
 		var count: int = int(inventory[item_id])
 		if count <= 0:
 			continue
-		has_items = true
 		var button: Button = Button.new()
-		button.text = "%s × %d  [사용]" % [String(ITEM_NAMES[item_id]), count]
+		button.text = "%d · %s" % [slot_index + 1, String(ITEM_SHORT_NAMES[item_id])]
+		if count > 1:
+			button.text += " ×%d" % count
+		button.custom_minimum_size = Vector2(112.0, 48.0)
 		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(_open_item_targets.bind(item_id))
+		button.pressed.connect(_use_inventory_slot.bind(slot_index))
 		inventory_box.add_child(button)
-	if not has_items:
-		label.text += "없음"
+	_update_context_panel()
 
 
 func create_item_ui() -> void:
@@ -1583,30 +1952,330 @@ func create_item_ui() -> void:
 	item_panel.offset_left = -270.0
 	item_panel.offset_right = 270.0
 	item_panel.offset_top = -210.0
+	item_panel.offset_bottom = 210.0
+	item_panel.theme = UI_THEME
 	item_panel.add_theme_stylebox_override("panel", make_panel_style(0.97))
 	add_child(item_panel)
 	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
 	item_panel.add_child(box)
 	var title: Label = Label.new()
 	title.text = "아이템을 적용할 그래프 선택"
 	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 	box.add_child(title)
 	var note: Label = Label.new()
 	note.text = "선택 중에도 플레이는 계속됩니다. 실패 시 아이템이 유지됩니다."
 	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
 	box.add_child(note)
 	item_targets = VBoxContainer.new()
+	item_targets.add_theme_constant_override("separation", 8)
 	box.add_child(item_targets)
 	var cancel: Button = Button.new()
 	cancel.text = "취소"
+	cancel.custom_minimum_size.y = 42.0
 	cancel.pressed.connect(item_panel.hide)
 	box.add_child(cancel)
 	item_panel.hide()
 
 
+func create_integration_ui() -> void:
+	integration_panel = PanelContainer.new()
+	integration_panel.name = "IntegrationConstant"
+	integration_panel.set_anchors_preset(Control.PRESET_CENTER)
+	integration_panel.offset_left = -300.0
+	integration_panel.offset_right = 300.0
+	integration_panel.offset_top = -180.0
+	integration_panel.offset_bottom = 180.0
+	integration_panel.theme = UI_THEME
+	integration_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	integration_panel.add_theme_stylebox_override("panel", make_panel_style(0.98))
+	add_child(integration_panel)
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	integration_panel.add_child(box)
+
+	var title: Label = Label.new()
+	title.text = "INTEGRATION CONSTANT"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	box.add_child(title)
+
+	var note: Label = Label.new()
+	note.text = "C에 숫자 상수를 입력하세요. 예: -3, 0, 2, 4.5"
+	note.add_theme_color_override("font_color", Color(0.56, 0.68, 0.73))
+	box.add_child(note)
+
+	var input_row: HBoxContainer = HBoxContainer.new()
+	box.add_child(input_row)
+	var c_label: Label = Label.new()
+	c_label.text = "C ="
+	c_label.add_theme_font_size_override("font_size", 20)
+	input_row.add_child(c_label)
+	integration_constant_input = LineEdit.new()
+	integration_constant_input.placeholder_text = "0"
+	integration_constant_input.custom_minimum_size = Vector2(180.0, 44.0)
+	integration_constant_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	integration_constant_input.text_changed.connect(_update_integration_preview)
+	input_row.add_child(integration_constant_input)
+
+	integration_preview_label = Label.new()
+	integration_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	integration_preview_label.custom_minimum_size.y = 76.0
+	box.add_child(integration_preview_label)
+
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(buttons)
+	var cancel_button: Button = Button.new()
+	cancel_button.text = "CANCEL"
+	cancel_button.custom_minimum_size = Vector2(120.0, 44.0)
+	cancel_button.pressed.connect(_cancel_integration_preview)
+	buttons.add_child(cancel_button)
+	integration_apply_button = Button.new()
+	integration_apply_button.text = "APPLY"
+	integration_apply_button.custom_minimum_size = Vector2(140.0, 44.0)
+	style_primary_button(integration_apply_button)
+	integration_apply_button.pressed.connect(_apply_integration_preview)
+	buttons.add_child(integration_apply_button)
+	integration_panel.hide()
+
+
+func _open_integration_constant(graph_index: int, base_formula: String) -> void:
+	if graph_index < 0 or graph_index >= graphs.size():
+		return
+	item_use_pending = true
+	pending_integration_graph_index = graph_index
+	pending_integration_base = base_formula
+	pending_integration_original = graphs[graph_index].formula
+	pending_integration_serial = attempt_serial
+	item_panel.hide()
+	integration_panel.show()
+	integration_constant_input.text = "0"
+	_update_integration_preview(integration_constant_input.text)
+	integration_constant_input.grab_focus()
+	integration_constant_input.select_all()
+	get_tree().paused = true
+
+
+func _update_integration_preview(value_text: String) -> void:
+	if pending_integration_graph_index < 0 or pending_integration_graph_index >= graphs.size():
+		return
+	var constant_text: String = value_text.strip_edges()
+	if constant_text.is_empty() or not constant_text.is_valid_float():
+		integration_preview_label.text = "C는 숫자 상수만 사용할 수 있습니다."
+		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_apply_button.disabled = true
+		return
+	var constant_value: float = constant_text.to_float()
+	if not is_finite(constant_value):
+		integration_preview_label.text = "C는 유한한 숫자여야 합니다."
+		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_apply_button.disabled = true
+		return
+	var formula: String = _compose_integration_formula(pending_integration_base, constant_value)
+	var restriction_error: String = current_stage.data.validate_transformed_formula(formula)
+	if not restriction_error.is_empty():
+		integration_preview_label.text = "사용 불가: " + restriction_error
+		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_apply_button.disabled = true
+		return
+	var graph: GraphPlatform = graphs[pending_integration_graph_index]
+	if not graph.try_set_formula(formula):
+		integration_preview_label.text = "사용 불가: " + graph.get_formula_error()
+		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_apply_button.disabled = true
+		return
+	graph.set_preview_mode()
+	integration_preview_label.text = "PREVIEW\ny = " + formula
+	integration_preview_label.add_theme_color_override("font_color", Color(0.7, 0.92, 0.9))
+	integration_apply_button.disabled = false
+
+
+func _compose_integration_formula(base_formula: String, constant_value: float) -> String:
+	if is_zero_approx(constant_value):
+		return base_formula
+	return "(%s)+(%s)" % [base_formula, _format_numeric_constant(constant_value)]
+
+
+func _format_numeric_constant(value: float) -> String:
+	var text: String = "%.12f" % value
+	while text.ends_with("0"):
+		text = text.left(-1)
+	text = text.trim_suffix(".")
+	return "0" if text == "-0" else text
+
+
+func _apply_integration_preview() -> void:
+	if integration_apply_button.disabled:
+		return
+	if pending_integration_serial != attempt_serial:
+		_cancel_integration_preview()
+		return
+	var graph_index: int = pending_integration_graph_index
+	if graph_index < 0 or graph_index >= graphs.size():
+		_cancel_integration_preview()
+		return
+	var graph: GraphPlatform = graphs[graph_index]
+	graph.confirm_graph()
+	graph.activate_collision()
+	_consume_inventory_item(&"integrate")
+	_clear_integration_pending()
+	get_tree().paused = false
+	refresh_graph_list()
+	item_message.text = "%s 적분 적용 완료: y = %s" % [graph.graph_name, graph.formula]
+
+
+func _cancel_integration_preview() -> void:
+	if pending_integration_graph_index >= 0 and pending_integration_graph_index < graphs.size():
+		var graph: GraphPlatform = graphs[pending_integration_graph_index]
+		graph.try_set_formula(pending_integration_original)
+		graph.confirm_graph()
+		graph.activate_collision()
+	_clear_integration_pending()
+	get_tree().paused = false
+
+
+func _clear_integration_pending() -> void:
+	integration_panel.hide()
+	item_use_pending = false
+	pending_integration_graph_index = -1
+	pending_integration_base = ""
+	pending_integration_original = ""
+	pending_integration_serial = -1
+
+
+func create_gravity_ui() -> void:
+	gravity_panel = PanelContainer.new()
+	gravity_panel.name = "GravityDirectionSelector"
+	gravity_panel.set_anchors_preset(Control.PRESET_CENTER)
+	gravity_panel.offset_left = -260.0
+	gravity_panel.offset_right = 260.0
+	gravity_panel.offset_top = -220.0
+	gravity_panel.offset_bottom = 220.0
+	gravity_panel.theme = UI_THEME
+	gravity_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	gravity_panel.add_theme_stylebox_override("panel", make_panel_style(0.98))
+	add_child(gravity_panel)
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	gravity_panel.add_child(box)
+	var title: Label = Label.new()
+	title.text = "GRAVITY DIRECTION"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	box.add_child(title)
+	gravity_current_label = Label.new()
+	gravity_current_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gravity_current_label.add_theme_font_size_override("font_size", 16)
+	box.add_child(gravity_current_label)
+
+	var grid_center: CenterContainer = CenterContainer.new()
+	grid_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(grid_center)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid_center.add_child(grid)
+	var directions: Array[Dictionary] = [
+		{"text": "", "direction": Vector2.ZERO},
+		{"text": "↑\nW / ↑", "direction": Vector2.UP},
+		{"text": "", "direction": Vector2.ZERO},
+		{"text": "←\nA / ←", "direction": Vector2.LEFT},
+		{"text": "●", "direction": Vector2.ZERO},
+		{"text": "→\nD / →", "direction": Vector2.RIGHT},
+		{"text": "", "direction": Vector2.ZERO},
+		{"text": "↓\nS / ↓", "direction": Vector2.DOWN},
+		{"text": "", "direction": Vector2.ZERO},
+	]
+	for entry: Dictionary in directions:
+		var direction: Vector2 = entry["direction"] as Vector2
+		if direction.is_zero_approx():
+			var spacer: Label = Label.new()
+			spacer.text = String(entry["text"])
+			spacer.custom_minimum_size = Vector2(120.0, 58.0)
+			spacer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			spacer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			grid.add_child(spacer)
+			continue
+		var direction_button: Button = Button.new()
+		direction_button.text = String(entry["text"])
+		direction_button.custom_minimum_size = Vector2(120.0, 58.0)
+		direction_button.pressed.connect(_apply_gravity_selection.bind(direction))
+		grid.add_child(direction_button)
+
+	var note: Label = Label.new()
+	note.text = "방향을 선택하면 아이템 1개를 소비합니다.  ESC: 취소"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_color_override("font_color", Color(0.56, 0.68, 0.73))
+	box.add_child(note)
+	var cancel_button: Button = Button.new()
+	cancel_button.text = "CANCEL"
+	cancel_button.custom_minimum_size = Vector2(180.0, 44.0)
+	cancel_button.pressed.connect(_cancel_gravity_selection)
+	box.add_child(cancel_button)
+	gravity_panel.hide()
+
+
+func _open_gravity_selector() -> void:
+	if not is_play_active() or int(inventory.get(&"gravity", 0)) <= 0:
+		return
+	item_panel.hide()
+	_set_help_mode(false)
+	gravity_current_label.text = "CURRENT: " + _gravity_direction_symbol(player.call("get_gravity_direction") as Vector2)
+	gravity_panel.show()
+	get_tree().paused = true
+
+
+func _gravity_direction_for_key(event: InputEventKey) -> Vector2:
+	var keys: PackedInt32Array = PackedInt32Array([event.keycode, event.physical_keycode])
+	if keys.has(KEY_W) or keys.has(KEY_UP):
+		return Vector2.UP
+	if keys.has(KEY_S) or keys.has(KEY_DOWN):
+		return Vector2.DOWN
+	if keys.has(KEY_A) or keys.has(KEY_LEFT):
+		return Vector2.LEFT
+	if keys.has(KEY_D) or keys.has(KEY_RIGHT):
+		return Vector2.RIGHT
+	return Vector2.ZERO
+
+
+func _apply_gravity_selection(direction: Vector2) -> void:
+	if not gravity_panel.visible or int(inventory.get(&"gravity", 0)) <= 0:
+		return
+	player.call("set_gravity_direction", direction)
+	_consume_inventory_item(&"gravity")
+	gravity_panel.hide()
+	get_tree().paused = false
+	item_message.text = "중력을 %s 방향으로 변경했습니다." % _gravity_direction_name(direction)
+	_update_context_panel()
+
+
+func _cancel_gravity_selection() -> void:
+	gravity_panel.hide()
+	get_tree().paused = false
+
+
+func _gravity_direction_name(direction: Vector2) -> String:
+	if direction.is_equal_approx(Vector2.UP):
+		return "UP"
+	if direction.is_equal_approx(Vector2.LEFT):
+		return "LEFT"
+	if direction.is_equal_approx(Vector2.RIGHT):
+		return "RIGHT"
+	return "DOWN"
+
+
 func _open_item_targets(item_id: StringName) -> void:
 	if not is_play_active() or int(inventory.get(item_id, 0)) <= 0:
 		return
+	_set_help_mode(false)
 	for child: Node in item_targets.get_children():
 		item_targets.remove_child(child)
 		child.queue_free()
@@ -1628,22 +2297,31 @@ func use_math_item(item_id: StringName, graph_index: int) -> void:
 		return
 	if graph_index < 0 or graph_index >= graphs.size():
 		return
-	var derivative: MathDerivative = MathDerivative.new()
 	var formula: String = ""
+	var transform_error: String = ""
 	match item_id:
 		&"differentiate":
+			var derivative: MathDerivative = MathDerivative.new()
 			formula = derivative.differentiate(graphs[graph_index].formula)
+			transform_error = derivative.last_error
+		&"integrate":
+			var integration: RefCounted = MATH_INTEGRATION.new()
+			formula = integration.integrate(graphs[graph_index].formula)
+			transform_error = integration.last_error
 		_:
 			item_message.text = "아직 구현되지 않은 아이템입니다."
 			return
 	if formula.is_empty():
-		item_message.text = "사용 실패: " + derivative.last_error
+		item_message.text = "사용 실패: " + transform_error
 		item_panel.hide()
 		return
-	var restriction_error: String = current_stage.data.validate_formula(formula)
+	var restriction_error: String = current_stage.data.validate_transformed_formula(formula)
 	if not restriction_error.is_empty():
 		item_message.text = "사용 실패: " + restriction_error
 		item_panel.hide()
+		return
+	if item_id == &"integrate":
+		_open_integration_constant(graph_index, formula)
 		return
 	item_use_pending = true
 	# Do not rebuild StaticBody2D shapes while a physics query is being flushed.
@@ -1663,11 +2341,10 @@ func _commit_math_item(item_id: StringName, graph_index: int, formula: String, s
 		item_use_pending = false
 		return
 	graph.activate_collision()
-	inventory[item_id] = int(inventory[item_id]) - 1
+	_consume_inventory_item(item_id)
 	item_use_pending = false
 	item_panel.hide()
 	refresh_graph_list()
-	_refresh_inventory()
 	item_message.text = "%s 적용 완료: y = %s" % [graph.graph_name, formula]
 
 
@@ -1679,38 +2356,157 @@ func create_clear_ui() -> void:
 	clear_overlay = ColorRect.new()
 	clear_overlay.name = "StageClear"
 	clear_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	clear_overlay.color = Color(0.0, 0.0, 0.0, 0.68)
+	clear_overlay.color = Color(0.012, 0.027, 0.037, 0.84)
 	clear_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	clear_overlay.theme = UI_THEME
 	add_child(clear_overlay)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	clear_overlay.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(530.0, 390.0)
+	panel.custom_minimum_size = Vector2(560.0, 470.0)
 	panel.add_theme_stylebox_override("panel", make_panel_style(0.98))
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
 	var title: Label = Label.new()
-	title.text = "STAGE CLEAR"
+	title.text = "CLEAR"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.modulate = Color(0.4, 1.0, 0.65)
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 	box.add_child(title)
+	var subtitle: Label = Label.new()
+	subtitle.text = "STAGE COMPLETE"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 14)
+	subtitle.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
+	box.add_child(subtitle)
+	var stats_panel: PanelContainer = PanelContainer.new()
+	stats_panel.custom_minimum_size = Vector2(410.0, 210.0)
+	stats_panel.add_theme_stylebox_override("panel", make_panel_style(0.72))
+	box.add_child(stats_panel)
 	clear_details = Label.new()
 	clear_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clear_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clear_details.add_theme_font_size_override("font_size", 20)
-	box.add_child(clear_details)
+	clear_details.add_theme_color_override("font_color", Color(0.88, 0.95, 0.96))
+	clear_details.add_theme_constant_override("line_spacing", 4)
+	stats_panel.add_child(clear_details)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
 	box.add_child(row)
 	var retry: Button = Button.new()
-	retry.text = "재도전 (그래프 유지)"
+	retry.text = "RETRY"
+	retry.custom_minimum_size = Vector2(120.0, 46.0)
 	retry.pressed.connect(_on_retry_pressed)
 	row.add_child(retry)
 	next_button = Button.new()
-	next_button.text = "다음 스테이지"
+	next_button.text = "NEXT STAGE"
+	next_button.custom_minimum_size = Vector2(160.0, 46.0)
+	style_primary_button(next_button)
 	next_button.pressed.connect(_on_next_pressed)
 	row.add_child(next_button)
+	var stage_select_button: Button = Button.new()
+	stage_select_button.text = "STAGE SELECT"
+	stage_select_button.custom_minimum_size = Vector2(160.0, 46.0)
+	stage_select_button.pressed.connect(_on_stage_select_pressed)
+	row.add_child(stage_select_button)
 	clear_overlay.hide()
+
+
+# ==========================================
+# Pause / current stage exit
+# ==========================================
+
+func create_pause_ui() -> void:
+	pause_overlay = ColorRect.new()
+	pause_overlay.name = "PauseMenu"
+	pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.color = Color(0.012, 0.027, 0.037, 0.84)
+	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_overlay.theme = UI_THEME
+	pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(pause_overlay)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_overlay.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(390.0, 360.0)
+	panel.add_theme_stylebox_override("panel", make_panel_style(0.98))
+	center.add_child(panel)
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+
+	var title: Label = Label.new()
+	title.text = "PAUSED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	box.add_child(title)
+
+	var resume_button: Button = Button.new()
+	resume_button.text = "RESUME"
+	resume_button.custom_minimum_size = Vector2(260.0, 48.0)
+	style_primary_button(resume_button)
+	resume_button.pressed.connect(_close_pause)
+	box.add_child(resume_button)
+
+	var restart_button: Button = Button.new()
+	restart_button.text = "RESTART"
+	restart_button.custom_minimum_size = Vector2(260.0, 48.0)
+	restart_button.pressed.connect(_restart_current_stage_from_pause)
+	box.add_child(restart_button)
+
+	var stage_select_button: Button = Button.new()
+	stage_select_button.text = "STAGE SELECT"
+	stage_select_button.custom_minimum_size = Vector2(260.0, 48.0)
+	stage_select_button.pressed.connect(_leave_for_stage_select)
+	box.add_child(stage_select_button)
+
+	pause_overlay.hide()
+
+
+func _toggle_pause() -> void:
+	if pause_overlay == null or transition_pending or clear_overlay.visible:
+		return
+	if integration_panel.visible:
+		_cancel_integration_preview()
+		return
+	if gravity_panel.visible:
+		_cancel_gravity_selection()
+		return
+	if get_tree().paused:
+		_close_pause()
+	else:
+		pause_overlay.show()
+		get_tree().paused = true
+
+
+func _close_pause() -> void:
+	get_tree().paused = false
+	pause_overlay.hide()
+
+
+func _restart_current_stage_from_pause() -> void:
+	_close_pause()
+	if current_stage == null:
+		return
+	_set_player_gameplay_enabled(false)
+	current_stage.set_gameplay_enabled(false)
+	game_started = false
+	stage_cleared = false
+	transition_pending = false
+	load_stage(current_stage_index)
+
+
+func _leave_for_stage_select() -> void:
+	_close_pause()
+	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)

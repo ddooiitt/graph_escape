@@ -13,9 +13,33 @@ extends Resource
 @export var graph_origin: Vector2 = Vector2(120.0, 560.0)
 @export var graph_x_min: float = 0.0
 @export var graph_x_max: float = 20.0
+@export var graph_y_min: float = -1.0
+@export var graph_y_max: float = 9.0
 @export var pixels_per_unit: float = 50.0
 @export var spawn_position: Vector2 = Vector2(80.0, 545.0)
+@export var spawn_uses_math_coordinates: bool = false
+@export var spawn_math_position: Vector2 = Vector2.ZERO
 @export var fall_death_y: float = 680.0
+@export var play_bounds: Rect2 = Rect2(-120.0, -220.0, 1840.0, 900.0)
+@export var default_gravity_direction: Vector2 = Vector2.DOWN
+
+
+func math_to_stage_position(math_position: Vector2) -> Vector2:
+	return graph_origin + Vector2(
+		math_position.x * pixels_per_unit,
+		-math_position.y * pixels_per_unit
+	)
+
+
+func stage_to_math_position(stage_position: Vector2) -> Vector2:
+	if pixels_per_unit <= 0.0:
+		return Vector2.ZERO
+	var relative: Vector2 = stage_position - graph_origin
+	return Vector2(relative.x / pixels_per_unit, -relative.y / pixels_per_unit)
+
+
+func get_spawn_position() -> Vector2:
+	return math_to_stage_position(spawn_math_position) if spawn_uses_math_coordinates else spawn_position
 
 
 func validate_formula(source: String) -> String:
@@ -30,6 +54,13 @@ func validate_formula(source: String) -> String:
 			var operator: String = item.text.trim_prefix("u")
 			if not allowed_operators.has(operator):
 				return "이 스테이지에서는 %s 연산자를 사용할 수 없습니다." % operator
+	return ""
+
+
+func validate_transformed_formula(source: String) -> String:
+	var parser: MathFormula = MathFormula.new()
+	if not parser.compile(source):
+		return parser.last_error
 	return ""
 
 

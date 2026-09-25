@@ -13,8 +13,13 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, 18.0, Color(0.65, 0.4, 1.0))
-	draw_arc(Vector2.ZERO, 18.0, 0.0, TAU, 32, Color(0.9, 0.8, 1.0), 2.0)
+	var item_color: Color = Color(0.65, 0.4, 1.0)
+	if item_id == &"integrate":
+		item_color = Color(0.18, 0.85, 0.83)
+	elif item_id == &"gravity":
+		item_color = Color(1.0, 0.58, 0.18)
+	draw_circle(Vector2.ZERO, 18.0, item_color)
+	draw_arc(Vector2.ZERO, 18.0, 0.0, TAU, 32, item_color.lightened(0.3), 2.0)
 	draw_string(ThemeDB.fallback_font, Vector2(-15.0, 5.0), display_text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color.WHITE)
 

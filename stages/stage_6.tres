@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 6 · 절댓값과 제곱근"
+hint = "NEW MECHANIC · abs(x)와 sqrt(x)의 서로 다른 모양을 이용해 코인 경로를 설계하세요."
+max_graph_count = 2
+recommended_graph_count = 2
+allowed_functions = PackedStringArray("abs", "sqrt")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
+allowed_items = PackedStringArray()
+

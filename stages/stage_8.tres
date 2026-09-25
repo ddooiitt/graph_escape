@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 8 · 그래프 구간"
+hint = "NEW MECHANIC · X RANGE를 켜고 짧은 Graph 세 개의 구간을 나누어 코인 경로를 연결하세요."
+max_graph_count = 3
+recommended_graph_count = 3
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+domain_unlocked = true
+

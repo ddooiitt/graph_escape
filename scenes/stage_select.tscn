@@ -1,0 +1,381 @@
+[gd_scene format=3 uid="uid://bkxh7c18xo1jb"]
+
+[ext_resource type="Script" uid="uid://lhj20ph0vqqm" path="res://scripts/stage_select.gd" id="1_stage_select"]
+[ext_resource type="Theme" uid="uid://t2yvpdfacdgp" path="res://ui_theme.tres" id="2_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stage_normal"]
+content_margin_left = 22.0
+content_margin_top = 18.0
+content_margin_right = 22.0
+content_margin_bottom = 18.0
+bg_color = Color(0.043, 0.094, 0.125, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.18, 0.68, 0.7, 0.75)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stage_pressed"]
+content_margin_left = 22.0
+content_margin_top = 19.0
+content_margin_right = 22.0
+content_margin_bottom = 17.0
+bg_color = Color(0.055, 0.34, 0.355, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.18, 0.85, 0.83, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stage_hover"]
+content_margin_left = 22.0
+content_margin_top = 18.0
+content_margin_right = 22.0
+content_margin_bottom = 18.0
+bg_color = Color(0.059, 0.184, 0.216, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.18, 0.85, 0.83, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stage_disabled"]
+content_margin_left = 22.0
+content_margin_top = 18.0
+content_margin_right = 22.0
+content_margin_bottom = 18.0
+bg_color = Color(0.039, 0.063, 0.078, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.16, 0.23, 0.27, 0.75)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_focus"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.55, 1, 0.97, 0.9)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="StageSelect" type="Control" unique_id=1669418753]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_stage_select")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1841169285]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.031, 0.067, 0.09, 1)
+
+[node name="HorizontalAxis" type="ColorRect" parent="Background" unique_id=1947979875]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 359.0
+offset_bottom = 360.0
+grow_horizontal = 2
+mouse_filter = 2
+color = Color(0.18, 0.55, 0.59, 0.09)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=934892035]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = 24.0
+offset_right = -28.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Menu" type="VBoxContainer" parent="CenterContainer" unique_id=1836353109]
+custom_minimum_size = Vector2(720, 0)
+layout_mode = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="Eyebrow" type="Label" parent="CenterContainer/Menu" unique_id=2031255105]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.85, 0.83, 0.9)
+theme_override_font_sizes/font_size = 14
+text = "CHOOSE YOUR CHALLENGE"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="CenterContainer/Menu" unique_id=366740894]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.98, 0.99, 1)
+theme_override_font_sizes/font_size = 48
+text = "STAGE SELECT"
+horizontal_alignment = 1
+
+[node name="StageGrid" type="GridContainer" parent="CenterContainer/Menu" unique_id=1226560230]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 4
+
+[node name="Stage1Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1554012685]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 1"
+
+[node name="Stage2Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1624304706]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 2"
+
+[node name="Stage3Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1992842247]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 3"
+
+[node name="Stage4Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=997532595]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 4"
+
+[node name="Stage5Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1467202366]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 5"
+
+[node name="Stage6Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1150576627]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 6"
+
+[node name="Stage7Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=610776686]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 7"
+
+[node name="Stage8Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=2512336]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 8"
+
+[node name="Stage9Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=685217372]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 9"
+
+[node name="Stage10Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=671076192]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 10"
+
+[node name="Stage11Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=1608797271]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 11"
+
+[node name="Stage12Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=988086832]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 12"
+
+[node name="Stage13Button" type="Button" parent="CenterContainer/Menu/StageGrid" unique_id=125374243]
+custom_minimum_size = Vector2(170, 76)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.85, 0.97, 0.98, 1)
+theme_override_colors/font_pressed_color = Color(0.95, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.31, 0.39, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_stage_normal")
+theme_override_styles/pressed = SubResource("StyleBox_stage_pressed")
+theme_override_styles/hover = SubResource("StyleBox_stage_hover")
+theme_override_styles/disabled = SubResource("StyleBox_stage_disabled")
+theme_override_styles/focus = SubResource("StyleBox_focus")
+text = "STAGE 13"
+
+[node name="BackContainer" type="CenterContainer" parent="CenterContainer/Menu" unique_id=1198184732]
+layout_mode = 2
+
+[node name="BackButton" type="Button" parent="CenterContainer/Menu/BackContainer" unique_id=44410971]
+custom_minimum_size = Vector2(210, 52)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 17
+text = "BACK"
+
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage1Button" to="." method="_on_stage_1_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage2Button" to="." method="_on_stage_2_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage3Button" to="." method="_on_stage_3_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage4Button" to="." method="_on_stage_4_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage5Button" to="." method="_on_stage_5_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage6Button" to="." method="_on_stage_6_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage7Button" to="." method="_on_stage_7_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage8Button" to="." method="_on_stage_8_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage9Button" to="." method="_on_stage_9_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage10Button" to="." method="_on_stage_10_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage11Button" to="." method="_on_stage_11_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage12Button" to="." method="_on_stage_12_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage13Button" to="." method="_on_stage_13_button_pressed"]
+[connection signal="pressed" from="CenterContainer/Menu/BackContainer/BackButton" to="." method="_on_back_button_pressed"]

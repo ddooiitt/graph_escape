@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 12 · 최종 혼합 퍼즐"
+hint = "FINAL · Graph 세 개의 Domain과 미분/적분 중 필요한 변형을 선택해 코인과 이동 위험물을 함께 고려하세요."
+max_graph_count = 3
+recommended_graph_count = 3
+allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")
+allowed_items = PackedStringArray("differentiate", "integrate")
+domain_unlocked = true
+

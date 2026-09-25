@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 10 · 적분"
+hint = "NEW MECHANIC · 0.05x를 만든 뒤 ∫ 아이템을 사용하세요. C를 조절해 코인과 출구 높이에 맞추세요."
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray("sin", "cos", "exp")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
+allowed_items = PackedStringArray("integrate")
+graph_x_max = 12.0
+

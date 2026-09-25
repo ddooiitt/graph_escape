@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://blhsxnfk4dc5c"]
+
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 13 · 중력 전환 실험실"
+hint = "음수 X에서 시작해 Domain과 미분/적분을 활용하세요. 주황색 G를 얻은 뒤 중력을 바꿔 천장 구역의 출구에 도달하세요."
+recommended_graph_count = 2
+allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
+allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")
+allowed_items = PackedStringArray("differentiate", "integrate", "gravity")
+domain_unlocked = true
+graph_origin = Vector2(360, 570)
+graph_x_min = -6.0
+graph_x_max = 22.0
+graph_y_min = -2.0
+spawn_uses_math_coordinates = true
+spawn_math_position = Vector2(-5.1, 0.3)
+play_bounds = Rect2(20, 105, 1530, 575)

@@ -14,6 +14,9 @@ extends Node2D
 # 나중에 플레이어가 직접 설정하도록 해금
 @export var x_min: float = 0.0
 @export var x_max: float = 18.0
+@export var domain_enabled: bool = false
+@export var domain_min: float = 0.0
+@export var domain_max: float = 18.0
 
 @export var pixels_per_unit: float = 50.0
 @export var sample_step: float = 0.1
@@ -96,6 +99,28 @@ func get_formula_error() -> String:
 	return last_formula_error
 
 
+func set_domain(enabled: bool, minimum: float, maximum: float) -> bool:
+	if enabled:
+		if not is_finite(minimum) or not is_finite(maximum) or minimum >= maximum:
+			return false
+		if minimum < x_min or maximum > x_max:
+			return false
+	domain_enabled = enabled
+	domain_min = minimum
+	domain_max = maximum
+	if is_node_ready():
+		build_graph()
+	return true
+
+
+func get_effective_x_min() -> float:
+	return domain_min if domain_enabled else x_min
+
+
+func get_effective_x_max() -> float:
+	return domain_max if domain_enabled else x_max
+
+
 # ==========================================
 # x → y
 # ==========================================
@@ -126,7 +151,9 @@ func math_to_local(
 func build_graph() -> void:
 	clear_graph()
 
-	var graph_range: float = x_max - x_min
+	var sample_min: float = get_effective_x_min()
+	var sample_max: float = get_effective_x_max()
+	var graph_range: float = sample_max - sample_min
 
 	if graph_range <= 0.0:
 		return
@@ -149,12 +176,12 @@ func build_graph() -> void:
 
 	for i in range(step_count + 1):
 		var x: float = (
-			x_min
+			sample_min
 			+ float(i) * sample_step
 		)
 
-		if x > x_max:
-			x = x_max
+		if x > sample_max:
+			x = sample_max
 
 
 		var y: float = calculate_y(x)
@@ -334,6 +361,8 @@ func update_label(
 		+ " | y = "
 		+ formula
 	)
+	if domain_enabled:
+		graph_label.text += " | x ∈ [%s, %s]" % [_number_text(domain_min), _number_text(domain_max)]
 
 
 	var middle_index: int = (
@@ -351,11 +380,16 @@ func update_label(
 
 
 func update_label_from_current_formula() -> void:
-	graph_label.text = (
-		graph_name
-		+ " | y = "
-		+ formula
-	)
+	graph_label.text = graph_name + " | y = " + formula
+	if domain_enabled:
+		graph_label.text += " | x ∈ [%s, %s]" % [_number_text(domain_min), _number_text(domain_max)]
+
+
+func _number_text(value: float) -> String:
+	var text: String = "%.4f" % value
+	while text.ends_with("0"):
+		text = text.left(-1)
+	return text.trim_suffix(".")
 
 
 # ==========================================

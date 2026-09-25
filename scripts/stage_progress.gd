@@ -1,0 +1,106 @@
+extends RefCounted
+
+const STAGE_COUNT: int = 13
+const SAVE_PATH: String = "user://stage_progress.cfg"
+const SAVE_SECTION: String = "progress"
+
+
+static func load_progress(save_path: String = SAVE_PATH) -> Dictionary:
+	var highest_unlocked_stage: int = 0
+	var cleared_stages: PackedInt32Array = PackedInt32Array()
+	var best_coins_by_stage: PackedInt32Array = _empty_records()
+	var best_score_by_stage: PackedInt32Array = _empty_records()
+	var coin_totals_by_stage: PackedInt32Array = _empty_records()
+	var config: ConfigFile = ConfigFile.new()
+	var load_error: Error = config.load(save_path)
+
+	if load_error == OK:
+		highest_unlocked_stage = clampi(
+			int(config.get_value(SAVE_SECTION, "highest_unlocked_stage", 0)),
+			0,
+			STAGE_COUNT - 1
+		)
+		var stored_cleared: Variant = config.get_value(
+			SAVE_SECTION,
+			"cleared_stages",
+			PackedInt32Array()
+		)
+		if stored_cleared is PackedInt32Array:
+			for stage_index: int in stored_cleared:
+				if stage_index >= 0 and stage_index < STAGE_COUNT and not cleared_stages.has(stage_index):
+					cleared_stages.append(stage_index)
+		best_coins_by_stage = _load_records(config.get_value(
+			SAVE_SECTION, "best_coins_by_stage", PackedInt32Array()))
+		best_score_by_stage = _load_records(config.get_value(
+			SAVE_SECTION, "best_score_by_stage", PackedInt32Array()))
+		coin_totals_by_stage = _load_records(config.get_value(
+			SAVE_SECTION, "coin_totals_by_stage", PackedInt32Array()))
+	elif load_error != ERR_FILE_NOT_FOUND:
+		push_warning("Stage progress could not be loaded: %s" % error_string(load_error))
+
+	return {
+		"highest_unlocked_stage": highest_unlocked_stage,
+		"cleared_stages": cleared_stages,
+		"best_coins_by_stage": best_coins_by_stage,
+		"best_score_by_stage": best_score_by_stage,
+		"coin_totals_by_stage": coin_totals_by_stage,
+	}
+
+
+static func mark_stage_cleared(
+	stage_index: int,
+	coin_count: int = -1,
+	coin_total: int = -1,
+	score: int = -1,
+	save_path: String = SAVE_PATH
+) -> Error:
+	if stage_index < 0 or stage_index >= STAGE_COUNT:
+		return ERR_INVALID_PARAMETER
+
+	var progress: Dictionary = load_progress(save_path)
+	var highest_unlocked_stage: int = int(progress["highest_unlocked_stage"])
+	var cleared_stages: PackedInt32Array = progress["cleared_stages"] as PackedInt32Array
+	var best_coins_by_stage: PackedInt32Array = progress["best_coins_by_stage"] as PackedInt32Array
+	var best_score_by_stage: PackedInt32Array = progress["best_score_by_stage"] as PackedInt32Array
+	var coin_totals_by_stage: PackedInt32Array = progress["coin_totals_by_stage"] as PackedInt32Array
+
+	if not cleared_stages.has(stage_index):
+		cleared_stages.append(stage_index)
+		cleared_stages.sort()
+
+	if stage_index + 1 < STAGE_COUNT:
+		highest_unlocked_stage = maxi(highest_unlocked_stage, stage_index + 1)
+	if coin_count >= 0:
+		best_coins_by_stage[stage_index] = maxi(best_coins_by_stage[stage_index], coin_count)
+	if score >= 0:
+		best_score_by_stage[stage_index] = maxi(best_score_by_stage[stage_index], score)
+	if coin_total >= 0:
+		coin_totals_by_stage[stage_index] = maxi(coin_totals_by_stage[stage_index], coin_total)
+
+	var config: ConfigFile = ConfigFile.new()
+	config.set_value(SAVE_SECTION, "highest_unlocked_stage", highest_unlocked_stage)
+	config.set_value(SAVE_SECTION, "cleared_stages", cleared_stages)
+	config.set_value(SAVE_SECTION, "best_coins_by_stage", best_coins_by_stage)
+	config.set_value(SAVE_SECTION, "best_score_by_stage", best_score_by_stage)
+	config.set_value(SAVE_SECTION, "coin_totals_by_stage", coin_totals_by_stage)
+	return config.save(save_path)
+
+
+static func _empty_records() -> PackedInt32Array:
+	var records: PackedInt32Array = PackedInt32Array()
+	records.resize(STAGE_COUNT)
+	records.fill(0)
+	return records
+
+
+static func _load_records(stored: Variant) -> PackedInt32Array:
+	var records: PackedInt32Array = _empty_records()
+	if stored is PackedInt32Array:
+		var packed: PackedInt32Array = stored as PackedInt32Array
+		for index: int in range(mini(packed.size(), STAGE_COUNT)):
+			records[index] = maxi(0, packed[index])
+	elif stored is Array:
+		var values: Array = stored as Array
+		for index: int in range(mini(values.size(), STAGE_COUNT)):
+			records[index] = maxi(0, int(values[index]))
+	return records

@@ -1,0 +1,82 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="Resource" path="res://stages/stage_13.tres" id="Data"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
+[ext_resource type="PackedScene" path="res://scenes/moving_hazard.tscn" id="Moving"]
+[ext_resource type="PackedScene" path="res://scenes/hazard.tscn" id="Hazard"]
+[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+
+[sub_resource type="RectangleShape2D" id="StartShape"]
+size = Vector2(190, 40)
+
+[sub_resource type="RectangleShape2D" id="CeilingShape"]
+size = Vector2(620, 30)
+
+[node name="Stage13" type="Node2D"]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="StartGround" type="StaticBody2D" parent="."]
+position = Vector2(105, 590)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StartGround"]
+shape = SubResource("StartShape")
+[node name="Polygon2D" type="Polygon2D" parent="StartGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-95, -20, 95, -20, 95, 20, -95, 20)
+
+[node name="GravityCeiling" type="StaticBody2D" parent="."]
+position = Vector2(1150, 190)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GravityCeiling"]
+shape = SubResource("CeilingShape")
+[node name="Polygon2D" type="Polygon2D" parent="GravityCeiling"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-310, -15, 310, -15, 310, 15, -310, 15)
+
+[node name="Coins" type="Node2D" parent="."]
+[node name="CoinNegativeXY" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(260, 620)
+[node name="CoinDomain" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(430, 515)
+[node name="CoinCalculus" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(610, 500)
+[node name="CoinGravityEntry" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(825, 500)
+[node name="CoinCeiling1" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(940, 240)
+[node name="CoinCeiling2" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1190, 240)
+[node name="CoinOptional" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1080, 330)
+
+[node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
+position = Vector2(285, 535)
+
+[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
+position = Vector2(515, 535)
+item_id = &"integrate"
+display_text = "∫"
+
+[node name="GravityItem" parent="." instance=ExtResource("Item")]
+position = Vector2(780, 535)
+item_id = &"gravity"
+display_text = "G"
+
+[node name="RouteHazard" parent="." instance=ExtResource("Hazard")]
+position = Vector2(665, 555)
+scale = Vector2(0.65, 0.75)
+
+[node name="MovingHazardVertical" parent="." instance=ExtResource("Moving")]
+position = Vector2(850, 470)
+movement_axis = 1
+travel_distance = -210.0
+move_speed = 62.0
+
+[node name="MovingHazardCeiling" parent="." instance=ExtResource("Moving")]
+position = Vector2(980, 245)
+travel_distance = 260.0
+move_speed = 72.0
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(1415, 240)
