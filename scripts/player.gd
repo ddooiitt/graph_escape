@@ -27,6 +27,7 @@ const STEEP_CONTROL_SPEED: float = 60.0
 
 @export var fall_death_y: float = 720.0
 @export var play_bounds: Rect2 = Rect2(-120.0, -220.0, 1840.0, 940.0)
+var death_margin_pixels: float = 150.0
 
 
 # ==========================================
@@ -52,6 +53,7 @@ var steep_slide_direction: Vector2 = Vector2.ZERO
 var steep_surface_normal: Vector2 = Vector2.UP
 var gravity_direction: Vector2 = Vector2.DOWN
 var gravity_strength: float = 980.0
+var wedged_support: bool = false
 
 
 func _ready() -> void:
@@ -92,6 +94,9 @@ func _physics_process(delta: float) -> void:
 		"move_left",
 		"move_right"
 	)
+	if absf(gravity_direction.x) > 0.5:
+		# Sideways gravity: Up/Down follow the vertical floor; A/D stay available.
+		direction = clampf(Input.get_axis("ui_up", "ui_down") + Input.get_axis("move_left", "move_right"), -1.0, 1.0)
 
 	_apply_horizontal_movement(
 		direction,
@@ -100,12 +105,19 @@ func _physics_process(delta: float) -> void:
 
 	# 점프
 	if (
-		Input.is_action_just_pressed("jump")
-		and is_on_floor()
+		(Input.is_action_just_pressed("jump") or (absf(gravity_direction.y) > 0.5 and Input.is_action_just_pressed("ui_up")))
+		and (is_on_floor() or wedged_support)
 	):
-		velocity += up_direction * JUMP_SPEED
+		if wedged_support and not is_on_floor():
+			# A blocked body can retain accumulated fall/slide velocity despite no motion.
+			# Rescue must launch at the existing jump speed, not merely subtract from it.
+			velocity = up_direction * JUMP_SPEED
+		else:
+			velocity += up_direction * JUMP_SPEED
+		wedged_support = false
 
 	move_and_slide()
+	wedged_support = _has_wedged_support()
 
 	detect_steep_surface()
 	update_visual_rotation(delta)
@@ -118,6 +130,7 @@ func _physics_process(delta: float) -> void:
 func set_gameplay_enabled(enabled: bool) -> void:
 	gameplay_enabled = enabled
 	velocity = Vector2.ZERO
+	wedged_support = false
 	player_shape.set_deferred("disabled", not enabled)
 	set_deferred("collision_layer", 1 if enabled else 0)
 	set_deferred("collision_mask", 1 if enabled else 0)
@@ -149,6 +162,7 @@ func _expanded_play_bounds() -> Rect2:
 	if player_shape != null and player_shape.shape is RectangleShape2D:
 		var rectangle: RectangleShape2D = player_shape.shape as RectangleShape2D
 		half_extents = rectangle.size * 0.5
+	half_extents += Vector2.ONE * maxf(0.0, death_margin_pixels)
 	return Rect2(
 		play_bounds.position - half_extents,
 		play_bounds.size + half_extents * 2.0
@@ -170,6 +184,7 @@ func die() -> void:
 
 func _reset_movement_state() -> void:
 	velocity = Vector2.ZERO
+	wedged_support = false
 
 	steep_sliding = false
 	steep_slide_direction = Vector2.ZERO
@@ -233,6 +248,24 @@ func detect_steep_surface() -> void:
 
 		steep_slide_direction = gravity_direction.slide(normal).normalized()
 		return
+
+
+func _has_wedged_support() -> bool:
+	# Only current move_and_slide contacts may rescue a blocked player.
+	# Opposing vertical walls have no upward support and cannot grant wall jumps.
+	if velocity.dot(up_direction) > 0.5:
+		return false
+	var side: Vector2 = up_direction.orthogonal()
+	var normals: Array[Vector2] = []
+	for index: int in range(get_slide_collision_count()):
+		var normal: Vector2 = get_slide_collision(index).get_normal()
+		if normal.dot(up_direction) <= 0.05 or absf(normal.dot(side)) < 0.25:
+			continue
+		for other: Vector2 in normals:
+			if normal.dot(side) * other.dot(side) < -0.0625 and normal.dot(other) < 0.5:
+				return true
+		normals.append(normal)
+	return false
 
 
 # ==========================================

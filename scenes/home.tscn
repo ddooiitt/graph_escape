@@ -1,55 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/home.gd" id="1_home"]
-[ext_resource type="Theme" path="res://ui_theme.tres" id="2_theme"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_primary_normal"]
-content_margin_left = 64.0
-content_margin_top = 16.0
-content_margin_right = 64.0
-content_margin_bottom = 16.0
-bg_color = Color(0.18, 0.85, 0.83, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.43, 1, 0.97, 0.85)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_primary_hover"]
-content_margin_left = 64.0
-content_margin_top = 16.0
-content_margin_right = 64.0
-content_margin_bottom = 16.0
-bg_color = Color(0.27, 0.94, 0.91, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.68, 1, 0.98, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_primary_pressed"]
-content_margin_left = 64.0
-content_margin_top = 17.0
-content_margin_right = 64.0
-content_margin_bottom = 15.0
-bg_color = Color(0.11, 0.65, 0.65, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.18, 0.85, 0.83, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+[ext_resource type="Theme" path="res://themes/home_theme.tres" id="2_theme"]
+[ext_resource type="FontFile" path="res://assets/ui/kenney_ui/Font/Kenney Future.ttf" id="3_title"]
+[ext_resource type="Script" path="res://scripts/home_graph_art.gd" id="4_art"]
 
 [node name="Home" type="Control"]
 layout_mode = 3
@@ -69,100 +23,97 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.031, 0.067, 0.09, 1)
+color = Color(0.043, 0.078, 0.125, 1)
 
-[node name="HorizontalAxis" type="ColorRect" parent="Background"]
+[node name="Brand" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = 10
+offset_left = 96.0
+offset_top = 52.0
+offset_right = 600.0
+offset_bottom = 84.0
+theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
+theme_override_font_sizes/font_size = 14
+text = "G / E     •     A MATHEMATICAL PLATFORM PUZZLE"
+
+[node name="TopRule" type="ColorRect" parent="."]
+layout_mode = 1
 anchor_right = 1.0
-offset_top = 359.0
-offset_bottom = 360.0
-grow_horizontal = 2
+offset_left = 96.0
+offset_top = 112.0
+offset_right = -96.0
+offset_bottom = 113.0
 mouse_filter = 2
-color = Color(0.18, 0.55, 0.59, 0.12)
-
-[node name="VerticalAxis" type="ColorRect" parent="Background"]
-layout_mode = 1
-anchors_preset = 6
-anchor_left = 0.5
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -0.5
-offset_right = 0.5
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.18, 0.55, 0.59, 0.12)
-
-[node name="FormulaMark" type="Label" parent="Background"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -190.0
-offset_top = 40.0
-offset_right = -42.0
-offset_bottom = 77.0
-grow_horizontal = 0
-theme_override_colors/font_color = Color(0.31, 0.66, 0.69, 0.17)
-theme_override_font_sizes/font_size = 24
-text = "y = f(x)"
-horizontal_alignment = 2
+color = Color(0.18, 0.28, 0.36, 1)
 
 [node name="CenterContainer" type="CenterContainer" parent="."]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-grow_horizontal = 2
+offset_left = 96.0
+offset_top = 140.0
+offset_right = -40.0
+offset_bottom = -120.0
 grow_vertical = 2
 
 [node name="Menu" type="VBoxContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(580, 0)
 layout_mode = 2
-theme_override_constants/separation = 18
-alignment = 1
-
-[node name="Eyebrow" type="Label" parent="CenterContainer/Menu"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.18, 0.85, 0.83, 0.9)
-theme_override_font_sizes/font_size = 15
-text = "MATHEMATICAL PLATFORM PUZZLE"
-horizontal_alignment = 1
+theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="CenterContainer/Menu"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.93, 0.98, 0.99, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.32)
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 3
-theme_override_font_sizes/font_size = 64
-text = "GRAPH ESCAPE"
-horizontal_alignment = 1
-
-[node name="Subtitle" type="Label" parent="CenterContainer/Menu"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.61, 0.67, 1)
-theme_override_font_sizes/font_size = 18
-text = "DRAW THE PATH. SOLVE THE ESCAPE."
-horizontal_alignment = 1
+theme_override_fonts/font = ExtResource("3_title")
+theme_override_font_sizes/font_size = 76
+text = "GRAPH
+ESCAPE"
 
 [node name="Spacer" type="Control" parent="CenterContainer/Menu"]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
+mouse_filter = 2
 
 [node name="StartButton" type="Button" parent="CenterContainer/Menu"]
-custom_minimum_size = Vector2(0, 66)
+custom_minimum_size = Vector2(580, 76)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.025, 0.106, 0.122, 1)
-theme_override_colors/font_hover_color = Color(0.018, 0.09, 0.106, 1)
-theme_override_colors/font_pressed_color = Color(0.93, 1, 1, 1)
-theme_override_colors/font_focus_color = Color(0.025, 0.106, 0.122, 1)
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("StyleBox_primary_normal")
-theme_override_styles/hover = SubResource("StyleBox_primary_hover")
-theme_override_styles/pressed = SubResource("StyleBox_primary_pressed")
-text = "START"
+theme_type_variation = &"PrimaryButton"
+text = "게임 시작    →"
+
+[node name="GraphPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.53
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = 24.0
+offset_top = -278.0
+offset_right = -120.0
+offset_bottom = 298.0
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="GraphPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="GraphPanel/Content"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Formula" type="Label" parent="GraphPanel/Content/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(0.45, 0.88, 0.8, 1)
+theme_override_font_sizes/font_size = 20
+text = "y = ax²"
+
+[node name="Diagram" type="Control" parent="GraphPanel/Content"]
+custom_minimum_size = Vector2(0, 420)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("4_art")
 
 [connection signal="pressed" from="CenterContainer/Menu/StartButton" to="." method="_on_start_button_pressed"]

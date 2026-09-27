@@ -18,6 +18,14 @@
 
 [node name="Main" type="Node2D" unique_id=1049908049]
 
+[node name="MapHost" type="ColorRect" parent="."]
+z_index = -100
+offset_top = 110.0
+offset_right = 1560.0
+offset_bottom = 680.0
+mouse_filter = 2
+color = Color(0.018, 0.043, 0.058, 1)
+
 [node name="Player" parent="." unique_id=1089474622 instance=ExtResource("Player")]
 position = Vector2(80, 545)
 

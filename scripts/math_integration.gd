@@ -9,6 +9,9 @@ class Term:
 	var is_constant: bool
 	var constant_value: float
 	var is_x: bool
+	var is_affine: bool
+	var affine_a: float = 0.0
+	var affine_b: float = 0.0
 
 	func _init(
 		text: String,
@@ -22,6 +25,9 @@ class Term:
 		is_constant = constant
 		constant_value = number
 		is_x = variable_x
+		is_affine = constant or variable_x
+		affine_a = 1.0 if variable_x else 0.0
+		affine_b = number if constant else 0.0
 
 
 var last_error: String = ""
@@ -60,13 +66,14 @@ func integrate(source: String) -> String:
 					if stack.is_empty():
 						return _unsupported()
 					var argument: Term = stack.pop_back()
-					stack.append(Term.new(
+					var negative: Term = Term.new(
 						"-(%s)" % argument.expression,
 						"-(%s)" % argument.integral,
 						argument.is_constant,
 						-argument.constant_value,
 						false
-					))
+					)
+					stack.append(_affine(negative, argument.is_affine, -argument.affine_a, -argument.affine_b))
 					continue
 				if stack.size() < 2:
 					return _unsupported()
@@ -97,49 +104,69 @@ func _constant_term(text: String, value: float) -> Term:
 
 func _operator(operator: String, left: Term, right: Term) -> Term:
 	var expression: String = "(%s)%s(%s)" % [left.expression, operator, right.expression]
+	if left.is_constant and right.is_constant and operator in ["+", "-", "*", "/", "^"]:
+		var engine: MathFormula = MathFormula.new()
+		var value: float = engine._calculate_operator(operator, left.constant_value, right.constant_value)
+		if not is_finite(value): return _unsupported_term()
+		return _constant_term(_number(value), value)
 	match operator:
 		"+":
-			return Term.new(expression, "(%s)+(%s)" % [left.integral, right.integral])
+			return _affine(Term.new(expression, "(%s)+(%s)" % [left.integral, right.integral]), left.is_affine and right.is_affine, left.affine_a + right.affine_a, left.affine_b + right.affine_b)
 		"-":
-			return Term.new(expression, "(%s)-(%s)" % [left.integral, right.integral])
+			return _affine(Term.new(expression, "(%s)-(%s)" % [left.integral, right.integral]), left.is_affine and right.is_affine, left.affine_a - right.affine_a, left.affine_b - right.affine_b)
 		"*":
 			if left.is_constant and right.is_constant:
 				var value: float = left.constant_value * right.constant_value
 				return _constant_term(_number(value), value)
 			if left.is_constant:
-				return Term.new(expression, _product(left.expression, right.integral))
+				return _affine(Term.new(expression, _product(left.expression, right.integral)), right.is_affine, left.constant_value * right.affine_a, left.constant_value * right.affine_b)
 			if right.is_constant:
-				return Term.new(expression, _product(right.expression, left.integral))
+				return _affine(Term.new(expression, _product(right.expression, left.integral)), left.is_affine, right.constant_value * left.affine_a, right.constant_value * left.affine_b)
 		"/":
 			if not right.is_constant or is_zero_approx(right.constant_value):
 				return _unsupported_term()
 			if left.is_constant:
 				var value: float = left.constant_value / right.constant_value
 				return _constant_term(_number(value), value)
-			return Term.new(expression, "(%s)/(%s)" % [left.integral, right.expression])
+			return _affine(Term.new(expression, "(%s)/(%s)" % [left.integral, right.expression]), left.is_affine, left.affine_a / right.constant_value, left.affine_b / right.constant_value)
 		"^":
 			if not left.is_x or not right.is_constant:
 				return _unsupported_term()
 			var power: float = right.constant_value
 			if not is_finite(power) or is_equal_approx(power, -1.0) or power < -64.0 or power > 64.0:
 				return _unsupported_term()
+			if power == 0.0: return _constant_term("1", 1.0)
+			if power == 1.0: return left
 			var next_power: float = power + 1.0
-			var numerator: String = "x" if is_equal_approx(next_power, 1.0) else "x^%s" % _number(next_power)
+			var numerator: String = "x" if next_power == 1.0 else "x^%s" % _number(next_power)
 			return Term.new(expression, "(%s)/(%s)" % [numerator, _number(next_power)])
 	return _unsupported_term()
 
 
 func _function(function_name: String, argument: Term) -> Term:
-	if not argument.is_x:
+	# Match MathFormula's division safety threshold; never emit an unusable denominator.
+	if not argument.is_affine or is_zero_approx(argument.affine_a) or function_name not in ["sin", "cos", "exp"]:
 		return _unsupported_term()
+	var inner: String = argument.expression
+	var expression: String = "%s(%s)" % [function_name, inner]
+	var integral: String = ""
 	match function_name:
 		"sin":
-			return Term.new("sin(x)", "-cos(x)")
+			integral = "-cos(%s)" % inner
 		"cos":
-			return Term.new("cos(x)", "sin(x)")
+			integral = "sin(%s)" % inner
 		"exp":
-			return Term.new("exp(x)", "exp(x)")
-	return _unsupported_term()
+			integral = expression
+	if argument.affine_a != 1.0:
+		integral = "(%s)/(%s)" % [integral, _number(argument.affine_a)]
+	return Term.new(expression, integral)
+
+
+func _affine(term: Term, enabled: bool, a: float, b: float) -> Term:
+	term.is_affine = enabled and is_finite(a) and is_finite(b)
+	term.affine_a = a
+	term.affine_b = b
+	return term
 
 
 func _product(left: String, right: String) -> String:
@@ -156,7 +183,10 @@ func _number(value: float) -> String:
 	if not is_finite(value):
 		_fail("적분 계수가 계산 가능한 범위를 넘었습니다.")
 		return "0"
-	var text: String = "%.12f" % value
+	var text: String = "%.32f" % value
+	if value != 0.0 and absf((text.to_float() - value) / value) > 0.000000000001:
+		_fail("적분 계수가 너무 작아 정확히 표현할 수 없습니다.")
+		return "0"
 	while text.ends_with("0"):
 		text = text.left(-1)
 	text = text.trim_suffix(".")

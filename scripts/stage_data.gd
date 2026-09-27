@@ -21,6 +21,8 @@ extends Resource
 @export var spawn_math_position: Vector2 = Vector2.ZERO
 @export var fall_death_y: float = 680.0
 @export var play_bounds: Rect2 = Rect2(-120.0, -220.0, 1840.0, 900.0)
+@export var bounds_use_graph_range: bool = false
+@export_range(0.0, 20.0) var death_margin_units: float = 3.0
 @export var default_gravity_direction: Vector2 = Vector2.DOWN
 
 
@@ -40,6 +42,16 @@ func stage_to_math_position(stage_position: Vector2) -> Vector2:
 
 func get_spawn_position() -> Vector2:
 	return math_to_stage_position(spawn_math_position) if spawn_uses_math_coordinates else spawn_position
+
+
+func get_grid_bounds() -> Rect2:
+	var top_left: Vector2 = math_to_stage_position(Vector2(graph_x_min, graph_y_max))
+	var bottom_right: Vector2 = math_to_stage_position(Vector2(graph_x_max, graph_y_min))
+	return Rect2(top_left, bottom_right - top_left)
+
+
+func get_play_bounds() -> Rect2:
+	return get_grid_bounds() if bounds_use_graph_range else play_bounds
 
 
 func validate_formula(source: String) -> String:

@@ -6,7 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
 [ext_resource type="PackedScene" path="res://scenes/moving_hazard.tscn" id="Moving"]
 [ext_resource type="PackedScene" path="res://scenes/hazard.tscn" id="Hazard"]
-[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+[ext_resource type="Script" path="res://scripts/stage_13_world_visual.gd" id="Stage"]
 
 [sub_resource type="RectangleShape2D" id="StartShape"]
 size = Vector2(190, 40)
@@ -28,6 +28,7 @@ polygon = PackedVector2Array(-95, -20, 95, -20, 95, 20, -95, 20)
 
 [node name="GravityCeiling" type="StaticBody2D" parent="."]
 position = Vector2(1150, 190)
+metadata/visual_orientation_degrees = 180
 [node name="CollisionShape2D" type="CollisionShape2D" parent="GravityCeiling"]
 shape = SubResource("CeilingShape")
 [node name="Polygon2D" type="Polygon2D" parent="GravityCeiling"]
@@ -80,3 +81,4 @@ move_speed = 72.0
 
 [node name="Exit" parent="." instance=ExtResource("Exit")]
 position = Vector2(1415, 240)
+metadata/visual_orientation_degrees = 180

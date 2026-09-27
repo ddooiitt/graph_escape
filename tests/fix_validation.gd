@@ -14,11 +14,11 @@ func _run() -> void:
 	_validate_calculus(failures)
 	_validate_gravity_model(failures)
 	_validate_progress_records(failures)
-	_validate_stage_13(failures)
+	await _validate_stage_13(failures)
 	_validate_graph_geometry(failures)
 	_validate_stage_resources(failures)
-	_validate_all_stage_entry(failures)
-	_validate_edit_play_result_states(failures)
+	await _validate_all_stage_entry(failures)
+	await _validate_edit_play_result_states(failures)
 	if failures.is_empty():
 		print("FIX validation passed")
 		quit(0)
@@ -121,7 +121,7 @@ func _validate_gravity_model(failures: Array[String]) -> void:
 		failures.append("Player CollisionShape2D rotated with gravity")
 	test_player.set("play_bounds", Rect2(0.0, 0.0, 100.0, 100.0))
 	var expanded_bounds: Rect2 = test_player.call("_expanded_play_bounds") as Rect2
-	if not expanded_bounds.has_point(Vector2(-10.0, 50.0)) or expanded_bounds.has_point(Vector2(-20.0, 50.0)):
+	if not expanded_bounds.has_point(Vector2(-160.0, 50.0)) or expanded_bounds.has_point(Vector2(-170.0, 50.0)):
 		failures.append("World bounds do not wait for the full player shape to exit")
 	holder.queue_free()
 
@@ -189,14 +189,25 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	var top_inventory: Control = editor.get("inventory_box") as Control
 	if top_inventory == null or top_inventory.get_parent().get_parent().get_parent().name != "TopInventoryBar":
 		failures.append("Inventory is not hosted in the independent top bar")
-	elif top_inventory.custom_minimum_size.x < 9.0 * 112.0 + 8.0 * 8.0:
-		failures.append("Top Inventory does not reserve enough width for nine shortcut slots")
+	elif top_inventory.size_flags_horizontal != Control.SIZE_EXPAND_FILL:
+		failures.append("Top Inventory does not expand between Stage and Coin HUD")
 	var right_context: Control = editor.get("mini_hud") as Control
 	if right_context == null or right_context.name != "RightContextPanel":
 		failures.append("Right Context Panel is missing")
 	var bottom_workspace: Control = editor.get("bottom_panel") as Control
 	if bottom_workspace == null or bottom_workspace.name != "GraphEditorBar":
 		failures.append("Bottom Edit Workspace is missing")
+	var map_host: ColorRect = main.get_node("MapHost") as ColorRect
+	if map_host.position != Vector2(0.0, 80.0) or map_host.size != Vector2(1560.0, 740.0):
+		failures.append("Stage 13 EDIT map layout does not match the reserved workspace")
+	if right_context.offset_top != 88.0 or right_context.size.y > 200.0:
+		failures.append("Stage 13 empty Right Context is not compact")
+	var top_stage_label: Label = editor.get("top_stage_label") as Label
+	var coin_summary: Label = editor.get("coin_hud_label") as Label
+	if top_stage_label.text != "STAGE 13" or not coin_summary.text.contains("COINS"):
+		failures.append("Top Bar is missing the Stage 13 or coin summary")
+	if top_inventory.get_child_count() != 3:
+		failures.append("Empty Top Bar inventory is missing its three visual slots")
 	var stage_map_right: float = stage.data.graph_origin.x + stage.data.graph_x_max * stage.data.pixels_per_unit
 	var stage_map_bottom: float = stage.data.graph_origin.y - stage.data.graph_y_min * stage.data.pixels_per_unit
 	if right_context.position.x <= stage_map_right:
@@ -268,6 +279,65 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	editor.call("_restore_attempt_start_formulas")
 	if restore_graph.formula != "x^2":
 		failures.append("Calculus formula restore failed")
+	var second_graph: GraphPlatform = graph_scene.instantiate() as GraphPlatform
+	second_graph.formula = "-x+3"
+	main.get_node("Graphs").add_child(second_graph)
+	editor_graphs.append(second_graph)
+	editor.call("refresh_graph_metadata")
+	var multiple_graphs_text: String = String(editor.call("_get_active_graphs_text"))
+	if not multiple_graphs_text.contains("A  y = x^2") or not multiple_graphs_text.contains("B  y = -x+3"):
+		failures.append("PLAY Active Graphs did not display multiple graphs")
+	editor.set("selected_graph_index", 1)
+	editor.call("_move_selected_graph", -1)
+	var reordered_graphs_text: String = String(editor.call("_get_active_graphs_text"))
+	if not reordered_graphs_text.contains("A  y = -x+3") or not reordered_graphs_text.contains("B  y = x^2"):
+		failures.append("PLAY Active Graphs did not follow EDIT reorder")
+	editor.call("_on_delete_pressed", 0)
+	var reindexed_graphs_text: String = String(editor.call("_get_active_graphs_text"))
+	if editor_graphs.size() != 1 or restore_graph.graph_name != "Graph A" or reindexed_graphs_text.contains("Graph B"):
+		failures.append("PLAY Active Graphs did not preserve delete reindexing")
+	var stage_13_player: Node2D = main.get_node("Player") as Node2D
+	var stage_13_player_position: Vector2 = stage_13_player.position
+	var stage_13_positions: Dictionary = _capture_node2d_positions(editor.get("current_stage") as EscapeStage)
+	editor.call("_on_start_pressed")
+	if not bool(editor.get("game_started")) or bottom_workspace.visible:
+		failures.append("Stage 13 did not enter the PLAY layout")
+	if map_host.size != Vector2(1560.0, 864.0):
+		failures.append("Stage 13 PLAY map did not expand")
+	if not stage_13_player.position.is_equal_approx(stage_13_player_position):
+		failures.append("Stage 13 PLAY layout moved the Player")
+	_validate_node2d_positions(
+		editor.get("current_stage") as EscapeStage,
+		stage_13_positions,
+		failures,
+		"Stage 13 PLAY layout"
+	)
+	var stage_13_map_size: Vector2 = map_host.size
+	editor.call("toggle_help")
+	if not help.visible or map_host.size != stage_13_map_size or bottom_workspace.visible:
+		failures.append("Stage 13 Help changed the PLAY layout")
+	editor.call("toggle_help")
+	if help.visible or not context_box.visible:
+		failures.append("Stage 13 Help did not return to PLAY Status")
+	editor.call("respawn_player")
+	for _frame: int in range(4):
+		await physics_frame
+	if not bool(editor.get("game_started")) or map_host.size != stage_13_map_size or bottom_workspace.visible:
+		failures.append("Stage 13 Death did not preserve the PLAY layout")
+	editor.call("_finish_return_to_edit")
+	if bool(editor.get("game_started")) or not bottom_workspace.visible or map_host.size != Vector2(1560.0, 740.0):
+		failures.append("Stage 13 R/Edit did not restore the EDIT layout")
+	editor.call("_on_start_pressed")
+	editor.set("stage_cleared", true)
+	editor.set("last_score", (editor.get("current_stage") as EscapeStage).data.calculate_score(
+		0,
+		int(editor.get("total_coins")),
+		(editor.get("graphs") as Array[GraphPlatform]).size()
+	))
+	editor.call("_finish_clear")
+	var stage_13_result: Control = editor.get("clear_overlay") as Control
+	if not stage_13_result.visible or bottom_workspace.visible or map_host.size != stage_13_map_size:
+		failures.append("Stage 13 Result did not preserve the PLAY layout")
 	main.queue_free()
 	stage.queue_free()
 
@@ -335,7 +405,7 @@ func _validate_stage_resources(failures: Array[String]) -> void:
 
 func _validate_all_stage_entry(failures: Array[String]) -> void:
 	var main_scene: PackedScene = load("res://scenes/main.tscn") as PackedScene
-	for stage_index: int in range(13):
+	for stage_index: int in range(12):
 		var main: Node = main_scene.instantiate()
 		var editor: Node = main.get_node("GraphEditor")
 		editor.set("initial_stage_index", stage_index)
@@ -345,6 +415,45 @@ func _validate_all_stage_entry(failures: Array[String]) -> void:
 		var loaded_stage: EscapeStage = editor.get("current_stage") as EscapeStage
 		if loaded_stage == null or loaded_stage.data == null:
 			failures.append("Stage %d did not load its data" % (stage_index + 1))
+			root.remove_child(main)
+			main.free()
+			continue
+		var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
+		var bottom_workspace: Control = editor.get("bottom_panel") as Control
+		var map_host: ColorRect = main.get_node("MapHost") as ColorRect
+		var right_context: Control = editor.get("mini_hud") as Control
+		if bool(player.get("gameplay_enabled")) or not bottom_workspace.visible:
+			failures.append("Stage %d did not enter the default EDIT state" % (stage_index + 1))
+		editor.call("_on_add_pressed")
+		var formula_input: LineEdit = editor.get("formula_input") as LineEdit
+		formula_input.text = "0"
+		editor.call("_on_save_pressed")
+		var stage_graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+		if stage_graphs.is_empty():
+			failures.append("Stage %d could not create a regression graph" % (stage_index + 1))
+		else:
+			editor.call("_on_start_pressed")
+			if not bool(editor.get("game_started")) or not bool(player.get("gameplay_enabled")):
+				failures.append("Stage %d EDIT to PLAY regression" % (stage_index + 1))
+			if bottom_workspace.visible or map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+				failures.append("Stage %d PLAY layout regression" % (stage_index + 1))
+			if not stage_graphs[0].collision_active:
+				failures.append("Stage %d graph collision regression" % (stage_index + 1))
+			if not loaded_stage.data.allowed_items.is_empty():
+				var item_id: StringName = StringName(loaded_stage.data.allowed_items[0])
+				if not bool(editor.call("collect_math_item", item_id)):
+					failures.append("Stage %d item inventory regression" % (stage_index + 1))
+			editor.call("toggle_help")
+			var help: Control = editor.get("help_panel") as Control
+			if not help.visible or map_host.size != Vector2(1560.0, 834.0):
+				failures.append("Stage %d PLAY Help regression" % (stage_index + 1))
+			editor.call("toggle_help")
+			editor.call("return_to_edit_mode")
+			await process_frame
+			if bool(editor.get("game_started")) or bool(player.get("gameplay_enabled")):
+				failures.append("Stage %d R/Edit state regression" % (stage_index + 1))
+			if not bottom_workspace.visible or map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+				failures.append("Stage %d EDIT layout restore regression" % (stage_index + 1))
 		root.remove_child(main)
 		main.free()
 
@@ -354,6 +463,16 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var main: Node = main_scene.instantiate()
 	var editor: Node = main.get_node("GraphEditor")
 	root.add_child(main)
+	var player: Node2D = main.get_node("Player") as Node2D
+	var current_stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	var player_position: Vector2 = player.position
+	var stage_positions: Dictionary = _capture_node2d_positions(current_stage)
+	var map_host: ColorRect = main.get_node("MapHost") as ColorRect
+	var right_context: Control = editor.get("mini_hud") as Control
+	if map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+		failures.append("Initial EDIT layout is not using the compact map region")
+	if not main.find_children("*", "Camera2D", true, false).is_empty():
+		failures.append("UI layout fix unexpectedly introduced a Camera2D")
 	editor.call("_on_add_pressed")
 	var formula_input: LineEdit = editor.get("formula_input") as LineEdit
 	formula_input.text = "0"
@@ -361,29 +480,101 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	editor.call("_on_start_pressed")
 	if not bool(editor.get("game_started")):
 		failures.append("EDIT to PLAY transition failed")
+	if map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+		failures.append("PLAY map did not expand into the hidden edit workspace")
+	if not player.position.is_equal_approx(player_position):
+		failures.append("EDIT to PLAY layout transition moved the Player")
+	_validate_node2d_positions(current_stage, stage_positions, failures, "EDIT to PLAY layout transition")
 	var play_context: Label = editor.get("context_graph_label") as Label
-	if not play_context.text.contains("Score") or not play_context.text.contains("Gravity"):
-		failures.append("PLAY Right Context is missing Score or Gravity status")
+	var play_rules: Label = editor.get("stage_rules_label") as Label
+	var play_hint: Label = editor.get("stage_hint_label") as Label
+	var context_status: Label = editor.get("context_status_label") as Label
+	if not play_hint.text.contains("OBJECTIVE"):
+		failures.append("PLAY Right Status is missing the objective")
+	for status_name: String in ["COINS", "GRAPHS", "SCORE", "GRAVITY"]:
+		if not play_rules.text.contains(status_name):
+			failures.append("PLAY Right Status is missing %s" % status_name)
+	if not play_context.text.contains("ACTIVE GRAPHS") or not play_context.text.contains("A  y = 0"):
+		failures.append("PLAY Active Graphs list is missing Graph A")
+	if not context_status.text.contains("R  EDIT") or not context_status.text.contains("H  HELP"):
+		failures.append("PLAY Right Status is missing control guidance")
+	var context_edit_button: Button = editor.get("context_edit_button") as Button
+	var context_delete_button: Button = editor.get("context_delete_button") as Button
+	if context_edit_button.visible or context_delete_button.visible:
+		failures.append("PLAY Right Status still exposes graph editing controls")
 	var bottom_workspace: Control = editor.get("bottom_panel") as Control
 	if bottom_workspace.visible:
 		failures.append("Bottom Edit Workspace remained visible in PLAY")
 	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
 	if graphs.is_empty() or not graphs[0].collision_active:
 		failures.append("Graph collision did not activate in PLAY")
+	graphs[0].try_set_formula("x+x+x+x+x+x+x+x+x+x+x+x+x+x+x")
+	editor.call("_update_context_panel")
+	if not play_context.text.contains("…"):
+		failures.append("Long Active Graph formula was not truncated")
+	var play_map_size: Vector2 = map_host.size
+	editor.call("toggle_help")
+	var help: Control = editor.get("help_panel") as Control
+	var context_box: Control = editor.get("context_normal_box") as Control
+	if not help.visible or context_box.visible or map_host.size != play_map_size or bottom_workspace.visible:
+		failures.append("PLAY Help changed the expanded map layout")
+	editor.call("toggle_help")
+	if help.visible or not context_box.visible or map_host.size != play_map_size:
+		failures.append("PLAY Help did not restore Right Status")
+	editor.call("respawn_player")
+	for _frame: int in range(4):
+		await physics_frame
+	if not bool(editor.get("game_started")) or bottom_workspace.visible:
+		failures.append("Death respawn did not preserve PLAY UI state")
+	if map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+		failures.append("Death respawn did not preserve the expanded PLAY map")
 	graphs[0].try_set_formula("x")
 	editor.call("_finish_return_to_edit")
 	if bool(editor.get("game_started")) or not bottom_workspace.visible:
 		failures.append("PLAY to EDIT transition failed")
+	if map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+		failures.append("R/Edit transition did not restore the compact EDIT map")
 	if graphs[0].formula != "0":
 		failures.append("R/Edit transition did not restore the attempt formula")
 	editor.set("game_started", true)
 	editor.set("stage_cleared", true)
-	var current_stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	editor.call("_show_play_ui")
 	editor.set("last_score", current_stage.data.calculate_score(0, int(editor.get("total_coins")), graphs.size()))
 	editor.call("_finish_clear")
 	var clear_overlay: Control = editor.get("clear_overlay") as Control
 	var clear_details: Label = editor.get("clear_details") as Label
 	if not clear_overlay.visible or not clear_details.text.contains("SCORE"):
 		failures.append("Clear Result did not show the current run score")
+	if bottom_workspace.visible or map_host.size != Vector2(1560.0, 834.0):
+		failures.append("Clear Result did not preserve the PLAY layout")
+	editor.set("game_started", false)
+	editor.set("stage_cleared", false)
+	editor.call("load_stage", 1)
+	if not bottom_workspace.visible or map_host.size != Vector2(1560.0, 570.0):
+		failures.append("Stage transition did not restore the EDIT layout")
 	root.remove_child(main)
 	main.free()
+
+
+func _capture_node2d_positions(node_root: Node) -> Dictionary:
+	var positions: Dictionary = {}
+	for child: Node in node_root.find_children("*", "Node2D", true, false):
+		var node_2d: Node2D = child as Node2D
+		positions[String(node_root.get_path_to(node_2d))] = node_2d.position
+	return positions
+
+
+func _validate_node2d_positions(
+	node_root: Node,
+	expected_positions: Dictionary,
+	failures: Array[String],
+	context: String
+) -> void:
+	for path_text: String in expected_positions:
+		var node: Node2D = node_root.get_node_or_null(NodePath(path_text)) as Node2D
+		if node == null:
+			failures.append("%s removed map node %s" % [context, path_text])
+			continue
+		var expected: Vector2 = expected_positions[path_text] as Vector2
+		if not node.position.is_equal_approx(expected):
+			failures.append("%s moved map node %s" % [context, path_text])

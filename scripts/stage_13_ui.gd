@@ -1,0 +1,513 @@
+extends RefCounted
+## Applies only to the existing Stage 13 controls. Restores original properties on exit.
+
+const THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
+const TITLE_FONT: Font = preload("res://assets/ui/kenney_ui/Font/Kenney Future.ttf")
+const PRIMARY: Color = Color("#73e0cc")
+const TEXT: Color = Color("#e8f2f5")
+const MUTED: Color = Color("#8fa8bd")
+const LINE: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_rectangle_line.png")
+const BORDER: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_rectangle_border.png")
+const SLOT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_square_border.png")
+const INPUT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/input_outline_rectangle.png")
+const NEXT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/arrow_basic_e.png")
+const PREVIOUS: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/arrow_basic_w.png")
+const CROSS: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_cross.png")
+const CHECK: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_checkmark.png")
+const UNCHECKED: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Default/check_square_grey.png")
+const CHECKED: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Default/check_square_grey_checkmark.png")
+
+var active: bool = false
+var originals: Array[Dictionary] = []
+var backdrop: ColorRect
+var skin_theme: Theme
+var watches: Array[Dictionary] = []
+var empty_slots: Array[Control] = []
+var original_add_parent: Node
+var original_add_index: int
+var original_graph_index: int
+var layout_pending: bool = false
+
+
+func configure(editor: Node, enabled: bool) -> void:
+	if enabled == active:
+		return
+	if enabled:
+		originals.clear()
+		skin_theme = _build_theme()
+		var top_bar: Control = editor.get("inventory_box").get_parent().get_parent().get_parent() as Control
+		for control: Control in [
+			top_bar, editor.get("mini_hud") as Control,
+			editor.get("bottom_panel") as Control, editor.get("editor_panel") as Control,
+			editor.get("item_panel") as Control, editor.get("integration_panel") as Control,
+			editor.get("gravity_panel") as Control,
+		]:
+			_capture(control)
+			_style_tree(control)
+		_capture(editor.get("map_host") as Control)
+		(editor.get("map_host") as ColorRect).color = Color("#0b1420")
+		backdrop = ColorRect.new()
+		backdrop.name = "Stage13Backdrop"
+		backdrop.z_index = -101
+		backdrop.top_level = true
+		backdrop.color = Color("#0b1420")
+		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		editor.get("map_host").add_child(backdrop)
+		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_primary(editor.get("start_button") as Button)
+		_primary(editor.get("save_button") as Button)
+		_primary(editor.get("integration_apply_button") as Button)
+		var top_style: StyleBoxFlat = StyleBoxFlat.new()
+		top_style.bg_color = Color("#0b1420")
+		top_style.border_width_bottom = 1
+		top_style.border_color = Color("#2e475c")
+		top_style.content_margin_left = 20.0
+		top_style.content_margin_right = 20.0
+		top_style.content_margin_top = 4.0
+		top_style.content_margin_bottom = 4.0
+		top_bar.add_theme_stylebox_override("panel", top_style)
+		top_bar.offset_top = 8.0
+		top_bar.offset_bottom = 72.0
+		for node: Node in top_bar.find_children("*", "MarginContainer", true, false):
+			(node as Control).add_theme_constant_override("margin_top", 2)
+			(node as Control).add_theme_constant_override("margin_bottom", 2)
+		var inventory: HBoxContainer = editor.get("inventory_box") as HBoxContainer
+		inventory.custom_minimum_size.x = 0.0
+		inventory.alignment = BoxContainer.ALIGNMENT_CENTER
+		(editor.get("top_stage_label") as Control).custom_minimum_size.x = 230.0
+		(editor.get("coin_hud_label") as Control).custom_minimum_size.x = 230.0
+		(editor.get("item_message") as Control).hide()
+		_compact_workspace(editor.get("bottom_panel") as PanelContainer)
+		_compact_workspace(editor.get("editor_panel") as PanelContainer)
+		_compact_graph_bar(editor)
+		var formula_panel: PanelContainer = editor.get("editor_panel") as PanelContainer
+		formula_panel.offset_right = -352.0
+		formula_panel.offset_top = -248.0
+		(editor.get("save_button") as Button).text = "APPLY"
+		_icon(editor.get("save_button") as Button, CHECK)
+		_icon(editor.get("start_button") as Button, NEXT)
+		var cancel: Button = (editor.get("save_button") as Button).get_parent().get_child(1) as Button
+		cancel.text = "CANCEL"
+		_icon(cancel, CROSS)
+		(editor.get("domain_toggle") as CheckBox).text = "DOMAIN"
+		var delete: Button = editor.get("context_delete_button") as Button
+		_icon(delete, CROSS)
+		delete.text = ""
+		delete.custom_minimum_size = Vector2(48, 34)
+		delete.tooltip_text = "DELETE GRAPH"
+		for pair: Array in [["context_move_left_button", PREVIOUS], ["context_move_right_button", NEXT]]:
+			var button: Button = editor.get(pair[0]) as Button
+			button.text = ""
+			_icon(button, pair[1] as Texture2D)
+			button.custom_minimum_size = Vector2(48, 34)
+		var context: VBoxContainer = editor.get("context_normal_box") as VBoxContainer
+		context.offset_left = 4.0
+		context.offset_right = -4.0
+		context.offset_top = 4.0
+		context.offset_bottom = -4.0
+		(editor.get("context_graph_label") as Control).size_flags_vertical = Control.SIZE_FILL
+		var help: Control = editor.get("help_panel") as Control
+		help.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		for child: Node in help.get_children():
+			if child is MarginContainer:
+				(child as Control).add_theme_constant_override("margin_left", 8)
+				(child as Control).add_theme_constant_override("margin_right", 8)
+		active = true
+		for control: Control in [formula_panel, help]:
+			_watch(control.visibility_changed, update.bind(editor))
+		for input: LineEdit in [editor.get("formula_input"), editor.get("domain_min_input"), editor.get("domain_max_input")]:
+			_watch(input.text_changed, _input_changed.bind(editor))
+		_watch((editor.get("domain_toggle") as CheckBox).toggled, _input_changed.bind(editor))
+		_watch(context.minimum_size_changed, _schedule_layout.bind(editor))
+		_watch(help.minimum_size_changed, _schedule_layout.bind(editor))
+		_watch((editor.get("start_button") as Button).pressed, update.bind(editor))
+		_watch((editor.get("add_button") as Button).pressed, update.bind(editor))
+		update(editor)
+	else:
+		for watch: Dictionary in watches:
+			(watch["signal"] as Signal).disconnect(watch["callable"] as Callable)
+		watches.clear()
+		_clear_empty_slots()
+		var add: Control = editor.get("add_button") as Control
+		add.reparent(original_add_parent)
+		original_add_parent.move_child(add, original_add_index)
+		original_add_parent.move_child(editor.get("graph_list"), original_graph_index)
+		_restore()
+		if is_instance_valid(backdrop):
+			backdrop.get_parent().remove_child(backdrop)
+			backdrop.queue_free()
+		active = false
+		layout_pending = false
+
+
+func _capture(control: Control) -> void:
+	var values: Dictionary = {}
+	for property: Dictionary in control.get_property_list():
+		var key: String = String(property["name"])
+		if key.begins_with("theme_override_") or key in [
+			"theme", "theme_type_variation", "custom_minimum_size", "visible",
+			"offset_left", "offset_top", "offset_right", "offset_bottom",
+			"anchor_left", "anchor_top", "anchor_right", "anchor_bottom",
+			"color", "modulate", "autowrap_mode", "clip_text", "text", "icon",
+			"size_flags_horizontal", "size_flags_vertical", "alignment", "tooltip_text",
+			"expand_icon", "icon_alignment", "icon_max_width",
+		]:
+			values[key] = control.get(key)
+	originals.append({"control": control, "values": values})
+	for child: Node in control.get_children():
+		if child is Control:
+			_capture(child as Control)
+
+
+func _restore() -> void:
+	for record: Dictionary in originals:
+		if not is_instance_valid(record["control"]):
+			continue
+		var control: Control = record["control"] as Control
+		var values: Dictionary = record["values"]
+		for property: Dictionary in control.get_property_list():
+			var key: String = String(property["name"])
+			if key.begins_with("theme_override_") and not values.has(key):
+				_remove_override(control, key)
+		for key: String in values:
+			control.set(key, values[key])
+	originals.clear()
+
+
+func _remove_override(control: Control, key: String) -> void:
+	var category: String = key.get_slice("/", 0).trim_prefix("theme_override_")
+	var item: StringName = StringName(key.get_slice("/", 1))
+	match category:
+		"colors": control.remove_theme_color_override(item)
+		"constants": control.remove_theme_constant_override(item)
+		"font_sizes": control.remove_theme_font_size_override(item)
+		"fonts": control.remove_theme_font_override(item)
+		"styles": control.remove_theme_stylebox_override(item)
+
+
+func _style_tree(control: Control) -> void:
+	control.theme = skin_theme
+	if control is PanelContainer:
+		control.add_theme_stylebox_override("panel", skin_theme.get_stylebox("panel", "PanelContainer"))
+	if control is Button:
+		for state: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+			control.remove_theme_stylebox_override(state)
+		control.add_theme_font_size_override("font_size", 18)
+		control.add_theme_color_override("font_color", TEXT)
+		control.add_theme_color_override("font_hover_color", Color.WHITE)
+		control.add_theme_color_override("font_focus_color", TEXT)
+		control.add_theme_color_override("font_pressed_color", TEXT)
+		_compact_button(control as Button)
+	if control is LineEdit:
+		for state: StringName in [&"normal", &"focus"]:
+			var input_style: StyleBox = skin_theme.get_stylebox(state, "LineEdit").duplicate() as StyleBox
+			input_style.content_margin_top = 8.0
+			input_style.content_margin_bottom = 8.0
+			control.add_theme_stylebox_override(state, input_style)
+	if control is Label:
+		control.add_theme_color_override("font_color", MUTED)
+		if not control.has_theme_font_size_override("font_size"):
+			control.add_theme_font_size_override("font_size", 16)
+	for child: Node in control.get_children():
+		if child is Control:
+			_style_tree(child as Control)
+
+
+func _primary(button: Button) -> void:
+	button.theme_type_variation = &"PrimaryButton"
+	for state: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		button.add_theme_color_override(state, Color("#0a1f29"))
+	_compact_button(button, &"PrimaryButton")
+
+
+func _compact_button(button: Button, variation: StringName = &"Button", vertical: float = 6.0) -> void:
+	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+		var style_type: StringName = variation
+		if not skin_theme.has_stylebox(state, style_type):
+			style_type = &"StageTile" if variation == &"SelectedStage" and skin_theme.has_stylebox(state, &"StageTile") else &"Button"
+		var style: StyleBox = skin_theme.get_stylebox(state, style_type).duplicate() as StyleBox
+		style.content_margin_top = vertical
+		style.content_margin_bottom = vertical
+		style.content_margin_left = 16.0
+		style.content_margin_right = 16.0
+		button.add_theme_stylebox_override(state, style)
+
+
+func _compact_workspace(panel: PanelContainer) -> void:
+	var style: StyleBox = skin_theme.get_stylebox("panel", "PanelContainer").duplicate() as StyleBox
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 12.0
+	panel.add_theme_stylebox_override("panel", style)
+	for node: Node in panel.find_children("*", "MarginContainer", true, false):
+		(node as Control).add_theme_constant_override("margin_top", 8)
+		(node as Control).add_theme_constant_override("margin_bottom", 8)
+	for node: Node in panel.find_children("*", "VBoxContainer", true, false):
+		(node as Control).add_theme_constant_override("separation", 6)
+	for node: Node in panel.find_children("*", "Label", true, false):
+		var label: Label = node as Label
+		if label.text.begins_with("예: "):
+			label.hide()
+
+
+func update(editor: Node) -> void:
+	if not active:
+		return
+	var playing: bool = bool(editor.get("game_started"))
+	_update_help(editor, playing)
+	var top_stage: Label = editor.get("top_stage_label") as Label
+	top_stage.add_theme_font_override("font", TITLE_FONT)
+	top_stage.add_theme_font_size_override("font_size", 20)
+	top_stage.add_theme_color_override("font_color", PRIMARY)
+	var coin_label: Label = editor.get("coin_hud_label") as Label
+	coin_label.text = "COINS  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
+	coin_label.add_theme_font_size_override("font_size", 20)
+	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
+	var mode: Label = editor.get("context_mode_label") as Label
+	mode.add_theme_font_size_override("font_size", 16)
+	mode.add_theme_color_override("font_color", PRIMARY)
+	mode.visible = playing
+	mode.text = "STATUS"
+	(editor.get("stage_title_label") as Label).hide()
+	var hint: Label = editor.get("stage_hint_label") as Label
+	hint.visible = playing
+	hint.text = "OBJECTIVE\nReach the Exit" if playing else ""
+	hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_color_override("font_color", TEXT)
+	var rules: Label = editor.get("stage_rules_label") as Label
+	rules.visible = playing
+	rules.text = rules.text.replace("\n\n", "\n")
+	rules.add_theme_font_size_override("font_size", 18)
+	rules.add_theme_constant_override("line_spacing", 6)
+	rules.add_theme_color_override("font_color", TEXT)
+	var graph_label: Label = editor.get("context_graph_label") as Label
+	graph_label.add_theme_font_size_override("font_size", 18)
+	graph_label.add_theme_color_override("font_color", TEXT)
+	var box: VBoxContainer = editor.get("context_normal_box") as VBoxContainer
+	box.add_theme_constant_override("separation", 12)
+	var controls: Label = editor.get("context_status_label") as Label
+	controls.add_theme_font_size_override("font_size", 16)
+	controls.add_theme_color_override("font_color", MUTED)
+	controls.text = "R  EDIT" if playing else ""
+	controls.visible = playing
+	(editor.get("add_button") as Button).text = "ADD GRAPH [G]"
+	(editor.get("context_edit_button") as Button).text = "EDIT [E]"
+	var actions: Control = (editor.get("context_edit_button") as Control).get_parent()
+	actions.visible = not playing and int(editor.get("selected_graph_index")) >= 0
+	var help_button: Button = box.get_child(box.get_child_count() - 1) as Button
+	help_button.text = "H  HELP"
+	help_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	help_button.add_theme_font_size_override("font_size", 14)
+	for state: StringName in [&"normal", &"disabled"]:
+		help_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var graph_buttons: Array[Node] = editor.get("graph_list").get_children()
+	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+	for index: int in range(graph_buttons.size()):
+		if graph_buttons[index] is Button and index < graphs.size():
+			var graph_button: Button = graph_buttons[index] as Button
+			graph_button.modulate = Color.WHITE
+			graph_button.theme_type_variation = &"SelectedStage" if index == int(editor.get("selected_graph_index")) else &"StageTile"
+			graph_button.text = "%s   y = %s" % [graphs[index].graph_name.trim_prefix("Graph "), graphs[index].formula]
+			graph_button.custom_minimum_size = Vector2(220, 42)
+			graph_button.add_theme_color_override("font_color", graphs[index].graph_color)
+			graph_button.add_theme_font_size_override("font_size", 16)
+			_compact_button(graph_button, graph_button.theme_type_variation, 4.0)
+			graph_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			graph_button.add_theme_constant_override("h_separation", 8)
+			graph_button.icon = CHECK if index == int(editor.get("selected_graph_index")) else null
+			graph_button.expand_icon = true
+			graph_button.add_theme_constant_override("icon_max_width", 14)
+		elif graph_buttons[index] is Label:
+			(graph_buttons[index] as Label).text = "NO GRAPHS"
+			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 14)
+	(editor.get("editor_title") as Label).add_theme_color_override("font_color", PRIMARY)
+	(editor.get("editor_title") as Label).add_theme_font_size_override("font_size", 16)
+	(editor.get("formula_input") as LineEdit).add_theme_font_size_override("font_size", 22)
+	var inventory: Control = editor.get("inventory_box") as Control
+	inventory.tooltip_text = (editor.get("item_message") as Label).text
+	_clear_empty_slots()
+	for button: Node in inventory.get_children():
+		if button is Button:
+			var slot: Button = button as Button
+			var item_id: StringName = button.get_meta("item_id", &"") as StringName
+			var accent: Color = Color("#ad8ae4") if item_id == &"differentiate" else (PRIMARY if item_id == &"integrate" else Color("#eba672"))
+			slot.text = slot.text.replace("Gravity", "↓")
+			slot.add_theme_color_override("font_color", accent)
+			slot.custom_minimum_size = Vector2(116, 40)
+			slot.add_theme_font_size_override("font_size", 16)
+			for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+				slot.add_theme_stylebox_override(state, _texture(SLOT, PRIMARY if state == &"hover" else Color("#284455")))
+	for index: int in range(maxi(0, 3 - inventory.get_child_count())):
+		var slot: TextureRect = TextureRect.new()
+		slot.texture = SLOT
+		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		slot.custom_minimum_size = Vector2(40, 40)
+		slot.modulate = Color("#284455")
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inventory.add_child(slot)
+		empty_slots.append(slot)
+	_layout(editor, playing)
+	_schedule_layout(editor)
+
+
+func style_item_workspace(editor: Node) -> void:
+	if not active: return
+	for key: String in ["item_panel", "integration_panel"]:
+		var panel: Control = editor.get(key) as Control
+		_style_tree(panel)
+		(panel.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", PRIMARY)
+	if editor.get("calculus_apply_button") != null:
+		_primary(editor.get("calculus_apply_button") as Button)
+	_primary(editor.get("integration_apply_button") as Button)
+	for key: String in ["item_panel", "integration_panel"]:
+		var panel: Control = editor.get(key) as Control
+		panel.offset_top = -maxf(-panel.offset_top, panel.get_combined_minimum_size().y + 16.0)
+	_settle_item_workspace(editor)
+
+
+func _settle_item_workspace(editor: Node) -> void:
+	var lifetime: RefCounted = self
+	await editor.get_tree().process_frame
+	if not is_instance_valid(lifetime) or not active or not is_instance_valid(editor): return
+	for key: String in ["item_panel", "integration_panel"]:
+		var panel: Control = editor.get(key) as Control
+		if not panel.visible: continue
+		panel.offset_top = -maxf(-panel.offset_top, panel.get_combined_minimum_size().y + 16.0)
+		panel.offset_bottom = -16.0
+
+
+func _build_theme() -> Theme:
+	var theme: Theme = THEME.duplicate(true) as Theme
+	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+		var tint: Color = Color("#243c50")
+		if state == &"hover": tint = Color("#426c7c")
+		if state == &"pressed": tint = Color("#183041")
+		if state == &"disabled": tint = Color("#192938")
+		theme.set_stylebox(state, &"Button", _texture(LINE, tint))
+		theme.set_stylebox(state, &"StageTile", _texture(LINE, tint))
+		theme.set_stylebox(state, &"SelectedStage", _texture(BORDER, Color("#365c65")))
+	var focus: StyleBoxFlat = StyleBoxFlat.new()
+	focus.bg_color = Color.TRANSPARENT
+	focus.set_border_width_all(1)
+	focus.border_color = PRIMARY
+	focus.set_corner_radius_all(6)
+	theme.set_stylebox(&"focus", &"Button", focus)
+	theme.set_stylebox(&"normal", &"LineEdit", _texture(INPUT, Color("#213747")))
+	theme.set_stylebox(&"focus", &"LineEdit", _texture(INPUT, Color("#3c777c")))
+	theme.set_stylebox(&"read_only", &"LineEdit", _texture(INPUT, Color("#182b3b")))
+	theme.set_stylebox(&"panel", &"PanelContainer", _texture(LINE, Color("#1a2c3d")))
+	theme.set_icon(&"unchecked", &"CheckBox", UNCHECKED)
+	theme.set_icon(&"checked", &"CheckBox", CHECKED)
+	return theme
+
+
+func _texture(texture: Texture2D, tint: Color) -> StyleBoxTexture:
+	var style: StyleBoxTexture = StyleBoxTexture.new()
+	style.texture = texture
+	# Keep the asset's narrow inner outline, not its heavy outer rim, for HUD frames.
+	if texture == LINE:
+		style.region_rect = Rect2(8, 8, texture.get_width() - 16, texture.get_height() - 16)
+	style.modulate_color = tint
+	style.texture_margin_left = 12.0
+	style.texture_margin_right = 12.0
+	style.texture_margin_top = 12.0
+	style.texture_margin_bottom = 12.0
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
+
+
+func _icon(button: Button, texture: Texture2D) -> void:
+	button.icon = texture
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 16)
+	button.add_theme_constant_override("h_separation", 8)
+
+
+func _compact_graph_bar(editor: Node) -> void:
+	var panel: PanelContainer = editor.get("bottom_panel") as PanelContainer
+	panel.offset_right = -352.0
+	panel.offset_top = -132.0
+	var graph_list: HBoxContainer = editor.get("graph_list") as HBoxContainer
+	var box: VBoxContainer = graph_list.get_parent() as VBoxContainer
+	var header: HBoxContainer = box.get_child(0) as HBoxContainer
+	(header.get_child(0) as Control).hide()
+	var add: Button = editor.get("add_button") as Button
+	original_add_parent = add.get_parent()
+	original_add_index = add.get_index()
+	original_graph_index = graph_list.get_index()
+	add.reparent(header)
+	header.move_child(add, 1)
+	add.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	add.custom_minimum_size = Vector2(0, 38)
+	box.move_child(graph_list, 0)
+	graph_list.custom_minimum_size.y = 42.0
+	(editor.get("start_button") as Button).custom_minimum_size = Vector2(160, 38)
+	(editor.get("status_label") as Label).hide()
+	for node: Node in panel.find_children("*", "MarginContainer", true, false):
+		(node as Control).add_theme_constant_override("margin_top", 0)
+		(node as Control).add_theme_constant_override("margin_bottom", 0)
+
+
+func _layout(editor: Node, playing: bool) -> void:
+	var formula: Control = editor.get("editor_panel") as Control
+	var status: Label = editor.get("status_label") as Label
+	status.visible = not playing and (
+		status.text.begins_with("최대") or status.text.begins_with("현재")
+		or status.text.begins_with("그래프를 하나 이상")
+	)
+	var map: Control = editor.get("map_host") as Control
+	map.offset_top = 80.0
+	map.offset_bottom = 944.0 if playing else (704.0 if formula.visible else 820.0)
+	var hud: Control = editor.get("mini_hud") as Control
+	hud.offset_left = -320.0
+	hud.offset_top = 88.0
+	var content: Control = editor.get("help_panel") if (editor.get("help_panel") as Control).visible else editor.get("context_normal_box")
+	hud.offset_bottom = 88.0 + content.get_combined_minimum_size().y + 40.0
+	(editor.get("formula_error") as Label).visible = not bool(editor.get("formula_valid"))
+	(editor.get("domain_error") as Label).visible = not bool(editor.get("domain_valid"))
+
+
+func _update_help(editor: Node, playing: bool) -> void:
+	var labels: Array[Node] = (editor.get("help_panel") as Control).find_children("*", "Label", true, false)
+	(labels[0] as Label).text = "PLAY HELP" if playing else "FORMULA HELP"
+	var content: String = "MOVE  ← → / A D\nJUMP  Space / ↑\nSIDE GRAVITY  ↑ ↓\nR  EDIT · H  HELP\n\nITEMS  1–9\nd/dx  DIFFERENTIATE\n∫  INTEGRATE + C\nGRAVITY  ↑ ↓ ← →\n\nSELECT → PREVIEW → APPLY\nEsc  CANCEL"
+	if not playing:
+		content = "G  ADD GRAPH · E  EDIT\nP  PLAY · H  HELP\nTab  FOCUS · Enter  APPLY\n\nOPERATORS  + − * / % ^\nIMPLICIT  2x · 3(x+1)\n\nFUNCTIONS\nsin · cos · tan\nsqrt · abs · exp · log\nCONSTANTS  pi · e\n\nEXAMPLES\nx^2 · sin(2x)\nexp(x) + e\nDOMAIN  min ~ max"
+	(labels[1] as Label).text = content
+
+
+func _clear_empty_slots() -> void:
+	for slot: Control in empty_slots:
+		if is_instance_valid(slot):
+			if slot.get_parent() != null:
+				slot.get_parent().remove_child(slot)
+			slot.queue_free()
+	empty_slots.clear()
+
+
+func _watch(signal_value: Signal, callback: Callable) -> void:
+	signal_value.connect(callback)
+	watches.append({"signal": signal_value, "callable": callback})
+
+
+func _input_changed(_value: Variant, editor: Node) -> void:
+	update(editor)
+
+
+func _schedule_layout(editor: Node) -> void:
+	if not active or layout_pending:
+		return
+	layout_pending = true
+	_settle_layout(editor)
+
+
+func _settle_layout(editor: Node) -> void:
+	var lifetime: RefCounted = self
+	await editor.get_tree().process_frame
+	if is_instance_valid(lifetime) and active and is_instance_valid(editor):
+		_layout(editor, bool(editor.get("game_started")))
+	layout_pending = false

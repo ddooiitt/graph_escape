@@ -107,7 +107,7 @@ func _operator(operator: String, left: Term, right: Term) -> Term:
 
 
 func _function(function_name: String, argument: Term) -> Term:
-	if function_name not in ["sin", "cos", "exp"]:
+	if function_name not in ["sin", "cos", "exp", "tan", "log", "sqrt"]:
 		_fail("%s 함수의 미분은 아직 지원하지 않습니다." % function_name)
 		return null
 	var expression: String = "%s(%s)" % [function_name, argument.expression]
@@ -126,6 +126,12 @@ func _function(function_name: String, argument: Term) -> Term:
 			outer_slope = "-sin(%s)" % argument.expression
 		"exp":
 			outer_slope = expression
+		"tan":
+			outer_slope = "1/(cos(%s)^2)" % argument.expression
+		"log":
+			outer_slope = "1/(%s)" % argument.expression
+		"sqrt":
+			outer_slope = "1/(2*sqrt(%s))" % argument.expression
 	return Term.new(expression, _product(outer_slope, argument.derivative))
 
 

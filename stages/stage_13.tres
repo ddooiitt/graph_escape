@@ -18,3 +18,4 @@ graph_y_min = -2.0
 spawn_uses_math_coordinates = true
 spawn_math_position = Vector2(-5.1, 0.3)
 play_bounds = Rect2(20, 105, 1530, 575)
+bounds_use_graph_range = true

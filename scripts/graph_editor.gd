@@ -10,6 +10,13 @@ const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
 const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MATH_INTEGRATION: GDScript = preload("res://scripts/math_integration.gd")
 const UI_THEME: Theme = preload("res://ui_theme.tres")
+const STAGE_13_UI: GDScript = preload("res://scripts/stage_13_ui.gd")
+var stage_13_ui: RefCounted = STAGE_13_UI.new()
+const MAP_HOST_LEFT: float = 0.0
+const MAP_HOST_TOP: float = 110.0
+const MAP_HOST_RIGHT: float = 1560.0
+const EDIT_MAP_BOTTOM: float = 680.0
+const PLAY_MAP_BOTTOM: float = 944.0
 
 @export var stage_scenes: Array[PackedScene] = []
 @export_range(0, 12) var initial_stage_index: int = 0
@@ -29,12 +36,20 @@ var pending_integration_graph_index: int = -1
 var pending_integration_base: String = ""
 var pending_integration_original: String = ""
 var pending_integration_serial: int = -1
+var transform_preview: Node2D
+var calculus_item: StringName = &""
+var calculus_graph_index: int = -1
+var calculus_result: String = ""
+var calculus_preview_label: Label
+var calculus_apply_button: Button
+var calculus_actions: HBoxContainer
 
 var add_button: Button
 var stage_selector: OptionButton
 var stage_title_label: Label
 var stage_hint_label: Label
 var stage_rules_label: Label
+var top_stage_label: Label
 var coin_hud_label: Label
 var inventory_box: HBoxContainer
 var item_message: Label
@@ -46,6 +61,7 @@ var integration_preview_label: Label
 var integration_apply_button: Button
 var gravity_panel: PanelContainer
 var gravity_current_label: Label
+var gravity_map_overlay: Control
 var context_normal_box: VBoxContainer
 var context_mode_label: Label
 var context_graph_label: Label
@@ -62,6 +78,7 @@ var next_button: Button
 var pause_overlay: ColorRect
 
 @onready var stage_container: Node2D = get_node("../StageContainer")
+@onready var map_host: ColorRect = get_node("../MapHost")
 
 const ITEM_NAMES: Dictionary = {
 	&"differentiate": "미분 d/dx",
@@ -187,6 +204,8 @@ func _ready() -> void:
 	create_pause_ui()
 	player.connect("coin_count_changed", _on_coin_count_changed)
 	load_stage(initial_stage_index)
+	add_button.grab_focus()
+	formula_input.text_submitted.connect(func(_text: String) -> void: _on_save_pressed())
 
 
 # ==========================================
@@ -231,9 +250,32 @@ func _unhandled_input(
 
 
 	if key_event.keycode == KEY_ESCAPE:
-		_toggle_pause()
+		if editor_panel.visible:
+			_on_cancel_pressed()
+		elif help_mode:
+			_set_help_mode(false)
+		else:
+			_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
+
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		return
+	if not game_started and not get_tree().paused and not editor_panel.visible and not clear_overlay.visible and not item_use_pending and calculus_item.is_empty():
+		match key_event.keycode:
+			KEY_G:
+				_on_add_pressed()
+			KEY_E:
+				_edit_selected_graph()
+			KEY_P:
+				_on_start_pressed()
+			_:
+				if key_event.keycode != KEY_H:
+					return
+		if key_event.keycode in [KEY_G, KEY_E, KEY_P]:
+			get_viewport().set_input_as_handled()
+			return
 
 	if key_event.keycode != KEY_H or get_tree().paused:
 		return
@@ -248,6 +290,43 @@ func _unhandled_input(
 
 
 	toggle_help()
+
+
+func _input(event: InputEvent) -> void:
+	if event is not InputEventKey or not event.pressed or event.echo:
+		return
+	var key: InputEventKey = event as InputEventKey
+	if current_stage_index == 12 and gravity_panel != null and gravity_panel.visible:
+		if key.keycode == KEY_ESCAPE:
+			_cancel_gravity_selection()
+		else:
+			var direction: Vector2 = _gravity_direction_for_key(key)
+			if not direction.is_zero_approx(): _apply_gravity_selection(direction)
+		get_viewport().set_input_as_handled()
+		return
+	if current_stage_index != 12 or calculus_item.is_empty():
+		return
+	if key.keycode == KEY_ESCAPE:
+		if integration_panel.visible:
+			_cancel_integration_preview()
+		else:
+			_cancel_calculus_workspace()
+	elif integration_panel.visible:
+		if key.keycode not in [KEY_ENTER, KEY_KP_ENTER]: return
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused is Button and focused != integration_apply_button: return
+		if not integration_apply_button.disabled: _apply_integration_preview()
+	elif key.keycode in [KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN]:
+		var step: int = -1 if key.keycode in [KEY_LEFT, KEY_UP] else 1
+		_focus_calculus_graph(posmod(calculus_graph_index + step, graphs.size()))
+		(item_targets.get_child(calculus_graph_index) as Button).grab_focus()
+	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused is Button and not item_targets.is_ancestor_of(focused): return
+		_apply_calculus_workspace()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 # ==========================================
@@ -337,7 +416,7 @@ func create_bottom_ui() -> void:
 
 	start_button = Button.new()
 
-	start_button.text = "PLAY"
+	start_button.text = "PLAY [P]"
 	start_button.custom_minimum_size = Vector2(150.0, 42.0)
 	style_primary_button(start_button)
 
@@ -446,6 +525,9 @@ func _select_graph(index: int) -> void:
 func _edit_selected_graph() -> void:
 	if selected_graph_index >= 0:
 		_on_edit_pressed(selected_graph_index)
+	else:
+		status_label.text = "현재 선택된 그래프가 없습니다. 그래프를 먼저 선택하세요."
+		_update_context_panel()
 
 
 func _delete_selected_graph() -> void:
@@ -470,24 +552,30 @@ func _move_selected_graph(direction: int) -> void:
 func _update_context_panel() -> void:
 	if context_normal_box == null or current_stage == null:
 		return
-	context_mode_label.text = "PLAY · OBJECTIVE" if game_started else "EDIT · GRAPH MANAGEMENT"
-	stage_title_label.text = current_stage.data.stage_title
-	stage_hint_label.text = current_stage.data.hint
 	if game_started:
 		var current_coins: int = int(player.get("coin_count"))
 		var score: Dictionary = current_stage.data.calculate_score(current_coins, total_coins, graphs.size())
 		var gravity: Vector2 = player.call("get_gravity_direction") as Vector2
-		context_graph_label.text = "Coins\n%d / %d\n\nGraphs Used\n%d\n\nScore\n%d\n\nGravity\n%s" % [
-			current_coins, total_coins, graphs.size(), int(score.get("total", 0)),
-			_gravity_direction_symbol(gravity),
+		context_mode_label.text = "STAGE %02d" % (current_stage_index + 1)
+		stage_title_label.text = current_stage.data.stage_title
+		stage_hint_label.text = "OBJECTIVE\nReach the Exit"
+		stage_rules_label.text = "COINS       %d / %d\n\nGRAPHS      %d / %d\n\nSCORE       %d\n\nGRAVITY     %s" % [
+			current_coins, total_coins,
+			graphs.size(), current_stage.data.max_graph_count,
+			int(score.get("total", 0)), _gravity_direction_symbol(gravity),
 		]
-		context_status_label.text = "GOAL\nReach the Exit\n\nItems: number keys 1–9"
-		stage_rules_label.text = ""
+		context_graph_label.text = _get_active_graphs_text()
+		context_status_label.text = "R  EDIT        H  HELP"
+		if not inventory_order.is_empty():
+			context_status_label.text += "\n1–%d  ITEMS" % mini(9, inventory_order.size())
 		context_edit_button.hide()
 		context_delete_button.hide()
 		context_move_left_button.hide()
 		context_move_right_button.hide()
 	else:
+		context_mode_label.text = "EDIT · GRAPH MANAGEMENT"
+		stage_title_label.text = current_stage.data.stage_title
+		stage_hint_label.text = current_stage.data.hint
 		var functions_text: String = "none" if current_stage.data.allowed_functions.is_empty() else ", ".join(current_stage.data.allowed_functions)
 		stage_rules_label.text = "Graph %d / %d · Operators %s\nFunctions %s" % [
 			graphs.size(), current_stage.data.max_graph_count,
@@ -511,6 +599,21 @@ func _update_context_panel() -> void:
 		context_delete_button.visible = selected_graph_index >= 0
 		context_move_left_button.visible = selected_graph_index > 0
 		context_move_right_button.visible = selected_graph_index >= 0 and selected_graph_index + 1 < graphs.size()
+	if current_stage_index == 12:
+		stage_13_ui.call("update", self)
+
+
+func _get_active_graphs_text() -> String:
+	var lines: PackedStringArray = PackedStringArray(["ACTIVE GRAPHS"])
+	if graphs.is_empty():
+		lines.append("None")
+		return "\n".join(lines)
+	for graph: GraphPlatform in graphs:
+		var formula_text: String = graph.formula
+		if formula_text.length() > 28:
+			formula_text = formula_text.left(27) + "…"
+		lines.append("%s  y = %s" % [graph.graph_name.trim_prefix("Graph "), formula_text])
+	return "\n".join(lines)
 
 
 func _gravity_direction_symbol(direction: Vector2) -> String:
@@ -826,7 +929,9 @@ func create_mini_hud() -> void:
 	stage_rules_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	context_normal_box.add_child(stage_rules_label)
 	context_graph_label = Label.new()
-	context_graph_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	context_graph_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	context_graph_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	context_graph_label.clip_text = true
 	context_graph_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	context_graph_label.add_theme_font_size_override("font_size", 16)
 	context_normal_box.add_child(context_graph_label)
@@ -1252,6 +1357,7 @@ func _on_save_pressed() -> void:
 		saved_name
 		+ " 저장 완료"
 	)
+	add_button.grab_focus()
 
 
 # ==========================================
@@ -1262,6 +1368,7 @@ func _on_cancel_pressed() -> void:
 	if editing_graph == null:
 		editor_panel.hide()
 		bottom_panel.show()
+		add_button.grab_focus()
 		return
 
 
@@ -1301,6 +1408,7 @@ func _on_cancel_pressed() -> void:
 # ==========================================
 # 이름 / 색 재정렬
 # ==========================================
+	add_button.grab_focus()
 
 func refresh_graph_metadata() -> void:
 	for i in range(graphs.size()):
@@ -1363,15 +1471,16 @@ func get_graph_color(
 
 func _on_start_pressed() -> void:
 	if game_started or transition_pending or not _can_start_game():
+		_update_context_panel()
 		return
 	_save_attempt_start_formulas()
 	reset_attempt_state()
 	stage_cleared = false
 	game_started = true
+	_show_play_ui()
 	_set_graph_collisions_enabled(true)
 	_set_player_gameplay_enabled(true)
 	current_stage.set_gameplay_enabled(true)
-	_show_play_ui()
 	_update_stage_hud()
 	print("GAME START: ", current_stage.data.stage_title)
 
@@ -1424,6 +1533,9 @@ func reset_attempt_state() -> void:
 	inventory.clear()
 	inventory_order.clear()
 	item_use_pending = false
+	_clear_transform_preview()
+	calculus_item = &""
+	calculus_graph_index = -1
 	item_panel.hide()
 	if integration_panel != null:
 		integration_panel.hide()
@@ -1481,6 +1593,7 @@ func respawn_player() -> void:
 func _finish_respawn() -> void:
 	_restore_attempt_start_formulas()
 	reset_attempt_state()
+	_show_play_ui()
 	_set_graph_collisions_enabled(true)
 	# Let Area2D overlap caches flush at the old position before re-enabling pickups.
 	await get_tree().physics_frame
@@ -1533,6 +1646,7 @@ func _show_edit_ui() -> void:
 	editor_panel.hide()
 	mini_hud.show()
 	bottom_panel.show()
+	_set_map_layout(false)
 	_update_context_panel()
 
 
@@ -1540,6 +1654,7 @@ func _show_play_ui() -> void:
 	_set_help_mode(false)
 	bottom_panel.hide()
 	mini_hud.show()
+	_set_map_layout(true)
 	_update_context_panel()
 
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
@@ -1548,11 +1663,20 @@ func _show_play_ui() -> void:
 		focus_owner.release_focus()
 
 
+func _set_map_layout(play_layout: bool) -> void:
+	var map_bottom: float = PLAY_MAP_BOTTOM if play_layout else EDIT_MAP_BOTTOM
+	map_host.position = Vector2(MAP_HOST_LEFT, MAP_HOST_TOP)
+	map_host.size = Vector2(MAP_HOST_RIGHT - MAP_HOST_LEFT, map_bottom - MAP_HOST_TOP)
+	mini_hud.offset_bottom = map_bottom
+
+
 # ==========================================
 # 도움말 ON/OFF
 # ==========================================
 
 func toggle_help() -> void:
+	if get_tree().paused:
+		return
 	if editor_panel.visible:
 		_set_help_mode(false)
 		return
@@ -1671,11 +1795,13 @@ func load_stage(index: int) -> void:
 		push_error("Stage scene requires stage.gd and StageData.")
 		return
 	current_stage_index = index
+	if gravity_map_overlay != null: gravity_map_overlay.hide()
 	stage_container.add_child(current_stage)
 	graph_origin = current_stage.data.graph_origin
 	player.set("start_global_position", current_stage.to_global(current_stage.data.get_spawn_position()))
 	player.set("fall_death_y", current_stage.data.fall_death_y)
-	player.set("play_bounds", current_stage.data.play_bounds)
+	player.set("play_bounds", current_stage.data.get_play_bounds())
+	player.set("death_margin_pixels", maxf(0.0, current_stage.data.death_margin_units) * current_stage.data.pixels_per_unit)
 	if player.has_method("set_gravity_direction"):
 		player.call("set_gravity_direction", current_stage.data.default_gravity_direction)
 	total_coins = current_stage.get_coin_total()
@@ -1686,6 +1812,8 @@ func load_stage(index: int) -> void:
 	_show_edit_ui()
 	refresh_graph_list()
 	status_label.text = "그래프를 만들고 [PLAY]를 누르세요."
+	stage_13_ui.call("configure", self, index == 12)
+	_update_stage_hud()
 
 
 func is_play_active() -> bool:
@@ -1811,12 +1939,12 @@ func create_stage_hud() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
-	var inventory_title: Label = Label.new()
-	inventory_title.text = "ITEM INVENTORY"
-	inventory_title.custom_minimum_size.x = 130.0
-	inventory_title.add_theme_font_size_override("font_size", 15)
-	inventory_title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
-	row.add_child(inventory_title)
+	top_stage_label = Label.new()
+	top_stage_label.text = "STAGE"
+	top_stage_label.custom_minimum_size.x = 150.0
+	top_stage_label.add_theme_font_size_override("font_size", 17)
+	top_stage_label.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
+	row.add_child(top_stage_label)
 	inventory_box = HBoxContainer.new()
 	inventory_box.custom_minimum_size.x = 1080.0
 	inventory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1849,6 +1977,7 @@ func _update_stage_hud() -> void:
 	var data: StageData = current_stage.data
 	var current_coins: int = int(player.get("coin_count"))
 	var current_score: Dictionary = data.calculate_score(current_coins, total_coins, graphs.size())
+	top_stage_label.text = "STAGE %02d" % (current_stage_index + 1)
 	coin_hud_label.text = "COINS  %d / %d    SCORE  %d" % [
 		current_coins, total_coins, int(current_score.get("total", 0)),
 	]
@@ -1909,6 +2038,8 @@ func _inventory_slot_for_key(event: InputEventKey) -> int:
 
 
 func _use_inventory_slot(slot_index: int) -> void:
+	if get_tree().paused:
+		return
 	if slot_index < 0 or slot_index >= inventory_order.size():
 		return
 	var item_id: StringName = inventory_order[slot_index]
@@ -1923,10 +2054,6 @@ func _refresh_inventory() -> void:
 		inventory_box.remove_child(child)
 		child.queue_free()
 	if inventory_order.is_empty():
-		var empty_label: Label = Label.new()
-		empty_label.text = "No items"
-		empty_label.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
-		inventory_box.add_child(empty_label)
 		_update_context_panel()
 		return
 	for slot_index: int in range(inventory_order.size()):
@@ -1936,10 +2063,11 @@ func _refresh_inventory() -> void:
 			continue
 		var button: Button = Button.new()
 		button.text = "%d · %s" % [slot_index + 1, String(ITEM_SHORT_NAMES[item_id])]
+		button.set_meta("item_id", item_id)
 		if count > 1:
 			button.text += " ×%d" % count
 		button.custom_minimum_size = Vector2(112.0, 48.0)
-		button.focus_mode = Control.FOCUS_NONE
+		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(_use_inventory_slot.bind(slot_index))
 		inventory_box.add_child(button)
 	_update_context_panel()
@@ -1975,7 +2103,7 @@ func create_item_ui() -> void:
 	var cancel: Button = Button.new()
 	cancel.text = "취소"
 	cancel.custom_minimum_size.y = 42.0
-	cancel.pressed.connect(item_panel.hide)
+	cancel.pressed.connect(_cancel_calculus_workspace)
 	box.add_child(cancel)
 	item_panel.hide()
 
@@ -2053,6 +2181,12 @@ func _open_integration_constant(graph_index: int, base_formula: String) -> void:
 	pending_integration_serial = attempt_serial
 	item_panel.hide()
 	integration_panel.show()
+	if current_stage_index == 12:
+		_place_item_workspace(integration_panel)
+		integration_panel.offset_top = -224.0
+		(integration_panel.get_child(0).get_child(1) as Control).hide()
+		integration_preview_label.custom_minimum_size.y = 44.0
+		stage_13_ui.call("style_item_workspace", self)
 	integration_constant_input.text = "0"
 	_update_integration_preview(integration_constant_input.text)
 	integration_constant_input.grab_focus()
@@ -2065,12 +2199,14 @@ func _update_integration_preview(value_text: String) -> void:
 		return
 	var constant_text: String = value_text.strip_edges()
 	if constant_text.is_empty() or not constant_text.is_valid_float():
+		_clear_transform_preview()
 		integration_preview_label.text = "C는 숫자 상수만 사용할 수 있습니다."
 		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 		integration_apply_button.disabled = true
 		return
 	var constant_value: float = constant_text.to_float()
 	if not is_finite(constant_value):
+		_clear_transform_preview()
 		integration_preview_label.text = "C는 유한한 숫자여야 합니다."
 		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 		integration_apply_button.disabled = true
@@ -2082,14 +2218,8 @@ func _update_integration_preview(value_text: String) -> void:
 		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
 		integration_apply_button.disabled = true
 		return
-	var graph: GraphPlatform = graphs[pending_integration_graph_index]
-	if not graph.try_set_formula(formula):
-		integration_preview_label.text = "사용 불가: " + graph.get_formula_error()
-		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
-		integration_apply_button.disabled = true
-		return
-	graph.set_preview_mode()
-	integration_preview_label.text = "PREVIEW\ny = " + formula
+	_show_transform_preview(pending_integration_graph_index, formula)
+	integration_preview_label.text = "%s\n→ %s" % [pending_integration_original, formula]
 	integration_preview_label.add_theme_color_override("font_color", Color(0.7, 0.92, 0.9))
 	integration_apply_button.disabled = false
 
@@ -2119,6 +2249,9 @@ func _apply_integration_preview() -> void:
 		_cancel_integration_preview()
 		return
 	var graph: GraphPlatform = graphs[graph_index]
+	var formula: String = _compose_integration_formula(pending_integration_base, integration_constant_input.text.to_float())
+	if not graph.try_set_formula(formula):
+		return
 	graph.confirm_graph()
 	graph.activate_collision()
 	_consume_inventory_item(&"integrate")
@@ -2129,16 +2262,13 @@ func _apply_integration_preview() -> void:
 
 
 func _cancel_integration_preview() -> void:
-	if pending_integration_graph_index >= 0 and pending_integration_graph_index < graphs.size():
-		var graph: GraphPlatform = graphs[pending_integration_graph_index]
-		graph.try_set_formula(pending_integration_original)
-		graph.confirm_graph()
-		graph.activate_collision()
 	_clear_integration_pending()
 	get_tree().paused = false
 
 
 func _clear_integration_pending() -> void:
+	_clear_transform_preview()
+	calculus_item = &""
 	integration_panel.hide()
 	item_use_pending = false
 	pending_integration_graph_index = -1
@@ -2227,14 +2357,64 @@ func _open_gravity_selector() -> void:
 	if not is_play_active() or int(inventory.get(&"gravity", 0)) <= 0:
 		return
 	item_panel.hide()
+	_clear_transform_preview()
 	_set_help_mode(false)
 	gravity_current_label.text = "CURRENT: " + _gravity_direction_symbol(player.call("get_gravity_direction") as Vector2)
 	gravity_panel.show()
+	if current_stage_index == 12:
+		_show_gravity_map_overlay()
 	get_tree().paused = true
+
+
+func _show_gravity_map_overlay() -> void:
+	var original_box: Control = gravity_panel.get_child(0) as Control
+	original_box.hide()
+	if gravity_map_overlay == null:
+		gravity_map_overlay = Control.new()
+		gravity_map_overlay.name = "MapDirectionOverlay"
+		gravity_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		gravity_panel.add_child(gravity_map_overlay)
+		var directions: Array[Dictionary] = [
+			{"text": "↑", "at": Vector2(0.5, 0.15)},
+			{"text": "←", "at": Vector2(0.15, 0.5)},
+			{"text": "ESC", "at": Vector2(0.5, 0.5)},
+			{"text": "→", "at": Vector2(0.85, 0.5)},
+			{"text": "↓", "at": Vector2(0.5, 0.85)},
+		]
+		for direction: Dictionary in directions:
+			var label: Label = Label.new()
+			label.text = String(direction["text"])
+			var at: Vector2 = direction["at"] as Vector2
+			label.anchor_left = at.x
+			label.anchor_right = at.x
+			label.anchor_top = at.y
+			label.anchor_bottom = at.y
+			label.offset_left = -48
+			label.offset_right = 48
+			label.offset_top = -32
+			label.offset_bottom = 32
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			label.add_theme_font_size_override("font_size", 20 if label.text == "ESC" else 48)
+			label.add_theme_color_override("font_color", Color("#73e0cc"))
+			gravity_map_overlay.add_child(label)
+	gravity_map_overlay.show()
+	gravity_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	gravity_panel.position = map_host.position
+	gravity_panel.size = map_host.size
+	var dim: StyleBoxFlat = StyleBoxFlat.new()
+	dim.bg_color = Color(0.043, 0.078, 0.125, 0.58)
+	gravity_panel.add_theme_stylebox_override("panel", dim)
 
 
 func _gravity_direction_for_key(event: InputEventKey) -> Vector2:
 	var keys: PackedInt32Array = PackedInt32Array([event.keycode, event.physical_keycode])
+	if current_stage_index == 12:
+		if keys.has(KEY_UP): return Vector2.UP
+		if keys.has(KEY_DOWN): return Vector2.DOWN
+		if keys.has(KEY_LEFT): return Vector2.LEFT
+		if keys.has(KEY_RIGHT): return Vector2.RIGHT
+		return Vector2.ZERO
 	if keys.has(KEY_W) or keys.has(KEY_UP):
 		return Vector2.UP
 	if keys.has(KEY_S) or keys.has(KEY_DOWN):
@@ -2276,6 +2456,11 @@ func _open_item_targets(item_id: StringName) -> void:
 	if not is_play_active() or int(inventory.get(item_id, 0)) <= 0:
 		return
 	_set_help_mode(false)
+	if current_stage_index == 12:
+		_prepare_calculus_workspace(item_id)
+	else:
+		if calculus_preview_label != null: calculus_preview_label.hide()
+		if calculus_actions != null: calculus_actions.hide()
 	for child: Node in item_targets.get_children():
 		item_targets.remove_child(child)
 		child.queue_free()
@@ -2286,10 +2471,137 @@ func _open_item_targets(item_id: StringName) -> void:
 		button.clip_text = true
 		button.tooltip_text = graph.formula
 		button.modulate = graph.graph_color
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(use_math_item.bind(item_id, index))
+		button.focus_mode = Control.FOCUS_ALL
+		if current_stage_index == 12:
+			button.toggle_mode = true
+			button.modulate = Color.WHITE
+			button.add_theme_color_override("font_color", graph.graph_color)
+			button.custom_minimum_size.y = 32.0
+			button.pressed.connect(_focus_calculus_graph.bind(index))
+			button.mouse_entered.connect(_focus_calculus_graph.bind(index))
+			button.focus_entered.connect(_focus_calculus_graph.bind(index))
+		else:
+			button.pressed.connect(use_math_item.bind(item_id, index))
 		item_targets.add_child(button)
 	item_panel.show()
+	if current_stage_index == 12 and not graphs.is_empty():
+		_focus_calculus_graph(0)
+		(item_targets.get_child(0) as Button).grab_focus()
+		get_tree().paused = true
+
+
+func _place_item_workspace(panel: Control) -> void:
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.offset_left = 16.0
+	panel.offset_right = -352.0
+	panel.offset_top = -288.0
+	panel.offset_bottom = -16.0
+
+
+func _prepare_calculus_workspace(item_id: StringName) -> void:
+	calculus_item = item_id
+	calculus_graph_index = -1
+	_place_item_workspace(item_panel)
+	item_panel.offset_top = -float(152 + graphs.size() * 40)
+	var box: VBoxContainer = item_panel.get_child(0) as VBoxContainer
+	box.add_theme_constant_override("separation", 6)
+	(box.get_child(0) as Label).text = "DIFFERENTIATION" if item_id == &"differentiate" else "INTEGRATION"
+	(box.get_child(1) as Control).hide()
+	(box.get_child(3) as Control).hide()
+	if calculus_preview_label == null:
+		calculus_preview_label = Label.new()
+		calculus_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(calculus_preview_label)
+		calculus_actions = HBoxContainer.new()
+		calculus_actions.alignment = BoxContainer.ALIGNMENT_END
+		box.add_child(calculus_actions)
+		var cancel: Button = Button.new()
+		cancel.text = "CANCEL [Esc]"
+		cancel.pressed.connect(_cancel_calculus_workspace)
+		calculus_actions.add_child(cancel)
+		calculus_apply_button = Button.new()
+		calculus_apply_button.text = "APPLY"
+		calculus_apply_button.pressed.connect(_apply_calculus_workspace)
+		calculus_actions.add_child(calculus_apply_button)
+	calculus_preview_label.show()
+	calculus_actions.show()
+	calculus_apply_button.add_theme_font_size_override("font_size", 18)
+	calculus_apply_button.custom_minimum_size = Vector2(120, 36)
+	style_primary_button(calculus_apply_button)
+	calculus_preview_label.add_theme_color_override("font_color", Color("#e8f2f5"))
+	calculus_preview_label.add_theme_font_size_override("font_size", 18)
+	stage_13_ui.call("style_item_workspace", self)
+
+
+func _focus_calculus_graph(index: int) -> void:
+	if calculus_item.is_empty() or index < 0 or index >= graphs.size(): return
+	calculus_graph_index = index
+	var graph: GraphPlatform = graphs[index]
+	if calculus_item == &"differentiate":
+		calculus_result = MathDerivative.new().differentiate(graph.formula)
+	else:
+		calculus_result = MathIntegration.new().integrate(graph.formula)
+	calculus_apply_button.disabled = calculus_result.is_empty()
+	calculus_preview_label.text = "%s   %s\n→ %s" % [graph.graph_name, graph.formula, "NOT SUPPORTED" if calculus_result.is_empty() else calculus_result + (" + C" if calculus_item == &"integrate" else "")]
+	for child: Node in item_targets.get_children():
+		(child as Button).button_pressed = child.get_index() == index
+		(child as Button).theme_type_variation = &"SelectedStage" if child.get_index() == index else &"StageTile"
+	_show_transform_preview(index, calculus_result)
+
+
+func _apply_calculus_workspace() -> void:
+	if calculus_apply_button.disabled: return
+	use_math_item(calculus_item, calculus_graph_index)
+
+
+func _cancel_calculus_workspace() -> void:
+	item_panel.hide()
+	_clear_transform_preview()
+	calculus_item = &""
+	calculus_graph_index = -1
+	if current_stage_index == 12: get_tree().paused = false
+
+
+func _clear_transform_preview() -> void:
+	if is_instance_valid(transform_preview):
+		transform_preview.get_parent().remove_child(transform_preview)
+		transform_preview.queue_free()
+	transform_preview = null
+
+
+func _show_transform_preview(index: int, formula: String) -> void:
+	_clear_transform_preview()
+	if formula.is_empty() or index < 0 or index >= graphs.size(): return
+	var parser: MathFormula = MathFormula.new()
+	if not parser.compile(formula): return
+	var graph: GraphPlatform = graphs[index]
+	transform_preview = Node2D.new()
+	transform_preview.name = "TransformPreview"
+	transform_preview.position = graph.position
+	graphs_root.add_child(transform_preview)
+	var points: PackedVector2Array = PackedVector2Array()
+	var sample_min: float = graph.get_effective_x_min()
+	var sample_max: float = graph.get_effective_x_max()
+	var steps: int = ceili((sample_max - sample_min) / graph.sample_step)
+	for sample: int in range(steps + 1):
+		var x: float = minf(sample_max, sample_min + sample * graph.sample_step)
+		var y: float = parser.evaluate(x)
+		var point: Vector2 = graph.math_to_local(x, y)
+		if not is_finite(y) or absf(y) > graph.max_abs_y_units or (not points.is_empty() and absf(point.y - points[-1].y) > graph.max_segment_jump_pixels):
+			_add_preview_line(points, graph)
+			points.clear()
+			if not is_finite(y) or absf(y) > graph.max_abs_y_units: continue
+		points.append(point)
+	_add_preview_line(points, graph)
+
+
+func _add_preview_line(points: PackedVector2Array, graph: GraphPlatform) -> void:
+	if points.size() < 2: return
+	var line: Line2D = Line2D.new()
+	line.points = points
+	line.width = graph.line_width
+	line.default_color = Color(graph.graph_color, 0.4)
+	transform_preview.add_child(line)
 
 
 func use_math_item(item_id: StringName, graph_index: int) -> void:
@@ -2344,6 +2656,9 @@ func _commit_math_item(item_id: StringName, graph_index: int, formula: String, s
 	_consume_inventory_item(item_id)
 	item_use_pending = false
 	item_panel.hide()
+	_clear_transform_preview()
+	calculus_item = &""
+	if current_stage_index == 12: get_tree().paused = false
 	refresh_graph_list()
 	item_message.text = "%s 적용 완료: y = %s" % [graph.graph_name, formula]
 

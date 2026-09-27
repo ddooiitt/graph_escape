@@ -7,6 +7,7 @@ const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
 
 func _ready() -> void:
 	start_requested.connect(_on_start_requested)
+	$CenterContainer/Menu/StartButton.grab_focus()
 
 
 func _on_start_button_pressed() -> void:
