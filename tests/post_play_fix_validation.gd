@@ -17,7 +17,25 @@ func _key(code: Key) -> InputEventKey:
 
 func _run() -> void:
 	var legacy_only: bool = "--legacy-only" in OS.get_cmdline_user_args()
-	if legacy_only:
+	var graph_index_only: bool = "--graph-index-only" in OS.get_cmdline_user_args()
+	var pause_only: bool = "--pause-only" in OS.get_cmdline_user_args()
+	var clear_only: bool = "--clear-only" in OS.get_cmdline_user_args()
+	var item_resume_only: bool = "--item-resume-only" in OS.get_cmdline_user_args()
+	var edit_shortcuts_only: bool = "--edit-shortcuts-only" in OS.get_cmdline_user_args()
+	var stage_focus_only: bool = "--stage-select-focus-only" in OS.get_cmdline_user_args()
+	if stage_focus_only:
+		await _stage_select_focus()
+	elif edit_shortcuts_only:
+		await _edit_shortcuts()
+	elif item_resume_only:
+		await _item_resume()
+	elif clear_only:
+		await _clear_navigation()
+	elif graph_index_only:
+		await _graph_index()
+	elif pause_only:
+		await _pause_navigation()
+	elif legacy_only:
 		await _legacy_movement()
 	else:
 		await _shortcuts()
@@ -27,12 +45,516 @@ func _run() -> void:
 		await _previews()
 		await _death_margin()
 		await _integrated()
+		await _pause_navigation()
+		await _clear_navigation()
+		await _item_resume()
+		await _edit_shortcuts()
+		await _stage_select_focus()
 	if failures.is_empty():
-		print("POST PLAY FIX VALIDATION PASSED: " + ("FIX-I movement/jump" if legacy_only else "FIX-A/B/C/D/E/G/H"))
+		if item_resume_only: print("ITEM RESUME VALIDATION PASSED")
+		if edit_shortcuts_only: print("EDIT SHORTCUT VALIDATION PASSED")
+		if stage_focus_only: print("STAGE SELECT FOCUS VALIDATION PASSED")
+		if not item_resume_only and not edit_shortcuts_only and not stage_focus_only:
+			print("CLEAR VALIDATION PASSED" if clear_only else ("PAUSE VALIDATION PASSED" if pause_only else ("GRAPH INDEX VALIDATION PASSED" if graph_index_only else "POST PLAY FIX VALIDATION PASSED: " + ("FIX-I movement/jump" if legacy_only else "FIX-A/B/C/D/E/G/H + Pause/Clear + Item resume/EDIT/BACK"))))
 		quit(0)
 	else:
 		for failure: String in failures: push_error(failure)
 		quit(1)
+
+func _item_resume() -> void:
+	for index: int in [4, 11]:
+		var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+		var editor: Node = main.get_node("GraphEditor")
+		editor.set("initial_stage_index", index)
+		root.add_child(main)
+		await process_frame
+		var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
+		var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+		var hazard: Node2D = stage.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node.get_script() == preload("res://scripts/moving_hazard.gd"))[0] as Node2D
+		editor.call("_on_add_pressed")
+		(editor.get("formula_input") as LineEdit).text = "0.1x^2"
+		editor.call("_on_save_pressed")
+		editor.call("_on_start_pressed")
+		for tick: int in range(12): await physics_frame
+		_check(bool(editor.call("collect_math_item", &"differentiate")), "Stage %d gets derivative Item" % (index + 1))
+		var graph: GraphPlatform = (editor.get("graphs") as Array)[0] as GraphPlatform
+		editor.call("_use_inventory_slot", 0)
+		_check(paused and graph.formula == "0.1x^2" and editor.get("transform_preview") != null, "Stage %d derivative Preview pauses without mutation" % (index + 1))
+		(editor.get("calculus_apply_button") as Button).pressed.emit()
+		await process_frame
+		await process_frame
+		_check(not paused and bool(editor.call("is_play_active")), "Stage %d derivative Apply resumes PLAY without ESC" % (index + 1))
+		_check(not bool(editor.get("item_use_pending")) and String(editor.get("calculus_item")).is_empty() and int(editor.get("calculus_graph_index")) == -1 and editor.get("transform_preview") == null, "Stage %d derivative ends pending/preview state" % (index + 1))
+		_check(not (editor.get("item_panel") as Control).visible and not (editor.get("pause_overlay") as Control).visible and not (editor.get("integration_panel") as Control).visible, "Stage %d derivative closes only Item UI" % (index + 1))
+		_check(root.gui_get_focus_owner() == null or not (editor.get("item_panel") as Control).is_ancestor_of(root.gui_get_focus_owner()), "Stage %d hidden Item has no focus" % (index + 1))
+		_check(graph.formula != "0.1x^2" and graph.collision_active and int((editor.get("inventory") as Dictionary).get(&"differentiate", 0)) == 0, "Stage %d derivative and consumption preserved" % (index + 1))
+		_check(bool(player.get("gameplay_enabled")) and bool(hazard.get("gameplay_enabled")) and player.can_process() and hazard.can_process(), "Stage %d Player/Hazard process immediately" % (index + 1))
+		var start_x: float = player.position.x
+		var hazard_position: Vector2 = hazard.position
+		Input.action_press("move_right")
+		if paused:
+			await create_timer(0.1).timeout
+		else:
+			for tick: int in range(6): await physics_frame
+		Input.action_release("move_right")
+		_check(player.position.x > start_x + 10, "Stage %d actual movement after derivative without ESC" % (index + 1))
+		_check(hazard.position != hazard_position, "Stage %d MovingHazard advances after derivative without ESC" % (index + 1))
+		Input.action_press("jump")
+		if paused:
+			await create_timer(0.03).timeout
+		else:
+			for tick: int in range(2): await physics_frame
+		Input.action_release("jump")
+		_check(player.velocity.dot(player.up_direction) > 300, "Stage %d actual jump after derivative without ESC" % (index + 1))
+		# Keep a broken pause state from hanging the test runner on physics_frame.
+		if paused: paused = false
+		editor.call("_toggle_pause")
+		_check(paused and (editor.get("pause_overlay") as Control).visible, "Stage %d Pause still opens after derivative" % (index + 1))
+		await _send_ui_key(KEY_ESCAPE)
+		_check(not paused and bool(editor.call("is_play_active")), "Stage %d ESC resumes Pause normally" % (index + 1))
+		player.call("die")
+		for tick: int in range(5): await physics_frame
+		_check(graph.formula == "0.1x^2" and not paused and bool(editor.call("is_play_active")), "Stage %d Death restores original derivative formula in PLAY" % (index + 1))
+		editor.call("return_to_edit_mode")
+		await process_frame
+		_check(not paused and not bool(editor.get("game_started")), "Stage %d R returns EDIT without pause" % (index + 1))
+		root.remove_child(main)
+		main.free()
+		await process_frame
+
+func _edit_shortcuts() -> void:
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var editor: Node = main.get_node("GraphEditor")
+	root.add_child(main)
+	await process_frame
+	var panel: Control = editor.get("editor_panel") as Control
+	var input: LineEdit = editor.get("formula_input") as LineEdit
+	var apply: Button = editor.get("save_button") as Button
+	var cancel: Button = editor.get("editor_cancel_button") as Button
+	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+	var actions: Array[String] = []
+	apply.pressed.connect(func() -> void: actions.append("apply"))
+	cancel.pressed.connect(func() -> void: actions.append("cancel"))
+	(editor.get("context_delete_button") as Button).pressed.connect(func() -> void: actions.append("delete"))
+	editor.call("_on_add_pressed")
+	for formula: String in ["abs(x)", "cos(x)", "tan(x)", "a+c+d"]:
+		input.text = ""
+		input.grab_focus()
+		for character: String in formula.split(""):
+			await _send(KEY_NONE, character.unicode_at(0))
+		_check(input.text == formula and panel.visible and actions.is_empty() and graphs.is_empty(), "Formula input preserves characters: " + formula)
+	# Keycode+unicode events must also bypass the shortcuts, not just text events.
+	input.text = ""
+	for pair: Array in [[KEY_A, "a"], [KEY_C, "c"], [KEY_D, "d"]]:
+		await _send(pair[0] as Key, String(pair[1]).unicode_at(0))
+	_check(input.text == "acd" and actions.is_empty(), "Formula focus bypasses actual A/C/D keys")
+	(editor.get("domain_toggle") as CheckBox).button_pressed = true
+	for field: LineEdit in [editor.get("domain_min_input"), editor.get("domain_max_input")]:
+		field.text = ""
+		field.grab_focus()
+		for pair: Array in [[KEY_A, "a"], [KEY_C, "c"], [KEY_D, "d"]]:
+			await _send(pair[0] as Key, String(pair[1]).unicode_at(0))
+		_check(field.text == "acd" and panel.visible and actions.is_empty(), "Domain focus bypasses A/C/D")
+	var text_edit: TextEdit = TextEdit.new()
+	text_edit.size = Vector2(100, 50)
+	editor.add_child(text_edit)
+	text_edit.grab_focus()
+	for pair: Array in [[KEY_A, "a"], [KEY_C, "c"], [KEY_D, "d"]]:
+		await _send(pair[0] as Key, String(pair[1]).unicode_at(0))
+	_check(text_edit.text == "acd" and actions.is_empty(), "TextEdit focus bypasses A/C/D")
+	text_edit.queue_free()
+	input.text = "0"
+	editor.call("_on_formula_text_changed", "0")
+	(editor.get("domain_toggle") as CheckBox).button_pressed = false
+	apply.grab_focus()
+	await _send_ui_key(KEY_D)
+	_check(panel.visible and graphs.is_empty() and actions.is_empty(), "D cannot delete uncommitted Add preview")
+	await _send_ui_key(KEY_A)
+	_check(not panel.visible and graphs.size() == 1 and actions == ["apply"], "A emits existing Apply signal")
+	editor.call("_on_edit_pressed", 0)
+	input.text = "x"
+	editor.call("_on_formula_text_changed", "x")
+	cancel.grab_focus()
+	await _send_ui_key(KEY_C)
+	_check(not panel.visible and graphs[0].formula == "0" and actions[-1] == "cancel", "C emits Cancel and preserves original Graph")
+	editor.call("_on_edit_pressed", 0)
+	input.text = "x^2"
+	editor.call("_on_formula_text_changed", "x^2")
+	apply.grab_focus()
+	await _send_ui_key(KEY_D)
+	_check(not panel.visible and graphs.is_empty() and editor.get("editing_graph") == null and actions.slice(-2) == ["cancel", "delete"], "D discards edit preview and emits existing Delete signal")
+	editor.call("_on_add_pressed")
+	input.text = "0"
+	editor.call("_on_save_pressed")
+	(editor.get("context_edit_button") as Button).grab_focus()
+	await _send_ui_key(KEY_D)
+	_check(graphs.is_empty() and actions[-1] == "delete", "EDIT Graph Context D reuses Delete")
+	editor.call("_on_add_pressed")
+	input.text = "0"
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	for tick: int in range(12): await physics_frame
+	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
+	var start_x: float = player.position.x
+	var event: InputEventKey = _key(KEY_A)
+	Input.parse_input_event(event)
+	for tick: int in range(3): await physics_frame
+	event.pressed = false
+	Input.parse_input_event(event)
+	_check(player.position.x < start_x - 5, "PLAY A still moves Player left")
+	start_x = player.position.x
+	event = _key(KEY_D)
+	Input.parse_input_event(event)
+	for tick: int in range(3): await physics_frame
+	event.pressed = false
+	Input.parse_input_event(event)
+	await _send_ui_key(KEY_C)
+	_check(player.position.x > start_x + 5 and graphs.size() == 1 and bool(editor.call("is_play_active")) and not panel.visible, "PLAY D movement and C do not dispatch EDIT shortcuts")
+	root.remove_child(main)
+	main.free()
+	await process_frame
+
+func _stage_select_focus() -> void:
+	for accept: Key in [KEY_ENTER, KEY_SPACE, KEY_NONE]:
+		var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
+		root.add_child(menu)
+		current_scene = menu
+		await process_frame
+		var buttons: Array[Button] = menu.get("stage_buttons") as Array[Button]
+		var play: Button = menu.get("play_button") as Button
+		var back: Button = menu.get("back_button") as Button
+		_check(root.gui_get_focus_owner() == buttons[int(menu.get("selected_stage_index"))], "Stage Select initial Card focus preserved")
+		var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
+		menu.call("_apply_progress_ui", fixture)
+		buttons[0].grab_focus()
+		await _send_ui_key(KEY_LEFT)
+		await _send_ui_key(KEY_UP)
+		_check(root.gui_get_focus_owner() == buttons[0], "Stage Select first Card boundary preserved")
+		await _send_ui_key(KEY_RIGHT)
+		_check(int(menu.get("selected_stage_index")) == 1 and root.gui_get_focus_owner() == buttons[1] and play.disabled, "Locked Card selectable with disabled PLAY")
+		await _send_ui_key(KEY_ENTER)
+		_check(current_scene == menu, "Locked Card Enter cannot start Stage")
+		await _send_ui_key(KEY_DOWN)
+		_check(root.gui_get_focus_owner() == buttons[5], "Stage Select Down moves four columns")
+		await _send_ui_key(KEY_UP)
+		_check(root.gui_get_focus_owner() == buttons[1], "Stage Select Up preserves grid movement")
+		for index: int in range(11): await _send_ui_key(KEY_RIGHT)
+		_check(root.gui_get_focus_owner() == buttons[12], "Stage Select Right preserves all Stage transitions")
+		await _send_ui_key(KEY_RIGHT)
+		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 12, "Locked selection skips disabled PLAY to BACK")
+		await _send_ui_key(KEY_UP)
+		_check(root.gui_get_focus_owner() == buttons[12] and int(menu.get("selected_stage_index")) == 12, "BACK Up restores selected Locked Card")
+		fixture["highest_unlocked_stage"] = 12
+		fixture["cleared_stages"] = PackedInt32Array([4])
+		menu.call("_apply_progress_ui", fixture)
+		buttons[4].grab_focus()
+		_check((menu.get_node("StageDetail/Content/State") as Label).text == "CLEARED" and not play.disabled, "Cleared Card state preserved")
+		buttons[12].grab_focus()
+		await _send_ui_key(KEY_RIGHT)
+		_check(root.gui_get_focus_owner() == play and int(menu.get("selected_stage_index")) == 12, "Card to PLAY keeps Stage selection")
+		await _send_ui_key(KEY_DOWN)
+		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 12, "PLAY Down reaches BACK without changing selection")
+		await _send_ui_key(KEY_RIGHT)
+		_check(root.gui_get_focus_owner() == play, "BACK Right returns to PLAY")
+		await _send_ui_key(KEY_LEFT)
+		_check(root.gui_get_focus_owner() == buttons[12], "PLAY Left restores selected Card")
+		await _send_ui_key(KEY_DOWN)
+		_check(root.gui_get_focus_owner() == back, "Last Card Down reaches BACK")
+		await _capture("stage-select-back-focus")
+		if accept == KEY_NONE:
+			var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+			motion.position = back.get_global_rect().get_center()
+			root.push_input(motion, true)
+			await process_frame
+			_check(back.is_hovered() and int(menu.get("selected_stage_index")) == 12, "BACK Mouse Hover preserves selection")
+			var click: InputEventMouseButton = InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = motion.position
+			click.pressed = true
+			root.push_input(click, true)
+			await process_frame
+			click.pressed = false
+			root.push_input(click, true)
+		else:
+			await _send_ui_key(accept)
+		await process_frame
+		await process_frame
+		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/home.tscn", "BACK executes native Enter/Space or Mouse Click: %d" % accept)
+		if current_scene != null:
+			var remaining: Node = current_scene
+			current_scene = null
+			root.remove_child(remaining)
+			remaining.free()
+		await process_frame
+	for from_card: bool in [true, false]:
+		for accept: Key in [KEY_ENTER, KEY_SPACE]:
+			var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
+			root.add_child(menu)
+			current_scene = menu
+			await process_frame
+			var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
+			fixture["highest_unlocked_stage"] = 12
+			menu.call("_apply_progress_ui", fixture)
+			(menu.get("stage_buttons") as Array[Button])[12].grab_focus()
+			if not from_card: await _send_ui_key(KEY_RIGHT)
+			await _send_ui_key(accept)
+			await process_frame
+			_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn" and int(current_scene.get_node("GraphEditor").get("current_stage_index")) == 12, "Card/PLAY Enter/Space still enters selected Stage")
+			if current_scene != null:
+				var remaining: Node = current_scene
+				current_scene = null
+				root.remove_child(remaining)
+				remaining.free()
+			await process_frame
+
+func _graph_index() -> void:
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var editor: Node = main.get_node("GraphEditor")
+	editor.set("initial_stage_index", 12)
+	root.add_child(main)
+	(main.get_node("Player") as Node).set_physics_process(false)
+	await process_frame
+	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+	var help: Control = editor.get("help_panel") as Control
+	var left: Button = editor.get("context_move_left_button") as Button
+	var right: Button = editor.get("context_move_right_button") as Button
+	var input: LineEdit = editor.get("formula_input") as LineEdit
+
+	# A new preview is not a committed Graph and must not become the selection.
+	editor.call("_on_add_pressed")
+	_check(graphs.is_empty() and int(editor.get("selected_graph_index")) == -1 and help.visible, "Empty Add keeps no committed selection")
+	editor.call("_input", _key(KEY_H))
+	left.pressed.emit()
+	editor.call("_on_cancel_pressed")
+	_check(graphs.is_empty() and int(editor.get("selected_graph_index")) == -1, "Empty Add Cancel keeps index valid")
+
+	for count: int in range(1, 4):
+		var selected_before: int = int(editor.get("selected_graph_index"))
+		editor.call("_on_add_pressed")
+		_check(int(editor.get("selected_graph_index")) == selected_before and not graphs.has(editor.get("editing_graph")), "Add preview keeps committed index at %d Graphs" % graphs.size())
+		input.text = "%dx" % count
+		editor.call("_on_formula_text_changed", input.text)
+		editor.call("_on_save_pressed")
+		_check(graphs.size() == count and int(editor.get("selected_graph_index")) == count - 1, "Add Apply selects committed Graph %d" % count)
+		if count == 1:
+			editor.call("_on_add_pressed")
+			editor.call("_input", _key(KEY_H))
+			left.pressed.emit()
+			editor.call("_on_cancel_pressed")
+			_check(graphs.size() == 1 and int(editor.get("selected_graph_index")) == 0, "One Graph Add H OFF left Cancel")
+		if count == 2:
+			var previous_a: GraphPlatform = graphs[0]
+			var previous_b: GraphPlatform = graphs[1]
+			editor.call("_on_add_pressed")
+			editor.call("_input", _key(KEY_H))
+			left.pressed.emit()
+			_check(graphs[0] == previous_b and graphs[1] == previous_a and int(editor.get("selected_graph_index")) == 0, "Two Graphs Add H OFF left moves committed Graph")
+			editor.call("_input", _key(KEY_H))
+			left.pressed.emit()
+			editor.call("_on_cancel_pressed")
+			_check(graphs.size() == 2 and int(editor.get("selected_graph_index")) == 0, "Two Graphs Add H ON left Cancel")
+
+	_check(graphs.size() == 3, "Three Graphs remain committed")
+	right.pressed.emit()
+	_check(int(editor.get("selected_graph_index")) == 2, "Last Graph right boundary")
+	for index: int in range(2):
+		left.pressed.emit()
+	_check(int(editor.get("selected_graph_index")) == 0, "Graph left movement")
+	left.pressed.emit()
+	_check(int(editor.get("selected_graph_index")) == 0, "First Graph left boundary")
+	right.pressed.emit()
+	_check(int(editor.get("selected_graph_index")) == 1 and graphs[1].graph_name == "Graph B" and graphs[1].graph_color == editor.call("get_graph_color", 1), "Graph right movement reindexes name and color")
+
+	editor.call("_on_edit_pressed", 1)
+	_check(int(editor.get("selected_graph_index")) == 1 and not help.visible, "Edit keeps committed selection and Context")
+	editor.call("_input", _key(KEY_H))
+	editor.call("_input", _key(KEY_H))
+	left.pressed.emit()
+	editor.call("_on_cancel_pressed")
+	_check(graphs.size() == 3 and int(editor.get("selected_graph_index")) == 0, "Edit Cancel after left movement")
+	editor.call("_on_delete_pressed", 0)
+	_check(graphs.size() == 2 and int(editor.get("selected_graph_index")) == 0, "Delete keeps selection in range")
+	right.pressed.emit()
+	_check(int(editor.get("selected_graph_index")) == 1, "Move after Delete")
+	editor.call("_on_start_pressed")
+	_check(bool(editor.get("game_started")), "EDIT to PLAY after Graph operations")
+	editor.call("return_to_edit_mode")
+	await process_frame
+	_check(not bool(editor.get("game_started")) and int(editor.get("selected_graph_index")) < graphs.size(), "R to EDIT keeps selection valid")
+	root.remove_child(main)
+	main.free()
+
+func _pause_navigation() -> void:
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var editor: Node = main.get_node("GraphEditor")
+	editor.set("initial_stage_index", 12)
+	root.add_child(main)
+	await process_frame
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	_check(bool(editor.call("collect_math_item", &"differentiate")), "Pause fixture has an Item")
+	var item_count: int = int((editor.get("inventory") as Dictionary).get(&"differentiate", 0))
+	editor.call("_toggle_pause")
+	await process_frame
+	var overlay: Control = editor.get("pause_overlay") as Control
+	var buttons: Array[Node] = overlay.find_children("*", "Button", true, false)
+	_check(paused and overlay.visible and buttons.size() == 3, "PLAY ESC opens existing Pause menu")
+	await _capture("pause-menu")
+	var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
+	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
+	var player_position: Vector2 = player.global_position
+	_check(root.gui_get_focus_owner() == buttons[0], "Pause opens with Resume focused")
+	_check((buttons[0] as Button).get_theme_stylebox("focus") is StyleBoxFlat, "Pause has visible focus style")
+	_check(overlay.theme.resource_path == "res://themes/prototype_ui_theme.tres", "Pause uses Stage 13 palette")
+	await _send_ui_key(KEY_DOWN)
+	_check(root.gui_get_focus_owner() == buttons[1], "Pause Down focuses Restart")
+	await _send_ui_key(KEY_DOWN)
+	_check(root.gui_get_focus_owner() == buttons[2], "Pause Down focuses Stage Select")
+	await _send_ui_key(KEY_UP)
+	_check(root.gui_get_focus_owner() == buttons[1], "Pause Up focuses Restart")
+	await _send_ui_key(KEY_LEFT)
+	_check(root.gui_get_focus_owner() == buttons[0], "Pause Left focuses Resume")
+	await _send_ui_key(KEY_RIGHT)
+	_check(root.gui_get_focus_owner() == buttons[1], "Pause Right focuses Restart")
+	var graph_count: int = (editor.get("graphs") as Array).size()
+	await _send_ui_key(KEY_G)
+	await _send_ui_key(KEY_P)
+	await _send_ui_key(KEY_1)
+	await _send_ui_key(KEY_H)
+	await _send_ui_key(KEY_D)
+	_check(paused and graph_count == (editor.get("graphs") as Array).size() and not (editor.get("editor_panel") as Control).visible, "Pause blocks Gameplay shortcuts")
+	_check(int((editor.get("inventory") as Dictionary).get(&"differentiate", 0)) == item_count and not (editor.get("item_panel") as Control).visible, "Pause blocks Item shortcut")
+	_check(not (editor.get("help_panel") as Control).visible, "Pause blocks H Help shortcut")
+	_check(player.global_position == player_position, "Pause blocks Player movement")
+	_check((editor.get("map_host") as Control).get_global_rect() == map_rect, "Pause keeps Map layout")
+	await _send_ui_key(KEY_ENTER)
+	_check(not paused and not overlay.visible and not bool(editor.get("game_started")), "Enter executes focused Restart")
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	editor.call("_toggle_pause")
+	await process_frame
+	await _send_ui_key(KEY_SPACE)
+	_check(not paused and not overlay.visible and bool(editor.get("game_started")), "Space executes focused Resume")
+	editor.call("_toggle_pause")
+	await _send_ui_key(KEY_ESCAPE)
+	_check(not paused and not overlay.visible, "ESC resumes Pause")
+	editor.call("_toggle_pause")
+	await process_frame
+	var resume: Button = buttons[0] as Button
+	var click_position: Vector2 = resume.get_global_rect().get_center()
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = click_position
+	click.pressed = true
+	root.push_input(click, true)
+	await process_frame
+	click = click.duplicate() as InputEventMouseButton
+	click.pressed = false
+	root.push_input(click, true)
+	await process_frame
+	_check(not paused and not overlay.visible, "Mouse click still executes Resume")
+	root.remove_child(main)
+	main.free()
+
+func _send_ui_key(code: Key) -> void:
+	var press: InputEventKey = _key(code)
+	root.push_input(press, true)
+	await process_frame
+	var release: InputEventKey = press.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release, true)
+	await process_frame
+
+func _clear_navigation() -> void:
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var editor: Node = main.get_node("GraphEditor")
+	var scenes: Array[PackedScene] = editor.get("stage_scenes") as Array[PackedScene]
+	var fixture: GDScript = GDScript.new()
+	fixture.source_code = (editor.get_script() as GDScript).source_code.replace("res://scripts/stage_progress.gd", "res://tests/ui_progress_fixture.gd")
+	_check(fixture.reload() == OK, "Clear isolated save fixture parses")
+	editor.set_script(fixture)
+	editor.set("stage_scenes", scenes)
+	root.add_child(main)
+	current_scene = main
+	await process_frame
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	editor.call("clear_stage")
+	await process_frame
+	await process_frame
+	var overlay: Control = editor.get("clear_overlay") as Control
+	var retry: Button = editor.get("clear_retry_button") as Button
+	var next: Button = editor.get("next_button") as Button
+	var select: Button = editor.get("clear_stage_select_button") as Button
+	var details: String = (editor.get("clear_details") as Label).text
+	_check(overlay.visible and root.gui_get_focus_owner() == retry, "Clear opens with Retry focused")
+	_check(next.visible and not next.disabled and overlay.find_children("*", "Button", true, false).size() == 3, "Clear keeps exactly the existing three actions")
+	var style: StyleBoxFlat = retry.get_theme_stylebox("focus") as StyleBoxFlat
+	_check(style != null and style.border_color == Color("#73e0cc") and style.border_width_left == 2, "Clear has explicit Mint focus border")
+	await _capture("clear-retry-focus")
+	await _send_ui_key(KEY_RIGHT)
+	_check(root.gui_get_focus_owner() == next, "Clear Right follows horizontal row")
+	await _send_ui_key(KEY_DOWN)
+	_check(root.gui_get_focus_owner() == select, "Clear Down reaches Stage Select")
+	await _send_ui_key(KEY_LEFT)
+	_check(root.gui_get_focus_owner() == next, "Clear Left returns to Next")
+	await _send_ui_key(KEY_UP)
+	_check(root.gui_get_focus_owner() == retry, "Clear Up returns to Retry")
+	await _send_ui_key(KEY_LEFT)
+	_check(root.gui_get_focus_owner() == select, "Clear navigation wraps inside menu")
+	for code: Key in [KEY_H, KEY_G, KEY_E, KEY_P, KEY_ESCAPE, KEY_1]:
+		await _send_ui_key(code)
+	_check(overlay.visible and not bool(editor.get("help_mode")) and not paused and not bool(editor.call("is_play_active")), "Clear blocks Gameplay/Help/Pause shortcuts")
+	_check((editor.get("clear_details") as Label).text == details and (editor.get("graphs") as Array).size() == 1, "Clear navigation preserves result and Graph data")
+	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion.position = next.get_global_rect().get_center()
+	root.push_input(motion, true)
+	await process_frame
+	_check(root.gui_get_focus_owner() == next, "Keyboard to Mouse hover transfers focus")
+	await _send_ui_key(KEY_LEFT)
+	_check(root.gui_get_focus_owner() == retry, "Mouse to Keyboard resumes from hovered button")
+	await _send_ui_key(KEY_RIGHT)
+	await _send_ui_key(KEY_ENTER)
+	_check(int(editor.get("current_stage_index")) == 1 and not overlay.visible and (editor.get("add_button") as Button).has_focus(), "Enter executes Next and returns focus to EDIT")
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	editor.call("clear_stage")
+	await process_frame
+	await _send_ui_key(KEY_SPACE)
+	_check(not overlay.visible and not bool(editor.get("game_started")) and (editor.get("graphs") as Array).size() == 1 and (editor.get("add_button") as Button).has_focus(), "Space executes Retry preserving Graphs and restoring EDIT focus")
+	editor.call("load_stage", 12)
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	editor.call("clear_stage")
+	await process_frame
+	await process_frame
+	_check(not next.visible and root.gui_get_focus_owner() == retry, "Final Stage hides Next and focuses Retry")
+	for code: Key in [KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP]:
+		await _send_ui_key(code)
+		_check(root.gui_get_focus_owner() == (select if code in [KEY_RIGHT, KEY_DOWN] else retry), "Final Stage arrow %d skips hidden Next" % code)
+	await _capture("clear-final-stage")
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = select.get_global_rect().get_center()
+	click.pressed = true
+	root.push_input(click, true)
+	await process_frame
+	click = click.duplicate() as InputEventMouseButton
+	click.pressed = false
+	root.push_input(click, true)
+	await process_frame
+	await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/stage_select.tscn", "Mouse Click keeps existing Stage Select transition")
+	if current_scene != null:
+		var remaining: Node = current_scene
+		current_scene = null
+		root.remove_child(remaining)
+		remaining.free()
 
 func _shortcuts() -> void:
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -103,9 +625,33 @@ func _help() -> void:
 		_check(map.get_global_rect() == map_rect, "EDIT H keeps map size")
 		editor.call("_unhandled_input", _key(KEY_H))
 		_check(not help.visible and (editor.get("context_normal_box") as Control).visible, "H restores Context")
-	editor.call("_on_add_pressed")
-	(editor.get("formula_input") as LineEdit).text = "0"
+	(editor.get("add_button") as Button).pressed.emit()
+	await process_frame
+	var context: Control = editor.get("context_normal_box") as Control
+	var formula: LineEdit = editor.get("formula_input") as LineEdit
+	_check(help.visible and not context.visible and formula.has_focus(), "Add button automatically opens Formula Help")
+	await _capture("add-formula-help")
+	var add_map_rect: Rect2 = map.get_global_rect()
+	await _send(KEY_H, "h".unicode_at(0))
+	_check(not help.visible and context.visible and formula.text == "0" and map.get_global_rect() == add_map_rect, "Add H hides Help without typing or resizing Map")
+	await _send(KEY_H, "h".unicode_at(0))
+	_check(help.visible and not context.visible and map.get_global_rect() == add_map_rect, "Add H restores Formula Help")
+	editor.call("_on_cancel_pressed")
+	await process_frame
+	_check(not help.visible and context.visible and (editor.get("graphs") as Array).is_empty(), "Add Cancel restores Graph Context")
+	await _send(KEY_G)
+	_check(help.visible and formula.has_focus(), "G automatically opens Formula Help")
+	formula.text = "0"
 	editor.call("_on_save_pressed")
+	await process_frame
+	_check(not help.visible and context.visible and (editor.get("graphs") as Array).size() == 1, "Add Apply restores Graph Context")
+	await _send(KEY_E)
+	_check((editor.get("editor_panel") as Control).visible and not help.visible and context.visible, "Edit keeps Graph Context")
+	var edit_map_rect: Rect2 = map.get_global_rect()
+	await _send(KEY_H, "h".unicode_at(0))
+	_check(help.visible and map.get_global_rect() == edit_map_rect, "Edit H manually opens Help without resizing Map")
+	editor.call("_on_cancel_pressed")
+	_check(not help.visible and context.visible, "Edit Cancel restores Graph Context")
 	editor.call("_on_start_pressed")
 	await process_frame
 	map_rect = map.get_global_rect()
@@ -301,11 +847,14 @@ func _death_margin() -> void:
 	main.free()
 	await process_frame
 
-func _send(code: Key) -> void:
-	Input.parse_input_event(_key(code))
+func _send(code: Key, unicode_value: int = 0) -> void:
+	var press: InputEventKey = _key(code)
+	press.unicode = unicode_value
+	Input.parse_input_event(press)
 	await process_frame
 	var release: InputEventKey = _key(code)
 	release.pressed = false
+	release.unicode = unicode_value
 	Input.parse_input_event(release)
 	await process_frame
 
@@ -450,7 +999,7 @@ func _legacy_movement() -> void:
 		await process_frame
 		var stage: EscapeStage = editor.get("current_stage") as EscapeStage
 		_check(player.position == stage.data.get_spawn_position(), "Legacy exact Spawn: %d" % (index+1))
-		_check(not bool(editor.get("stage_13_ui").get("active")) and main.find_children("WorldVisual", "", true, false).is_empty(), "Legacy no Stage 13 UI/World Visual: %d" % (index+1))
+		_check(bool(editor.get("stage_13_ui").get("active")) and not main.find_children("WorldVisual", "", true, false).is_empty(), "Stage %d shared UI/World Visual" % (index+1))
 		_check(float(player.get("death_margin_pixels")) == 3*stage.data.pixels_per_unit, "Legacy shared death margin: %d" % (index+1))
 		editor.call("_on_add_pressed")
 		(editor.get("formula_input") as LineEdit).text = "0"

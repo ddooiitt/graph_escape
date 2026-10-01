@@ -8,7 +8,7 @@ extends Resource
 @export var allowed_functions: PackedStringArray = PackedStringArray()
 @export var allowed_operators: PackedStringArray = PackedStringArray(["+", "-", "*", "/"])
 @export var allowed_items: PackedStringArray = PackedStringArray()
-# Future unlock metadata. Domain editing is intentionally not exposed yet.
+# Legacy stage guidance; graph Domain is available in every stage.
 @export var domain_unlocked: bool = false
 @export var graph_origin: Vector2 = Vector2(120.0, 560.0)
 @export var graph_x_min: float = 0.0
@@ -58,14 +58,6 @@ func validate_formula(source: String) -> String:
 	var parser: MathFormula = MathFormula.new()
 	if not parser.compile(source):
 		return parser.last_error
-	# Inspect compiled tokens, including implicit multiplication and unary signs.
-	for item: MathFormula.FormulaToken in parser.rpn:
-		if item.kind == MathFormula.TOKEN_FUNCTION and not allowed_functions.has(item.text):
-			return "이 스테이지에서는 %s 함수를 사용할 수 없습니다." % item.text
-		if item.kind == MathFormula.TOKEN_OPERATOR:
-			var operator: String = item.text.trim_prefix("u")
-			if not allowed_operators.has(operator):
-				return "이 스테이지에서는 %s 연산자를 사용할 수 없습니다." % operator
 	return ""
 
 

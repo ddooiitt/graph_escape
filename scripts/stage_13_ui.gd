@@ -1,8 +1,9 @@
 extends RefCounted
-## Applies only to the existing Stage 13 controls. Restores original properties on exit.
+## Styles the shared Gameplay controls without changing Stage scenes or world visuals.
 
 const THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
 const TITLE_FONT: Font = preload("res://assets/ui/kenney_ui/Font/Kenney Future.ttf")
+const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
 const PRIMARY: Color = Color("#73e0cc")
 const TEXT: Color = Color("#e8f2f5")
 const MUTED: Color = Color("#8fa8bd")
@@ -92,8 +93,8 @@ func configure(editor: Node, enabled: bool) -> void:
 		(editor.get("domain_toggle") as CheckBox).text = "DOMAIN"
 		var delete: Button = editor.get("context_delete_button") as Button
 		_icon(delete, CROSS)
-		delete.text = ""
-		delete.custom_minimum_size = Vector2(48, 34)
+		delete.text = "DEL"
+		delete.custom_minimum_size = Vector2(72, 34)
 		delete.tooltip_text = "DELETE GRAPH"
 		for pair: Array in [["context_move_left_button", PREVIOUS], ["context_move_right_button", NEXT]]:
 			var button: Button = editor.get(pair[0]) as Button
@@ -255,9 +256,12 @@ func update(editor: Node) -> void:
 	var playing: bool = bool(editor.get("game_started"))
 	_update_help(editor, playing)
 	var top_stage: Label = editor.get("top_stage_label") as Label
+	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	var data: StageData = stage.data
 	top_stage.add_theme_font_override("font", TITLE_FONT)
 	top_stage.add_theme_font_size_override("font_size", 20)
 	top_stage.add_theme_color_override("font_color", PRIMARY)
+	top_stage.tooltip_text = "%s\n%s" % [data.stage_title, data.hint]
 	var coin_label: Label = editor.get("coin_hud_label") as Label
 	coin_label.text = "COINS  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
 	coin_label.add_theme_font_size_override("font_size", 20)
@@ -302,6 +306,8 @@ func update(editor: Node) -> void:
 	var graph_buttons: Array[Node] = editor.get("graph_list").get_children()
 	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
 	for index: int in range(graph_buttons.size()):
+		if graph_buttons[index] is Control and (graph_buttons[index] as Control).theme != skin_theme:
+			_style_tree(graph_buttons[index] as Control)
 		if graph_buttons[index] is Button and index < graphs.size():
 			var graph_button: Button = graph_buttons[index] as Button
 			graph_button.modulate = Color.WHITE
@@ -329,14 +335,17 @@ func update(editor: Node) -> void:
 		if button is Button:
 			var slot: Button = button as Button
 			var item_id: StringName = button.get_meta("item_id", &"") as StringName
-			var accent: Color = Color("#ad8ae4") if item_id == &"differentiate" else (PRIMARY if item_id == &"integrate" else Color("#eba672"))
+			var accent: Color = ENTITY_VISUAL.item_accent(item_id)
 			slot.text = slot.text.replace("Gravity", "↓")
+			_icon(slot, ENTITY_VISUAL.item_icon(item_id))
 			slot.add_theme_color_override("font_color", accent)
+			for state: StringName in [&"icon_normal_color", &"icon_hover_color", &"icon_pressed_color", &"icon_focus_color"]:
+				slot.add_theme_color_override(state, accent)
 			slot.custom_minimum_size = Vector2(116, 40)
 			slot.add_theme_font_size_override("font_size", 16)
 			for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
 				slot.add_theme_stylebox_override(state, _texture(SLOT, PRIMARY if state == &"hover" else Color("#284455")))
-	for index: int in range(maxi(0, 3 - inventory.get_child_count())):
+	for index: int in range(maxi(0, mini(3, data.allowed_items.size()) - inventory.get_child_count())):
 		var slot: TextureRect = TextureRect.new()
 		slot.texture = SLOT
 		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -474,10 +483,23 @@ func _layout(editor: Node, playing: bool) -> void:
 func _update_help(editor: Node, playing: bool) -> void:
 	var labels: Array[Node] = (editor.get("help_panel") as Control).find_children("*", "Label", true, false)
 	(labels[0] as Label).text = "PLAY HELP" if playing else "FORMULA HELP"
-	var content: String = "MOVE  ← → / A D\nJUMP  Space / ↑\nSIDE GRAVITY  ↑ ↓\nR  EDIT · H  HELP\n\nITEMS  1–9\nd/dx  DIFFERENTIATE\n∫  INTEGRATE + C\nGRAVITY  ↑ ↓ ← →\n\nSELECT → PREVIEW → APPLY\nEsc  CANCEL"
-	if not playing:
-		content = "G  ADD GRAPH · E  EDIT\nP  PLAY · H  HELP\nTab  FOCUS · Enter  APPLY\n\nOPERATORS  + − * / % ^\nIMPLICIT  2x · 3(x+1)\n\nFUNCTIONS\nsin · cos · tan\nsqrt · abs · exp · log\nCONSTANTS  pi · e\n\nEXAMPLES\nx^2 · sin(2x)\nexp(x) + e\nDOMAIN  min ~ max"
-	(labels[1] as Label).text = content
+	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	var data: StageData = stage.data
+	var lines: PackedStringArray = PackedStringArray()
+	if playing:
+		lines.append_array(PackedStringArray(["MOVE  ← → / A D", "JUMP  Space / ↑", "R  EDIT · H  HELP"]))
+		if not data.allowed_items.is_empty():
+			lines.append("\nITEMS  1–9")
+			if data.allowed_items.has("differentiate"): lines.append("↻  d/dx  DIFFERENTIATE")
+			if data.allowed_items.has("integrate"): lines.append("□  ∫  INTEGRATE + C")
+			if data.allowed_items.has("gravity"): lines.append("↓  GRAVITY  ↑ ↓ ← →")
+			lines.append("\nSELECT → PREVIEW → APPLY")
+			lines.append("Esc  CANCEL")
+	else:
+		lines.append_array(PackedStringArray(["G  ADD GRAPH · E  EDIT", "P  PLAY · H  HELP", "Tab  FOCUS · Enter  APPLY", "", "OPERATORS  + - * / % ^", "IMPLICIT  2x · 3(x+1)", "\nFUNCTIONS", "sin · cos · tan · sqrt", "abs · exp · log"]))
+		lines.append("CONSTANTS  pi · e")
+		lines.append("DOMAIN  optional min ~ max")
+	(labels[1] as Label).text = "\n".join(lines)
 
 
 func _clear_empty_slots() -> void:

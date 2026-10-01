@@ -12,6 +12,8 @@ var selected_stage_index: int = 0
 var progress_data: Dictionary = {}
 var map_preview: Control
 
+@onready var play_button: Button = $StageDetail/Content/PlayButton
+@onready var back_button: Button = $CenterContainer/Menu/BackContainer/BackButton
 @onready var stage_buttons: Array[Button] = [
 	$CenterContainer/Menu/StageGrid/Stage1Button,
 	$CenterContainer/Menu/StageGrid/Stage2Button,
@@ -174,8 +176,34 @@ func _preview_stage(index: int) -> void:
 		best_coins[index], coin_total, best_scores[index],
 	]
 	$StageDetail/Content/PlayButton.disabled = locked
+	_update_focus_navigation()
 	map_preview.call("set_stage", stage)
 	stage.free()
+
+
+func _update_focus_navigation() -> void:
+	var columns: int = $CenterContainer/Menu/StageGrid.columns
+	var last_index: int = stage_buttons.size() - 1
+	var selected: Button = stage_buttons[selected_stage_index]
+	var next_action: Button = back_button if play_button.disabled else play_button
+	for index: int in range(stage_buttons.size()):
+		var card: Button = stage_buttons[index]
+		card.focus_mode = Control.FOCUS_ALL
+		# Preserve the existing +/-1 and +/-columns Stage selection rules.
+		card.focus_neighbor_left = card.get_path_to(stage_buttons[maxi(0, index - 1)])
+		card.focus_neighbor_top = card.get_path_to(stage_buttons[maxi(0, index - columns)])
+		card.focus_neighbor_right = card.get_path_to(next_action if index == last_index else stage_buttons[index + 1])
+		card.focus_neighbor_bottom = card.get_path_to(back_button if index == last_index else stage_buttons[mini(last_index, index + columns)])
+	play_button.focus_mode = Control.FOCUS_ALL
+	back_button.focus_mode = Control.FOCUS_ALL
+	play_button.focus_neighbor_left = play_button.get_path_to(selected)
+	play_button.focus_neighbor_top = play_button.get_path_to(selected)
+	play_button.focus_neighbor_right = play_button.get_path_to(back_button)
+	play_button.focus_neighbor_bottom = play_button.get_path_to(back_button)
+	back_button.focus_neighbor_left = back_button.get_path_to(selected)
+	back_button.focus_neighbor_top = back_button.get_path_to(selected)
+	back_button.focus_neighbor_right = back_button.get_path_to(next_action if next_action != back_button else selected)
+	back_button.focus_neighbor_bottom = back_button.get_path_to(selected)
 
 
 func _on_play_button_pressed() -> void:
@@ -194,16 +222,12 @@ func _input(event: InputEvent) -> void:
 	if key.keycode == KEY_ESCAPE:
 		_on_back_button_pressed()
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-		if $CenterContainer/Menu/BackContainer/BackButton.has_focus():
-			_on_back_button_pressed()
-		else:
-			_on_play_button_pressed()
+		# Buttons use native ui_accept; cards retain Enter/Space = Stage entry.
+		if back_button.has_focus() or play_button.has_focus():
+			return
+		_on_play_button_pressed()
 	elif key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
-		var columns: int = $CenterContainer/Menu/StageGrid.columns
-		var step: int = -1 if key.keycode == KEY_LEFT else (1 if key.keycode == KEY_RIGHT else (-columns if key.keycode == KEY_UP else columns))
-		var target: int = clampi(selected_stage_index + step, 0, stage_buttons.size() - 1)
-		_preview_stage(target)
-		stage_buttons[target].grab_focus()
+		return # Native focus neighbors update the preview through focus_entered.
 	else:
 		return
 	get_viewport().set_input_as_handled()

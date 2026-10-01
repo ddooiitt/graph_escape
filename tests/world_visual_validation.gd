@@ -76,13 +76,13 @@ func _run() -> void:
 			editor.call("_finish_return_to_edit")
 		if phase >= 8:
 			await _validate_player_physics(editor, player)
-		# The shared Player must be restored when leaving Stage 13.
+		# Shared visuals must follow each loaded stage without changing physics.
 		editor.call("load_stage", 0)
-		_check(player.get_node_or_null("Polygon2D/WorldVisual") == null, "Legacy Player visual restored")
-		_check((player.get("visual") as CanvasItem).self_modulate == Color.WHITE, "Legacy Player polygon restored")
+		_check(player.get_node_or_null("Polygon2D/WorldVisual") != null, "Stage 1 Player visual attached")
+		_check((player.get("visual") as CanvasItem).self_modulate.a == 0.0, "Stage 1 placeholder polygon hidden")
 		for index: int in range(1, 12):
 			editor.call("load_stage", index)
-			_check((editor.get("current_stage") as Node).find_children("WorldVisual", "", true, false).is_empty(), "No new visual in Stage %d" % (index + 1))
+			_check(not (editor.get("current_stage") as Node).find_children("WorldVisual", "", true, false).is_empty(), "World visual in Stage %d" % (index + 1))
 	root.remove_child(main)
 	main.free()
 	if failures.is_empty():

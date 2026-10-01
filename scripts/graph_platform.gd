@@ -10,8 +10,7 @@ extends Node2D
 
 @export var formula: String = "x"
 
-# 구간은 현재 고정
-# 나중에 플레이어가 직접 설정하도록 해금
+# Stage graph range; optional per-graph Domain can narrow it.
 @export var x_min: float = 0.0
 @export var x_max: float = 18.0
 @export var domain_enabled: bool = false

@@ -50,8 +50,10 @@ func _validate_negative_formula_samples(failures: Array[String]) -> void:
 func _validate_formula_paths(failures: Array[String]) -> void:
 	var tutorial_data: StageData = StageData.new()
 	tutorial_data.allowed_operators = PackedStringArray(["+", "-", "*", "/"])
-	if tutorial_data.validate_formula("x^2").is_empty():
-		failures.append("Tutorial input restriction did not reject exponentiation")
+	if not tutorial_data.validate_formula("x^2").is_empty():
+		failures.append("Stage guidance still rejects supported exponentiation")
+	if not tutorial_data.validate_formula("sin(x)").is_empty():
+		failures.append("Stage guidance still rejects supported functions")
 	if not tutorial_data.validate_transformed_formula("x^2").is_empty():
 		failures.append("Transformation validation incorrectly applied tutorial restrictions")
 	if tutorial_data.validate_transformed_formula("sin(").is_empty():
@@ -435,7 +437,7 @@ func _validate_all_stage_entry(failures: Array[String]) -> void:
 			editor.call("_on_start_pressed")
 			if not bool(editor.get("game_started")) or not bool(player.get("gameplay_enabled")):
 				failures.append("Stage %d EDIT to PLAY regression" % (stage_index + 1))
-			if bottom_workspace.visible or map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+			if bottom_workspace.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 				failures.append("Stage %d PLAY layout regression" % (stage_index + 1))
 			if not stage_graphs[0].collision_active:
 				failures.append("Stage %d graph collision regression" % (stage_index + 1))
@@ -445,14 +447,14 @@ func _validate_all_stage_entry(failures: Array[String]) -> void:
 					failures.append("Stage %d item inventory regression" % (stage_index + 1))
 			editor.call("toggle_help")
 			var help: Control = editor.get("help_panel") as Control
-			if not help.visible or map_host.size != Vector2(1560.0, 834.0):
+			if not help.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 				failures.append("Stage %d PLAY Help regression" % (stage_index + 1))
 			editor.call("toggle_help")
 			editor.call("return_to_edit_mode")
 			await process_frame
 			if bool(editor.get("game_started")) or bool(player.get("gameplay_enabled")):
 				failures.append("Stage %d R/Edit state regression" % (stage_index + 1))
-			if not bottom_workspace.visible or map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+			if not bottom_workspace.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 740.0):
 				failures.append("Stage %d EDIT layout restore regression" % (stage_index + 1))
 		root.remove_child(main)
 		main.free()
@@ -469,7 +471,7 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var stage_positions: Dictionary = _capture_node2d_positions(current_stage)
 	var map_host: ColorRect = main.get_node("MapHost") as ColorRect
 	var right_context: Control = editor.get("mini_hud") as Control
-	if map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+	if not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 740.0):
 		failures.append("Initial EDIT layout is not using the compact map region")
 	if not main.find_children("*", "Camera2D", true, false).is_empty():
 		failures.append("UI layout fix unexpectedly introduced a Camera2D")
@@ -480,7 +482,7 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	editor.call("_on_start_pressed")
 	if not bool(editor.get("game_started")):
 		failures.append("EDIT to PLAY transition failed")
-	if map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+	if not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 		failures.append("PLAY map did not expand into the hidden edit workspace")
 	if not player.position.is_equal_approx(player_position):
 		failures.append("EDIT to PLAY layout transition moved the Player")
@@ -489,6 +491,8 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var play_rules: Label = editor.get("stage_rules_label") as Label
 	var play_hint: Label = editor.get("stage_hint_label") as Label
 	var context_status: Label = editor.get("context_status_label") as Label
+	var context_box: Control = editor.get("context_normal_box") as Control
+	var help_action: Button = context_box.get_child(context_box.get_child_count() - 1) as Button
 	if not play_hint.text.contains("OBJECTIVE"):
 		failures.append("PLAY Right Status is missing the objective")
 	for status_name: String in ["COINS", "GRAPHS", "SCORE", "GRAVITY"]:
@@ -496,7 +500,7 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 			failures.append("PLAY Right Status is missing %s" % status_name)
 	if not play_context.text.contains("ACTIVE GRAPHS") or not play_context.text.contains("A  y = 0"):
 		failures.append("PLAY Active Graphs list is missing Graph A")
-	if not context_status.text.contains("R  EDIT") or not context_status.text.contains("H  HELP"):
+	if not context_status.text.contains("R  EDIT") or help_action.text != "H  HELP":
 		failures.append("PLAY Right Status is missing control guidance")
 	var context_edit_button: Button = editor.get("context_edit_button") as Button
 	var context_delete_button: Button = editor.get("context_delete_button") as Button
@@ -515,7 +519,6 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var play_map_size: Vector2 = map_host.size
 	editor.call("toggle_help")
 	var help: Control = editor.get("help_panel") as Control
-	var context_box: Control = editor.get("context_normal_box") as Control
 	if not help.visible or context_box.visible or map_host.size != play_map_size or bottom_workspace.visible:
 		failures.append("PLAY Help changed the expanded map layout")
 	editor.call("toggle_help")
@@ -526,13 +529,13 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 		await physics_frame
 	if not bool(editor.get("game_started")) or bottom_workspace.visible:
 		failures.append("Death respawn did not preserve PLAY UI state")
-	if map_host.size != Vector2(1560.0, 834.0) or right_context.offset_bottom != 944.0:
+	if not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 		failures.append("Death respawn did not preserve the expanded PLAY map")
 	graphs[0].try_set_formula("x")
 	editor.call("_finish_return_to_edit")
 	if bool(editor.get("game_started")) or not bottom_workspace.visible:
 		failures.append("PLAY to EDIT transition failed")
-	if map_host.size != Vector2(1560.0, 570.0) or right_context.offset_bottom != 680.0:
+	if not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 740.0):
 		failures.append("R/Edit transition did not restore the compact EDIT map")
 	if graphs[0].formula != "0":
 		failures.append("R/Edit transition did not restore the attempt formula")
@@ -545,12 +548,12 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var clear_details: Label = editor.get("clear_details") as Label
 	if not clear_overlay.visible or not clear_details.text.contains("SCORE"):
 		failures.append("Clear Result did not show the current run score")
-	if bottom_workspace.visible or map_host.size != Vector2(1560.0, 834.0):
+	if bottom_workspace.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 		failures.append("Clear Result did not preserve the PLAY layout")
 	editor.set("game_started", false)
 	editor.set("stage_cleared", false)
 	editor.call("load_stage", 1)
-	if not bottom_workspace.visible or map_host.size != Vector2(1560.0, 570.0):
+	if not bottom_workspace.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 740.0):
 		failures.append("Stage transition did not restore the EDIT layout")
 	root.remove_child(main)
 	main.free()

@@ -9,6 +9,9 @@ const DOOR_TOP: Texture2D = preload("res://assets/world/kenney_abstract_platform
 const SPIKES: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Other/spikesLow.png")
 const MOVING: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Enemies/enemySpikey_1.png")
 const TILE: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Tiles/Blue tiles/tileBlue_17.png")
+const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/icon_repeat_outline.png")
+const INTEGRATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_outline_square.png")
+const GRAVITY_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/icon_arrow_down_outline.png")
 
 var kind: StringName = &"player"
 var extent: Vector2 = Vector2(30, 30)
@@ -39,6 +42,13 @@ func _ready() -> void:
 			left += width
 	elif kind == &"moving_hazard":
 		_sprite(MOVING, Vector2.ZERO, 40.0 / float(MOVING.get_width()), Color("#ee7a78"))
+	elif kind in [&"differentiate", &"integrate", &"gravity"]:
+		var icon: Sprite2D = Sprite2D.new()
+		icon.texture = item_icon(kind)
+		icon.modulate = item_accent(kind)
+		icon.position = Vector2(0, -6)
+		icon.scale = Vector2.ONE * (18.0 / float(maxi(icon.texture.get_width(), icon.texture.get_height())))
+		add_child(icon)
 	elif kind == &"ground":
 		var factor: float = extent.y / float(TILE.get_height())
 		var tile_width: float = float(TILE.get_width()) * factor
@@ -71,9 +81,7 @@ func _draw() -> void:
 
 
 func _draw_item() -> void:
-	var accent: Color = Color("#ad8ae4")
-	if kind == &"integrate": accent = Color("#73e0cc")
-	if kind == &"gravity": accent = Color("#eba672")
+	var accent: Color = item_accent(kind)
 	var points: PackedVector2Array = PackedVector2Array([
 		Vector2(-8, -16), Vector2(8, -16), Vector2(16, -8), Vector2(16, 8),
 		Vector2(8, 16), Vector2(-8, 16), Vector2(-16, 8), Vector2(-16, -8),
@@ -82,15 +90,26 @@ func _draw_item() -> void:
 	points.append(points[0])
 	draw_polyline(points, accent, 1.5, true)
 	draw_line(Vector2(-7, -12), Vector2(7, -12), accent.darkened(0.45), 1.0, true)
-	if kind == &"gravity":
-		draw_line(Vector2(0, -7), Vector2(0, 9), Color("#e8f2f5"), 2.0, true)
-		draw_polyline(PackedVector2Array([Vector2(-5, 4), Vector2(0, 9), Vector2(5, 4)]), Color("#e8f2f5"), 2.0, true)
-	else:
-		var text: String = "d/dx" if kind == &"differentiate" else "∫"
-		var font_size: int = 11 if kind == &"differentiate" else 22
-		var font: Font = ThemeDB.fallback_font
-		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		draw_string(font, Vector2(-width * 0.5, 4 if kind == &"differentiate" else 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#e8f2f5"))
+	var text: String = "d/dx" if kind == &"differentiate" else ("∫" if kind == &"integrate" else "G")
+	var font_size: int = 10 if kind == &"differentiate" else 13
+	var font: Font = ThemeDB.fallback_font
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, Vector2(-width * 0.5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#e8f2f5"))
+
+
+static func item_icon(item_id: StringName) -> Texture2D:
+	match item_id:
+		&"differentiate": return DIFFERENTIATE_ICON
+		&"integrate": return INTEGRATE_ICON
+		&"gravity": return GRAVITY_ICON
+	return null
+
+
+static func item_accent(item_id: StringName) -> Color:
+	match item_id:
+		&"integrate": return Color("#73e0cc")
+		&"gravity": return Color("#eba672")
+	return Color("#ad8ae4")
 
 
 func _sprite(texture: Texture2D, at: Vector2, factor: float, accent: Color, ramp: bool = false, green: bool = false) -> Sprite2D:

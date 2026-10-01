@@ -27,15 +27,15 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(200, 455)
+position = Vector2(200, 375)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
 position = Vector2(360, 545)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(520, 455)
+position = Vector2(520, 375)
 [node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
 position = Vector2(680, 545)
 [node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(840, 455)
+position = Vector2(840, 375)
 [node name="Coin6" parent="Coins" instance=ExtResource("Coin")]
 position = Vector2(1000, 545)
 [node name="Exit" parent="." instance=ExtResource("Exit")]

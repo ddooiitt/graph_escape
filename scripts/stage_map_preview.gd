@@ -81,30 +81,30 @@ func _draw() -> void:
 func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circle: bool) -> void:
 	match kind:
 		"coin":
-			draw_circle(at, maxf(3.0, extent.x * 0.5), color)
+			draw_circle(at, maxf(4.0, extent.x * 0.5), color)
 			draw_circle(at, maxf(1.0, extent.x * 0.22), Color("#0b1420"))
 		"player":
-			var player_size: Vector2 = extent.max(Vector2(8, 8))
+			var player_size: Vector2 = extent.max(Vector2(12, 12))
 			draw_rect(Rect2(at-player_size*0.5, player_size), color)
 			draw_circle(at+Vector2(1, -1), 1.0, Color("#0b1420"))
 		"exit":
-			var door_size: Vector2 = extent.max(Vector2(8, 12))
+			var door_size: Vector2 = extent.max(Vector2(10, 14))
 			draw_rect(Rect2(at-door_size*0.5, door_size), color, false, 2.0)
 			draw_circle(at+Vector2(door_size.x*0.2, 0), 1.0, color)
 		"hazard", "moving_hazard":
 			if circle:
-				draw_circle(at, maxf(5.0, extent.x*0.5), color)
+				draw_circle(at, maxf(7.0, extent.x*0.5), color)
 				draw_line(at-Vector2(2, 2), at+Vector2(2, 2), Color("#0b1420"), 1.0)
 				draw_line(at+Vector2(-2, 2), at+Vector2(2, -2), Color("#0b1420"), 1.0)
 			else:
-				var width: float = maxf(8.0, extent.x)
-				var height: float = maxf(6.0, extent.y)
+				var width: float = maxf(10.0, extent.x)
+				var height: float = maxf(8.0, extent.y)
 				draw_colored_polygon(PackedVector2Array([at+Vector2(-width/2, height/2), at+Vector2(0, -height/2), at+Vector2(width/2, height/2)]), color)
 		"differentiate", "integrate", "gravity":
-			draw_circle(at, 7.0, Color("#0b1420"))
-			draw_arc(at, 7.0, 0, TAU, 24, color, 1.0)
+			draw_circle(at, 9.0, Color("#0b1420"))
+			draw_arc(at, 9.0, 0, TAU, 24, color, 1.0)
 			var symbol: String = "D" if kind == "differentiate" else ("∫" if kind == "integrate" else "↓")
-			draw_string(ThemeDB.fallback_font, at+Vector2(-3, 4), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+			draw_string(ThemeDB.fallback_font, at+Vector2(-4, 5), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
 		_:
 			extent = extent.max(Vector2(2, 2))
 			draw_rect(Rect2(at-extent*0.5, extent), color)

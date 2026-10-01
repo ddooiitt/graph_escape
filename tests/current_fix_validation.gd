@@ -159,7 +159,14 @@ func _validate_stage_select() -> void:
 		_check(entries == [index + 1], "PLAY uses selected Stage entry")
 		entries.clear()
 	menu.call("_preview_stage", 0)
-	menu.call("_input", _key(KEY_RIGHT))
+	cards[0].grab_focus()
+	# Navigation now belongs to Control focus, so exercise real GUI events.
+	var right: InputEventKey = _key(KEY_RIGHT)
+	root.push_input(right, true)
+	await process_frame
+	right.pressed = false
+	root.push_input(right, true)
+	await process_frame
 	_check(int(menu.get("selected_stage_index")) == 1, "Arrow Stage selection")
 	menu.call("_input", _key(KEY_ENTER))
 	_check(entries == [2], "Enter uses selected entry")
@@ -444,7 +451,7 @@ func _validate_integrated_stage_13() -> void:
 	_check(bool(editor.get("stage_cleared")) and (editor.get("clear_overlay") as Control).visible, "Exit enters Result")
 	var saved: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/ui-progress-fixture.cfg")
 	_check((saved["cleared_stages"] as PackedInt32Array).has(12), "Result Save / Load through isolated fixture")
-	_check((editor.get("clear_overlay") as Control).theme.resource_path == "res://ui_theme.tres", "Result design unchanged")
+	_check((editor.get("clear_overlay") as Control).theme.resource_path == "res://themes/prototype_ui_theme.tres", "Result uses shared design")
 	root.remove_child(main)
 	current_scene = null
 	main.free()
@@ -489,10 +496,9 @@ func _validate_legacy_items_and_scope() -> void:
 		editor.call("_finish_return_to_edit")
 		editor.call("load_stage", index)
 		var stage: EscapeStage = editor.get("current_stage") as EscapeStage
-		_check(not bool(editor.get("stage_13_ui").get("active")), "Stage %d has no new UI" % (index + 1))
-		_check(player.get_node_or_null("Polygon2D/WorldVisual") == null and stage.find_children("WorldVisual", "", true, false).is_empty(), "Stage %d has no new World Visual" % (index + 1))
+		_check(bool(editor.get("stage_13_ui").get("active")), "Stage %d uses shared UI" % (index + 1))
+		_check(player.get_node_or_null("Polygon2D/WorldVisual") != null and not stage.find_children("WorldVisual", "", true, false).is_empty(), "Stage %d uses shared World Visual" % (index + 1))
 		_check(player.position == stage.data.get_spawn_position(), "Legacy Spawn unchanged")
-		_check((editor.get("item_panel") as Control).anchor_top == 0.5 and (editor.get("integration_panel") as Control).anchor_top == 0.5, "Legacy Item UI remains centered")
 		_check(not (editor.get("gravity_map_overlay") as Control).visible, "Legacy Gravity Overlay absent")
 		editor.call("_on_add_pressed")
 		(editor.get("formula_input") as LineEdit).text = "x"
@@ -510,13 +516,15 @@ func _validate_legacy_items_and_scope() -> void:
 				editor.call("_apply_gravity_selection", Vector2.UP)
 			else:
 				editor.call("_open_item_targets", item)
-				_check(not (editor.get("calculus_actions") as Control).visible, "Legacy has no Calculus workspace")
+				_check((editor.get("item_panel") as Control).anchor_top == 1.0, "Item UI uses bottom workspace")
+				_check((editor.get("calculus_actions") as Control).visible, "Calculus workspace available")
 				var original: String = graph.formula
-				editor.call("use_math_item", item, 0)
+				editor.call("_apply_calculus_workspace")
 				if item == &"integrate":
 					_check(graph.formula == original, "Legacy integral preview preserves live formula")
 					editor.call("_cancel_integration_preview")
-					editor.call("use_math_item", item, 0)
+					editor.call("_open_item_targets", item)
+					editor.call("_apply_calculus_workspace")
 					editor.call("_apply_integration_preview")
 				await process_frame
 			_check(not (editor.get("inventory_order") as Array).has(item), "Legacy Item consumes after effect: %d %s" % [index + 1, item])
