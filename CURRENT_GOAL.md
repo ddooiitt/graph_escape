@@ -1,50 +1,27 @@
-# Current Goal — Stage 14~16 / Audio / Build Readiness
+# Current Goal — Multiplayer Cycle / Transport & Lobby
 
-전환일: **2026-10-04**. 기존 **Stage 1~13 Puzzle & Difficulty Refinement Cycle은 사용자 지시로 종료**한다. 미확인 사용자 플레이까지 완료되었다는 뜻은 아니다. 기존 구현·자동 검증·직접 확인 제한은 [STATUS.md](STATUS.md)에 보존한다.
+전환일: **2026-10-05**. 사용자 승인으로 다음 개발 사이클을 온라인 2인 멀티플레이 기반 구축으로 전환한다. 기존 Stage 14~16 및 Audio 구현·검증 이력은 [STATUS.md](STATUS.md)에 보존한다. 이전 사이클의 전체 Regression·사용자 직접 플레이/청취·최종 Polish/Build 잔여는 [PLAN.md](PLAN.md)에 유지하며 완료로 선언하지 않는다.
 
-## 목표
+## 당장 목표
 
-기존 시스템으로 고난도 Stage 14~16을 제작하고, 필요할 때만 Stage 10~13의 난이도 연결을 소규모 보완한다. Stage 콘텐츠 확정 후 최소 Audio/BGM/SFX를 추가하고, 전체 Regression과 사용자 직접 플레이를 거쳐 최종 Polish 및 Build/Presentation 준비로 진입한다.
+**두 사람이 방을 만들고 참가하고 Ready 상태까지 안정적으로 도달하는 것.** 먼저 최소 ENet 통신과 2인 Lobby를 구축하고 실제 네트워크에서 검증한다. Gameplay 상태 동기화 완료는 현재 사이클의 완료 목표가 아니다.
 
-현재 Repository는 Stage 1~14가 등록되어 있으나 Stage 14의 전체 경로 물리 검증은 미완료다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 2026-10-04 Batch A에서 배치·경로 설계를 문서로 정리했다. Stage 14 구현/검증 결과는 STATUS를 따르며 Stage 15/16·Audio 구현은 미착수다. 구체안과 미검증 항목은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 B1~B3 구현 기준을 따른다.
+## 기본 방향
 
-## Stage 역할과 난이도
+- 기존 Single Player Stage 1~16과 저장/게임플레이를 보존한다. Online Co-op은 별도 모드다.
+- Godot **4.7.2 Stable**의 ENet 기반 Host/Join, **2인 Listen Server**를 사용한다. Host PC가 서버이자 Player 1, Client가 Player 2다.
+- 공유 상태는 **Host authoritative** 원칙으로 처리하고 Client 요청과 Host 확정 상태를 구분한다.
+- MP1 기본 포트는 **UDP 7777**이며 Join은 **IP 직접 입력**으로 시작한다. localhost / LAN / 공인 IP / 가상 LAN IP를 동일 Join 구조로 취급한다.
+- Hamachi/Tailscale 전용 코드는 만들지 않는다. 전용 서버, Relay, Matchmaking, Room Code 서버, NAT Punch-through는 현재 범위 밖이다. 모든 네트워크 제한을 게임이 우회하는 것은 목표가 아니다.
+- 멀티 전용 규칙/맵·Graph 공유 방식·EDIT/PLAY 정책은 미확정이다. MP4 설계와 사용자 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
+- 기존 실제 Player Physics/Graph Collision, Single Player EDIT/PLAY·Death/R·Item·Save/Progress·Clear/Pause 규칙을 보존한다. UI는 [UI_GUIDE.md](UI_GUIDE.md)를 따른다.
 
-기준점은 현재 [Stage 13 데이터](stages/stage_13.tres)와 [Scene](stages/stage_13.tscn)의 음수 X, Domain, 미분/적분/중력 Item, 천장 이동 및 Hazard 조합이다. 아래는 설계 방향이며 배치·수치 초안은 Batch A에서 정리했고 풀이 가능성과 최종 수치는 B1~B3 실제 물리 검증에서 확정한다.
+## 현재 사이클 완료 기준
 
-| Stage | 역할 | 난이도 증가 방향 |
-| --- | --- | --- |
-| 14 | 구간 연결과 중력 이후 착지 | Graph/Domain으로 수집·이동 구간을 연결하고 중력 전환 전후 착지·대기 공간을 계획한다. 미분/적분은 경로 조정 대안으로 제공하며 Hazard 통과와 선택 Coin 회수를 함께 고려한다. |
-| 15 | 변형·이동 순서 계획 | 구간 연결에 미분 또는 적분/C를 이용한 경로 전환, 중력, MovingHazard 출발 타이밍을 결합한다. 14보다 수집·변형·이동 순서의 의존성을 높이며 안전한 관찰·대기 공간을 둔다. |
-| 16 | 종합 경로 설계 | Graph/Domain·미분/적분·중력·Static/MovingHazard를 여러 구간에서 종합한다. 쉬운 Clear와 전체 Coin·Graph 효율 경로를 구분하고 15보다 전체 경로와 Item 사용 시점을 미리 계획하게 한다. |
+1. Host 생성, Join, 연결·해제와 Ping-Pong을 localhost `127.0.0.1` 두 프로세스로 검증한다.
+2. Host와 Player 2가 같은 Lobby에서 Host/Client 표시와 양쪽 Ready 상태를 일관되게 확인한다. Ready는 Lobby 준비 상태이며 Gameplay 시작 규칙은 아직 정하지 않는다.
+3. 방 전체 종료는 Host만 수행한다. Client 퇴장, Host 종료 및 예기치 않은 연결 해제를 안전하게 처리하고 남은 연결/Ready 상태를 정리한다.
+4. 같은 LAN에서 검증하고 가능하면 서로 다른 네트워크에서 직접 IP 연결을 확인한다. localhost/LAN/인터넷 결과, 게임 로직 오류, 방화벽/NAT·환경 제한과 미실행 범위를 구분해 기록한다.
+5. 변경 영향 범위의 Single Player 회귀를 확인하고 기존 저장을 보호한다. 두 PC의 실제 화면/Ready/연결 해제 경험은 자동 검증과 구분한다.
 
-목표 곡선은 **현재 13 < 14 < 15 < 16**이다. Hazard 수·속도만 늘리거나 점프 여유만 줄이지 않는다. 실제 Clear/전체 Coin 경로를 검증하고 체감 난이도는 사용자 직접 플레이로 판단한다.
-
-## 유지할 원칙과 범위
-
-- 현재 지원 함수의 자유 사용을 유지한다. 특정 함수·정답 수식 강제, 신규 함수·Item·Physics 시스템 추가는 하지 않는다.
-- 기존 Graph/Domain/Item 흐름과 실제 CharacterBody2D·Graph Collision을 재사용한다. Domain은 기본 OFF이며 표시와 Collision 범위를 일치시킨다.
-- Item은 경로·효율 선택에 의미를 주도록 설계한다. 중력 같은 핵심 기믹의 필요성은 명시하되 특정 수식 하나만 가능한 퍼즐로 만들지 않는다.
-- 현재 Stage 1~13의 recommended_graph_count는 모두 1이다. 기존 값은 일괄 변경하지 않는다. 신규 Stage의 추천/최대 Graph 수는 실제 풀이를 근거로 정하고 기존 점수 계산과 EDIT 표시를 재사용한다.
-- Stage 10~13은 연결 점검 근거가 있는 배치·Hint·추천 수만 소규모 보완한다. Stage 1~9 재설계, UI 전체 개편, 새 Manager/Architecture, 대규모 리팩터링은 범위 밖이다.
-- EDIT/PLAY, Death/R, 수식·Coin·Item·중력·MovingHazard 복원, Save/Progress, Clear/Pause 규칙을 보존한다. UI에는 [UI_GUIDE.md](UI_GUIDE.md)를 적용한다.
-
-## Audio 최소 범위
-
-**Stage 제작·물리 검증과 후반 연결 점검으로 콘텐츠를 확정한 다음** 시작한다.
-
-- BGM: 메뉴(Home/Stage Select) 1곡, Gameplay 공통 1곡을 기본안으로 한다. Stage별 전용곡·동적 음악은 추가하지 않는다.
-- SFX: UI 확인, 점프, Coin 획득, Item 획득/적용, Death/Respawn, Clear의 핵심 피드백에 한정한다. 기존 [Kenney UI Sounds](assets/ui/kenney_ui/Sounds)를 우선 검토하고 필요한 Asset만 추가한다.
-- 최소 음량 균형·음소거/볼륨 제어, Scene 전환·Pause·Retry 재생 정책, 이벤트당 중복 재생과 BGM 겹침 방지를 포함한다. 기존 화면 구조를 활용하고 광범위한 설정 화면은 만들지 않는다.
-- Asset 출처/라이선스를 보존하고 실제 장치로 청취한다. 소리만으로 필수 정보를 전달하지 않는다.
-
-## 완료 기준
-
-1. 신규 Stage는 14~16 세 개이며 각 역할과 난이도 증가 근거가 있다.
-2. Stage별 실제 입력·Collision·Coin/Exit 접촉으로 Clear/전체 Coin 경로를 확인하고 Item/Domain·점수·attempt 복원을 검증한다.
-3. Stage 10~16 연결 점검과 필요한 소규모 보완을 마쳐 콘텐츠를 확정한다.
-4. 최소 Audio를 적용하고 재생 정책·음량·라이선스를 검증한다.
-5. Stage 1~16 전체 Regression과 사용자 직접 플레이를 구분해 기록하고 재현된 문제만 최종 Polish로 처리한다.
-6. 대상 OS·Export·독립 실행·저장·대표 시연·Asset/AI 활용 기록을 점검해 Build/Presentation 준비 상태와 남은 제한을 명시한다.
-
-실행 Batch는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 큰 Roadmap은 [PLAN.md](PLAN.md), 최종 작품 기준은 [GOAL.md](GOAL.md)를 따른다. 한 번에 지정 Batch 하나만 수행하고 다음 Batch를 자동 진행하지 않는다.
+MP1 Transport와 MP2 2인 Lobby/Ready 구현·localhost 두 프로세스 검증을 완료했다. 방 생성·참가·양쪽 Ready 변경·퇴장/재입장·Host 종료 및 3번째 접속 거부를 확인했다. **MP3 로컬 회귀/환경 조사 완료, LAN/인터넷/가상 LAN 검증은 미실행으로 MP3는 미완료**다. 두 PC LAN 및 가능하면 다른 네트워크 직접 IP 검증이 남았다. 실행은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 MP3부터 한 Batch씩 별도 요청으로 수행한다. 실제 결과·실행 방법·localhost 한계는 [STATUS.md](STATUS.md)의 MP1/MP2 및 최신 MP3 기록을 따른다. MP4와 MP5 이후는 기반 검증 뒤의 후속 단계이며 현재 완료 목표에 포함하지 않는다. 큰 Roadmap은 [PLAN.md](PLAN.md), 최종 목표는 [GOAL.md](GOAL.md)를 따른다.

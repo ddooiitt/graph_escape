@@ -38,6 +38,15 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 - Death는 PLAY를 유지하며 Respawn한다. attempt 상태와 MovingHazard 시작 위치를 초기화하고 변형된 수식을 attempt 시작 값으로 복원한다.
 - Parser, 미분/적분, 이동·점프·경사, Progress/Save, Clear/Pause는 지정 작업에 필요한 경우만 수정한다. 지원하지 않는 수식을 잘못 계산하는 것보다 명확히 실패 처리한다.
 
+## 온라인 멀티플레이 장기 규칙
+
+- 기존 Single Player Stage 1~16, 저장/진행도와 게임플레이에 회귀를 만들지 않는다. Online Co-op은 별도 모드로 개발한다.
+- 공유 상태는 Host authority를 우선한다. Client 요청과 Host가 검증·확정한 상태를 구분하고 Client 요청을 확정 상태로 곧바로 신뢰하지 않는다.
+- 네트워크 작업은 Transport → Lobby → Gameplay 순서로 진행하며 한 번에 지정 Batch 하나만 수행한다.
+- 멀티 전용 게임 규칙·맵·Graph 공유·EDIT/PLAY 정책은 설계와 사용자 승인 후 구현한다. 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
+- 네트워크 편의를 위해 기존 Player Physics/Graph Collision을 좌표 기반 가짜 판정으로 대체하지 않는다.
+- 멀티 관련 실패는 localhost / LAN / 인터넷 환경별로 재현하고 게임 로직 오류와 방화벽/NAT·연결 환경 문제를 구분해 기록한다. 제한 환경을 모두 우회하는 것을 목표로 삼지 않는다.
+
 ## 검증과 종료
 
 1. 변경 파일과 `git diff`를 확인한다. untracked 문서는 별도로 내용과 링크를 검사한다.

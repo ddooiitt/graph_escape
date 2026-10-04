@@ -20,7 +20,7 @@
 
 ## 화면 구성과 입력
 
-- Home: 현재 시작 버튼 하나와 Stage Select 전환, 왼쪽 메뉴/오른쪽 그래프 장식, 초기 Focus를 유지한다. ESC 종료 확인은 기존 Home 패널/노란 Focus를 재사용하고 종료는 빨간색, 계속하기는 Mint로 표시한다. 초기 Focus는 계속하기이며 Dialog 안에서 탐색하고 배경 입력을 차단한다. 계속하기/ESC로 닫으면 시작 버튼 Focus를 복원한다.
+- Home: 현재 시작 버튼 하나와 Stage Select 전환, AUDIO SETTINGS 버튼, 왼쪽 메뉴/오른쪽 그래프 장식, 초기 시작 Focus를 유지한다. ESC 종료 확인은 기존 Home 패널/노란 Focus를 재사용하고 종료는 빨간색, 계속하기는 Mint로 표시한다. 초기 Focus는 계속하기이며 Dialog 안에서 탐색하고 배경 입력을 차단한다. 계속하기/ESC로 닫으면 시작 버튼 Focus를 복원한다.
 - Stage Select: Card Grid + 지도/정보 Preview + PLAY/BACK. 잠긴 Card도 정보를 볼 수 있으나 실행은 차단한다. 방향키로 Card와 PLAY/BACK을 왕복하고 Enter/Space로 확인한다. ESC는 Home으로 돌아간다.
 - Gameplay: Top HUD, Right Context, EDIT Bottom Workspace를 공통 구조로 사용한다. PLAY에서는 편집 영역을 접고 이동 공간과 최소 HUD를 우선한다.
 - 수식 입력과 Graph 목록/선택/EDIT/DEL/PLAY의 구분을 유지한다. Domain은 선택 체크를 켰을 때 입력을 표시하며 기본은 OFF다.
@@ -33,8 +33,14 @@
 - Graph 수 표시는 **Graph 개수 제한을 의미하지 않는다.** 기준을 넘어도 Graph 추가는 가능하며, 높은 점수 기준을 알려주는 정보 UI로만 사용한다.
 - 미분·적분은 Bottom Item Workspace에서 대상을 선택하고 Map에서 Preview를 확인한다. 적분 C와 Apply/Cancel이 분명해야 한다. 중력 선택은 Map 영역 Overlay를 사용한다.
 - Clear: 결과 Card와 Retry/Next/Stage Select, 초기 Retry Focus. 마지막 Stage에서는 Next를 제외한 탐색 순서를 구성한다.
-- Pause: Resume/Restart/Stage Select, 초기 Resume Focus. ESC 재개와 방향키 순환을 유지한다.
+- Pause: Resume/Restart/Audio Settings/Stage Select, 초기 Resume Focus. ESC 재개와 방향키 순환을 유지한다. Home/Pause 공용 Audio Settings는 BACK/ESC로 닫고 호출 버튼 Focus를 복원하며 Pause에서 닫아도 일시정지를 유지한다.
 - 키보드와 마우스 모두 지원한다. 입력창 편집, Item 선택, 메뉴 확인, PLAY 이동의 입력 문맥을 혼동하지 않는다. 메뉴의 Space 확인과 PLAY의 Space 점프는 서로 다른 문맥이다.
+
+## Online Co-op 최소 UI 원칙
+
+- 예정 흐름은 **ONLINE CO-OP → HOST/JOIN → LOBBY**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. Ready 완료에 따른 PLAY/게임 시작은 없다. Home 메뉴 연결은 현재 미구현이다.
+- 기존 Dark Navy/Mint, Theme·패널·버튼·Focus와 키보드/마우스 입력 규칙을 재사용한다. HOST/JOIN의 IP 입력·연결 상태와 LOBBY의 Host/Client·Ready 상태를 명확히 구분한다.
+- 멀티 전용 Gameplay HUD는 아직 설계하지 않는다. 게임 규칙 승인 후 필요한 범위만 결정한다.
 
 ## 수정 시 확인
 

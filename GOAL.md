@@ -26,8 +26,18 @@ Home → Stage Select → 지형·Coin·Exit 관찰 → EDIT에서 함수 입력
 - 사용한 외부 Asset의 라이선스를 보존하고, AI 활용 범위와 사람이 검증한 내용을 설명할 수 있다.
 - 발표 중 막히는 오류를 해결하고 미검증 항목은 명확하게 남긴다.
 
+## Online Co-op 확장 목표
+
+2026-10-05 사용자 승인으로 온라인 2인 멀티플레이를 작품 범위에 추가한다. 기존 Single Player Stage 1~16과 저장/게임플레이를 보존하고 **Online Co-op을 별도 모드**로 개발한다. 멀티 전용 게임 규칙과 맵은 아직 확정하지 않는다.
+
+- 먼저 네트워크와 Lobby 기반을 구축한다. 당장 목표는 두 사람이 방을 만들고 참가해 Ready 상태까지 안정적으로 도달하는 것이며 Gameplay 동기화 완료를 현재 사이클 목표로 삼지 않는다.
+- Godot **4.7.2 Stable**의 ENet 기반 Host/Join, **2인 Listen Server**를 사용한다. Host PC가 서버이자 Player 1이며 Client는 Player 2다. 공유 상태는 **Host authoritative** 원칙을 따른다.
+- 기본 포트 후보는 **UDP 7777**, Join은 IP 직접 입력으로 시작한다. localhost / LAN / 공인 IP / 가상 LAN IP를 동일 Join 구조로 취급하며 주소 종류가 연결 성공을 보장하지는 않는다.
+- Hamachi/Tailscale 전용 코드를 만들지 않는다. 실제 연결 가능성은 방화벽/NAT 등 환경과 게임 로직을 구분해 검증한다.
+- Transport → Lobby → 실제 네트워크 검증 → 게임 규칙 설계·사용자 승인 → 단계적 상태 동기화 순서로 진행한다. 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
+
 ## 하지 않을 범위
 
-완전한 CAS/범용 Symbolic Math Engine, 온라인/멀티플레이, 무제한 Stage 확장, 전면적인 물리 엔진 교체를 목표로 삼지 않는다. 기존 시스템을 완성하는 데 필요하지 않은 새 시스템은 별도 사용자 결정 없이 추가하지 않는다.
+완전한 CAS/범용 Symbolic Math Engine, 무제한 Stage 확장, 전면적인 물리 엔진 교체를 목표로 삼지 않는다. 온라인 확장의 현재 범위에서 전용 서버, Relay, Matchmaking, Room Code 서버, NAT Punch-through는 제외한다. 네트워크 제한 환경까지 게임이 모두 우회하는 것을 목표로 삼지 않는다. 승인한 범위 밖의 새 시스템은 별도 사용자 결정 없이 추가하지 않는다.
 
 현재 구현 사실은 [STATUS.md](STATUS.md), 단계별 진행은 [PLAN.md](PLAN.md)에서 관리한다.

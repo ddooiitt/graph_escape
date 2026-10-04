@@ -282,6 +282,50 @@
 - Human Verification: 직접 청취 미실행. 실제 음질·음량/loop·Death→Respawn/반복 피로는 사용자 확인 필요.
 - Notes: audio_inbox 삭제. 사용자 기존 Stage 데이터 변경 보존, Stage/Physics/Collision/Preview 배치 변경·F 자동 진행·commit/push 없음.
 
+## 2026-10-05 — MP0 Multiplayer Cycle 문서 전환
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 지정 문서/Repository 구현 근거 확인, 사용자 승인한 온라인 확장 범위와 실행 Batch 반영, 링크·용어·diff 검사.
+- Scope: AGENTS/GOAL/PLAN/STATUS/CURRENT_GOAL/CURRENT_PLAN/UI_GUIDE/AI_WORKLOG 기존 문서 8개. 게임 코드·Scene·Resource·테스트·Asset 변경 없음.
+- Main Changes: Single Player 1~16 보존·별도 Online Co-op, ENet 2인 Listen Server·Host authority·UDP 7777 후보/IP Join, Transport→Lobby→실제 네트워크→규칙 승인→단계적 동기화. 현재 목표는 방 생성/참가/Ready 안정화. 기존 Final Polish/Regression/Build와 미확인 플레이/청취 유지. 과거 Stage/Audio 구현 요약 불일치 정리.
+- Validation: 로컬 문서 링크 157개/누락 0개, 현재 구현/용어 대조·git diff 검토·git diff --check PASS. 상세는 [STATUS.md](STATUS.md)의 2026-10-05 기록. 문서 전용 작업이라 Godot/게임/네트워크 실행 테스트는 미실행.
+- Human Verification: LAN/인터넷 연결과 두 PC Lobby 경험은 MP3에서 확인하며 현재 미실행. 이전 Single Player 직접 플레이/청취·Build 확인 제한도 유지.
+- Notes: MP0 완료, 다음 실행 Batch는 정확히 MP1 최소 ENet 통신 기반. 네트워크/Lobby 미착수, 멀티 규칙/맵·Graph 공유·EDIT/PLAY 미확정. 사용자 승인 전 기존 Gameplay 네트워크화 금지. 시작 시 untracked build/와 export_presets.cfg 및 작업 중 확인한 별도 .gitignore 변경 보존. 다음 Batch 자동 진행·새 기능별 GOAL/PLAN·commit/push 없음.
+
+## 2026-10-05 — MP1 최소 ENet Transport / localhost 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 독립 Transport/화면·두 프로세스 검증 구현, 실패/재접속 원인 확인, 기존 회귀·보존/문서 정리.
+- Scope: 신규 online_transport Script/Scene, 화면 Script, Transport 검사와 Script UID 3개. STATUS/AI_WORKLOG/CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE 최소 갱신. 기존 Single Player 코드/Scene/Resource·Autoload·저장 구현 변경 없음.
+- Main Changes: ENet UDP 7777 Host+Client, IP Join, 성공/실패·해제/Host 종료·재사용 정리, 양방향 reliable Ping/Pong. 별도 SceneMultiplayer로 Single Player API 격리. 독립 Scene F6/CLI 진입만 제공하고 Home 연결·Lobby/Ready·Gameplay는 미구현.
+- Validation: localhost 127.0.0.1 실제 두 프로세스 세 session·Client 재입장·Host 종료·역할 교환 후 Ping/Pong 최종 모두 exit 0. 실패 경로/Scene/parse·화면 렌더/ESC 및 Home/UI/fix 회귀 PASS. 기존 파일 3183개 SHA-256 변경 0. 링크/diff 검사와 실제 로그·제한은 [STATUS.md](STATUS.md)의 MP1 기록.
+- Human Verification: 두 창 실제 입력/Focus·상태 가독성/재입장 UX 직접 확인 필요. LAN/인터넷·방화벽/NAT, 강제 process 종료는 이번 실제 검증 범위 밖.
+- Notes: root_path 누락과 재입장 시 Host probe 카운터 잔여를 합계 2회 보완하고 최종 PASS. 인증서/editor_settings 권한·기존 회귀 종료 잔여 로그는 유지. MP1 완료, 다음은 MP2이며 자동 진행·commit/push 없음. 기존 사용자 변경 보존.
+
+## 2026-10-05 — MP2 2인 Lobby / Host 확정 Ready
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: MP1 최소 확장·Host 확정 Lobby/Ready 구현, 실제 두 프로세스/3번째 거부·회귀/시각·문서 확인.
+- Scope: online_transport.gd / online_transport_screen.gd, 신규 online_lobby_validation.gd 및 UID. STATUS/AI_WORKLOG/CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE 사실 갱신. 기존 Scene/Single Player 코드·Resource·Save·MP1 검사 변경 없음.
+- Main Changes: Host/Client 역할·Ready 표시, Client 요청→Host 검증/확정→snapshot, Host Ready 동일 상태 반영, Client 퇴장/재입장 초기화·Host 종료 전체 정리. 기존 패널·Theme/Transport/Ping-Pong 재사용. PLAY/게임 시작·Gameplay 동기화·새 Manager 없음.
+- Validation: localhost Host/Client pair·third 별도 프로세스 모두 exit 0. 양쪽 Ready 변경·잘못된 요청/Client snapshot 거부·퇴장/재입장·Host 종료 PASS. MP1 세 session/실패 경로 회귀·parse/Scene·1280 렌더/키보드·Home/UI/fix PASS. 기존 보존 baseline 3183개 SHA-256 동일. 상세 로그/한계·문서/diff 검사는 [STATUS.md](STATUS.md)의 MP2 기록.
+- Human Verification: 두 창 실제 입력·역할/Ready 가독성·Focus·퇴장/재입장 경험, OS 강제 종료는 직접 확인 필요. LAN/인터넷 미실행.
+- Notes: 최초 검증 PASS, 자동 보완 0회. 기존 인증서/editor_settings 권한·회귀 종료 잔여 로그 구분. MP2 완료, 다음 Batch는 MP3이며 MP3/MP4·commit/push 자동 진행 없음. 사용자 기존 변경 보존.
+
+## 2026-10-05 — MP3 로컬 검증 / LAN·인터넷 미실행 기록
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 기존 MP1/MP2 구현 확인·localhost 실제 pair 회귀, 읽기 전용 네트워크 관측·원인 판정 한계 및 사용자 두 PC 절차 정리.
+- Scope: STATUS/AI_WORKLOG/CURRENT_GOAL/CURRENT_PLAN/PLAN 5개 문서만 수정. 코드/Scene/Resource/테스트/Single Player/Save 변경 없음.
+- Main Changes: 환경별 결과 분리, MP3 미완료·잔여 두 PC 검증 유지. 실제 Godot exe/UDP 바인딩·활성 프로필/방화벽·UDP 7777 포워딩·WAN/CGN·가상 IP Join 확인 절차와 TCP 검사의 UDP 판정 한계를 기존 CURRENT_PLAN에 기록.
+- Validation: localhost MP1/MP2 Host/Client 별도 프로세스 모두 exit 0, MP2 third PASSED 확인. Ping-Pong·Ready/authority·퇴장/재입장·Host 종료·parse/Scene·Home/UI/fix 회귀 PASS. Host 0.0.0.0:7777 및 netsh 기본 방화벽 정책 관측. MP3 baseline 7개 및 기존 Single Player baseline 3183개 SHA-256 동일, 문서 링크/용어·git diff / git diff --check PASS. 상세 로그·제한은 [STATUS.md](STATUS.md)의 최신 MP3 기록.
+- Human Verification: 두 번째 PC·공유기/WAN 환경 미확보로 LAN/인터넷/가상 LAN 모두 미실행. 같은 LAN부터 실제 두 PC 체크리스트 수행, 가능하면 다른 네트워크 직접 IP 검증. 각 환경을 독립 기록하며 localhost 성공을 원격 성공으로 대체하지 않음.
+- Notes: 자동 코드 보완 0회. CIM Access denied·기존 인증서/editor_settings 권한·headless 종료 잔여 로그 구분. 방화벽/공유기/OS 설정 변경 없음. 원격 연결 실패를 관측하지 않아 게임 또는 NAT/방화벽 원인 확정 없음. MP3 미완료 유지, MP4 자동 진행·commit/push 없음. 기존 변경 보존.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

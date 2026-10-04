@@ -1,0 +1,149 @@
+extends Control
+
+@onready var transport: Node = $Transport
+var address: LineEdit
+var status: Label
+var log_label: Label
+var host_button: Button
+var join_button: Button
+var close_button: Button
+var ping_button: Button
+var lobby_box: VBoxContainer
+var host_label: Label
+var client_label: Label
+var ready_button: Button
+var title: Label
+var _lines: PackedStringArray = PackedStringArray()
+
+
+func _ready() -> void:
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(660, 580)
+	center.add_child(panel)
+	var margin: MarginContainer = MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	panel.add_child(margin)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	margin.add_child(box)
+	title = Label.new()
+	title.text = "ONLINE CO-OP / TRANSPORT"
+	title.add_theme_font_size_override("font_size", 26)
+	box.add_child(title)
+	var hint: Label = Label.new()
+	hint.text = "IP 직접 입력 · UDP 7777"
+	box.add_child(hint)
+	address = LineEdit.new()
+	address.text = "127.0.0.1"
+	address.placeholder_text = "Host IP"
+	address.custom_minimum_size.y = 44
+	box.add_child(address)
+	var actions: HBoxContainer = HBoxContainer.new()
+	box.add_child(actions)
+	host_button = _button(actions, "HOST", _host)
+	join_button = _button(actions, "JOIN", _join)
+	ping_button = _button(actions, "PING", _ping)
+	close_button = _button(actions, "연결 종료", transport.close_session)
+	status = Label.new()
+	box.add_child(status)
+	lobby_box = VBoxContainer.new()
+	box.add_child(lobby_box)
+	host_label = Label.new()
+	lobby_box.add_child(host_label)
+	client_label = Label.new()
+	lobby_box.add_child(client_label)
+	ready_button = _button(lobby_box, "READY", _ready_pressed)
+	var note: Label = Label.new()
+	note.text = "Ready는 준비 상태입니다. 게임을 시작하지 않습니다."
+	lobby_box.add_child(note)
+	log_label = Label.new()
+	log_label.custom_minimum_size.y = 100
+	box.add_child(log_label)
+	var back: Button = _button(box, "BACK", _back)
+	var controls: Array[Control] = [address, host_button, join_button, ping_button, close_button, ready_button, back]
+	for index: int in range(controls.size()):
+		var control: Control = controls[index]
+		control.focus_next = control.get_path_to(controls[(index + 1) % controls.size()])
+		control.focus_previous = control.get_path_to(controls[posmod(index - 1, controls.size())])
+		control.focus_neighbor_bottom = control.focus_next
+		control.focus_neighbor_top = control.focus_previous
+	transport.changed.connect(_refresh)
+	transport.message.connect(_message)
+	address.text_submitted.connect(func(_text: String) -> void: _join())
+	_refresh()
+	address.grab_focus()
+
+
+func _button(parent: Node, text: String, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(140, 48)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _host() -> void:
+	transport.host_session()
+
+
+func _join() -> void:
+	transport.join_session(address.text)
+
+
+func _ping() -> void:
+	transport.send_ping()
+
+
+func _refresh() -> void:
+	var idle: bool = transport.role == "idle"
+	host_button.disabled = not idle
+	join_button.disabled = not idle
+	address.editable = idle
+	close_button.disabled = idle
+	ping_button.disabled = transport.remote_id == 0
+	status.text = "상태: %s / 상대: %d" % [transport.role.to_upper(), transport.remote_id]
+	lobby_box.visible = transport.role in ["host", "client"]
+	title.text = "ONLINE CO-OP / LOBBY" if lobby_box.visible else "ONLINE CO-OP / TRANSPORT"
+	close_button.text = "방 종료" if transport.role == "host" else "연결 해제"
+	host_label.text = "Player 1 / HOST: " + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
+	client_label.text = "Player 2 / CLIENT: " + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
+	ready_button.disabled = not transport.lobby.has(_local_id())
+	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
+	# Move focus off disabled Host/Join and the hidden Ready button on transition.
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused == host_button or focused == join_button:
+		if not idle:
+			(close_button if ready_button.disabled else ready_button).grab_focus()
+	elif focused == ready_button and not lobby_box.visible:
+		address.grab_focus()
+
+
+func _local_id() -> int:
+	return transport.api.get_unique_id() if transport.api != null else 0
+
+
+func _ready_pressed() -> void:
+	transport.set_ready(not transport.lobby.get(_local_id(), false))
+
+
+func _message(text: String) -> void:
+	_lines.append(text)
+	if _lines.size() > 8:
+		_lines.remove_at(0)
+	log_label.text = "\n".join(_lines)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_back()
+
+
+func _back() -> void:
+	transport.close_session()
+	get_tree().change_scene_to_file("res://scenes/home.tscn")

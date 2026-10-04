@@ -1,6 +1,84 @@
 # Graph Escape — 현재 상태
 
-초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 이후 날짜별 기록을 우선하며 최신 Cycle 전환은 아래 2026-10-04 기록을 따른다.
+초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
+
+## 2026-10-05 — MP3 로컬 회귀 / 실제 두 PC 네트워크 검증 대기
+
+**MP3 미완료.** 제어 가능한 환경은 한 PC뿐이다. 실제 두 PC LAN·서로 다른 네트워크 인터넷·가상 LAN은 미실행이며 PASS/FAIL로 판정하지 않았다. 다음 실행 범위는 MP3 잔여 검증이며 MP4 설계로 진행하지 않는다. 기존 MP1/MP2 구현을 그대로 사용했고 이번에는 코드/Scene/Resource/테스트/Single Player/Save를 수정하지 않았다. 아래 MP2의 다음 Batch 표현과 MP1/MP0 기록은 당시 이력이다.
+
+| 환경 / 검사 | 이번 실제 결과 |
+| --- | --- |
+| localhost 127.0.0.1 MP1 별도 Host/Client 프로세스 | 둘 다 exit 0 / MP1 VALIDATION PASSED. 세 session 양방향 Ping-Pong·Client 퇴장/재입장·Host 종료·역할 교환·기본 Single Player API offline 회귀 |
+| localhost 127.0.0.1 MP2 별도 Host/Client 및 자동 생성 third 프로세스 | Host/Client 둘 다 exit 0 / MP2 VALIDATION PASSED, third PASSED 로그/결과 확인. Lobby 입장·Host/Client Ready/Not Ready·Host 검증/확정·불법 Ready/Client snapshot 무시·3번째 거부·Client 퇴장/재입장 및 Ready 초기화·Host 종료 후 전체 정리 |
+| 실제 두 PC LAN | 미실행: 두 번째 PC 제어/실행 환경 없음 |
+| 서로 다른 네트워크 공인 IP 직접 Join | 미실행: 원격 Client/공유기 관리·WAN/NAT/포워딩 확인 환경 없음. 연결 시도 자체가 없어 인터넷 FAIL 또는 환경 원인을 확정하지 않음 |
+| 가상 LAN | 미실행: 실제 상대/가상 네트워크 미확보 |
+| Godot 4.7.2.stable.official.ed1daf0bf editor import/parse 및 독립 online_transport Scene 로딩 | 각각 exit 0 / parse 오류 없음·Scene 로딩 PASS |
+| home_validation.gd / ui_validation.gd / fix_validation.gd | 각각 exit 0 / PASS. Home/Focus·Stage Select·UI/Domain/EDIT/PLAY·Death/R·Parser/변형/Progress fixture·Graph/상태 회귀. 전체 Stage 1~16 실제 Clear 재검증은 아님 |
+
+로컬 환경 관측(읽기 전용): `ipconfig`에서 Wi-Fi IPv4 `172.30.1.61`, mask `255.255.255.0`, gateway `172.30.1.254`. Host 실행 중 `netstat -ano -p udp`에서 `0.0.0.0:7777` 바인딩을 MP1/MP2 각각 확인했다. wildcard 바인딩은 로컬 socket 증거이며 LAN 도달성 증거가 아니다. console 실행기와 실제 UDP 소유 PID가 달랐다. `netsh advfirewall show allprofiles`는 Domain/Private/Public 모두 ON, 기본 BlockInbound/AllowOutbound, 패킷 로깅 OFF를 표시했다. 활성 NIC 프로필·Godot 유효 허용/차단 규칙은 확인하지 못했다. `Get-NetIPConfiguration`, `Get-NetConnectionProfile`, `Get-NetFirewallProfile` CIM 조회는 Access denied였다. 기본 인바운드 차단만으로 Godot UDP가 실제 차단된다고 결론내리지 않는다. 공유기 WAN/공인 IP·NAT·포트포워딩/상대 패킷은 미확인이다. OS·방화벽·공유기 설정은 변경하지 않았다.
+
+- 실행 근거: 기존 MP1/MP2 검사에 `-- --host` / `-- --client`를 붙여 PowerShell `Start-Process -WindowStyle Hidden` 두 프로세스로 실제 실행했다. MP2 시작 전 stale `.godot/mp2/third-result.json`만 제거했고 third 결과를 새로 생성했다. `.godot/mp3/`의 `mp1-host.log`, `mp1-client.log`, `mp2-host.log`, `mp2-client.log`, `mp1-binding.txt`, `mp2-binding.txt`, `parse.log`, `scene.log`, 검사별 stdout/stderr·기존 회귀별 log를 보존했다. third 로그/결과는 검사 기존 경로 `.godot/mp2/`에 있다. 로그·baseline은 Git 제외이며 재현 명령은 위 MP1/MP2 기록을 따른다.
+- 실패/제한: 기능 assertion/parse 실패 없음, 자동 코드 수정/재검증 보완 **0회**. 인증서 저장소 읽기/editor_settings-4.7.tres 저장 권한 ERROR와 기존 Single Player headless 종료 ObjectDB/resource 잔여 로그는 계속 남으며 성공한 검사 결과와 구분한다. GUI 새 렌더/직접 조작·강제 process 종료는 이번 검증에 포함하지 않았다.
+- 보존/종료 검사: MP3 시작 baseline의 Transport/화면/Scene·MP1/MP2 검사·project.godot/Bus 7개 SHA-256 동일. 기존 Single Player 보존 baseline 3183개 SHA-256 변경 0개. 활성 문서 로컬 링크/경로·용어 대조, git diff 검토 / git diff --check PASS. 이번 수정은 STATUS/AI_WORKLOG/CURRENT_GOAL/CURRENT_PLAN/PLAN 문서 5개뿐이다. 사용자 기존 변경 보존, commit/push 없음.
+- 사용자 잔여: [CURRENT_PLAN의 MP3 절차](CURRENT_PLAN.md)대로 같은 버전 두 PC의 LAN Host/Join·양방향 Ping·양쪽 Ready·Client 퇴장/재입장·Host 종료/재사용을 확인한다. 가능하면 서로 다른 네트워크에서도 반복하고 가상 LAN은 별도 기록한다. 실제 Godot exe·활성 방화벽 프로필/UDP 7777·Host LAN IP 및 인터넷 UDP 포워딩/WAN·CGN 가능성 확인 방법과 실패 분류 기준을 그 문서에 명시했다. 실제 화면/Ready·종료 UX도 사용자 직접 확인이 남는다. LAN 또는 인터넷 미실행을 완료로 과장하지 않는다.
+
+## 2026-10-05 — MP2 2인 Lobby 구현 / localhost 검증 완료
+
+**MP2 완료, 다음 실행 Batch는 MP3 — 실제 네트워크 검증.** 이번에는 MP3/MP4를 수행하지 않았다. 아래 MP1/MP0의 미착수/다음 Batch 표현은 당시 이력이다.
+
+- 구현: 기존 [Transport](scripts/online_transport.gd)에 Host 확정 참가자/Ready 사전과 revision을 최소 추가했다. Host는 Player 1, Client는 Player 2다. 입장 시 Client Not Ready, 퇴장 시 해당 참가자/Ready만 제거하고 Host 자신의 Ready는 유지한다. Host 방 종료/Client 연결 종료 후 양쪽 Lobby·revision을 초기화한다. 기존 UDP 7777·ENet 1 Client 제한·별도 SceneMultiplayer·Host/Join·Ping-Pong·재입장/역할 교환 기반을 보존했다. 방 전체 종료는 Host만 하며 Client는 자기 연결만 끊는다.
+- authority: Client는 자신의 Ready 0/1만 요청하고 Host가 송신자/현재 참가자/값을 검증한 뒤 확정한다. Host 자신의 Ready도 같은 확정 상태와 revision에 반영한다. Client는 Host(1)로부터 받은 올바른 길이/표식·자기 peer ID·Ready flag·증가 revision의 snapshot만 받아 화면을 갱신하며 요청 즉시 확정 상태를 바꾸지 않는다. Client-authored snapshot과 잘못된 요청은 무시한다.
+- UI: [기존 화면 Script](scripts/online_transport_screen.gd)/[Scene](scenes/online_transport.tscn)·Dark Navy/Mint Theme를 재사용한다. HOST/연결 성공 후 같은 패널에 LOBBY·Player 1 HOST/Player 2 CLIENT·Ready/Not Ready·자기 Ready 버튼을 표시한다. Host 버튼은 방 종료, Client 버튼은 연결 해제다. 준비 상태 안내만 추가했으며 PLAY/게임 시작·Gameplay/Player/Graph/Coin/Stage/Physics 네트워크화·새 Manager/Scene Tree 재편은 없다. 기존 Scene 자체와 Home/Single Player 코드는 수정하지 않았다. F6 또는 CLI로 독립 Scene 두 개를 실행하는 진입 방식을 유지한다.
+
+| Godot 4.7.2.stable.official.ed1daf0bf 실행 검증 | 결과 |
+| --- | --- |
+| [Lobby 검사](tests/online_lobby_validation.gd) `-- --host` / `-- --client` 각각 별도 localhost 프로세스 | 둘 다 exit 0 / MP2 VALIDATION PASSED. Host 생성·Client 입장·Host Ready/Not Ready·Client 요청/확정/동기화·양쪽 모두 Ready여도 Lobby 유지·퇴장/재입장·Client Ready 초기화·Host 방 종료와 양쪽 상태 정리 |
+| 위 Client가 실행한 별도 `-- --third` 프로세스 | exit 0 / PASSED. 가득 찬 Lobby에 3번째 Join은 5초 timeout 후 idle, Client/Lobby로 한 번도 진입하지 못함. 기존 Host/Client 참가자와 Ready·연결은 유지 |
+| invalid Ready 2 / Client-authored Lobby snapshot 실제 전송 | 확정 상태 변경 없이 무시, 후속 정상 Ready와 퇴장/재입장 PASS |
+| `online_lobby_validation.gd -- --render` 창 실행 | exit 0. Host Lobby/키보드 Enter Ready·퇴장 UI 정리·1280×720/1900×960 rect 검사. 1280 [렌더](.godot/mp2/lobby.png) 시각 확인 |
+| 기존 `online_transport_validation.gd -- --host` / `-- --client` | 두 프로세스 모두 exit 0. 세 session 양방향 Ping/Pong·재입장·Host 종료·역할 교환 회귀 PASS |
+| 기존 `online_transport_validation.gd` 실패 경로 | exit 0. 잘못된 IP·미응답 Host·중복 session·포트 충돌·취소/UDP 재사용 PASS |
+| `--headless --path . --editor --import --quit`, 독립 Scene `--quit-after 5` | 각각 exit 0 / parse 오류 없음·로딩 PASS |
+| `home_validation.gd`, `ui_validation.gd`, `fix_validation.gd` | 각각 exit 0 / PASS. Home 진입/Focus, UI/Domain/EDIT/PLAY·Death/R, 수식/변형·Progress fixture·Graph/기존 상태 회귀. 전체 Stage 실제 Clear 재실행은 아님 |
+
+재현: `.godot/mp2/third-result.json`이 있으면 그 파일만 지운 뒤 `godot --headless --path . --script res://tests/online_lobby_validation.gd -- --host`와 같은 명령의 `--client`를 동시에 실행한다. Client가 세 번째 프로세스를 자동 생성한다. 기본 무인자는 화면/키보드 검사이며 렌더는 비headless `-- --render`다. 실제 pair 검증은 PowerShell Start-Process -WindowStyle Hidden 두 개로 실행했다. log-file은 프로젝트 안 절대 경로를 사용했다. 로그 `.godot/mp2/{host,client,third,screen,parse,scene,mp1-host,mp1-client,mp1-failures,home_validation,ui_validation,fix_validation}.log`, 임시 결과/렌더는 Git 제외다.
+
+- 보완/실패: 최초 parse·화면·pair가 통과하여 **자동 수정/재검증 보완 0회**. 최종 기능 assertion/parse 실패 없음. 3번째 Join timeout과 포트 충돌의 ENet 생성 ERROR는 의도한 거부 검사다. 기존 인증서 저장소 읽기/editor_settings 권한 ERROR 및 Single Player headless 종료 ObjectDB/resource 잔여 로그는 계속 남으며 기능 결과와 구분한다.
+- 보존/종료: 기존 Single Player 보존 baseline 3183개 SHA-256 변경 0개. MP1 대비 code 변경은 위 Transport/화면 Script 두 곳과 신규 Lobby 검사/UID뿐이다. 기존 Stage/Gameplay/Save·project.godot/Autoload·Scene/Theme·MP1 검사 변경 없음. 새 파일/UID·추가 파일 공백 검사, 활성 문서 로컬 링크 170개/누락 0개·용어 대조 및 git diff 검토 / git diff --check PASS. 기존 사용자 문서/.gitignore/export_presets.cfg 변경 보존, commit/push 없음.
+- 한계/직접 확인: 같은 PC 127.0.0.1 증거만 확보했다. LAN/인터넷·방화벽/NAT·가상 LAN 도달성은 미실행이며 MP3에서 구분해 기록한다. 두 창의 실제 마우스/키보드 Ready·Not Ready·역할 식별·Focus/가독성·퇴장/재입장 경험과 OS 강제 종료는 사용자 확인이 남는다. Ready 완료는 Gameplay 시작이 아니며 다음 Batch를 자동 진행하지 않는다.
+## 2026-10-05 — MP1 최소 ENet Transport 구현 / localhost 검증 완료
+
+**MP1 완료, 다음 Batch는 MP2 — 2인 Lobby.** 기존 Home 진입/Stage 1~16·Gameplay/Save·Physics/Graph는 변경하지 않았다. 아래 MP0의 네트워크 미착수는 전환 당시 기록이다.
+
+- 구현: [Transport](scripts/online_transport.gd) 작은 Scene 소유 Node, [독립 화면](scenes/online_transport.tscn)/[화면 Script](scripts/online_transport_screen.gd). Autoload/Manager 추가 없이 별도 SceneMultiplayer를 직접 poll하고 기본 Single Player MultiplayerAPI는 offline으로 유지한다. ENet create_server(7777, 1) = Host + Client 총 2인, IP 직접 입력 create_client, 잘못된 IP/생성 오류/5초 연결 timeout/연결 취소, Client 해제 후 Host 대기·재입장, Host 종료 후 Client idle, 종료/Scene 이탈 시 UDP/API/상대 ID/Ping 상태 정리를 구현했다. ENet disconnect 후 flush로 정상 종료를 알리고 연결된 peer에 1~3초 ENet timeout을 설정했다. 강제 프로세스 종료 timeout은 별도 실제 검증하지 않았다.
+- Ping-Pong: 지정 상대에게 reliable 9-byte GEM1 probe를 보내고 sequence 일치 응답만 인정한다. 양쪽에서 Ping 요청/Pong 응답·왕복 시간을 확인한다. Actor/RPC/Gameplay 상태·Lobby/Ready·LAN/인터넷 기능은 추가하지 않았다.
+- 수동 실행: Godot에서 `scenes/online_transport.tscn`을 F6로 실행하거나 `godot --path . res://scenes/online_transport.tscn`을 두 프로세스로 실행한다. 첫 화면 HOST, 둘째 화면 IP `127.0.0.1` JOIN 후 각 화면 PING. Client 연결 종료/재입장 및 Host 종료를 확인한다. BACK/ESC는 기존 Home으로 돌아간다. Home에 ONLINE CO-OP 버튼을 추가하는 작업은 이번 MP1에 포함하지 않았다.
+
+| Godot 4.7.2.stable.official.ed1daf0bf 검증 | 실제 결과 |
+| --- | --- |
+| `--headless --path . --editor --import --quit` | 최종 exit 0 / parse 오류 없음 |
+| `--headless --path . res://scenes/online_transport.tscn --quit-after 5` | 독립 Scene 로딩 exit 0 |
+| `--headless --path . --script res://tests/online_transport_validation.gd` | 실패 경로 최종 exit 0: 빈/잘못된 IP, 미응답 Host timeout, 중복 session 거부, 포트 충돌, Host/Join 재시도, 연결 중 취소 |
+| [Transport 검사](tests/online_transport_validation.gd)에 `-- --host` / `-- --client` 각각 별도 프로세스 | 127.0.0.1 UDP 7777 두 프로세스 모두 최종 exit 0 / MP1 VALIDATION PASSED. 세 session에서 양방향 Ping/Pong(6~7ms), Client 해제→재입장, Host 종료→Client idle, 기존 Host/Client 역할 교환→재연결→종료. 기본 Single Player API offline 유지 |
+| `.godot/mp1/screen-check.gd -- --render` 창 실행 | exit 0. 잘못된 IP 피드백, 버튼 상태/Host/종료, 1280×720·1900×960 rect, 실제 ESC→기존 Home 및 offline 유지. 1280×720 [렌더](.godot/mp1/screen.png) 시각 확인 |
+| `home_validation.gd`, `ui_validation.gd`, `fix_validation.gd` | 각각 exit 0 / PASS. Home 기존 Signal/Focus/Select 진입, 기존 UI/Domain/EDIT/PLAY·Death/R, Parser/변형/Progress fixture·Graph geometry/상태 회귀. 전체 Stage 물리 Clear 재실행은 아님 |
+
+재현 시 Host/Client 검사를 동시에 시작한다(각 프로세스 대기 한도 15초). 실제 검증은 PowerShell Start-Process -WindowStyle Hidden 두 개로 실행하고 두 ExitCode를 확인했다. `--log-file`은 프로젝트의 `.godot/mp1/` 아래 **절대 경로**를 사용한다. 최종 로그: `host-round2.log`, `client-round2.log`, `failures-final.log`, `parse-final.log`, `scene.log`, `screen-check.log`, 기존 검사별 `.log`. 임시 화면 검사·baseline·PNG·로그는 Git 제외다.
+
+- 보완: 최초 두 프로세스 연결은 성공했으나 custom SceneMultiplayer root_path 누락으로 Ping 실패 → 1차 보완. 재입장에서 이전 Host Ping/Pong 카운터가 남아 새 응답을 기다리지 못함 → Client 해제 때 카운터 초기화 2차 보완. 그 뒤 최종 전체 pair PASS. 자동 보완 2회 사용, 추가 코드 수정/보완 없음.
+- 실패/환경 제한: 최종 기능 assertion/parse 실패 없음. 포트 충돌 검사는 의도한 `Couldn't create an ENet host`를 출력한다. 인증서 저장소 읽기/editor_settings 저장 권한 ERROR는 기존 환경 제한이다. 기존 Single Player headless 회귀에는 ObjectDB/resource 종료 잔여 로그가 남지만 검사 exit 0이며 Audio 기존 제한과 구분한다. 첫 parse 상대 log 경로의 user 폴더 쓰기 오류는 최종 절대 log 경로로 해소했다.
+- 보존/검사: 시작 baseline의 기존 scripts/scenes/stages/tests/assets/themes 파일 **3183개 SHA-256 변경 0개**, 기존 project.godot/Bus/Theme·Gameplay tracked diff 없음. 기존 저장 검사 fixture를 재사용했다. 새 Script UID 3개 포함 추가 파일 내용·공백과 Scene 경로, 활성 문서 로컬 링크 165개/누락 0개, git diff 검토 / git diff --check PASS. 이전 문서 수정과 별도 .gitignore/export_presets.cfg 변경은 보존하며 commit/push 없음.
+- 한계/직접 확인: localhost는 같은 PC에서의 통신 증거이며 LAN/인터넷·방화벽/NAT·가상 LAN 도달성 성공을 보장하지 않는다. 두 창 실제 키보드/마우스 Host/Join·Ping·연결 종료/재입장·Focus/가독성은 사용자 직접 확인 필요. LAN/인터넷은 MP3, Lobby/Ready는 MP2, Gameplay 규칙은 MP4 승인 후 범위다. MP2를 자동 진행하지 않는다.
+## 2026-10-05 — Multiplayer Cycle 시작 / MP0 문서 전환 완료
+
+- **현재 결정:** 사용자 승인으로 온라인 2인 멀티플레이 기반 구축을 다음 개발 사이클로 지정했다. 기존 Single Player Stage 1~16·저장/게임플레이를 보존하고 Online Co-op은 별도 모드로 개발한다. 현재 목표는 방 생성·참가·Ready 안정화이며 Gameplay 동기화 완료는 포함하지 않는다.
+- **구현 확인:** Main Stage 목록과 Progress는 16개이며 Stage 1~16 Scene/Resource가 존재한다. GameAudio Autoload·Audio Settings·Bus 및 Audio Asset이 있다. scripts/scenes/tests/project.godot에서 ENet·MultiplayerPeer·RPC·Host/Join 통신 구현은 확인되지 않았다. **네트워크/Lobby 구현은 미착수**이며 ONLINE CO-OP → HOST/JOIN → LOBBY는 예정 UI 흐름이다.
+- **기본 방향:** Godot 4.7.2 Stable ENet, Host authoritative, 2인 Listen Server(Host PC = 서버 + Player 1 / Client = Player 2), UDP 7777 후보, IP 직접 입력 Join. localhost/LAN/공인 IP/가상 LAN IP는 동일 Join 구조다. Hamachi/Tailscale 전용 코드, 전용 서버·Relay·Matchmaking·Room Code 서버·NAT Punch-through와 모든 제한 환경 우회는 현재 범위 밖이다.
+- **실행 순서:** MP0 문서 전환 완료 → **다음은 MP1 최소 ENet 통신 기반**(Host/Join·연결/해제·Ping-Pong, 127.0.0.1 두 프로세스) → MP2 2인 Lobby/Ready → MP3 LAN/가능하면 서로 다른 네트워크 직접 IP 검증 → MP4 멀티 규칙 설계·사용자 승인 → MP5 이후 승인된 상태 동기화. MP4에서 처음 2인 전용 맵·Graph 공유·EDIT/PLAY를 결정하며 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
+- **기존 이력/제한:** Stage 14~16 물리 자동 검증·Batch C 콘텐츠 확정·Batch E Audio 관련 자동 검증 사실은 아래 기록 그대로 보존한다. 기존 F 전체 Regression·G 사용자 직접 플레이/청취·H 최종 Polish/Build 잔여와 Audio 종료 잔여 로그/환경 오류는 완료로 선언하지 않으며 [PLAN.md](PLAN.md)에서 유지한다. 작업 시작 시 untracked `build/`, `export_presets.cfg`가 존재했으며 이번 작업에서 건드리거나 실행 검증하지 않았다.
+- **문서 불일치 정리:** GOAL의 온라인/멀티플레이 제외 규칙을 사용자 결정에 맞게 변경했다. PLAN/CURRENT_GOAL의 과거 14개 Stage·Stage 15/16/Audio 미구현 요약을 현재 구현과 맞췄다. STATUS의 과거 13/14개·미구현 설명은 날짜별 이력이며 현재 사실로 인용하지 않는다. 종료된 CURRENT_PLAN의 설계/완료 상세는 기존 STATUS/AI_WORKLOG 이력으로 관리한다.
+- **MP0 검증 PASS:** 지정 문서 8개·Repository 구조 및 관련 등록/Physics/Graph/Audio 근거 대조, 로컬 문서 링크 **157개 / 누락 0개**, 용어·git diff 검토와 git diff --check 성공. 미해결 문서 검사 오류 없음. UI_GUIDE의 기존 Home/Pause 설명에도 구현된 Audio Settings를 최소 반영했다. 작업 중 별도 `.gitignore` 변경(`/build/` 제외)이 확인되어 보존했으며 이번 MP0 수정에는 포함하지 않는다. 문서만 변경하여 Godot parse/Scene 로딩·게임/네트워크 테스트·직접 플레이·청취는 미실행이다. 이번 문서 검사 성공을 네트워크 연결 성공으로 취급하지 않는다. 코드·Scene·Resource·테스트·Asset 수정과 새 기능별 GOAL/PLAN 생성, commit/push 없음.
 
 ## 현재 구현
 
