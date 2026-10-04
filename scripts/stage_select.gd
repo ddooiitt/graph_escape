@@ -35,6 +35,7 @@ var map_preview: Control
 
 
 func _ready() -> void:
+	get_node("/root/GameAudio").request_music(&"menu")
 	stage_selected.connect(_on_stage_selected)
 	back_requested.connect(_on_back_requested)
 	map_preview = MAP_PREVIEW.new() as Control
@@ -51,70 +52,87 @@ func _ready() -> void:
 
 
 func _on_stage_1_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(0)
 
 
 func _on_stage_2_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(1)
 
 
 func _on_stage_3_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(2)
 
 
 func _on_stage_4_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(3)
 
 
 func _on_stage_5_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(4)
 
 
 func _on_stage_6_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(5)
 
 
 func _on_stage_7_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(6)
 
 
 func _on_stage_8_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(7)
 
 
 func _on_stage_9_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(8)
 
 
 func _on_stage_10_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(9)
 
 
 func _on_stage_11_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(10)
 
 
 func _on_stage_12_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(11)
 
 
 func _on_stage_13_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(12)
 
 
 func _on_stage_14_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(13)
 
 
 func _on_stage_15_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(14)
 
 
 func _on_stage_16_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	_preview_stage(15)
 
 
 func _on_back_button_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	back_requested.emit()
 
 
@@ -223,6 +241,7 @@ func _update_focus_navigation() -> void:
 
 func _on_play_button_pressed() -> void:
 	if not _is_stage_locked(selected_stage_index):
+		get_node("/root/GameAudio").play_sound(&"ui")
 		stage_selected.emit(selected_stage_index + 1)
 
 

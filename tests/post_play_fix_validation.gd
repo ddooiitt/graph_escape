@@ -399,7 +399,7 @@ func _pause_navigation() -> void:
 	await process_frame
 	var overlay: Control = editor.get("pause_overlay") as Control
 	var buttons: Array[Node] = overlay.find_children("*", "Button", true, false)
-	_check(paused and overlay.visible and buttons.size() == 3, "PLAY ESC opens existing Pause menu")
+	_check(paused and overlay.visible and buttons.size() == 4, "PLAY ESC opens Pause with Audio Settings")
 	await _capture("pause-menu")
 	var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
 	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
@@ -410,7 +410,11 @@ func _pause_navigation() -> void:
 	await _send_ui_key(KEY_DOWN)
 	_check(root.gui_get_focus_owner() == buttons[1], "Pause Down focuses Restart")
 	await _send_ui_key(KEY_DOWN)
-	_check(root.gui_get_focus_owner() == buttons[2], "Pause Down focuses Stage Select")
+	_check(root.gui_get_focus_owner() == buttons[2], "Pause Down focuses Audio Settings")
+	await _send_ui_key(KEY_DOWN)
+	_check(root.gui_get_focus_owner() == buttons[3], "Pause Down focuses Stage Select")
+	await _send_ui_key(KEY_UP)
+	_check(root.gui_get_focus_owner() == buttons[2], "Pause Up focuses Audio Settings")
 	await _send_ui_key(KEY_UP)
 	_check(root.gui_get_focus_owner() == buttons[1], "Pause Up focuses Restart")
 	await _send_ui_key(KEY_LEFT)

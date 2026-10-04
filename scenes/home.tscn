@@ -81,6 +81,12 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"PrimaryButton"
 text = "게임 시작    →"
 
+[node name="SettingsButton" type="Button" parent="CenterContainer/Menu"]
+custom_minimum_size = Vector2(580, 56)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "AUDIO SETTINGS"
+
 [node name="GraphPanel" type="PanelContainer" parent="." unique_id=1145947551]
 layout_mode = 1
 anchors_preset = -1

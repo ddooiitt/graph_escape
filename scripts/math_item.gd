@@ -32,6 +32,7 @@ func _on_body_entered(body: Node2D) -> void:
 	if not bool(body.call("add_math_item", item_id)):
 		return
 	collected = true
+	get_node("/root/GameAudio").play_sound(&"item_pickup")
 	visible = false
 	set_deferred("monitoring", false)
 

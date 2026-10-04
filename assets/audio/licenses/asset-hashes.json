@@ -1,0 +1,37 @@
+[
+  {
+    "source": "kenney_interface-sounds.zip!Audio/pluck_001.ogg",
+    "target": "assets/audio/sfx/jump.ogg",
+    "sha256": "be97ec4893a02d6eccfb678daa76c83e34cb2583b834ec2593d2641def739fa4"
+  },
+  {
+    "source": "kenney_interface-sounds.zip!Audio/glass_001.ogg",
+    "target": "assets/audio/sfx/coin_pickup.ogg",
+    "sha256": "183eebee20eb0a532b0b85104d139cbf2673eb66d95c3cc733ac9ea98362e7e8"
+  },
+  {
+    "source": "kenney_interface-sounds.zip!Audio/open_001.ogg",
+    "target": "assets/audio/sfx/respawn.ogg",
+    "sha256": "a27c6bb0df7da1e6af5dd5937593c98bc58b6e513f42fe6a3254cd6a6949c648"
+  },
+  {
+    "source": "kenney_interface-sounds.zip!Audio/confirmation_004.ogg",
+    "target": "assets/audio/sfx/clear.ogg",
+    "sha256": "568967a3d9f8a8f6af54ea01729c4882284308f2a27d78c07ffd7ee0d6951661"
+  },
+  {
+    "source": "kenney_impact-sounds.zip!Audio/impactSoft_heavy_000.ogg",
+    "target": "assets/audio/sfx/death.ogg",
+    "sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
+  },
+  {
+    "source": "cozy_puzzle_stage_select_bpm100.ogg",
+    "target": "assets/audio/bgm/menu_loop.ogg",
+    "sha256": "6439d85c4648f9335618ac93f8323ae56c63f76b6312f4fe2d1df0c6622062ab"
+  },
+  {
+    "source": "magic_puzzle_in-game_1_bpm110.ogg",
+    "target": "assets/audio/bgm/gameplay_loop.ogg",
+    "sha256": "f94f4a6f895f22669dd5ced4061f932e1b5335e40e36d1e94fe7cfc222a4c2b8"
+  }
+]

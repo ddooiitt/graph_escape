@@ -83,6 +83,8 @@ var clear_stage_select_button: Button
 var next_button: Button
 var pause_overlay: ColorRect
 var pause_resume_button: Button
+var pause_audio_button: Button
+var audio_settings: Control
 
 @onready var stage_container: Node2D = get_node("../StageContainer")
 @onready var map_host: ColorRect = get_node("../MapHost")
@@ -191,6 +193,7 @@ var mini_hud: PanelContainer
 
 
 func _ready() -> void:
+	get_node("/root/GameAudio").request_music(&"gameplay")
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -207,6 +210,10 @@ func _ready() -> void:
 	create_gravity_ui()
 	create_clear_ui()
 	create_pause_ui()
+	audio_settings = preload("res://scenes/audio_settings.tscn").instantiate() as Control
+	audio_settings.theme = PROTOTYPE_UI_THEME
+	add_child(audio_settings)
+	audio_settings.connect("closed", func() -> void: pause_overlay.show())
 	player.connect("coin_count_changed", _on_coin_count_changed)
 	load_stage(initial_stage_index)
 	add_button.grab_focus()
@@ -220,6 +227,9 @@ func _ready() -> void:
 func _unhandled_input(
 	event: InputEvent
 ) -> void:
+	if audio_settings != null and audio_settings.visible:
+		get_viewport().set_input_as_handled()
+		return
 
 	if clear_overlay != null and clear_overlay.visible:
 		return
@@ -318,6 +328,9 @@ func _unhandled_input(
 
 
 func _input(event: InputEvent) -> void:
+	if audio_settings != null and audio_settings.visible:
+		audio_settings.call("handle_modal_input", event)
+		return
 	# Clear buttons use native GUI input; do not also dispatch Gameplay shortcuts.
 	if clear_overlay != null and clear_overlay.visible:
 		return
@@ -1143,6 +1156,7 @@ func _on_delete_pressed(
 
 
 	graphs.remove_at(index)
+	get_node("/root/GameAudio").play_sound(&"ui")
 	if graphs.is_empty():
 		selected_graph_index = -1
 	else:
@@ -1173,6 +1187,7 @@ func open_editor(
 	title_text: String
 ) -> void:
 	_set_help_mode(editing_is_new)
+	get_node("/root/GameAudio").play_sound(&"ui")
 	bottom_panel.hide()
 
 	editor_title.text = title_text
@@ -1414,6 +1429,7 @@ func _on_save_pressed() -> void:
 		saved_name
 		+ " 저장 완료"
 	)
+	get_node("/root/GameAudio").play_sound(&"ui")
 	add_button.grab_focus()
 
 
@@ -1422,6 +1438,8 @@ func _on_save_pressed() -> void:
 # ==========================================
 
 func _on_cancel_pressed() -> void:
+	if editor_panel.visible:
+		get_node("/root/GameAudio").play_sound(&"ui")
 	_set_help_mode(false)
 	if editing_graph == null:
 		editor_panel.hide()
@@ -1519,6 +1537,7 @@ func _on_start_pressed() -> void:
 		_update_context_panel()
 		return
 	_save_attempt_start_formulas()
+	get_node("/root/GameAudio").play_sound(&"ui")
 	reset_attempt_state()
 	stage_cleared = false
 	game_started = true
@@ -1605,6 +1624,7 @@ func reset_attempt_state() -> void:
 func return_to_edit_mode() -> void:
 	if not game_started or transition_pending:
 		return
+	get_node("/root/GameAudio").stop_world_sounds()
 	transition_pending = true
 	_set_player_gameplay_enabled(false)
 	current_stage.set_gameplay_enabled(false)
@@ -1631,6 +1651,7 @@ func _finish_return_to_edit() -> void:
 func respawn_player() -> void:
 	if not is_play_active():
 		return
+	get_node("/root/GameAudio").play_sound(&"death")
 	# Block all remaining contacts in this physics frame before deferring mutation.
 	transition_pending = true
 	_set_player_gameplay_enabled(false)
@@ -1650,6 +1671,7 @@ func _finish_respawn() -> void:
 	_set_player_gameplay_enabled(true)
 	current_stage.set_gameplay_enabled(true)
 	print("PLAYER RESPAWN")
+	get_node("/root/GameAudio").play_sound(&"respawn")
 
 
 func _reset_player_attempt_state() -> void:
@@ -1823,6 +1845,7 @@ func style_primary_button(button: Button) -> void:
 func load_stage(index: int) -> void:
 	if game_started or transition_pending or index < 0 or index >= stage_scenes.size():
 		return
+	get_node("/root/GameAudio").stop_world_sounds()
 	if editing_graph != null:
 		_on_cancel_pressed()
 	_set_player_gameplay_enabled(false)
@@ -1884,6 +1907,7 @@ func clear_stage() -> void:
 	if progress_save_error != OK:
 		push_warning("Stage progress could not be saved: %s" % error_string(progress_save_error))
 	stage_cleared = true
+	get_node("/root/GameAudio").play_sound(&"clear")
 	_set_player_gameplay_enabled(false)
 	current_stage.set_gameplay_enabled(false)
 	item_panel.hide()
@@ -1912,11 +1936,14 @@ func _finish_clear() -> void:
 
 
 func _on_retry_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	# Retrying returns to EDIT with the current graphs, just like R.
 	return_to_edit_mode()
 
 
 func _on_stage_select_pressed() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").stop_world_sounds()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)
 
@@ -1924,6 +1951,8 @@ func _on_stage_select_pressed() -> void:
 func _on_next_pressed() -> void:
 	if not stage_cleared or transition_pending:
 		return
+	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").stop_world_sounds()
 
 	var next_stage_index: int = current_stage_index + 1
 
@@ -2241,6 +2270,7 @@ func _open_integration_constant(graph_index: int, base_formula: String) -> void:
 	_update_integration_preview(integration_constant_input.text)
 	integration_constant_input.grab_focus()
 	integration_constant_input.select_all()
+	get_node("/root/GameAudio").stop_world_sounds()
 	get_tree().paused = true
 
 
@@ -2305,6 +2335,7 @@ func _apply_integration_preview() -> void:
 	graph.confirm_graph()
 	graph.activate_collision()
 	_consume_inventory_item(&"integrate")
+	get_node("/root/GameAudio").play_sound(&"item_apply")
 	_clear_integration_pending()
 	get_tree().paused = false
 	refresh_graph_list()
@@ -2413,6 +2444,7 @@ func _open_gravity_selector() -> void:
 	gravity_panel.show()
 	if current_stage_index >= 12:
 		_show_gravity_map_overlay()
+	get_node("/root/GameAudio").stop_world_sounds()
 	get_tree().paused = true
 
 
@@ -2481,6 +2513,7 @@ func _apply_gravity_selection(direction: Vector2) -> void:
 		return
 	player.call("set_gravity_direction", direction)
 	_consume_inventory_item(&"gravity")
+	get_node("/root/GameAudio").play_sound(&"item_apply")
 	gravity_panel.hide()
 	get_tree().paused = false
 	item_message.text = "중력을 %s 방향으로 변경했습니다." % _gravity_direction_name(direction)
@@ -2530,6 +2563,7 @@ func _open_item_targets(item_id: StringName) -> void:
 	if not graphs.is_empty():
 		_focus_calculus_graph(0)
 		(item_targets.get_child(0) as Button).grab_focus()
+		get_node("/root/GameAudio").stop_world_sounds()
 		get_tree().paused = true
 
 
@@ -2715,6 +2749,7 @@ func _commit_math_item(item_id: StringName, graph_index: int, formula: String, s
 		return
 	graph.activate_collision()
 	_consume_inventory_item(item_id)
+	get_node("/root/GameAudio").play_sound(&"item_apply")
 	item_use_pending = false
 	_cancel_calculus_workspace()
 	refresh_graph_list()
@@ -2880,6 +2915,13 @@ func create_pause_ui() -> void:
 	restart_button.pressed.connect(_restart_current_stage_from_pause)
 	box.add_child(restart_button)
 
+	pause_audio_button = Button.new()
+	pause_audio_button.name = "AudioSettingsButton"
+	pause_audio_button.text = "AUDIO SETTINGS"
+	pause_audio_button.custom_minimum_size = Vector2(260.0, 48.0)
+	pause_audio_button.pressed.connect(_open_audio_settings)
+	box.add_child(pause_audio_button)
+
 	var stage_select_button: Button = Button.new()
 	stage_select_button.text = "STAGE SELECT"
 	stage_select_button.custom_minimum_size = Vector2(260.0, 48.0)
@@ -2888,11 +2930,11 @@ func create_pause_ui() -> void:
 	var focus_style: StyleBoxFlat = PROTOTYPE_UI_THEME.get_stylebox(&"focus", &"Button").duplicate() as StyleBoxFlat
 	focus_style.border_color = Color("#73e0cc")
 	focus_style.set_border_width_all(2)
-	for button: Button in [pause_resume_button, restart_button, stage_select_button]:
+	for button: Button in [pause_resume_button, restart_button, pause_audio_button, stage_select_button]:
 		button.focus_mode = Control.FOCUS_ALL
 		button.add_theme_font_size_override("font_size", 18)
 		button.add_theme_stylebox_override("focus", focus_style)
-	var buttons: Array[Button] = [pause_resume_button, restart_button, stage_select_button]
+	var buttons: Array[Button] = [pause_resume_button, restart_button, pause_audio_button, stage_select_button]
 	for index: int in range(buttons.size()):
 		var previous: NodePath = buttons[index].get_path_to(buttons[posmod(index - 1, buttons.size())])
 		var following: NodePath = buttons[index].get_path_to(buttons[(index + 1) % buttons.size()])
@@ -2907,6 +2949,9 @@ func create_pause_ui() -> void:
 
 
 func _toggle_pause() -> void:
+	if audio_settings != null and audio_settings.visible:
+		audio_settings.call("close_panel")
+		return
 	if pause_overlay == null or transition_pending or clear_overlay.visible:
 		return
 	if integration_panel.visible:
@@ -2919,11 +2964,13 @@ func _toggle_pause() -> void:
 		_close_pause()
 	else:
 		pause_overlay.show()
+		get_node("/root/GameAudio").stop_world_sounds()
 		get_tree().paused = true
 		pause_resume_button.grab_focus()
 
 
 func _close_pause() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
 	get_tree().paused = false
 	pause_overlay.hide()
 
@@ -2943,3 +2990,14 @@ func _restart_current_stage_from_pause() -> void:
 func _leave_for_stage_select() -> void:
 	_close_pause()
 	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)
+
+
+func _open_audio_settings() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
+	pause_overlay.hide()
+	audio_settings.call("open_panel", pause_audio_button, true)
+
+
+func _exit_tree() -> void:
+	if get_node_or_null("/root/GameAudio") != null:
+		get_node("/root/GameAudio").stop_world_sounds()

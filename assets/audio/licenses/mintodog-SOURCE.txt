@@ -1,0 +1,18 @@
+Verified source record, 2026-10-04 (not a replacement license text).
+Creator: MintoDog. Original OGG tags confirm ARTIST and TITLE.
+
+Cozy Puzzle Stage Select:
+https://opengameart.org/content/cozy-puzzle-stage-select
+Listed original: cozy_puzzle_stage_select_bpm100.ogg
+Page explicitly lists MintoDog, CC0 and loopable music.
+
+Magic Puzzle In-Game 1:
+https://opengameart.org/content/magic-puzzle-in-game-1
+Listed original: magic_puzzle_in-game_1_bpm110.ogg
+Page explicitly lists MintoDog, CC0 and loopable music.
+
+CC0 license linked by both source pages:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Files copied byte-for-byte; renamed for project roles only.
+No license inferred from filenames. No original BGM README/License supplied.

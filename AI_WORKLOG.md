@@ -272,6 +272,16 @@
 - Human Verification: 외부 파일/권리 준비 및 E/G 실제 장치의 Kenney 적합성·loop/균형·Death→Respawn·반복 피로 확인 필요.
 - Notes: 콘텐츠 자동 검증 확정/Preview Grid 유지. 코드/Scene/Resource/Audio 파일 추가·적용 및 commit/push 없음.
 
+## 2026-10-04 — Batch E Audio 정리 / Audio Settings 구현
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: 사용자 Audio 원본/ZIP 분류·License 확인·필요 파일 보존 후 inbox 제거, 최소 지속 재생 Node/Bus·공용 Settings·기존 승인 이벤트 연결 및 관련 검증.
+- Main Changes: 메뉴 Cozy 100 BPM/Gameplay Magic 110 BPM, Kenney 새 SFX 5개·기존 3개 재사용. Master/BGM/SFX 80/50/80, 즉시 조정·별도 cfg 저장·Home/Pause Settings·Focus/ESC/Pause 유지. 기존 Pause 버튼 회귀 3→4 기대값 갱신.
+- Validation: Audio 사건/물리 Stage 10/중복·cfg/별도 프로세스 복원·1280 Home/Pause 실제 렌더/입력, UI/상태/Orbit/Blink/Stage 15·16/Preview·parse/Scene/보존 해시·링크/diff 검사. 초기 standalone Autoload 접근과 오래된 Pause 기대값을 두 보완 회차에서 해결. 정확한 결과와 환경/종료 로그 한계는 [STATUS.md](STATUS.md).
+- Human Verification: 직접 청취 미실행. 실제 음질·음량/loop·Death→Respawn/반복 피로는 사용자 확인 필요.
+- Notes: audio_inbox 삭제. 사용자 기존 Stage 데이터 변경 보존, Stage/Physics/Collision/Preview 배치 변경·F 자동 진행·commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

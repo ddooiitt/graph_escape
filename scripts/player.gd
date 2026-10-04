@@ -115,6 +115,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity += up_direction * JUMP_SPEED
 		wedged_support = false
+		get_node("/root/GameAudio").play_sound(&"jump")
 
 	move_and_slide()
 	wedged_support = _has_wedged_support()

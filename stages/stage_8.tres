@@ -6,7 +6,6 @@
 script = ExtResource("1")
 stage_title = "Stage 8 · 그래프 구간"
 hint = "낮은 통로와 높은 코인 구간을 연결해 보세요. 아래 위험물은 점프로 넘고 위 위험물과의 간격도 살펴보세요. 필요하면 Domain으로 Graph가 끝날 위치를 정할 수 있습니다."
-recommended_graph_count = 1
 allowed_functions = PackedStringArray()
 allowed_operators = PackedStringArray("+", "-", "*", "/")
 allowed_items = PackedStringArray()

@@ -38,6 +38,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 	if body.has_method("add_coin"):
 		body.call("add_coin", value)
+	get_node("/root/GameAudio").play_sound(&"coin")
 
 	_set_active(false)
 

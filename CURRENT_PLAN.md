@@ -6,7 +6,7 @@
 
 2026-10-04 별도 UI 수정: Stage Select Map Preview Grid를 공통 화면 간격으로 통일하고 1280×720의 Stage 1~16 렌더/표시 회귀를 확인했다. Preview Grid 완료 상태는 유지하며 상세 결과는 [STATUS.md](STATUS.md)를 따른다.
 
-**Batch D Audio/Audio Settings 설계 완료, 구현 미착수.** 다음 남은 작업은 외부 Audio 7개와 출처 준비 후 별도 요청의 Batch E 적용이다. 확정 이벤트/상태/저장/Settings 정책은 아래 D/E를 따른다.
+**Batch D 설계와 Batch E Audio/Audio Settings 구현·관련 자동 검증 완료.** 사용자가 제공한 원본을 분류해 BGM 2개/SFX 5개와 기존 Kenney 3개를 연결하고 원본 inbox를 제거했다. 다음 남은 범위는 별도 요청의 F 전체 Regression 및 G 사용자 플레이/청취다. D는 당시 설계 이력이며 실제 선정 파일/검증/제한은 E와 STATUS를 따른다.
 
 ## Batch A — 설계 완료 / B1~B3 구현 기준
 
@@ -212,17 +212,15 @@ UI는 Button.pressed와 직접 키보드 호출이 합류하는 행동 handler �
 
 사용자는 각 파일의 제작자·원본 출처 URL·라이선스/원문도 제공한다(직접 제작이면 제작자와 사용 허가). 졸업작품 Build 재배포 가능한 CC0 또는 attribution을 보존할 수 있는 CC BY를 우선한다. E에서 `assets/audio/README.md`에 실제 파일명/역할/제작자/출처/라이선스/가공 여부/필요 credit를 기록하고 원문은 `assets/audio/licenses/<source-id>-LICENSE.txt`에 보존한다. Kenney는 기존 License 원문을 참조해 기록한다. 이번 Batch는 폴더·README·Audio를 생성하지 않는다.
 
-## Batch E — Audio 적용 / 검증
+## Batch E — Audio 적용 / Audio Settings (구현·관련 자동 검증 완료)
 
-다음 별도 사용자 요청에서만 적용한다. D 설계만 완료했으며 외부 7개 파일과 출처는 미준비 상태다.
+2026-10-04 [Audio 목록/License](assets/audio/README.md)에 선정 원본·프로젝트 경로·제작자/CC0·해시 기록을 보존했다. 메뉴 Cozy Puzzle Stage Select 100 BPM, Gameplay Magic Puzzle In-Game 1 110 BPM을 사용한다. Cozy In-Game 118 BPM은 미사용/미복사. ZIP에서 pluck_001/glass_001/open_001/confirmation_004 및 impactSoft_heavy_000만 추출해 Jump/Coin/Respawn/Clear/Death로 이름을 바꿨다. UI/Item 획득/적용은 기존 click-a/tap-b/switch-a 재사용. 보존 파일/License와 원본 해시 일치를 검사하고 사용자 지시에 따라 audio_inbox/ZIP/OGG/import를 삭제했다.
 
-1. 외부 7개 파일/권리 확인 → bgm/sfx import(OGG, BGM loop ON/SFX OFF)·실제 License/README 기록. Kenney 3개는 기존 파일 재사용.
-2. Master/BGM/SFX Bus와 작은 지속 Audio Node → 기본값·cfg load/save·즉시 볼륨/mute 적용. 테스트는 별도 cfg 경로를 사용해 사용자 Audio/Progress 파일을 보호한다.
-3. 동일 Settings Panel을 Home/Pause에 연결 → 키보드/마우스·Modal/ESC·Focus 복원·Pause 유지·재실행 저장 검증.
-4. 메뉴/Gameplay BGM 수명 연결 → 승인 이벤트 SFX 8종 연결·reset/Scene 이탈·Death→Respawn/중복 차단 적용. Stage/Player/Graph Physics는 그대로 둔다.
-5. Audio 이벤트 수/Bus routing/0·100·mute·cfg 재로드/Scene/Death/R/Retry/Next/Pause/Preview/Clear 회귀, 기존 Progress/Stage Select/Preview/관련 Gameplay 회귀·parse/Scene 로딩·문서 링크·diff 검사. 장치로 초회 균형/loop·중복을 청취하고 G의 반복 피로/최종 균형 항목을 남긴다.
+[GameAudio](scripts/game_audio.gd) 작은 Autoload Node의 BGM 1 Player/SFX 8종 Player, [Bus](default_bus_layout.tres)의 Master/BGM/SFX, 기본 80/50/80·MUTE OFF를 구현했다. [공용 Settings](scenes/audio_settings.tscn)/[Script](scripts/audio_settings.gd)는 Home/Pause에서 열고 Slider/숫자·MUTE/BACK·즉시 적용·별도 cfg/debounce 저장·ESC/Focus 복원·Pause 유지를 처리한다. 일반 실행은 `user://audio_settings.cfg`, 검증은 `.godot` 별도 경로를 사용한다. Coin reset signal은 재생에 쓰지 않고 승인 Jump/접촉/Item Apply/Death/Respawn/Clear 및 UI 행동 지점에서 재생한다. Physics/Collision/배치 변경은 없다.
 
-완료 조건: 필요한 파일/권리 기록·연결·Audio Settings 저장/적용 및 관련 회귀 성공을 구분해 기록한다. headless 성공만으로 소리 품질을 보증하지 않는다. 자동 보완/재검증은 AGENTS의 최대 2회이며 F/G를 자동 진행하지 않는다.
+[Audio 검사](tests/audio_validation.gd)에서 Home↔Select 음악 유지/Gameplay 전환, Pause/Resume/Settings·0/100/즉시 gain/MUTE·keyboard/mouse·cfg malformed fallback/clamp/별도 프로세스 복원, Death→Respawn·실제 R·실제 Stage 10 적분 경로 4/4 Coin+Clear 100점·Clear Retry·SFX 사건/중복 억제 PASS. 기존 UI/Home/ESC/post-play·Orbit/Blink·Stage 15/16 전체 경로/상태·Preview Grid와 parse/Scene 로딩 PASS. standalone 검사 초기 Autoload 식별자 문제는 Root Node 접근으로 보완했고 기존 Pause 검사 3개 기대값만 4개/Settings 탐색으로 갱신했다. 1280×720 실제 Home/Pause Panel 렌더 및 입력 검사 PASS. 로그/잔여 종료 경고 등 정확한 범위는 [STATUS.md](STATUS.md).
+
+남은 범위: 실제 장치에서 두 곡 적합성/loop 경계·볼륨 균형·Jump/Coin/Item 식별·Death→Respawn 간격·Clear/반복 피로·MUTE 체감, 다른 창 크기의 Settings Focus/가독성을 G에서 확인한다. 이번 E는 청취 품질 완료나 F 전체 Regression 완료를 선언하지 않는다. 다음 Batch를 자동 진행하지 않으며 commit/push 없음.
 
 ## Batch F — 전체 Regression
 
