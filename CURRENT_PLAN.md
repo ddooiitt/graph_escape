@@ -2,13 +2,13 @@
 
 기준: **2026-10-04 현재 Repository**. 목표는 [CURRENT_GOAL.md](CURRENT_GOAL.md), 기존 검증 근거는 [STATUS.md](STATUS.md)를 따른다. 이전 Cycle은 종료했고 미확인 플레이 항목은 새 전체 Regression/사용자 직접 플레이에서 함께 확인한다.
 
-문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1은 미완료 상태 유지라는 사용자 답변에 따라 보류하며 Stage 14 배치는 유지한다. **HZ1 Orbit 구현/공통 자동 검증은 완료**했다. **B2 Stage 15 구현/공통 및 경로 자동 검증도 완료**했다. **HZ2 Blink 구현/공통 자동 검증도 완료**했다. **B3 Stage 16 구현/전체 경로 자동 검증은 완료**했다. 마지막 재개에서 위 대기 Ground를 40px 올려 좌/우 순서 9/9 Coin·실제 Clear·3 Graph 100점/4 Graph 93점을 확인했다. 체감 난이도는 이후 C/G 직접 확인 범위이며 다음 Batch/Audio를 자동 시작하지 않는다. 기존 B1 완료 전 B2 게이트는 이 사용자 지정 순서로 조정하되, B1 잔여 검증은 별도 사용자 재개 요청 후 수행하고 Batch C 완료 전에 반드시 해소한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
+문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1 잔여 C7/Exit·전체/쉬운 Clear는 사용자 지정 Batch C에서 재검증을 완료했고 Stage 14 배치는 유지했다. **HZ1 Orbit 구현/공통 자동 검증은 완료**했다. **B2 Stage 15 구현/공통 및 경로 자동 검증도 완료**했다. **HZ2 Blink 구현/공통 자동 검증도 완료**했다. **B3 Stage 16 구현/전체 경로 자동 검증은 완료**했다. 마지막 재개에서 위 대기 Ground를 40px 올려 좌/우 순서 9/9 Coin·실제 Clear·3 Graph 100점/4 Graph 93점을 확인했다. 체감 난이도는 이후 C/G 직접 확인 범위이며 다음 Batch/Audio를 자동 시작하지 않는다. **Batch C의 구현/자동 검증 기준 콘텐츠 확정도 완료**했다. 실제 체감 난이도와 14/15 순서는 C/G 직접 플레이에서 판단한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
 
 2026-10-04 별도 UI 수정: Stage Select Map Preview Grid를 공통 화면 간격으로 통일하고 1280×720의 Stage 1~16 렌더/표시 회귀를 확인했다. Preview Grid 완료 상태는 유지하며 상세 결과는 [STATUS.md](STATUS.md)를 따른다.
 
 ## Batch A — 설계 완료 / B1~B3 구현 기준
 
-2026-10-04 설계만 완료. Stage 14 수치는 B1에서 초안 그대로 구현했으나 Clear·전체 Coin·100점 경로가 아직 실증되지 않았다. Stage 15는 B2 실제 경로 자동 검증을 완료했고 Stage 16은 B3에서 두 대기 Ground를 최소 보완하고 전체 경로 자동 검증을 완료했다. B1~B3에서 실제 입력·Collision으로 확인한 뒤 지정 Stage 안에서만 조정한다. 특정 정답 수식은 지정하지 않는다.
+2026-10-04 설계만 완료. Stage 14 수치는 초안 그대로 구현했으며 Batch C에서 Clear·전체 Coin·100점 경로를 실증했다. Stage 15는 B2 실제 경로 자동 검증을 완료했고 Stage 16은 B3에서 두 대기 Ground를 최소 보완하고 전체 경로 자동 검증을 완료했다. B1~B3에서 실제 입력·Collision으로 확인한 뒤 지정 Stage 안에서만 조정한다. 특정 정답 수식은 지정하지 않는다.
 
 ### 현재 구현에서 확인한 설계 제약
 
@@ -110,9 +110,9 @@ Item 경로 후보는 (660,580) 고정 발판에서 아래 Graph를 미분으로
 
 B1~B3에서는 각 Stage의 쉬운 Clear·전체 Coin·미분/적분/미사용 후보와 직선/상수식 우회 샘플을 실제 입력으로 검증한다. Domain OFF/ON, Graph 끝점±샘플 간격, 전환 통로의 Collision 여유, Hazard 왕복 끝점/Player 크기를 포함한 sweep, 실제 이동/점프/착지와 Bounds를 확인한다. 고정 Ground라도 Graph 겹침으로 안전하지 않을 수 있으므로 지지/끼임·변형 후 재개를 검사한다. 후보가 실패하면 해당 배치/검증 입력만 최대 2회 보완하고 남은 실패를 보고한다. 구현·자동 물리 성공·사용자 직접 확인을 구분한다.
 
-## Batch B1 — Stage 14 구현 / 물리 검증
+## Batch B1 — Stage 14 구현 / 물리 자동 검증 (C에서 잔여 완료)
 
-2026-10-04 Stage 14 Scene/Resource 및 14개 등록 구현. 추천/최대 2/3과 배치 수치는 설계대로 유지했다. 6/7 Coin·중력 착지·Domain 시작 접근·Death/R/Pause·저장 보존은 검증했으나 후반 Hazard 통과 뒤 Respawn해 전체 Coin/Exit가 미완료다. 초기 실행과 2회 입력 보완 후 중단했으며 [STATUS.md](STATUS.md)에 재현 명령/결과를 기록했다. 남은 것은 후반 C7/Hazard/Exit, 쉬운 Clear와 전체 수집 실제 점수, 미분/적분 전체 경로다. 부분 수집 점수는 전체 Coin=7로 비교하도록 전체 수집 전용 `_finish`와 구분해야 한다. 사용자 답변대로 B1은 미완료/보류하며 이번 설계 보완에서 추가 수정·재검증하지 않는다. HZ1/B2/HZ2/B3의 독립 진행 후보와 별개로 B1 잔여 검증은 재개 요청이 필요하고 콘텐츠 확정 전 필수다. 실제 입력과 Collision으로 구간 연결, Domain 끝점, 중력 전환 후 착지, Hazard 대기·통과, 전체 Coin/Exit 경로를 확인한다.
+처음에는 후반 Hazard 접촉으로 전체 경로 검증을 중단했으나, 사용자 지정 Batch C에서 배치 변경 없이 실제 입력을 보완했다. 천장 점프 출발 X=1265→1230으로 바꾸고 Hazard가 왼쪽으로 간 뒤 C7을 회수해 Exit에 접촉한다. **7/7 Coin·2 Graph Clear 100점**, 쉬운 **5/7 Coin·2 Graph Clear 80점** 및 Death/R/Pause·Save 검증 PASS. 쉬운 점수는 Coin 총수=7로 계산했다. 초기 실패와 최신 명령/결과는 [STATUS.md](STATUS.md)를 따른다. 남은 체감 항목은 아래 C/G에 포함한다.
 
 ## Batch HZ1 — Orbit 구현 / 공통 상태 검증 (완료)
 
@@ -142,7 +142,7 @@ B1~B3에서는 각 Stage의 쉬운 Clear·전체 Coin·미분/적분/미사용 �
 
 [실제 입력 검사](tests/stage_16_validation.gd)에서 좌/우 두 시작 순서 모두 중앙 복귀·G1 UP·Orbit 수집·Blink A/B/C 통과/안전 대기·G2 DOWN·중앙 Goal/Exit 실제 접촉까지 **9/9 Coin·3 Graph Clear 100점** PASS. 4 Graph 9/9 Clear 93점, 미분/적분 적용 3 Graph 9/9 Clear 100점, 쉬운 3 Graph 7/9 Clear 84점도 PASS. Clear에서 두 Hazard 정지·실제 R의 EDIT/Coin/Item/중력/수식/Hazard 복원, 별도 Death/Pause/reset, 저장/Preview·기존 관련 회귀·parse/Scene/링크/diff 확인 완료. 이번 재개의 첫 배치 보완에서 통과해 추가 보완은 하지 않았다.
 
-B3 자동 검증은 완료이며 남은 것은 C/G에서 사용자 직접 플레이로 좌우 준비/중력 전환·Orbit/Blink 경고와 점프/탈출 여유·난이도를 판단하는 일이다. 테스트 수식/Domain은 가능한 샘플이며 강제 정답이 아니다. 상세 수식·명령·환경 제한은 [STATUS.md](STATUS.md). B1 미완료 보류는 유지하며 별도 재개 요청이 필요하고, 다음 Batch를 자동 진행하지 않는다.
+B3 자동 검증은 완료이며 남은 것은 C/G에서 사용자 직접 플레이로 좌우 준비/중력 전환·Orbit/Blink 경고와 점프/탈출 여유·난이도를 판단하는 일이다. 테스트 수식/Domain은 가능한 샘플이며 강제 정답이 아니다. 상세 수식·명령·환경 제한은 [STATUS.md](STATUS.md). B1 잔여 검증은 이후 사용자 지정 Batch C에서 완료했다. 다음 Batch를 자동 진행하지 않는다.
 
 ### B1~B3 공통 완료 조건
 
@@ -153,13 +153,13 @@ B3 자동 검증은 완료이며 남은 것은 C/G에서 사용자 직접 플레
 - 관련 기존 회귀·parse/Scene 로딩·diff 검사를 수행한다. 오류 수정/재검증은 [AGENTS.md](AGENTS.md)의 최대 2회를 따르고 실패 시 남은 오류·재현·미완료 범위를 기록한다.
 - 직접 확인할 점프/착지/Hazard 여유·난이도·UI 항목을 남긴다. 자동 PASS를 체감 난이도 검증으로 취급하지 않는다.
 
-## Batch C — 후반 난이도 연결 / Stage 콘텐츠 확정
+## Batch C — 후반 난이도 연결 / 콘텐츠 확정 (구현·자동 검증 완료)
 
-Stage 10→11→12→13→14→15→16의 Clear와 전체 Coin·Graph 효율 난이도를 각각 비교한다. 역할 중복·급격한 난이도 차이·쉬운 우회·연결 부족을 점검한다.
+Stage 10~16의 쉬운 Clear·전체 Coin·추천 Graph 수·Item/Domain/Hazard 역할을 실제 입력 표본으로 비교했다. B1 C7/Exit 잔여까지 완료했고 [Stage 12](stages/stage_12.tres)의 제목만 “경로 합류 퍼즐”로 바꿨다. Stage 배치/추천 수, Player/Graph Physics와 완료된 Preview Grid는 유지한다. 비교 결과·정확한 점수·제한은 [STATUS.md](STATUS.md), 추가 표본은 [Cycle 검사](tests/late_stage_cycle_validation.gd)를 따른다.
 
-필요할 때만 Stage 10~13의 Coin/Hazard/Exit/Spawn/Bounds/Hint/추천 수를 소규모 보완하고 관련 물리 경로를 재검증한다. Stage 12의 기존 “최종” 제목도 새 진행과의 불일치를 점검한다. Stage 1~9 재설계나 공통 시스템 확장은 하지 않는다.
+13→14는 연속 천장/1 G에서 분리 Domain·선반 회수·2 Graph로, 15는 중앙 좌우 왕복/Orbit·변형 계획으로, 16은 2 G·Blink·중앙 상단 귀환/3 Graph로 공간·순서 설계 부담이 증가한다. 이 구조상 근거로 현재 콘텐츠를 고정하되 **실제 13<14<15<16 체감 순서는 미확정**, 특히 14의 빠른 Hazard 접근이 15보다 어렵게 느껴질 가능성이 있다. 직선/상수+반복 점프 표본은 10/11에서 부분 Clear만 성공했고 12~16 전체 Clear는 성공하지 않았다. 모든 우회가 불가능함을 증명한 것은 아니며 낮은 점수 Clear를 이유로 수식 자유도를 제한하지 않는다.
 
-완료 조건: 보류 중인 B1 잔여 검증까지 포함해 신규 세 Stage의 제작·물리 검증이 끝났고 13 < 14 < 15 < 16의 설계 근거와 직접 플레이 확인 항목이 정리되어 콘텐츠를 확정한다. Audio에 앞서 남은 콘텐츠 오류를 처리한다.
+남은 사용자 직접 플레이: 10/11의 기본 Clear와 전체 수집 차이·적분 가치, 12의 1 Graph 효율/선반/변형 대안, 13 G/음수 X·14 gap/C7 Hazard 창·15 좌우 선택/Orbit·16 두 중력 전환/Blink/마지막 점프 체감 및 14↔15 난이도 비교. G에서 재현된 불편만 다시 조정한다. 콘텐츠 구현/자동 검증 오류는 해소되어 다음 별도 요청 범위는 D Audio 최소 설계다. 이번 Batch에서 Audio나 다음 Batch를 자동 진행하지 않는다.
 
 ## Batch D — Audio 최소 구성 설계
 

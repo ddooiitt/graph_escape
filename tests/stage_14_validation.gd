@@ -55,16 +55,13 @@ func _route14(full: bool) -> void:
 	await _guard("Upper Domain / gap Coin")
 	await _ticks(20)
 	await _wait_hazard("MovingHazardCeiling", "x", 1280, true)
-	await _move_to(1265)
-	await _guard("Ceiling Coin before hazard jump")
-	# Jump immediately while the approaching hazard is still outside contact range.
-	Input.action_press(&"move_right")
-	Input.action_press(&"jump")
-	await _ticks(1)
-	Input.action_release(&"jump")
-	await _ticks(42)
-	Input.action_release(&"move_right")
-	await _ticks(65)
+	await _move_to(1230)
+	await _guard("Ceiling safe jump start")
+	await _jump(1.0,42)
+	if full:
+		# Return for C7 while the patrol is well to the left, then leave for Exit.
+		await _move_to(1290)
+		await _guard("C7 contact")
 	await _move_to(1440)
 	await _guard("Exit")
 	_check((editor.get("next_button") as Button).visible, "Stage 14 now offers Stage 15 NEXT")
@@ -73,7 +70,15 @@ func _route14(full: bool) -> void:
 	else:
 		var count: int = int(player.get("coin_count"))
 		_check(count < 7 and count >= 4, "Easy Clear skips optional Coins")
-		await _finish("Stage 14 easy physical route", count)
+		var data: StageData=(editor.get("current_stage") as EscapeStage).data
+		var expected: int=int(data.calculate_score(count,7,2)["total"])
+		_check(bool(editor.get("stage_cleared")) and int(editor.get("attempt_serial"))==start_serial,"Easy actual Clear")
+		_check(int((editor.get("last_score") as Dictionary).get("total",-1))==expected,"Easy score uses total 7 Coin")
+		print("Stage 14 easy coins=",count,"/7 score=",expected," clear=",editor.get("stage_cleared"))
+		paused=false
+		root.remove_child(main)
+		main.free()
+		await process_frame
 
 func _migration() -> void:
 	var path: String = "res://.godot/b1-old-progress.cfg"

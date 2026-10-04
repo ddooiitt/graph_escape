@@ -252,6 +252,16 @@
 - Human Verification: 체감 난이도·경고/탈출·점프 여유는 C/G 직접 플레이 항목 유지.
 - Notes: B3 자동 검증 완료, B1 보류 유지·다음 Batch/Audio 자동 진행 및 commit/push 없음.
 
+## 2026-10-04 — Batch C 난이도 연결 / 콘텐츠 자동 검증 기준 확정
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: Stage 10~16 실제 쉬운/전체/추천 효율 비교, B1 잔여 입력 검증·우회 표본·Stage 12 이름·문서 기록.
+- Main Changes: Stage 12 “경로 합류 퍼즐”로 이름만 변경. Stage 14 안전 점프 입력/C7 회수와 실제 7 Coin 기준 부분 점수 검사 보완, Cycle 검사 추가. 배치/Physics/Preview 유지.
+- Validation: 두 자동 보완 뒤 B1 7/7·2 Graph 100/쉬운 5/7 80, 12 단일 Graph 4/4 100 포함 10~16 전체/부분 Clear·수식 우회 표본·관련 회귀·parse/7 Scene·저장/Select·링크/diff PASS. 정확한 비교표/한계는 [STATUS.md](STATUS.md).
+- Human Verification: 13<14<15<16은 구조상 근거이며 체감 확정 아님. 특히 14↔15와 16 경고/전환 부담·Item 가치를 C/G 직접 플레이에서 비교.
+- Notes: B1 잔여/C 자동 검증 완료·콘텐츠 현 배치 확정, 사람의 난이도 판정 유보. Audio/다음 Batch·commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

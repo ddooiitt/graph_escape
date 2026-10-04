@@ -503,3 +503,29 @@ Godot 4.7.2 headless (`--path .`, 테스트는 `--fixed-fps 60`):
 - **실행:** Godot 4.7.2 `--headless --path . --fixed-fps 60 --script tests/stage_16_validation.gd` exit 0; 동일 명령 `-- --states-only` exit 0. 로그 `.godot/b3-final-route1.log`, `b3-final-states.log`. 이번 재개에서는 **1회 배치 보완으로 전체 PASS**, 추가 수정/재검증 보완 없음.
 - **관련 회귀:** Orbit/Blink, Stage 15 전체 경로, fix/UI, Stage 1~16 Preview Grid, 전체 post-play/키보드, Stage 1/9/13 경로 모두 exit 0. editor `--import --quit`와 Stage 16 Scene `--quit-after 3` exit 0/parse 오류 없음. 로그 `.godot/b3-final-*.log`. 기존 user 로그 쓰기/인증서/editor settings 권한 ERROR는 환경 제한이며 기능 실패와 구분했다.
 - **종료:** B3 구현/요청 범위의 물리 자동 검증 완료. Stage 1~15·Player/Graph/Editor·Orbit/Blink 동작·완료된 Preview Grid SHA-256 동일, Stage 16 Resource 동일; 이번 Scene diff는 위 Ground Y=210→170 한 곳뿐. 문서 링크/새 파일/`git diff --check` PASS. 난이도/가독성 체감은 C/G 사용자 플레이에서 확인하며 B1 보류·Audio 미착수·commit/push 없음.
+
+## 2026-10-04 — Batch C 연결 점검 / 콘텐츠 자동 검증 기준 확정
+
+실제 변경은 [Stage 12 Resource](stages/stage_12.tres)의 **“최종 혼합 퍼즐”→“경로 합류 퍼즐”** 제목 한 곳이다. Stage 10~16 배치/Hint/추천 수를 추가 완화하지 않았다. [B1 검사](tests/stage_14_validation.gd) 입력/부분 점수 계산을 보완하고 [Cycle 검사](tests/late_stage_cycle_validation.gd)를 추가했다. 현재 코드의 16개 등록과 14~16 완료는 CURRENT_GOAL/PLAN의 초기 14개/미착수 문장보다 최신 사실이며 큰 목표는 유지한다.
+
+| Stage | 추천/최대 | 쉬운 실제 Clear 표본 (Coin·Graph·점수) | 전체 수집 실제 Clear | 경로/설계 역할 |
+| --- | --- | --- | --- | --- |
+| 10 | 1/1 | 2/4·1·65; 직선 표본 1/4·1·48 | 4/4·1·100 (적분 사용/미사용) | 낮은 통로 수집 후 상승·C 조절 또는 초기 곡선 |
+| 11 | 1/1 | 직선 표본 1/3·1·53 | 3/3·1·100 (적분 사용/미사용, 점프 축소 대안도 성공) | 수평/수직 Hazard 각각 안전 발판 대기 |
+| 12 | 1/3 | 2/4·1·65 | 4/4·1·100; 2 Graph·D/I/미사용 각 85 | 선반 아래/위 회수·경로 합류와 1 Graph 효율 |
+| 13 | 1/3 | 6/7·1·90 | 7/7·1·100 | 음수 X·Domain으로 G 축 확보·UP 연속 천장 |
+| 14 | 2/3 | 5/7·2·80 | 7/7·2·100 | 선반 역방향 회수·유한 아래/위 Domain·분리 천장·두 Hazard |
+| 15 | 2/3 | 6/8·2·83 | 좌/우 두 순서 8/8·2·100; 3 Graph 90 | 중앙 좌우 준비/복귀·음수 X·Orbit 높은 Coin·변형/C 대안 |
+| 16 | 3/4 | 7/9·3·84 | 좌/우 두 순서 9/9·3·100; 4 Graph 93, D/I 적용 100 | 두 G 전환·Orbit/Blink 대기·최종 중앙 상단 귀환 |
+
+**Stage 14:** 최초 기존 입력 재실행은 6/7 뒤 Death로 FAIL. 진단 결과 H가 이미 되돌아오는 x≈1319에 있을 때 x≈1265에서 뛰어 접촉했다. 한 차례 입력 보완으로 점프 출발 x=1230, 오른쪽 천장 착지 뒤 C7 회수→Exit를 확인했다. Scene 변경 없음. 쉬운 분기의 점수는 기존 전체 수집 `_finish(count)` 대신 실제 총 Coin=7로 비교해 80을 확인했다. 기존 D Apply·지원 불가 적분 Cancel·Death/R/Pause·13→16 기록 보존 PASS. 이로써 B1 잔여 완료.
+
+**비교/우회:** Stage 12의 단일 연속 `0.4*((x-10)+abs(x-10))`가 기존 수평+상승 두 Graph의 상단 경로를 연결해 1 Graph 만점 가능함을 확인했다. 추가 검사 초기 실패는 마지막 Graph 끝에서 실제 착지 전에 Clear를 검사한 것과 Stage 11 점프 축소 경로가 예상과 달리 3/3을 모은 것이며, 마지막 자동 보완에서 착지 대기와 기대 분류만 수정해 PASS. Cycle의 보완은 Stage 14 입력 1회+Cycle 검사 1회, 합계 2회다.
+
+각 Stage에 `0`, `0.3*x`와 앞으로 이동/주기적 실제 점프를 600tick 이내 적용했다. 10/11 직선은 부분 Clear 48/53점, 상수는 Death. 12 직선은 Clear 없이 시간 한도 종료, 상수는 2 Coin 뒤 Death; 13은 두 표본 모두 최대 2 Coin 뒤 Death; 14 직선은 Clear 없이 종료/상수 Death; 15/16은 두 표본 모두 Death(16 상수 최대 3 Coin). 이 제한된 표본에서 쉬운 전체 수집 만점 우회는 없었으나 모든 함수/중력/수동 입력 우회 불가능을 뜻하지 않는다. 낮은 점수 Clear는 유지한다.
+
+**역할 판단:** 미분/적분은 강제 열쇠가 아니라 초기 수식 설계의 대안이며 10/11 적분·12 D/I·15/16 변형은 실제 다음 지지 경로를 바꾼다. 14의 D/I 전체 Clear는 별도 실증하지 않았고 D Apply/복원 상태 검사만 있다. Domain은 12에서 필수가 아니며 13~16의 G 축/분리 지지 경로 여유에 의미가 있다. 13→14→15→16은 공간/수집/순서 계획이 늘어 구조상 증가 근거가 있다. 다만 **체감 난이도 엄격 순서는 미확정**: 14의 두 Hazard 타이밍과 15의 공간 계획은 다른 부담이며 14>15로 느낄 가능성도 직접 비교한다. 콘텐츠는 구현/자동 Clear 기준으로 확정하고 사람의 체감 판정은 유보한다.
+
+**실행 PASS:** Godot 4.7.2 `--headless --path . --fixed-fps 60`: `stage_14_validation.gd`, `late_stage_cycle_validation.gd` 및 `-- --bypass-only`, 기존 stage layout/minor/pair(10/11/12 Item 대안), final reachability(13), Stage 15/16 전체·states-only, UI/Stage Select/Progress·Preview Grid·전체 post-play/키보드 모두 exit 0. editor `--import --quit`, Stage 10~16 각각 `--quit-after 3` 모두 exit 0/parse 오류 없음. 로그 `.godot/c-*.log`. 기존 user 로그/인증서/editor settings 권한 ERROR는 환경 제한으로 구분한다.
+
+**직접 플레이:** 10/11 부분 Clear와 전체 Coin 차이/Item 가치, 12의 선반 회수·1 Graph 효율·D/I 대안, 13 G/음수 X, 14 분리 gap/C7 회수 창, 15 두 준비 순서/Orbit 대기, 16 Blink 경고/두 G/마지막 점프를 확인한다. 특히 13→14 증가 폭·14↔15 체감 순서·15→16 부담을 같은 플레이 세션에서 비교하고 재현된 불편만 G에서 튜닝한다. Stage 1~9·모든 Stage Scene/Physics/Orbit/Blink/완료된 Preview Grid SHA-256 동일. 문서 링크·새 파일·`git diff --check` PASS. Audio/다음 Batch 미착수·commit/push 없음.
