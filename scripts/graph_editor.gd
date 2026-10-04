@@ -23,7 +23,7 @@ const EDIT_MAP_BOTTOM: float = 680.0
 const PLAY_MAP_BOTTOM: float = 944.0
 
 @export var stage_scenes: Array[PackedScene] = []
-@export_range(0, 12) var initial_stage_index: int = 0
+@export_range(0, 13) var initial_stage_index: int = 0
 
 var current_stage: EscapeStage
 var current_stage_index: int = -1
@@ -324,7 +324,7 @@ func _input(event: InputEvent) -> void:
 	if event is not InputEventKey or not event.pressed or event.echo:
 		return
 	var key: InputEventKey = event as InputEventKey
-	if current_stage_index == 12 and gravity_panel != null and gravity_panel.visible:
+	if current_stage_index >= 12 and gravity_panel != null and gravity_panel.visible:
 		if key.keycode == KEY_ESCAPE:
 			_cancel_gravity_selection()
 		else:
@@ -2411,7 +2411,7 @@ func _open_gravity_selector() -> void:
 	_set_help_mode(false)
 	gravity_current_label.text = "CURRENT: " + _gravity_direction_symbol(player.call("get_gravity_direction") as Vector2)
 	gravity_panel.show()
-	if current_stage_index == 12:
+	if current_stage_index >= 12:
 		_show_gravity_map_overlay()
 	get_tree().paused = true
 
@@ -2459,7 +2459,7 @@ func _show_gravity_map_overlay() -> void:
 
 func _gravity_direction_for_key(event: InputEventKey) -> Vector2:
 	var keys: PackedInt32Array = PackedInt32Array([event.keycode, event.physical_keycode])
-	if current_stage_index == 12:
+	if current_stage_index >= 12:
 		if keys.has(KEY_UP): return Vector2.UP
 		if keys.has(KEY_DOWN): return Vector2.DOWN
 		if keys.has(KEY_LEFT): return Vector2.LEFT

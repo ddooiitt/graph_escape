@@ -358,3 +358,39 @@ Godot 4.7.2, Windows headless 최종 결과:
 현재 Stage 10~13 Scene/Resource와 Graph/Domain·미분/적분·중력/Inventory·MovingHazard·Player Collision을 대조해 CURRENT_PLAN에 배치 초안, 경로/대안/우회 후보와 B1~B3 물리 검증 항목을 정리했다. Stage 14는 분리 천장 연결·UP 착지(추천/최대 2/3), 15는 수집 후 변형·Hazard 순서(2/3), 16은 G 2개로 UP→DOWN 복귀 후 마지막 상승(3/4)이다. 모든 수치·추천 수·풀이 가능성은 미구현 초안이며 실제 물리 성공이나 체감 난이도 순서를 확정하지 않았다.
 
 다음 범위는 B1 — Stage 14 구현/물리 검증이다. 수정은 CURRENT_GOAL/CURRENT_PLAN 및 이 완료 기록과 AI_WORKLOG뿐이며 코드·Scene·Resource·테스트 파일은 변경하지 않았다. 로컬 문서 링크 124개·기술 내용 대조와 git diff --check PASS. 미해결 문서 오류 없음. Godot/직접 플레이는 설계 전용 Batch라 미실행이며 commit/push 하지 않는다.
+
+## 2026-10-04 — Batch B1 Stage 14 구현 / 물리 검증 (미완료)
+
+Stage 14 Scene/Resource를 Batch A 좌표로 생성하고 기존 EscapeStage/Entity/공통 UI를 재사용했다. Main·Stage Select·Progress는 14개 등록, 추천/최대 Graph는 2/3이다. Stage 13 Clear의 NEXT는 활성화되고 목록 길이 기준으로 Stage 14가 마지막이다. Stage 14의 실제 Clear 화면은 아직 미검증이다. 중력 Map Overlay의 기존 Stage 13 분기를 14에도 재사용했다. 기존 13개 저장 fixture의 모든 Coin/Score/총 Coin 배열을 보존해 길이 14로 확장하고, 이전 마지막 13의 Cleared 기록이 있으면 14를 해금한다. 기존 Stage 1~13 배치·Player/Graph Physics·점수 계산은 변경하지 않았다. Stage 15/16·Audio 미착수.
+
+### 실제 입력으로 확인한 범위
+
+새 [stage_14_validation.gd](tests/stage_14_validation.gd)는 기존 경로 테스트/save fixture를 재사용한다. Player 위치/속도·Coin/Exit 상태를 조작하지 않는다. 예시 Graph는 정답 강제가 아니다.
+
+- 아래 Graph: `0.2*((x-8.8)+abs(x-8.8))`, EDIT Domain [2,12.4]. 아래 Coin 2개→StaticHazard 점프→오른쪽 경사→선반 위 Coin 복귀→G 발판의 실제 착지·Coin 4개/세 Item 접촉 획득까지 확인.
+- 위 Graph: `6.7-1.4*exp(-((x-17.8)^2)/1.5)`, EDIT Domain [15.6,20]. X≈820에서 UP 적용/소비 후 천장 착지, Domain 시작 끝점은 접근 점프로 넘어감. 천장 gap 아래 C6까지 실제 접촉으로 6/7 Coin 확인.
+- 최종 경로는 X≈1264.7/Y≈240.1에서 후반 MovingHazardCeiling 통과 점프 이후 Respawn하여 FAIL(exit 1). 초기 실패와 2회 입력 보완 후 중단했다. Stage 배치/수치·추천/최대 수는 초안 그대로이며 추가 자동 경로 수정/재검증은 하지 않았다.
+- 쉬운 Clear는 전체 경로 실패 시 종료하는 테스트 순서 때문에 미실행. 전체 Coin·Exit·Stage 14 Clear 점수는 미확인이다. 부분 수집 경로의 점수 검사는 전체 Coin=7 기준으로 기존 `_finish`(전체 수집 전용)와 구분하는 보완도 필요하다.
+
+### 별도 검증 결과
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless:
+
+| 명령 (`godot --headless --path . --fixed-fps 60` 뒤) | 결과/범위 |
+| --- | --- |
+| `--script res://tests/stage_14_validation.gd` | 최종 FAIL(exit 1), 후반 Hazard 통과 뒤 Death. 로그 `.godot/b1-route-initial.log`, `b1-route-repair1.log`, `b1-route-repair2.log` |
+| 위 명령에 `-- --states-only` | PASS(exit 0). 실제 Item 접촉·미분 Preview/Apply/소비, 실제 StaticHazard 접촉 Death·PLAY Respawn·수식/Coin/Inventory/중력/Hazard 복원, Pause 정지/재개, G 재획득·UP 천장 착지·실제 R 입력 EDIT 복귀·Domain 유지. 미지원 적분은 변화 없이 실패 처리. 13→14 저장 fixture/신규 기록 재로드, 점수 계산 2 Graph=100/3 Graph=90 검사. 실제 Clear 점수 증거와 구분 |
+| `--script res://tests/ui_validation.gd`, `fix_validation.gd` | 각각 PASS, 14개 등록 기대값 갱신 및 기존 UI/Progress/시스템 회귀 |
+| `--script res://tests/current_fix_validation.gd -- --phase=10` | PASS |
+| `--script res://tests/post_play_fix_validation.gd -- --item-resume-only` | PASS |
+| 위 명령에 `-- --stage-select-focus-only` | 최초 마지막 Card=13 기대값 실패. 14개 Card의 마지막 index=13으로 해당 기대값만 1회 갱신 후 PASS. Stage 14 Card/PLAY Enter/Space 진입·BACK 탐색 포함 |
+| `--script res://tests/final_stage_reachability_validation.gd` | PASS. 기존 1/9/13 실제 전체 Coin·Clear 100점과 기존 추천 수 유지, Stage 13 실제 Clear에서 NEXT 활성화 추가 확인 |
+| `--editor --quit` | 초기/최종 exit 0, GDScript parse 오류 없음 |
+
+인증서 저장소 읽기 실패 및 editor settings 저장 권한 환경 ERROR는 기존대로 남는다. 실제 진행도는 fixture로 격리했다. 미해결 항목은 Stage 14 후반 Hazard/C7/Exit 전체 경로·쉬운 Clear·실제 Clear 점수·미분/적분 각각의 전체 경로다. 문서 링크 127개·git diff --check PASS. 새 Scene/Resource/테스트와 UID를 확인했다. B1 완료로 선언하거나 B2로 진행하지 않는다. 사용자 직접 확인은 신규 Stage 경로 가독성·선반/천장 끝점 점프·착지·Hazard 여유·Stage 13 대비 난이도이며 현재 자동 실패를 감안해야 한다. commit/push 없음.
+
+## 2026-10-04 — Stage 15/16 좌우 구조 / Hazard 설계 보완 (문서만)
+
+Stage 14 배치와 B1 미완료/보류 상태를 유지했다. 현재 Hazard/MovingHazard·Stage 시각 부착/Map Preview·attempt 정지/reset 구조를 대조해 Stage 15/16 중앙 중간 높이 Spawn, 실제 음수 X 수집, 좌우 Item/Coin 분기와 중력/Domain 초안을 CURRENT_PLAN에 교체했다. 신규 구현 대상은 Stage 15 Orbit, Stage 16 Orbit 재사용+Blink이며 Pop-up/Path는 보류다. 다음 독립 후보는 HZ1→B2→HZ2→B3이고 B1 잔여 검증은 사용자 재개 요청 후 콘텐츠 확정 전 해소한다.
+
+이번 변경은 CURRENT_PLAN/PLAN/STATUS/AI_WORKLOG 문서뿐이며 CURRENT_GOAL과 게임 코드·Scene·Resource·테스트는 기존 상태를 보존한다. 배치·안전 여유·풀이·난이도는 미구현 초안이다. 활성 문서 8개의 로컬 링크 132개 경로 검사·구현 근거 대조 및 git diff --check PASS. 미해결 문서 검사 오류 없음. Godot·물리·직접 플레이는 미실행, commit/push 없음.

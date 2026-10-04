@@ -63,6 +63,7 @@ func _stage_thirteen() -> void:
 	await _jump(1.0, 34)
 	await _jump(1.0, 26)
 	await _move_to(1415)
+	_check((editor.get("next_button") as Button).visible and not (editor.get("next_button") as Button).disabled, "Stage 13 Clear now offers Stage 14 NEXT")
 	await _finish("Stage 13 physical gravity/ceiling route", 7)
 
 

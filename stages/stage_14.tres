@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 14 · 분리된 천장"
+hint = "아래 Coin과 선반 위 Coin을 연결하고 G 발판에서 위쪽 착지를 계획하세요. 천장 사이의 Coin은 Graph 구간과 점프를 조합해 회수할 수 있습니다. 미분/적분은 선택 가능한 경로 변형입니다."
+recommended_graph_count = 2
+max_graph_count = 3
+allowed_items = PackedStringArray("differentiate", "integrate", "gravity")
+graph_origin = Vector2(120, 560)
+graph_x_min = -2.0
+graph_x_max = 28.0
+graph_y_min = -2.0
+graph_y_max = 9.0
+spawn_position = Vector2(100, 545)
+bounds_use_graph_range = true

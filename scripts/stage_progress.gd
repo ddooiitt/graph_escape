@@ -1,6 +1,6 @@
 extends RefCounted
 
-const STAGE_COUNT: int = 13
+const STAGE_COUNT: int = 14
 const SAVE_PATH: String = "user://stage_progress.cfg"
 const SAVE_SECTION: String = "progress"
 
@@ -29,6 +29,9 @@ static func load_progress(save_path: String = SAVE_PATH) -> Dictionary:
 			for stage_index: int in stored_cleared:
 				if stage_index >= 0 and stage_index < STAGE_COUNT and not cleared_stages.has(stage_index):
 					cleared_stages.append(stage_index)
+		# Unlock new content after a cleared former final stage without losing records.
+		for cleared_index: int in cleared_stages:
+			highest_unlocked_stage = maxi(highest_unlocked_stage, mini(cleared_index + 1, STAGE_COUNT - 1))
 		best_coins_by_stage = _load_records(config.get_value(
 			SAVE_SECTION, "best_coins_by_stage", PackedInt32Array()))
 		best_score_by_stage = _load_records(config.get_value(

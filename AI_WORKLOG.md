@@ -156,6 +156,28 @@
 - Human Verification: 모든 신규 배치·추천 수·풀이·난이도는 초안. 체감 난이도/착지·점프·위험물 여유는 구현 후 직접 확인.
 - Notes: 특정 정답 수식·신규 함수/Item/Physics 없음. G 2개는 기존 Item 수량 재사용. 다음 B1을 자동 진행하지 않고 commit/push 없음. 상세는 [CURRENT_PLAN.md](CURRENT_PLAN.md).
 
+## 2026-10-04 — Batch B1 Stage 14 구현 / 부분 물리 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 기존 구조 재사용 Stage 콘텐츠/등록, 저장 호환, 실제 입력 경로·상태·회귀 검증.
+- Scope: Stage 14 Scene/Resource, Main/Select/Progress·중력 Overlay 최소 연결, 관련 테스트와 진행 문서. 기존 1~13 배치/Physics·Stage 15/16·Audio 변경 없음.
+- Main Changes: 14개 등록과 이전 마지막 Clear 저장 해금, Stage 13 NEXT 활성화. 설계 수치·추천/최대 2/3 유지. 새 Stage 14 경로/상태/13개 기록 보존 테스트.
+- Validation: Stage 14 전체 경로는 초기+2회 입력 보완 후 최종 FAIL(후반 Hazard 뒤 Death, 6/7까지 확인). 별도 states-only는 실제 접촉/Death/UP 착지/R/Pause·수식/Domain/Inventory/Hazard 복원과 저장 호환·2=100/3=90 계산 PASS. UI/fix/current-fix phase10/item-resume/Stage Select Focus/기존 1·9·13 물리 경로 최종 PASS. Focus의 과거 마지막 13 기대값은 14로 1회 갱신. 최종 editor parse exit 0, 문서 링크 127개·git diff --check PASS. 실제 Stage 14 Clear·쉬운 경로·전체 Coin 점수는 미검증. 상세 명령/로그는 [STATUS.md](STATUS.md).
+- Human Verification: 후반 실패 해결 후 전체 경로/체감 난이도·가독성·선반/천장 끝점·Hazard 여유 확인 필요.
+- Notes: B1 미완료로 유지. 규칙상 2회 보완 뒤 경로 자동 수정을 중단하고 B2로 진행하지 않음. 인증서/editor settings 환경 ERROR 분리. 실제 저장 fixture 격리, commit/push 없음.
+
+## 2026-10-04 — Stage 15/16 설계 보완
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 기존 Hazard/Stage/Preview/attempt 구조 대조와 사용자 피드백 기반 좌우 배치 설계.
+- Scope: CURRENT_PLAN 교체 구간, PLAN/STATUS/AI_WORKLOG 최소 사실 반영. CURRENT_GOAL·코드·Scene·Resource·테스트 기존 상태 유지.
+- Main Changes: 중앙 중간 높이 Spawn·음수 X 분기·좌우 수집/변형 순서. Stage 15 Orbit, 16 Orbit+고정 지점 Blink; Pop-up/Path 신규 구현 보류. HZ1→B2→HZ2→B3 순서, B1 보류와 콘텐츠 확정 전 검증 조건 유지.
+- Validation: 문서 링크/구현 대조 및 git diff --check 결과는 STATUS의 이번 검증 기록 참조. Godot/물리 경로 미실행.
+- Human Verification: 신규 배치/경고 가독성·안전 발판·중력 통로·난이도는 구현 후 검증 필요.
+- Notes: Stage 14 배치 유지, 신규 함수/Item/Player Physics 없음. 다음 Batch 자동 진행 및 commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

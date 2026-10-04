@@ -6,7 +6,7 @@
 
 기존 시스템으로 고난도 Stage 14~16을 제작하고, 필요할 때만 Stage 10~13의 난이도 연결을 소규모 보완한다. Stage 콘텐츠 확정 후 최소 Audio/BGM/SFX를 추가하고, 전체 Regression과 사용자 직접 플레이를 거쳐 최종 Polish 및 Build/Presentation 준비로 진입한다.
 
-현재 Repository는 Stage 1~13까지 구현되어 있다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 2026-10-04 Batch A에서 배치·경로 설계를 문서로 정리했다. 게임 코드·Scene·Resource 변경은 없으며 신규 Stage/Audio 구현은 미착수다. 구체안과 미검증 항목은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 B1~B3 구현 기준을 따른다.
+현재 Repository는 Stage 1~14가 등록되어 있으나 Stage 14의 전체 경로 물리 검증은 미완료다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 2026-10-04 Batch A에서 배치·경로 설계를 문서로 정리했다. Stage 14 구현/검증 결과는 STATUS를 따르며 Stage 15/16·Audio 구현은 미착수다. 구체안과 미검증 항목은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 B1~B3 구현 기준을 따른다.
 
 ## Stage 역할과 난이도
 

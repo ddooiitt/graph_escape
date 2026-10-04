@@ -33,7 +33,7 @@ func _validate_stage_select() -> void:
 	var fixture: Dictionary = PROGRESS.load_progress("res://.godot/ui-missing-fixture.cfg")
 	menu.call("_apply_progress_ui", fixture)
 	var buttons: Array[Button] = menu.get("stage_buttons") as Array[Button]
-	_check(buttons.size() == 13, "13 Stage buttons")
+	_check(buttons.size() == 14, "14 Stage buttons")
 	_check(not bool(menu.call("_is_stage_locked", 0)) and bool(menu.call("_is_stage_locked", 12)), "Initial lock state")
 	menu.call("_preview_stage", 12)
 	var play: Button = menu.get_node("StageDetail/Content/PlayButton") as Button

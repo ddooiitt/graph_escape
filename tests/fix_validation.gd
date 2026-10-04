@@ -182,8 +182,8 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	var main: Node = main_scene.instantiate()
 	var editor: Node = main.get_node("GraphEditor")
 	var registered_stages: Array[PackedScene] = editor.get("stage_scenes") as Array[PackedScene]
-	if registered_stages.size() != 13:
-		failures.append("Main scene did not register all 13 stages")
+	if registered_stages.size() != 14:
+		failures.append("Main scene did not register all 14 stages")
 	editor.set("initial_stage_index", 12)
 	root.add_child(main)
 	if int(editor.get("current_stage_index")) != 12:

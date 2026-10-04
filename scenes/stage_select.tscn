@@ -158,6 +158,12 @@ theme_type_variation = &"StageTile"
 text = "13"
 clip_text = true
 
+[node name="Stage14Button" type="Button" parent="CenterContainer/Menu/StageGrid"]
+custom_minimum_size = Vector2(208, 112)
+layout_mode = 2
+theme_type_variation = &"StageTile"
+text = "14"
+
 [node name="BackContainer" type="Control" parent="CenterContainer/Menu" unique_id=422525136]
 layout_mode = 2
 mouse_filter = 2
@@ -234,3 +240,5 @@ text = "PLAY  →"
 [connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage13Button" to="." method="_on_stage_13_button_pressed"]
 [connection signal="pressed" from="CenterContainer/Menu/BackContainer/BackButton" to="." method="_on_back_button_pressed"]
 [connection signal="pressed" from="StageDetail/Content/PlayButton" to="." method="_on_play_button_pressed"]
+
+[connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage14Button" to="." method="_on_stage_14_button_pressed"]
