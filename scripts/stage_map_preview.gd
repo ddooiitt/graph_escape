@@ -23,6 +23,16 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 	var transform: Transform2D = parent_transform
 	if node is Node2D:
 		transform *= (node as Node2D).transform
+	if node is Node2D and node.get_script() != null and (node.get_script() as Script).resource_path.ends_with("orbit_hazard.gd"):
+		# Detached snapshot: exported geometry only, without _ready or processing.
+		var center: Vector2 = parent_transform * (node.get("orbit_center") as Vector2)
+		var radius: float = maxf(0.0, float(node.get("orbit_radius")))
+		transform.origin = parent_transform * (node.call("orbit_position", 0.0) as Vector2)
+		for guide_radius: float in [maxf(0.0, radius - 19.0), radius, radius + 19.0]:
+			var points: PackedVector2Array = PackedVector2Array()
+			for index: int in range(65):
+				points.append(center + parent_transform.basis_xform(Vector2.from_angle(TAU * float(index) / 64.0) * guide_radius))
+			shapes.append({"position": center, "size": Vector2.ZERO, "color": Color("#ee7a78"), "circle": false, "kind": "orbit_path", "points": points, "source": String(node.name)})
 	if node is CollisionShape2D:
 		var shape: Shape2D = (node as CollisionShape2D).shape
 		if not (shape is RectangleShape2D or shape is CircleShape2D):
@@ -40,7 +50,7 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 			kind = "exit"
 		elif path.ends_with("hazard.gd"):
 			color = Color("#ee7a78")
-			kind = "moving_hazard" if path.ends_with("moving_hazard.gd") else "hazard"
+			kind = "moving_hazard" if path.ends_with("moving_hazard.gd") or path.ends_with("orbit_hazard.gd") else "hazard"
 		elif path.ends_with("math_item.gd"):
 			var item: StringName = parent.get("item_id") as StringName
 			color = Color("#ad8ae4") if item == &"differentiate" else (Color("#73e0cc") if item == &"integrate" else Color("#eba672"))
@@ -73,6 +83,12 @@ func _draw() -> void:
 		for shape: Dictionary in shapes:
 			var kind: String = shape["kind"]
 			if (kind == "terrain") != terrain_pass: continue
+			if kind == "orbit_path":
+				var points: PackedVector2Array = PackedVector2Array()
+				for point: Vector2 in shape["points"]:
+					points.append(offset + (point - bounds.position) * scale_factor)
+				draw_polyline(points, Color(0.93, 0.48, 0.47, 0.45), 1.0, true)
+				continue
 			var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * scale_factor
 			var extent: Vector2 = (shape["size"] as Vector2) * scale_factor
 			_draw_entity(kind, at, extent, shape["color"] as Color, bool(shape["circle"]))

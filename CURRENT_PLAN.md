@@ -2,7 +2,7 @@
 
 기준: **2026-10-04 현재 Repository**. 목표는 [CURRENT_GOAL.md](CURRENT_GOAL.md), 기존 검증 근거는 [STATUS.md](STATUS.md)를 따른다. 이전 Cycle은 종료했고 미확인 플레이 항목은 새 전체 Regression/사용자 직접 플레이에서 함께 확인한다.
 
-문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1은 미완료 상태 유지라는 사용자 답변에 따라 보류하며 Stage 14 배치는 유지한다. 다음 독립 구현 후보는 **HZ1 Orbit → B2 Stage 15 → HZ2 Blink → B3 Stage 16**이다. 기존 B1 완료 전 B2 게이트는 이 사용자 지정 순서로 조정하되, B1 잔여 검증은 별도 사용자 재개 요청 후 수행하고 Batch C 완료 전에 반드시 해소한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
+문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1은 미완료 상태 유지라는 사용자 답변에 따라 보류하며 Stage 14 배치는 유지한다. **HZ1 Orbit 구현/공통 자동 검증은 완료**했다. 다음 범위는 **B2 Stage 15 → HZ2 Blink → B3 Stage 16**이며 자동 진행하지 않는다. 기존 B1 완료 전 B2 게이트는 이 사용자 지정 순서로 조정하되, B1 잔여 검증은 별도 사용자 재개 요청 후 수행하고 Batch C 완료 전에 반드시 해소한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
 
 ## Batch A — 설계 완료 / B1~B3 구현 기준
 
@@ -54,11 +54,11 @@ Item 경로 후보는 (660,580) 고정 발판에서 아래 Graph를 미분으로
 
 ### 신규 Hazard 선택과 기존 구조 재사용
 
-이번 사용자 요청 범위에서 **Orbit와 Blink 두 종류만 실제 구현 대상으로 선택**한다. 새 함수/Item/Player Physics는 추가하지 않는다. 아래 파일명·수치·동작은 후속 Batch의 설계이며 현재 구현이 아니다.
+이번 사용자 요청 범위에서 **Orbit와 Blink 두 종류만 실제 구현 대상으로 선택**한다. 새 함수/Item/Player Physics는 추가하지 않는다. Orbit 공통 구현은 HZ1에서 완료했고 아래 Stage 배치와 Blink 동작은 후속 Batch 설계다. 실제 결과는 [STATUS.md](STATUS.md)의 HZ1 기록을 따른다.
 
 | 후보 | 기존 구조 대비 구현 범위 / 결정 |
 | --- | --- |
-| Orbit | [MovingHazard](scripts/moving_hazard.gd)의 시간·정지·reset을 재사용하고 위치식만 중심+반지름×(cos,sin)으로 분리한다. 부담 낮음. HZ1에서 먼저 구현, Stage 15 도입 후 16 재사용. |
+| Orbit | [MovingHazard](scripts/moving_hazard.gd)의 시간·정지·reset을 재사용하고 위치식만 중심+반지름×(cos,sin)으로 분리한다. 부담 낮음. HZ1 구현/자동 검증 완료, Stage 15 배치 후 16 재사용. |
 | Blink | [Hazard](scripts/hazard.gd)의 실제 Area2D 접촉에 고정 지점 순환·경고/활성/숨김 상태를 추가한다. Collision 전환·겹침·경고 표시 검증이 필요해 부담 중간. HZ2에서 구현, Stage 16 도입. |
 | Pop-up | Blink와 유사한 상태/Collision 작업이 필요하고 고정 지점 시간 관문의 역할이 겹친다. 이번 3개 Stage 범위에서는 구현하지 않는다. |
 | Path/Sweeper | 직선 통로 왕복은 기존 MovingHazard로 가능하다. 다중 경로는 구간/속도/회귀 검증을 추가하지만 이번 퍼즐에 필수적이지 않아 신규 구현하지 않는다. |
@@ -112,9 +112,11 @@ B1~B3에서는 각 Stage의 쉬운 Clear·전체 Coin·미분/적분/미사용 �
 
 2026-10-04 Stage 14 Scene/Resource 및 14개 등록 구현. 추천/최대 2/3과 배치 수치는 설계대로 유지했다. 6/7 Coin·중력 착지·Domain 시작 접근·Death/R/Pause·저장 보존은 검증했으나 후반 Hazard 통과 뒤 Respawn해 전체 Coin/Exit가 미완료다. 초기 실행과 2회 입력 보완 후 중단했으며 [STATUS.md](STATUS.md)에 재현 명령/결과를 기록했다. 남은 것은 후반 C7/Hazard/Exit, 쉬운 Clear와 전체 수집 실제 점수, 미분/적분 전체 경로다. 부분 수집 점수는 전체 Coin=7로 비교하도록 전체 수집 전용 `_finish`와 구분해야 한다. 사용자 답변대로 B1은 미완료/보류하며 이번 설계 보완에서 추가 수정·재검증하지 않는다. HZ1/B2/HZ2/B3의 독립 진행 후보와 별개로 B1 잔여 검증은 재개 요청이 필요하고 콘텐츠 확정 전 필수다. 실제 입력과 Collision으로 구간 연결, Domain 끝점, 중력 전환 후 착지, Hazard 대기·통과, 전체 Coin/Exit 경로를 확인한다.
 
-## Batch HZ1 — Orbit 구현 / 공통 상태 검증
+## Batch HZ1 — Orbit 구현 / 공통 상태 검증 (완료)
 
-후속 요청 시 Orbit Script/Scene을 기존 Hazard/MovingHazard 구조로 최소 구현한다. 일정 원형 이동·실제 접촉, EDIT/PLAY/Pause/Preview/Clear, Death/R 초기 위상, 시각 부착과 정적 Map Preview 궤도를 확인한다. Player/Graph Physics·Stage 14는 수정하지 않는다. 완료 후 B2에서 실제 배치/경로를 검증한다.
+2026-10-04 [Orbit Script](scripts/orbit_hazard.gd)/[Scene](scenes/orbit_hazard.tscn)을 MovingHazard 상속으로 추가했다. 중심·반지름·시작 각도·방향·주기, 실제 접촉 Death, EDIT 충돌 비활성, PLAY 이동, Pause/Item Preview/Clear 정지, Death/R 초기화와 World/Map Preview 궤도를 단독 fixture에서 검증했다. 초기 실패는 테스트의 Death 후 attempt 번호 갱신 누락으로 1회 보완 후 PASS. 기존 Hazard 상태/기존 Stage 경로·fix 회귀, parse와 fixture 로딩 PASS. 환경 로그/인증서/editor settings 오류는 STATUS에 구분 기록했다. Stage 14/Player/Graph Physics 변경 없음.
+
+남은 것은 B2 배치에서 Spawn/대기 발판의 실제 안전 여유, 궤도 가독성(창 크기/Preview), 속도/방향 예측과 플레이 체감이다. 공통 자동 PASS가 Stage 15 물리 경로·체감 난이도 성공을 뜻하지 않는다. Blink·Stage 15/16은 미구현이며 이번 Batch에서 시작하지 않았다.
 
 ## Batch B2 — Stage 15 구현 / 물리 검증
 

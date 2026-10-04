@@ -394,3 +394,20 @@ Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless:
 Stage 14 배치와 B1 미완료/보류 상태를 유지했다. 현재 Hazard/MovingHazard·Stage 시각 부착/Map Preview·attempt 정지/reset 구조를 대조해 Stage 15/16 중앙 중간 높이 Spawn, 실제 음수 X 수집, 좌우 Item/Coin 분기와 중력/Domain 초안을 CURRENT_PLAN에 교체했다. 신규 구현 대상은 Stage 15 Orbit, Stage 16 Orbit 재사용+Blink이며 Pop-up/Path는 보류다. 다음 독립 후보는 HZ1→B2→HZ2→B3이고 B1 잔여 검증은 사용자 재개 요청 후 콘텐츠 확정 전 해소한다.
 
 이번 변경은 CURRENT_PLAN/PLAN/STATUS/AI_WORKLOG 문서뿐이며 CURRENT_GOAL과 게임 코드·Scene·Resource·테스트는 기존 상태를 보존한다. 배치·안전 여유·풀이·난이도는 미구현 초안이다. 활성 문서 8개의 로컬 링크 132개 경로 검사·구현 근거 대조 및 git diff --check PASS. 미해결 문서 검사 오류 없음. Godot·물리·직접 플레이는 미실행, commit/push 없음.
+
+## 2026-10-04 — Batch HZ1 Orbit 구현 / 공통 자동 검증 완료
+
+[orbit_hazard.gd](scripts/orbit_hazard.gd)/[Scene](scenes/orbit_hazard.tscn)은 MovingHazard를 상속해 기존 활성화/reset 그룹과 Hazard Death 접촉을 재사용한다. 중심은 부모 좌표이며 반지름/시작 각도/시계·반시계/주기를 설정한다(기본 65px/90도/시계/6초). Collision은 기존 원형 19px이며 EDIT/Clear 비활성, PLAY 진행, Pause/Item Preview 위상 정지, Death/R 시작 위상 복원이다. Stage 시각에 기존 Entity를 연결하고 게임 화면/실행 없는 Map Preview에 중심선과 실제 swept 안·바깥 경계를 표시한다. 기본 Hazard swept 반경은 84px이고 30×30 Player 반폭을 더한 각 축 99px 바깥에 대기 공간을 확보해야 한다. 표시선 자체는 Collision이 아니다.
+
+단독 [fixture](tests/orbit_hazard_fixture.tscn)/[검증](tests/orbit_hazard_validation.gd)은 실제 Player 입력·Item/Orbit/Exit 접촉과 격리된 Progress를 사용한다. 초기 실행에서 Death 이후 테스트의 이전 attempt 번호 때문에 Exit 이동이 중단됐고, 테스트 번호 갱신 1회 보완 후 PASS. 런타임 수정을 위한 추가 보완은 없었다.
+
+| Godot 4.7.2 headless 명령 (`--path .`, 테스트는 `--fixed-fps 60`) | 결과 |
+| --- | --- |
+| `--script res://tests/orbit_hazard_validation.gd` | 최종 exit 0. 중심/시작/양방향/주기·실시간 한 주기, EDIT Collision 비활성·PLAY, 실제 접촉 Death/PLAY Respawn, Pause/Resume·실제 Item Preview/Cancel, R reset, 실제 Exit Clear, 궤도/Collision 크기 snapshot과 WorldVisual 검증 |
+| `--script res://tests/stage_14_validation.gd -- --states-only` | exit 0. 기존 Static/MovingHazard·정지/reset·저장/상태 회귀. 보류 중 전체 경로는 실행하지 않음 |
+| `--script res://tests/final_stage_reachability_validation.gd` | exit 0. 기존 1/9/13 실제 전체 Coin/Clear·중력/MovingHazard 경로 |
+| `--script res://tests/fix_validation.gd` | exit 0. 기존 시스템/Death/reset 회귀 |
+| `res://tests/orbit_hazard_fixture.tscn --quit-after 3` | exit 0. fixture/새 Orbit Scene 로딩 |
+| `--editor --quit` | exit 0, GDScript parse 오류 없음 |
+
+로그는 `.godot/hz1-orbit-initial.log`, `hz1-orbit-repair1.log`, `hz1-hazard-regression.log`, `hz1-reachability.log`, `hz1-fix.log`, `hz1-scene.log`, `hz1-parse-initial.log`, `hz1-parse-final.log`에 있다. user 로그 경로 쓰기·인증서 저장소 읽기·editor settings 저장 권한 환경 ERROR는 남아 있으며 기능 실패와 구분한다. Stage 14 배치·Player/Graph/Editor 코드·CURRENT_GOAL은 보존했고 Stage 15/16/Blink는 미착수다. 사용자 직접 확인은 궤도/몸체 구분·Preview/창 크기 가독성, 방향/속도 예측과 대기·탈출 여유이며 B2의 Stage 15 실제 배치에서 검증해야 한다. 최종 editor parse exit 0(GDScript 오류 없음), 활성 문서 링크 140개·새 파일 경로/공백·git diff --check PASS. Stage 14 Scene/Resource·Player/Graph/Editor·CURRENT_GOAL의 시작/종료 SHA-256 동일. commit/push 없음.

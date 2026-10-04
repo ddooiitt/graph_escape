@@ -8,6 +8,7 @@ const COIN_SCRIPT: GDScript = preload("res://scripts/coin.gd")
 const EXIT_SCRIPT: GDScript = preload("res://scripts/exit.gd")
 const HAZARD_SCRIPT: GDScript = preload("res://scripts/hazard.gd")
 const MOVING_HAZARD_SCRIPT: GDScript = preload("res://scripts/moving_hazard.gd")
+const ORBIT_HAZARD_SCRIPT: GDScript = preload("res://scripts/orbit_hazard.gd")
 const ITEM_SCRIPT: GDScript = preload("res://scripts/math_item.gd")
 
 var shared_player_polygon: Polygon2D
@@ -34,7 +35,7 @@ func _ready() -> void:
 			_attach_shared_visual(child as Node2D, &"exit", Vector2(30, 60))
 		elif child.get_script() == HAZARD_SCRIPT:
 			_attach_shared_visual(child as Node2D, &"hazard", Vector2(120, 30))
-		elif child.get_script() == MOVING_HAZARD_SCRIPT:
+		elif child.get_script() in [MOVING_HAZARD_SCRIPT, ORBIT_HAZARD_SCRIPT]:
 			_attach_shared_visual(child as Node2D, &"moving_hazard", Vector2(38, 38))
 		elif child.get_script() == ITEM_SCRIPT:
 			_attach_shared_visual(child as Node2D, child.get("item_id") as StringName, Vector2(36, 36))

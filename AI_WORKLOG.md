@@ -178,6 +178,17 @@
 - Human Verification: 신규 배치/경고 가독성·안전 발판·중력 통로·난이도는 구현 후 검증 필요.
 - Notes: Stage 14 배치 유지, 신규 함수/Item/Player Physics 없음. 다음 Batch 자동 진행 및 commit/push 없음.
 
+## 2026-10-04 — Batch HZ1 Orbit 구현 / 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: MovingHazard 상속 Orbit, 기존 Stage 시각/Map Preview 최소 연결, 단독 실제 접촉 검증.
+- Scope: Orbit Script/Scene·UID, Stage/Map Preview, 단독 fixture/검증·UID, CURRENT_PLAN/STATUS/AI_WORKLOG. Stage 14/Player/Graph/Editor 보존; Stage 15/16/Blink 미착수.
+- Main Changes: 부모 좌표 중심·반지름·각도·방향·주기, PLAY 이동/EDIT 충돌 비활성, 정지/reset 계약과 궤도/실제 swept 경계 표시.
+- Validation: Orbit 초기 테스트의 attempt 번호 갱신 누락을 1회 보완 후 PASS. 기존 Hazard states-only/1·9·13 경로/fix 회귀·parse·fixture 로딩 exit 0. 상세 명령/환경 오류와 최종 문서/diff 검사는 [STATUS.md](STATUS.md) 참조.
+- Human Verification: 궤도 가독성·방향/속도 예측·Player 크기 포함 대기 여유·Stage 15 배치 경로는 직접 확인 필요.
+- Notes: HZ1 자동 검증 완료, 다음 B2 자동 진행/commit/push 없음. B1 전체 경로 미완료 보류 유지.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

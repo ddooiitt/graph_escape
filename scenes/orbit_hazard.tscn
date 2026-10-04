@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/orbit_hazard.gd" id="1"]
+[sub_resource type="CircleShape2D" id="Shape"]
+radius = 19.0
+
+[node name="OrbitHazard" type="Area2D"]
+position = Vector2(0, 65)
+script = ExtResource("1")
+collision_layer = 0
+collision_mask = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("Shape")
+disabled = true
+
+[node name="Polygon2D" type="Polygon2D" parent="."]
+color = Color(0.93, 0.48, 0.47, 1)
+polygon = PackedVector2Array(0, -19, 14, -14, 19, 0, 14, 14, 0, 19, -14, 14, -19, 0, -14, -14)
