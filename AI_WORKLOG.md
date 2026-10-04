@@ -262,6 +262,16 @@
 - Human Verification: 13<14<15<16은 구조상 근거이며 체감 확정 아님. 특히 14↔15와 16 경고/전환 부담·Item 가치를 C/G 직접 플레이에서 비교.
 - Notes: B1 잔여/C 자동 검증 완료·콘텐츠 현 배치 확정, 사람의 난이도 판정 유보. Audio/다음 Batch·commit/push 없음.
 
+## 2026-10-04 — Batch D Audio 최소 구성 / Audio Settings 설계
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: 기존 Scene/Signal/성공 분기·상태 전환·Kenney Sounds/License 조사와 Audio 설계 문서만 수정.
+- Main Changes: BGM 2곡/SFX 8종·Kenney 3개/외부 OGG 7개 경로·재생/중복/기본 음량 확정. Home/Pause 공용 Settings, Master/BGM/SFX·별도 cfg 저장·즉시 적용, Batch E 순서 기록.
+- Validation: 구현과 공식 API 문서 대조·문서 링크·git diff --check 확인. 설계만 수행해 parse/Scene/자동 게임 회귀·Audio 실행/청취는 미실행. 상세 범위는 [STATUS.md](STATUS.md).
+- Human Verification: 외부 파일/권리 준비 및 E/G 실제 장치의 Kenney 적합성·loop/균형·Death→Respawn·반복 피로 확인 필요.
+- Notes: 콘텐츠 자동 검증 확정/Preview Grid 유지. 코드/Scene/Resource/Audio 파일 추가·적용 및 commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

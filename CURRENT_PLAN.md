@@ -6,6 +6,8 @@
 
 2026-10-04 별도 UI 수정: Stage Select Map Preview Grid를 공통 화면 간격으로 통일하고 1280×720의 Stage 1~16 렌더/표시 회귀를 확인했다. Preview Grid 완료 상태는 유지하며 상세 결과는 [STATUS.md](STATUS.md)를 따른다.
 
+**Batch D Audio/Audio Settings 설계 완료, 구현 미착수.** 다음 남은 작업은 외부 Audio 7개와 출처 준비 후 별도 요청의 Batch E 적용이다. 확정 이벤트/상태/저장/Settings 정책은 아래 D/E를 따른다.
+
 ## Batch A — 설계 완료 / B1~B3 구현 기준
 
 2026-10-04 설계만 완료. Stage 14 수치는 초안 그대로 구현했으며 Batch C에서 Clear·전체 Coin·100점 경로를 실증했다. Stage 15는 B2 실제 경로 자동 검증을 완료했고 Stage 16은 B3에서 두 대기 Ground를 최소 보완하고 전체 경로 자동 검증을 완료했다. B1~B3에서 실제 입력·Collision으로 확인한 뒤 지정 Stage 안에서만 조정한다. 특정 정답 수식은 지정하지 않는다.
@@ -161,17 +163,66 @@ Stage 10~16의 쉬운 Clear·전체 Coin·추천 Graph 수·Item/Domain/Hazard �
 
 남은 사용자 직접 플레이: 10/11의 기본 Clear와 전체 수집 차이·적분 가치, 12의 1 Graph 효율/선반/변형 대안, 13 G/음수 X·14 gap/C7 Hazard 창·15 좌우 선택/Orbit·16 두 중력 전환/Blink/마지막 점프 체감 및 14↔15 난이도 비교. G에서 재현된 불편만 다시 조정한다. 콘텐츠 구현/자동 검증 오류는 해소되어 다음 별도 요청 범위는 D Audio 최소 설계다. 이번 Batch에서 Audio나 다음 Batch를 자동 진행하지 않는다.
 
-## Batch D — Audio 최소 구성 설계
+## Batch D — Audio 최소 구성 / Audio Settings 설계 (완료, 미구현)
 
-Batch C 이후 메뉴 1곡/Gameplay 공통 1곡 BGM과 UI 확인·점프·Coin·Item 획득/적용·Death/Respawn·Clear SFX를 설계한다. 기존 Kenney UI Sounds의 적합성, 추가 Asset 출처/라이선스, 이벤트 연결 위치, BGM 전환, Pause/Retry 정책, 음량·음소거/볼륨 제어를 정한다.
+2026-10-04 Repository 조사: [Home](scripts/home.gd)와 [Stage Select](scripts/stage_select.gd)는 Scene을 교체하며 지속 Root/Autoload가 없다. [project.godot](project.godot)에 Audio Bus 설정이 없고 코드/Scene의 AudioStreamPlayer·AudioServer 연결도 없다. [Kenney Sounds](assets/ui/kenney_ui/Sounds)는 click-a/b, switch-a/b, tap-a/b의 OGG 6개이며 현재 import는 loop=false다. [원문 License](assets/ui/kenney_ui/License.txt)는 UI Pack 2.0 CC0다. 아래는 구현 결정이며 이번 Batch는 문서만 변경했다. 청취 적합성/실제 AudioServer 적용은 E/G에서 확인한다.
 
-완료 조건: 사용할 소리·이벤트 연결·재생/중단·중복 방지·음량·라이선스·청취 검증 기준이 있다. Stage별 전용곡·동적 음악·대형 Audio Manager/설정 화면은 범위 밖이다.
+### 파일과 이벤트 연결
+
+모두 **OGG Vorbis**로 통일한다. 아래 외부 파일은 아직 없으며 사용자가 준비한다. Kenney 파일은 기존 경로에서 직접 사용하고 복사/이름 변경하지 않는다. dB는 AudioStreamPlayer의 **초기 clip gain**이며 Bus 기본값과 별개다. 최종 균형은 실제 장치 청취로 조정한다.
+
+| 소리 | 파일 / 출처 | 기존 연결 위치 / 성공 조건 | 초기 clip gain |
+| --- | --- | --- | --- |
+| 메뉴 BGM | `assets/audio/bgm/menu_loop.ogg` / 외부 | Home 및 Stage Select `_ready()`에서 같은 메뉴 트랙 요청 | -12 dB |
+| Gameplay BGM | `assets/audio/bgm/gameplay_loop.ogg` / 외부 | GraphEditor `_ready()`에서 요청. Stage 1~16·EDIT/PLAY 공통 | -12 dB |
+| UI 확인 | `assets/ui/kenney_ui/Sounds/click-a.ogg` / Kenney | Home Start/Settings/종료 Dialog, Select PLAY/BACK/Card 클릭, Editor의 기존 확인/취소·Pause/Clear 버튼, Settings MUTE/BACK의 실제 허용된 행동 handler | -10 dB |
+| Jump | `assets/audio/sfx/jump.ogg` / 외부 | [Player](scripts/player.gd) `_physics_process()`의 착지/끼임 지지 검사 후 실제 점프가 승인되는 분기. 입력 감지 자체에는 연결하지 않음 | -8 dB |
+| Coin 획득 | `assets/audio/sfx/coin_pickup.ogg` / 외부 | [Coin](scripts/coin.gd) `_on_body_entered()`의 PLAY/collected 검사와 `add_coin` 처리 후 1회 | -10 dB |
+| Item 획득 | `assets/ui/kenney_ui/Sounds/tap-b.ogg` / Kenney | [MathItem](scripts/math_item.gd) `_on_body_entered()`에서 `add_math_item` 성공 및 collected 확정 후 1회 | -10 dB |
+| Item 적용 | `assets/ui/kenney_ui/Sounds/switch-a.ogg` / Kenney | [GraphEditor](scripts/graph_editor.gd) `_commit_math_item`, `_apply_integration_preview`, `_apply_gravity_selection`의 적용/소비 성공 후 각각 1회 | -8 dB |
+| Death | `assets/audio/sfx/death.ogg` / 외부 | GraphEditor `respawn_player()`의 `is_play_active()` 승인 후 transition_pending 설정 시 1회. Player/Hazard마다 추가 재생하지 않음 | -6 dB |
+| Respawn | `assets/audio/sfx/respawn.ogg` / 외부 | `_finish_respawn()`의 두 physics frame 이후 실제 PLAY 재활성 완료 시 1회 요청. 최초 Spawn/R/Retry에는 재생하지 않음 | -10 dB |
+| Clear | `assets/audio/sfx/clear.ogg` / 외부 | `clear_stage()`의 승인 및 stage_cleared 확정 후 1회. `_finish_clear()`/Exit에서 중복 재생하지 않음 | -6 dB |
+
+UI는 Button.pressed와 직접 키보드 호출이 합류하는 행동 handler 한 곳에 연결한다. Stage Card의 focus_entered/Preview 갱신·잠긴 PLAY·disabled 버튼·키 repeat·Slider 이동은 무음이다. Item Apply 성공은 전용 SFX만 재생하고 UI 확인음을 겹치지 않는다. 실패한 적용/Preview/Cancel에서는 Item 적용음이 없다. `coin_count_changed`는 reset 시 0도 emit하므로 Coin SFX 연결에 쓰지 않는다. Jump에는 승인 지점의 작은 재생 호출만 추가하고 이동/Graph 물리는 바꾸지 않는다.
+
+### 재생 수명과 상태 정책
+
+- Scene 교체 사이에 유지할 **작은 Autoload Node 하나**를 E에서 `scripts/game_audio.gd`로 추가한다. BGM AudioStreamPlayer 1개와 고정 SFX 8종별 Player(각 max_polyphony=1)를 보유하고 트랙 요청·SFX 요청·설정 load/save/apply만 담당한다. 이벤트 검색/범용 Event Bus/새 Manager 계층·동적 음악·공간 음향은 만들지 않는다. Settings는 별도 Panel Scene/Script이며 이 Node를 재사용한다.
+- BGM은 loop=true. 같은 트랙 요청은 현재 재생을 유지한다. Home↔Select는 끊지 않고, 메뉴↔Gameplay만 기존 트랙 stop→stream 교체→play하여 동시에 한 곡만 재생한다. Stage Next/load·EDIT↔PLAY·Death·R·Retry·Clear에서는 Gameplay BGM을 처음부터 다시 시작하지 않는다. Quit은 종료와 함께 중단한다. Fade/ducking은 넣지 않는다.
+- 공통 Audio Node는 PROCESS_MODE_ALWAYS. **Pause/Item Preview/Settings/Clear에서도 BGM은 계속** 재생한다. Pause/Preview 진입은 기존 Gameplay SFX tail을 중단하며 World의 상태 검사로 새 Jump/Coin/Item 획득/Death를 차단한다. UI 확인은 일시정지에서도 허용하고, Item 적용은 실제 적용/재개 성공 시 허용한다. Clear는 Gameplay tail을 정리하고 Clear SFX 1회를 재생한다. Hazard 위상/물리 pause 계약은 그대로다.
+- Death에서 기존 Gameplay tail/대기 Respawn을 취소하고 Death 1회. Respawn 완료가 Death 소리보다 빠르면 현재 Death의 finished 뒤에 Respawn을 **최대 1건만** 재생한다(물리 Respawn은 지연하지 않음). Pause/Preview·R/Retry·Clear·Next/Scene 이탈은 대기 Respawn을 취소해 이전 attempt 소리가 뒤늦게 나오지 않게 한다. R/Retry에는 별도 Respawn/Death 음을 넣지 않는다.
+- Audio 정리는 승인된 상태 전환 지점에서 구분한다. Death 내부에서도 호출하는 공통 `reset_attempt_state()`에 모든 소리를 중단하는 처리를 넣어 Death 음까지 잘라버리지 않는다. R/Retry/Next 등에서만 해당 tail/대기 요청을 취소한다.
+- 각 SFX는 loop=false. 동일 종류는 중첩하지 않고 최신 유효 사건으로 재시작한다. 같은 frame의 같은 종류 요청은 한 번으로 합친다. Coin/Item collected 및 기존 transition_pending/stage_cleared를 그대로 중복 방어에 활용한다. 다른 종류는 겹칠 수 있으나 Death/Clear의 우선 정리 정책을 적용한다. Scene 이탈 시 World SFX·대기 요청을 정리하며 UISFX 확인 tail은 지속 Node에서 끝까지 재생한다.
+
+### Audio Bus / 저장 / Settings
+
+- E에서 `default_bus_layout.tres`를 추가한다. **BGM → Master, SFX → Master, Master → 출력**. 세 Bus 외 추가 Bus/Effect는 없다. 기본 **MASTER=80, BGM=50, SFX=80, MUTE=false**. clip gain과 Master/하위 Bus gain이 함께 적용된다.
+- Slider는 정수 0~100/step=1, 값 숫자를 함께 표시한다. 변경 즉시 Bus 이름으로 index를 찾아 `AudioServer.set_bus_volume_db(index, linear_to_db(value / 100.0))`를 적용한다. 0은 해당 Bus mute로 처리하여 log(0)을 피한다. Master mute 조건은 `MUTE 또는 MASTER=0`; BGM/SFX=0은 각각 자기 Bus만 mute한다. MUTE는 볼륨 숫자를 보존하며 해제 시 복원한다. MUTE 상태에서 Slider를 바꿔도 전체 mute는 유지된다.
+- `ConfigFile`로 **`user://audio_settings.cfg`**, `[audio]`의 `schema_version=1`, `master`, `bgm`, `sfx`, `muted`만 저장한다. [Stage Progress](scripts/stage_progress.gd)의 `user://stage_progress.cfg`와 완전히 별개이며 Progress 코드/파일을 변경하지 않는다. 시작 시 첫 소리 전에 load/apply. 누락/잘못된 값은 기본값, 유한 숫자는 0~100 clamp. 저장 실패는 현재 세션 적용을 유지하고 경고만 기록한다.
+- 볼륨은 즉시 적용하고 0.25초 debounce로 저장한다(일시정지 중에도 동작). drag 종료·MUTE·BACK/ESC·정상 Quit에서는 pending 값을 바로 저장한다. BACK은 취소가 아니며 조정값을 유지한다. 재실행 복원·mute 중 값 유지·0/100·잘못된 cfg·저장 실패를 E에서 검증한다.
+- E의 `scenes/audio_settings.tscn` + `scripts/audio_settings.gd`는 **MASTER/BGM/SFX Slider 3개, MUTE toggle, BACK**만 가진 Modal Panel이다. Home Start 아래 AUDIO SETTINGS 버튼으로 열고, Pause의 RESUME/RESTART/STAGE SELECT 사이에 AUDIO SETTINGS를 추가해 **같은 Panel**을 재사용한다. Home 진입 시 Settings 버튼으로, Pause 진입 시 Pause Settings 버튼으로 Focus를 복원한다. Pause에서 닫아도 Tree는 paused=true를 유지하고 RESUME에서만 재개한다.
+- [UI_GUIDE.md](UI_GUIDE.md)의 Navy/Mint·기존 버튼/Theme/Focus를 적용한다(Home 노란 Focus, Pause 민트 2px Focus). Panel은 호출 화면 Theme를 받는다. 1280×720에 세 Slider/숫자·MUTE/BACK이 잘림 없이 보여야 한다. 처음 MASTER Focus, Tab/Shift+Tab과 명시적 상하 Focus 순서, 좌우 Slider 조절·Enter/Space 버튼, ESC=BACK. 배경 입력을 차단하고 Settings ESC를 먼저 소비하여 Home 종료 Dialog/Pause 해제가 같이 실행되지 않게 한다. Home 기존 최초 Start Focus는 유지한다. 그래픽/키 설정 탭·테스트 소리 버튼은 추가하지 않는다.
+
+기술 근거는 Godot 공식 [AudioServer](https://docs.godotengine.org/en/stable/classes/class_audioserver.html), [ConfigFile](https://docs.godotengine.org/en/stable/classes/class_configfile.html), [AudioStreamPlayer](https://docs.godotengine.org/en/stable/classes/class_audiostreamplayer.html) API와 현재 코드 상태 검사를 대조했다. 실행 검증은 E에서 설치된 Godot 4.7.2로 수행한다.
+
+### 사용자가 준비할 파일 / 출처 기록
+
+위 표의 외부 **7개 OGG**를 정확한 경로/이름으로 준비한다. BGM 2곡은 보컬 없이 반복 청취에 적합한 메뉴/퍼즐 음악, 45~120초의 매끄러운 loop를 권장한다. SFX는 단발 Jump 0.1~0.3초·Coin 0.1~0.4초·Death 0.1~0.4초·Respawn 0.1~0.4초·Clear 0.6~1.5초를 기준으로 한다. 확정 길이는 재생 중복/Death→Respawn 청취 확인으로 판단한다. MP3를 섞지 않고, 잘림/clipping/긴 무음 없는 파일을 사용한다.
+
+사용자는 각 파일의 제작자·원본 출처 URL·라이선스/원문도 제공한다(직접 제작이면 제작자와 사용 허가). 졸업작품 Build 재배포 가능한 CC0 또는 attribution을 보존할 수 있는 CC BY를 우선한다. E에서 `assets/audio/README.md`에 실제 파일명/역할/제작자/출처/라이선스/가공 여부/필요 credit를 기록하고 원문은 `assets/audio/licenses/<source-id>-LICENSE.txt`에 보존한다. Kenney는 기존 License 원문을 참조해 기록한다. 이번 Batch는 폴더·README·Audio를 생성하지 않는다.
 
 ## Batch E — Audio 적용 / 검증
 
-확정된 최소 Audio를 기존 이벤트와 화면 구조에 연결한다. Scene 전환·Retry·Death·Pause·Clear의 BGM 겹침과 반복 SFX를 검사하고 Asset/라이선스를 보존한다.
+다음 별도 사용자 요청에서만 적용한다. D 설계만 완료했으며 외부 7개 파일과 출처는 미준비 상태다.
 
-완료 조건: 이벤트/상태 회귀와 parse 검사를 통과하고 음량·음소거/볼륨 제어가 작동한다. 실제 장치 청취는 Batch G에서 확인하며 headless 실행으로 소리 품질을 보증하지 않는다.
+1. 외부 7개 파일/권리 확인 → bgm/sfx import(OGG, BGM loop ON/SFX OFF)·실제 License/README 기록. Kenney 3개는 기존 파일 재사용.
+2. Master/BGM/SFX Bus와 작은 지속 Audio Node → 기본값·cfg load/save·즉시 볼륨/mute 적용. 테스트는 별도 cfg 경로를 사용해 사용자 Audio/Progress 파일을 보호한다.
+3. 동일 Settings Panel을 Home/Pause에 연결 → 키보드/마우스·Modal/ESC·Focus 복원·Pause 유지·재실행 저장 검증.
+4. 메뉴/Gameplay BGM 수명 연결 → 승인 이벤트 SFX 8종 연결·reset/Scene 이탈·Death→Respawn/중복 차단 적용. Stage/Player/Graph Physics는 그대로 둔다.
+5. Audio 이벤트 수/Bus routing/0·100·mute·cfg 재로드/Scene/Death/R/Retry/Next/Pause/Preview/Clear 회귀, 기존 Progress/Stage Select/Preview/관련 Gameplay 회귀·parse/Scene 로딩·문서 링크·diff 검사. 장치로 초회 균형/loop·중복을 청취하고 G의 반복 피로/최종 균형 항목을 남긴다.
+
+완료 조건: 필요한 파일/권리 기록·연결·Audio Settings 저장/적용 및 관련 회귀 성공을 구분해 기록한다. headless 성공만으로 소리 품질을 보증하지 않는다. 자동 보완/재검증은 AGENTS의 최대 2회이며 F/G를 자동 진행하지 않는다.
 
 ## Batch F — 전체 Regression
 

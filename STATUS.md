@@ -529,3 +529,10 @@ Godot 4.7.2 headless (`--path .`, 테스트는 `--fixed-fps 60`):
 **실행 PASS:** Godot 4.7.2 `--headless --path . --fixed-fps 60`: `stage_14_validation.gd`, `late_stage_cycle_validation.gd` 및 `-- --bypass-only`, 기존 stage layout/minor/pair(10/11/12 Item 대안), final reachability(13), Stage 15/16 전체·states-only, UI/Stage Select/Progress·Preview Grid·전체 post-play/키보드 모두 exit 0. editor `--import --quit`, Stage 10~16 각각 `--quit-after 3` 모두 exit 0/parse 오류 없음. 로그 `.godot/c-*.log`. 기존 user 로그/인증서/editor settings 권한 ERROR는 환경 제한으로 구분한다.
 
 **직접 플레이:** 10/11 부분 Clear와 전체 Coin 차이/Item 가치, 12의 선반 회수·1 Graph 효율·D/I 대안, 13 G/음수 X, 14 분리 gap/C7 회수 창, 15 두 준비 순서/Orbit 대기, 16 Blink 경고/두 G/마지막 점프를 확인한다. 특히 13→14 증가 폭·14↔15 체감 순서·15→16 부담을 같은 플레이 세션에서 비교하고 재현된 불편만 G에서 튜닝한다. Stage 1~9·모든 Stage Scene/Physics/Orbit/Blink/완료된 Preview Grid SHA-256 동일. 문서 링크·새 파일·`git diff --check` PASS. Audio/다음 Batch 미착수·commit/push 없음.
+
+## 2026-10-04 — Batch D Audio / Audio Settings 설계 완료 (미구현)
+
+- **조사/설계 확인:** Audio 연결/Bus/Autoload는 현재 없으며 Kenney UI Sounds OGG 6개와 CC0 License를 확인했다. 메뉴/Gameplay BGM 2곡·SFX 8종, Kenney click-a/tap-b/switch-a 3개 재사용과 외부 OGG 7개, 승인 이벤트 연결·중복/Scene/Pause/Death/R/Clear 정책을 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 D/E에 확정했다. Kenney 재사용의 최종 청취 적합성은 미확인이다.
+- **Settings 설계:** Master/BGM/SFX Bus, 기본 80/50/80·MUTE OFF. Home/Pause 공용 Modal Panel, 즉시 AudioServer 적용, 별도 `user://audio_settings.cfg` 저장, Pause 유지·Focus/ESC 복원. 작은 지속 Audio Node 하나와 고정 Player만 계획하며 기존 Progress 파일/Stage/Physics/Preview는 보존한다.
+- **검증 범위:** 현재 코드/Scene 성공 분기·reset 신호·일시정지 상태 및 공식 API 문서와 설계를 대조했다. 문서 링크·`git diff --check` 확인. 설계 문서 3개만 수정해 parse/Scene/게임 회귀는 미실행이며 Audio 기능이 실행되었다는 뜻이 아니다. CURRENT_GOAL/PLAN의 과거 구현 요약은 C 기록처럼 최신 코드/STATUS/CURRENT_PLAN과 구분한다.
+- **남은 범위:** 사용자가 정확한 경로의 외부 OGG 7개와 출처/권리를 준비한 뒤 별도 Batch E에서 파일/Bus/Settings/연결 및 실행 검증. 실제 장치의 음량 균형·loop·Death→Respawn·반복 피로는 E/G 청취 필요. 코드/Scene/Resource/Audio 파일 추가·적용·commit/push 없음.
