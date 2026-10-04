@@ -119,9 +119,9 @@ func _run() -> void:
 	var four: StageData = load("res://stages/stage_4.tres") as StageData
 	var seven: StageData = load("res://stages/stage_7.tres") as StageData
 	_check(four.max_graph_count == 1 and four.recommended_graph_count == 1, "Stage 4 stays single Graph")
-	_check(seven.recommended_graph_count == 2, "Stage 7 recommends two Graphs")
-	_check(int(seven.calculate_score(6, 6, 2)["total"]) == 100, "Two Graphs full score")
-	_check(int(seven.calculate_score(6, 6, 3)["total"]) == 90, "Third Graph penalty calculation")
+	_check(seven.recommended_graph_count == 1, "Stage 7 recommendation reflects playtest")
+	_check(int(seven.calculate_score(6, 6, 2)["total"]) == 85, "Two Graphs score against one-Graph recommendation")
+	_check(int(seven.calculate_score(6, 6, 3)["total"]) == 80, "Third Graph penalty calculation")
 	if failures.is_empty():
 		print("STAGE CURVE VALIDATION PASSED: 4/7 physical full-Coin clears; safe slopes; bypass samples")
 		quit(0)

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 stage_title = "Stage 13 · 중력 전환 실험실"
 hint = "음수 X에서 시작해 Domain과 미분/적분을 활용하세요. 주황색 G를 얻은 뒤 중력을 바꿔 천장 구역의 출구에 도달하세요."
-recommended_graph_count = 2
+recommended_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")
 allowed_items = PackedStringArray("differentiate", "integrate", "gravity")

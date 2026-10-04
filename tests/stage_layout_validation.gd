@@ -90,8 +90,11 @@ func _finish(label: String, total: int) -> void:
 	_check(int(editor.get("attempt_serial")) == start_serial, label + " has no death/reset")
 	_check(int(player.get("coin_count")) == total, label + " collects every Coin by contact")
 	_check(bool(editor.get("stage_cleared")), label + " reaches Exit by contact")
-	_check(int((editor.get("last_score") as Dictionary).get("total", -1)) == 100, label + " scores 100")
-	print(label, " coins=", player.get("coin_count"), "/", total, " clear=", editor.get("stage_cleared"))
+	var data: StageData = (editor.get("current_stage") as EscapeStage).data
+	var expected_score: int = int(data.calculate_score(total, total, (editor.get("graphs") as Array).size())["total"])
+	var actual_score: int = int((editor.get("last_score") as Dictionary).get("total", -1))
+	_check(actual_score == expected_score, label + " score matches recommendation (" + str(expected_score) + ")")
+	print(label, " coins=", player.get("coin_count"), "/", total, " clear=", editor.get("stage_cleared"), " score=", actual_score)
 	Input.action_release("move_left")
 	Input.action_release("move_right")
 	Input.action_release("jump")
@@ -154,8 +157,8 @@ func _run() -> void:
 	await _stage_ten(false)
 	for stage_number: int in [3, 8]:
 		var data: StageData = load("res://stages/stage_%d.tres" % stage_number) as StageData
-		_check(int(data.calculate_score(1, 1, 2)["total"]) == 100, "Stage %d two Graphs full score" % stage_number)
-		_check(int(data.calculate_score(1, 1, 3)["total"]) == 90, "Stage %d third Graph penalty" % stage_number)
+		_check(int(data.calculate_score(1, 1, 2)["total"]) == 85, "Stage %d two Graphs score against one-Graph recommendation" % stage_number)
+		_check(int(data.calculate_score(1, 1, 3)["total"]) == 80, "Stage %d third Graph penalty" % stage_number)
 	if failures.is_empty():
 		print("STAGE LAYOUT VALIDATION PASSED: 3/8/10 physical full-Coin clears; integral optional")
 		quit(0)

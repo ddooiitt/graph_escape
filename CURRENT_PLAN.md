@@ -179,6 +179,8 @@ ESC Navigation / Home 종료 확인 UI는 구현·자동 검증을 완료했다.
 
 **기본 추천 모델: GPT-6.1 Sol Medium**
 
+2026-10-04 Batch H: 직접 플레이에서 Stage 대부분이 Graph 1개로 클리어되는 결과를 반영해 추천 수를 조정했다. Stage 3/6/7/8/12/13은 2→1, 기존 1개 추천은 유지했다. max_graph_count, 배치·Physics, Score 구조는 그대로다. 전 Stage 점수, EDIT Graph Count 및 Stage 경로 회귀를 재검증했다. 자세한 결과와 직접 확인 항목은 [STATUS.md](STATUS.md)를 따른다.
+
 Human Playtest에서 실제로 확인된 문제만 수정한다.
 
 단순 위치/수치 조정만 반복되는 경우:

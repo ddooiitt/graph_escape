@@ -123,6 +123,17 @@
 - Human Verification: 실제 색상·배치·한글/Focus 가독성, 창 크기/전체 화면 및 사용자 입력 경험 확인 필요.
 - Notes: 중단 전 구현을 유지하고 문서/최종 재확인만 마무리. 기존 인증서/editor settings 권한 환경 ERROR는 남음. commit/push 하지 않음.
 
+## 2026-10-04 — Batch H Graph 추천 수 조정
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 실제 Stage Resource 값 확인, 사용자 playtest 결과 반영, 전 Stage Score/EDIT 표시/경로 회귀 검증.
+- Scope: Stage 3/6/7/8/12/13 .tres, 추천 수·점수·UI 기대값을 검증하는 기존 테스트, STATUS/CURRENT 문서.
+- Main Changes: 2→1 추천으로 여섯 Stage만 수정. 추천 1인 다른 Stage와 모든 max_graph_count 유지. Score 함수와 EDIT UI 연결은 유지.
+- Validation: 전 Stage 추천/max/허용 Graph 수별 점수 확인. Stage 3/6/7/8/12의 기존 두 Graph 전체 Coin 경로는 새 기준 85점, Stage 10 및 Stage 1/9/13 한 Graph 경로는 100점. Stage Count UI 1개 기준, 전 Stage UI/Progress 및 주요 Physics/Item 경로 통과. 상세 명령은 [STATUS.md](STATUS.md).
+- Human Verification: Stage 3/6/7/8/12/13에서 한 Graph와 두 Graph의 체감 난이도 및 85점 효율 안내가 직접 플레이 결과와 맞는지 확인.
+- Notes: 첫 회귀에서 과거 2 Graph=100점 기대값이 실패했으며 새 기준에 맞춰 테스트 기대값을 갱신한 뒤 최종 PASS. 기존 인증서 저장소 읽기 오류 출력은 있으나 테스트 exit 0. commit/push 하지 않음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

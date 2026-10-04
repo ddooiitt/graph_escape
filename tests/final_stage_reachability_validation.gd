@@ -67,8 +67,12 @@ func _stage_thirteen() -> void:
 
 
 func _scores() -> void:
+	var expected_recommendations: PackedInt32Array = PackedInt32Array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	var expected_maximums: PackedInt32Array = PackedInt32Array([1, 2, 3, 1, 1, 2, 2, 3, 2, 1, 1, 3, 3])
 	for number: int in range(1, 14):
 		var data: StageData = load("res://stages/stage_%d.tres" % number) as StageData
+		_check(data.recommended_graph_count == expected_recommendations[number - 1], "Stage %d recommendation matches playtest adjustment" % number)
+		_check(data.max_graph_count == expected_maximums[number - 1], "Stage %d maximum Graph count is unchanged" % number)
 		_check(data.recommended_graph_count >= 1 and data.recommended_graph_count <= data.max_graph_count, "Valid recommendation Stage %d" % number)
 		for count: int in range(1, data.max_graph_count + 1):
 			var expected: int = 70 + roundi(30.0 * minf(1.0, float(data.recommended_graph_count) / float(count)))

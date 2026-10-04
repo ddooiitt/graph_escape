@@ -34,21 +34,23 @@ Score는 Coin 비율 70점 + 추천 Graph 수 대비 효율 최대 30점이다. 
 | --- | --- | --- |
 | [1](stages/stage_1.tres) | 첫 번째 그래프 | 기본 수평선 안내, Item 없음 |
 | [2](stages/stage_2.tres) | 기울기 | 경사/미끄러짐 안내 |
-| [3](stages/stage_3.tres) | 다중 그래프 | 추천 2개 |
+| [3](stages/stage_3.tres) | 다중 그래프 | 추천 1개 (2026-10-04 playtest 반영) |
 | [4](stages/stage_4.tres) | 이차함수 | 곡선 경로 안내 |
 | [5](stages/stage_5.tres) | 위험물과 미분 | differentiate, MovingHazard, Apply 재개 테스트 통과 |
-| [6](stages/stage_6.tres) | 절댓값과 제곱근 | abs/sqrt 추천 |
-| [7](stages/stage_7.tres) | 삼각함수의 파동 | Coin1/3/5 Y가 455→375로 조정됨 (`4384be4`, [Scene](stages/stage_7.tscn)). 다른 Coin은 Y=545 |
-| [8](stages/stage_8.tres) | 그래프 구간 | Domain을 필요하면 사용하는 전략으로 안내 |
+| [6](stages/stage_6.tres) | 절댓값과 제곱근 | abs/sqrt 추천, Graph 추천 1개 (2026-10-04 playtest 반영) |
+| [7](stages/stage_7.tres) | 삼각함수의 파동 | Graph 추천 1개 (2026-10-04 playtest 반영). Coin1/3/5 Y가 455→375로 조정됨 (`4384be4`, [Scene](stages/stage_7.tscn)); 다른 Coin은 Y=545 |
+| [8](stages/stage_8.tres) | 그래프 구간 | 추천 1개 (2026-10-04 playtest 반영), Domain을 필요하면 사용하는 전략으로 안내 |
 | [9](stages/stage_9.tres) | 지수와 가우시안 | exp 및 봉우리 형태 추천 |
 | [10](stages/stage_10.tres) | 적분 | integrate; 0.05x의 적분/C를 가능한 경로로 안내 |
 | [11](stages/stage_11.tres) | 적분과 위험물 | integrate; 0.04x의 적분/C와 위험물 고려 안내 |
-| [12](stages/stage_12.tres) | 최종 혼합 퍼즐 | differentiate/integrate, Domain 선택 활용. 제목은 최종이지만 실제 마지막 번호는 13 |
-| [13](stages/stage_13.tres) | 중력 전환 실험실 | differentiate/integrate/gravity, 음수 X와 천장 출구 |
+| [12](stages/stage_12.tres) | 최종 혼합 퍼즐 | 추천 1개 (2026-10-04 playtest 반영), differentiate/integrate, Domain 선택 활용. 제목은 최종이지만 실제 마지막 번호는 13 |
+| [13](stages/stage_13.tres) | 중력 전환 실험실 | 추천 1개 (2026-10-04 playtest 반영), differentiate/integrate/gravity, 음수 X와 천장 출구 |
 
 Stage 8/10/11/12의 전략 안내 변경은 `4384be4`의 `.tres` 변경 및 현재 hint로 확인했다. 함수 사용을 강제하지 않는 정책과 맞추어 작성되어 있다. Stage 7 Coin 조정이 난이도 문제를 해결했는지는 직접 플레이로 판단해야 한다.
 
 ## UI 및 최근 수정 근거
+
+2026-10-04 Batch H에서 직접 플레이 결과를 반영했다. Stage 1~13의 현재 recommended_graph_count는 모두 1이다. Stage 3/6/7/8/12/13만 기존 2에서 1로 낮췄고 max_graph_count(각각 3/2/2/3/3/3)는 유지했다. 나머지 Stage의 추천 1과 모든 배치·Physics·Score 함수는 변경하지 않았다. EDIT Graph Count는 기존 recommended_graph_count 연결을 유지한다.
 
 - Stage 1~12에도 `load_stage()`에서 `stage_13_ui.configure(self, true)`를 호출한다. 이름은 Stage 13이지만 현재 공통 Gameplay UI로 재사용한다.
 - [stage.gd](scripts/stage.gd)는 기존 Entity 아래 시각 노드를 붙이고 [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd)의 Kenney Player/Coin/Exit/Hazard/Item 에셋을 재사용한다. Stage 13은 [stage_13_world_visual.gd](scripts/stage_13_world_visual.gd)의 별도 배치 코드가 있다.
@@ -322,3 +324,23 @@ Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless 최종 재확인:
 로그: `.godot/esc-final-*.log` (Git 제외). 미해결 게임 assertion/parse 오류는 없다. 기존 인증서 저장소 읽기 실패 및 editor settings 저장 권한 환경 ERROR는 남아 있다. commit/push 하지 않았다.
 
 사용자 직접 확인: 평소 창 크기/전체 화면에서 Overlay 중앙 배치·배경 명암·한글 가독성·잘림, 종료의 빨간색/계속하기의 Mint 및 노란 Focus 식별, 실제 키보드/마우스 왕복과 종료 경험. Headless rect/입력 PASS는 실제 렌더 품질 확인이 아니다.
+
+## 2026-10-04 — Batch H Human Playtest: Graph 추천 수
+
+실제 시작 값을 Stage 1~13 Resource에서 확인했다. 기존 추천 2개인 Stage 3/6/7/8/12/13만 각각 1로 낮췄다. Stage 1/2/4/5/9/10/11은 기존 1을 유지했다. 현재 추천은 전 Stage 1개다. max_graph_count는 순서대로 1/2/3/1/1/2/2/3/2/1/1/3/3으로 이전 값 그대로다. Coin/Hazard/Spawn/Exit/Bounds/Graph 배치·Physics와 calculate_score 구현은 수정하지 않았고 EDIT Graph Count는 기존 recommended_graph_count를 계속 읽는다.
+
+Godot 4.7.2, Windows headless 최종 결과:
+
+| 검사 | 결과 |
+| --- | --- |
+| final_stage_reachability_validation.gd | PASS. 전 Stage 추천값과 max 값, 모든 허용 Graph 수의 실제 calculate_score 결과를 확인. Coin 전부 수집 시 Graph 1개=100, 2개=85, 3개=80 (3개 허용 Stage). Stage 1/9/13의 1 Graph 실제 전체 Coin·Clear도 100점 |
+| stage_layout_validation.gd | PASS. Stage 3/8 두 Graph 전체 Coin·Clear 각 85점, Stage 10 한 Graph 적분 사용/미사용 각 100점 |
+| stage_pair_layout_validation.gd | PASS. Stage 6 및 Stage 12(Item 미사용/미분/적분) 두 Graph 전체 Coin·Clear 각 85점. 우회 샘플 및 2/3 Graph 계산도 PASS |
+| stage_curve_layout_validation.gd | PASS. Stage 7 두 Graph 전체 Coin·Clear 85점, Stage 4 한 Graph 100점, 우회/경사 검사 PASS |
+| stage_minor_layout_validation.gd | PASS. 기존 2/5/11 경로와 EDIT Graph Count 1개 기준 텍스트·색상/추가/삭제/H/Stage 변경 |
+| ui_validation.gd, fix_validation.gd | PASS. Stage 1~13 공통 UI·Progress 및 Stage 13 Graph Count 기준 포함 |
+| --editor --quit, git diff --check | PASS, parse/whitespace 오류 없음 |
+
+초기 재실행에서 기존 Stage 경로 테스트가 두 Graph=100점을 기대해 실패했다. 새 1 Graph 권장 기준의 85점(두 Graph), 80점(세 Graph)으로 기존 테스트 기대값을 수정하고, 물리 경로 완료 점수는 데이터의 실제 calculate_score 결과에 대조하도록 바꾼 뒤 모두 재통과했다. 테스트는 새 점수가 잘못됐다고 간주하지 않는다. 인증서 저장소 읽기 오류 메시지는 실행 환경에서 출력됐으나 최종 테스트는 exit 0이다.
+
+직접 확인: Stage 3/6/7/8/12/13의 1 Graph 풀이가 보통 플레이에 충분한지, 2 Graph 전체 수집 85점이라는 효율 평가가 플레이 경험과 맞는지 확인한다. 기존 다중 경로는 유지됐다.

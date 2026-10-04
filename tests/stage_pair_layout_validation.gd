@@ -134,9 +134,9 @@ func _run() -> void:
 	await _stage_twelve(&"integrate")
 	for stage_number: int in [6, 12]:
 		var data: StageData = load("res://stages/stage_%d.tres" % stage_number) as StageData
-		_check(data.recommended_graph_count == 2, "Recommended two Graphs")
-		_check(int(data.calculate_score(4, 4, 2)["total"]) == 100, "Two Graphs full score")
-		_check(int(data.calculate_score(4, 4, 3)["total"]) == 90, "Third Graph penalty")
+		_check(data.recommended_graph_count == 1, "Playtest recommendation is one Graph")
+		_check(int(data.calculate_score(4, 4, 2)["total"]) == 85, "Two Graphs score against one-Graph recommendation")
+		_check(int(data.calculate_score(4, 4, 3)["total"]) == 80, "Third Graph penalty")
 		await _shortcut(stage_number, "0")
 		await _shortcut(stage_number, "0.2x" if stage_number == 6 else "0.3x-2")
 	if failures.is_empty():

@@ -116,6 +116,8 @@ Stage 1~13 전체가 점진적으로 복잡해져야 한다.
 
 ## 이번 사이클 완료 기준
 
+2026-10-04 Batch H에서 Human Playtest 결과를 반영해 기존 2개 추천 Stage 6개의 추천 수를 1로 낮췄다. 변경/점수/회귀 결과와 남은 직접 확인 항목은 [STATUS.md](STATUS.md)에 기록했다.
+
 현재 남은 범위는 사용자 직접 플레이의 난이도·진행 곡선·UI 가독성 확인과 재현된 문제 처리다. 2026-10-04 최종 자동 Regression에서 Stage 1~13 전체 Coin·실제 Clear 경로, 주요 공통 시스템·Item·UI·Progress·추천 Graph 수/점수를 확인했다. [STATUS.md](STATUS.md)에 증거와 Stage별 직접 확인 항목을 기록했다. Stage 1은 기존 동작 회귀만 검증했으며 별도 Difficulty Audit는 요청이 있을 때만 수행한다. 자동 PASS로 전체 사이클 또는 사용자 직접 플레이 완료를 선언하지 않는다.
 
 - Stage 1~13을 모두 검토
