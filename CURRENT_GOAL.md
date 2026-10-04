@@ -1,149 +1,50 @@
-# Current Goal — Stage 1~13 Puzzle & Difficulty Refinement
+# Current Goal — Stage 14~16 / Audio / Build Readiness
+
+전환일: **2026-10-04**. 기존 **Stage 1~13 Puzzle & Difficulty Refinement Cycle은 사용자 지시로 종료**한다. 미확인 사용자 플레이까지 완료되었다는 뜻은 아니다. 기존 구현·자동 검증·직접 확인 제한은 [STATUS.md](STATUS.md)에 보존한다.
 
 ## 목표
 
-현재 구현된 Stage 1~13을 실제 플레이 기준으로 검토하고, 각 Stage가 Graph Escape의 핵심인 **함수 그래프를 이용한 경로 설계 퍼즐**로 작동하도록 난이도와 배치를 조정한다.
+기존 시스템으로 고난도 Stage 14~16을 제작하고, 필요할 때만 Stage 10~13의 난이도 연결을 소규모 보완한다. Stage 콘텐츠 확정 후 최소 Audio/BGM/SFX를 추가하고, 전체 Regression과 사용자 직접 플레이를 거쳐 최종 Polish 및 Build/Presentation 준비로 진입한다.
 
-이번 사이클에서는 신규 Stage를 추가하지 않는다.
+현재 Repository는 Stage 1~13까지 구현되어 있다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 이번 문서 전환 Batch에서는 게임 코드·Scene·Resource를 수정하지 않으며 신규 Stage/Audio 구현은 미착수다.
 
-기존 Stage 1~13의 완성도를 먼저 높인 뒤 신규 Stage 제작으로 넘어간다.
+## Stage 역할과 난이도
 
-## 핵심 설계 원칙
+기준점은 현재 [Stage 13 데이터](stages/stage_13.tres)와 [Scene](stages/stage_13.tscn)의 음수 X, Domain, 미분/적분/중력 Item, 천장 이동 및 Hazard 조합이다. 아래는 설계 방향이며 배치·수치·풀이 가능성은 설계와 실제 물리 검증에서 확정한다.
 
-### 1. 함수 사용 제한 없음
+| Stage | 역할 | 난이도 증가 방향 |
+| --- | --- | --- |
+| 14 | 구간 연결과 중력 이후 착지 | Graph/Domain으로 수집·이동 구간을 연결하고 중력 전환 전후 착지·대기 공간을 계획한다. 미분/적분은 경로 조정 대안으로 제공하며 Hazard 통과와 선택 Coin 회수를 함께 고려한다. |
+| 15 | 변형·이동 순서 계획 | 구간 연결에 미분 또는 적분/C를 이용한 경로 전환, 중력, MovingHazard 출발 타이밍을 결합한다. 14보다 수집·변형·이동 순서의 의존성을 높이며 안전한 관찰·대기 공간을 둔다. |
+| 16 | 종합 경로 설계 | Graph/Domain·미분/적분·중력·Static/MovingHazard를 여러 구간에서 종합한다. 쉬운 Clear와 전체 Coin·Graph 효율 경로를 구분하고 15보다 전체 경로와 Item 사용 시점을 미리 계획하게 한다. |
 
-Stage별 함수/연산자 강제 제한을 사용하지 않는다.
+목표 곡선은 **현재 13 < 14 < 15 < 16**이다. Hazard 수·속도만 늘리거나 점프 여유만 줄이지 않는다. 실제 Clear/전체 Coin 경로를 검증하고 체감 난이도는 사용자 직접 플레이로 판단한다.
 
-플레이어는 현재 지원되는 함수를 자유롭게 사용할 수 있다.
+## 유지할 원칙과 범위
 
-특정 함수를 입력해야만 클리어되는 수학 문제 형태로 설계하지 않는다.
+- 현재 지원 함수의 자유 사용을 유지한다. 특정 함수·정답 수식 강제, 신규 함수·Item·Physics 시스템 추가는 하지 않는다.
+- 기존 Graph/Domain/Item 흐름과 실제 CharacterBody2D·Graph Collision을 재사용한다. Domain은 기본 OFF이며 표시와 Collision 범위를 일치시킨다.
+- Item은 경로·효율 선택에 의미를 주도록 설계한다. 중력 같은 핵심 기믹의 필요성은 명시하되 특정 수식 하나만 가능한 퍼즐로 만들지 않는다.
+- 현재 Stage 1~13의 recommended_graph_count는 모두 1이다. 기존 값은 일괄 변경하지 않는다. 신규 Stage의 추천/최대 Graph 수는 실제 풀이를 근거로 정하고 기존 점수 계산과 EDIT 표시를 재사용한다.
+- Stage 10~13은 연결 점검 근거가 있는 배치·Hint·추천 수만 소규모 보완한다. Stage 1~9 재설계, UI 전체 개편, 새 Manager/Architecture, 대규모 리팩터링은 범위 밖이다.
+- EDIT/PLAY, Death/R, 수식·Coin·Item·중력·MovingHazard 복원, Save/Progress, Clear/Pause 규칙을 보존한다. UI에는 [UI_GUIDE.md](UI_GUIDE.md)를 적용한다.
 
-대신 다음 요소를 이용해 자연스럽게 다양한 그래프 사용을 유도한다.
+## Audio 최소 범위
 
-- Coin 위치
-- 장애물 위치
-- Graph 개수
-- 경사
-- 플레이어 크기
-- Graph 사이 통과 공간
-- 이동 거리
-- 위험 구간
-- 고득점 경로
+**Stage 제작·물리 검증과 후반 연결 점검으로 콘텐츠를 확정한 다음** 시작한다.
 
-### 2. 클리어와 고득점 경로를 구분
+- BGM: 메뉴(Home/Stage Select) 1곡, Gameplay 공통 1곡을 기본안으로 한다. Stage별 전용곡·동적 음악은 추가하지 않는다.
+- SFX: UI 확인, 점프, Coin 획득, Item 획득/적용, Death/Respawn, Clear의 핵심 피드백에 한정한다. 기존 [Kenney UI Sounds](assets/ui/kenney_ui/Sounds)를 우선 검토하고 필요한 Asset만 추가한다.
+- 최소 음량 균형·음소거/볼륨 제어, Scene 전환·Pause·Retry 재생 정책, 이벤트당 중복 재생과 BGM 겹침 방지를 포함한다. 기존 화면 구조를 활용하고 광범위한 설정 화면은 만들지 않는다.
+- Asset 출처/라이선스를 보존하고 실제 장치로 청취한다. 소리만으로 필수 정보를 전달하지 않는다.
 
-단순한 직선이나 쉬운 함수 하나로 Exit까지 도달하는 것은 반드시 막지 않아도 된다.
+## 완료 기준
 
-하지만 지나치게 단순한 Graph만 사용하면 모든 Coin을 획득하기 어렵도록 배치한다.
+1. 신규 Stage는 14~16 세 개이며 각 역할과 난이도 증가 근거가 있다.
+2. Stage별 실제 입력·Collision·Coin/Exit 접촉으로 Clear/전체 Coin 경로를 확인하고 Item/Domain·점수·attempt 복원을 검증한다.
+3. Stage 10~16 연결 점검과 필요한 소규모 보완을 마쳐 콘텐츠를 확정한다.
+4. 최소 Audio를 적용하고 재생 정책·음량·라이선스를 검증한다.
+5. Stage 1~16 전체 Regression과 사용자 직접 플레이를 구분해 기록하고 재현된 문제만 최종 Polish로 처리한다.
+6. 대상 OS·Export·독립 실행·저장·대표 시연·Asset/AI 활용 기록을 점검해 Build/Presentation 준비 상태와 남은 제한을 명시한다.
 
-플레이어가 다음을 선택할 수 있게 한다.
-
-- 쉬운 클리어
-- 일부 Coin 획득
-- 여러 Graph를 활용한 고득점 클리어
-
-### 3. Graph 개수와 점수
-
-Stage가 현실적으로 Graph 2개 사용을 요구하거나 2개 사용이 가장 자연스러운 경우:
-
-- Graph 2개까지는 정상 점수
-- Graph 3개부터 Graph 사용 수에 따른 감점
-
-즉 2개 Graph가 필요한 퍼즐에서 2개 사용 자체를 불이익으로 만들지 않는다.
-
-Stage별 권장 Graph 개수는 실제 퍼즐 구조를 기준으로 설정한다.
-
-Graph 1개가 자연스러운 Stage는 기존 난이도와 진행 목적을 고려해 별도로 판단한다.
-
-### 4. 장애물은 함수 선택에 의미를 부여
-
-장애물은 단순히 Player를 죽이기 위한 배치가 아니라 Graph 경로 설계에 영향을 주도록 한다.
-
-검토 대상:
-
-- Ground
-- Static Hazard
-- Moving Hazard
-- 낙사 영역
-- 좁은 통로
-- 높은/낮은 Coin
-- Exit 접근 경로
-- Graph와 장애물 사이 공간
-
-장애물이 특정 수식 하나만 강요하지 않도록 한다.
-
-### 5. 실제 Physics를 기준으로 한다
-
-퍼즐의 가능 여부는 단순 좌표 계산이 아니라 실제 Player Physics와 Collision을 기준으로 판단한다.
-
-특히 다음을 고려한다.
-
-- 45도 경사
-- 급경사 미끄러짐
-- Player Collision 크기
-- Graph 사이 간격
-- Jump 가능 거리
-- Moving Hazard
-- Graph Collision
-- 낙사 Bounds
-
-Player Physics 자체는 명확한 버그가 없는 한 이번 사이클에서 변경하지 않는다.
-
-## Stage 진행 곡선
-
-Stage 1~13 전체가 점진적으로 복잡해져야 한다.
-
-초반:
-- Graph 입력과 기본 이동 이해
-- Coin과 Exit 이해
-- 단순 경로 설계
-
-중반:
-- 여러 Graph 활용
-- 장애물 회피
-- 경사와 Graph 형태 고려
-- Domain 활용 선택지
-- Item 활용
-
-후반:
-- 여러 시스템의 조합
-- 미분/적분
-- Moving Hazard
-- 공간 제약
-- 고득점을 위한 복합 경로 설계
-
-단순히 Stage 번호가 높다는 이유로 장애물 수만 늘리지 않는다.
-
-## 이번 사이클 완료 기준
-
-2026-10-04 Batch H에서 Human Playtest 결과를 반영해 기존 2개 추천 Stage 6개의 추천 수를 1로 낮췄다. 변경/점수/회귀 결과와 남은 직접 확인 항목은 [STATUS.md](STATUS.md)에 기록했다.
-
-현재 남은 범위는 사용자 직접 플레이의 난이도·진행 곡선·UI 가독성 확인과 재현된 문제 처리다. 2026-10-04 최종 자동 Regression에서 Stage 1~13 전체 Coin·실제 Clear 경로, 주요 공통 시스템·Item·UI·Progress·추천 Graph 수/점수를 확인했다. [STATUS.md](STATUS.md)에 증거와 Stage별 직접 확인 항목을 기록했다. Stage 1은 기존 동작 회귀만 검증했으며 별도 Difficulty Audit는 요청이 있을 때만 수행한다. 자동 PASS로 전체 사이클 또는 사용자 직접 플레이 완료를 선언하지 않는다.
-
-- Stage 1~13을 모두 검토
-- 각 Stage의 역할과 난이도를 설명할 수 있음
-- 지나치게 쉬운 Coin 획득 경로 검토
-- 직선 하나로 모든 Coin을 쉽게 획득할 수 있는 Stage 최소화
-- 장애물 배치가 Graph 설계와 연결됨
-- 필요한 Stage의 Coin / Hazard / Exit / Spawn / Bounds 조정
-- 필요한 Stage의 권장 Graph 개수 재설정
-- 2 Graph가 필요한 Stage는 3개부터 감점되도록 점수 기준 확인
-- 함수 강제 제한 없음
-- 기존 Item / Domain / Graph Editor 기능 유지
-- Stage 1~13 전부 클리어 가능
-- 주요 자동 Regression 통과
-- 사용자 직접 플레이 검증 완료
-
-ESC Navigation / Home 종료 확인의 구현·자동 검증은 2026-10-04 완료했다. 해당 UI의 남은 범위는 실제 색상·배치·한글/Focus 가독성과 사용자 입력 경험 확인이다. 증거는 [STATUS.md](STATUS.md)를 따른다.
-
-## 이번 사이클에서 하지 않는 것
-
-- 신규 Stage 생성
-- 신규 함수 추가
-- 신규 Item 추가
-- Player Physics 재설계
-- Graph Collision 구조 재설계
-- UI 전체 리디자인
-- Audio 작업
-- Steam/GitHub 배포 작업
-- 대규모 코드 리팩터링
+실행 Batch는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 큰 Roadmap은 [PLAN.md](PLAN.md), 최종 작품 기준은 [GOAL.md](GOAL.md)를 따른다. 한 번에 지정 Batch 하나만 수행하고 다음 Batch를 자동 진행하지 않는다.

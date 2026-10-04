@@ -1,6 +1,6 @@
 # Graph Escape — 현재 상태
 
-확인일: **2026-10-01**. 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **이번 자동 실행**, **직접 확인 필요**를 구분한다.
+초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 이후 날짜별 기록을 우선하며 최신 Cycle 전환은 아래 2026-10-04 기록을 따른다.
 
 ## 현재 구현
 
@@ -344,3 +344,11 @@ Godot 4.7.2, Windows headless 최종 결과:
 초기 재실행에서 기존 Stage 경로 테스트가 두 Graph=100점을 기대해 실패했다. 새 1 Graph 권장 기준의 85점(두 Graph), 80점(세 Graph)으로 기존 테스트 기대값을 수정하고, 물리 경로 완료 점수는 데이터의 실제 calculate_score 결과에 대조하도록 바꾼 뒤 모두 재통과했다. 테스트는 새 점수가 잘못됐다고 간주하지 않는다. 인증서 저장소 읽기 오류 메시지는 실행 환경에서 출력됐으나 최종 테스트는 exit 0이다.
 
 직접 확인: Stage 3/6/7/8/12/13의 1 Graph 풀이가 보통 플레이에 충분한지, 2 Graph 전체 수집 85점이라는 효율 평가가 플레이 경험과 맞는지 확인한다. 기존 다중 경로는 유지됐다.
+
+## 2026-10-04 — Current Cycle 전환 (문서만)
+
+사용자 지시로 Stage 1~13 Puzzle & Difficulty Refinement Cycle을 종료하고 CURRENT_GOAL/CURRENT_PLAN을 Stage 14~16 제작 → 필요 시 10~13 소규모 연결 보완 → 콘텐츠 확정 후 Audio → 전체 Regression → 사용자 직접 플레이 → 최종 Polish / Build Readiness로 교체했다. 기존 직접 플레이 미확인 항목은 새 Cycle의 전체 확인 범위로 이관하며 검증 완료로 선언하지 않는다.
+
+현재 Repository는 Stage Scene/Resource와 Main/Progress 기준 13개이며 Stage 14~16은 미구현이다. scripts/scenes/project.godot에서 AudioStream/BGM/SFX 재생 연결은 확인되지 않았고 기존 Kenney UI Sounds의 .ogg 6개는 존재한다. 신규 Stage 역할과 최소 Audio는 계획이며 구현 사실이 아니다. 다음 실행 대상은 Batch A 설계다.
+
+변경은 CURRENT_GOAL.md, CURRENT_PLAN.md, PLAN.md, STATUS.md, AI_WORKLOG.md 다섯 문서뿐이다. 활성 문서 8개의 로컬 링크 113개 경로 검사와 구현 근거 대조, git diff --check PASS. 미해결 문서 검사 오류 없음. Godot 실행·게임 테스트·직접 플레이·청취·Build는 이번 문서 Batch에서 수행하지 않으며 기존 검증 이력을 새 실행으로 취급하지 않는다. commit/push 하지 않는다.

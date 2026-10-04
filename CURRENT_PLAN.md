@@ -1,228 +1,75 @@
-# Current Plan — Stage 1~13 Puzzle & Difficulty Refinement
+# Current Plan — Stage 14~16 / Audio / Build Readiness
 
-## 작업 원칙
+기준: **2026-10-04 현재 Repository**. 목표는 [CURRENT_GOAL.md](CURRENT_GOAL.md), 기존 검증 근거는 [STATUS.md](STATUS.md)를 따른다. 이전 Cycle은 종료했고 미확인 플레이 항목은 새 전체 Regression/사용자 직접 플레이에서 함께 확인한다.
 
-Stage를 바로 수정하기 전에 현재 배치를 먼저 분석한다.
+이번 문서 전환은 완료 범위이며 아래 Batch는 모두 **미착수**다. 다음 실행 대상은 **Batch A — 신규 Stage 설계**다. 한 번에 사용자가 지정한 Batch 하나만 수행하고 다음 Batch를 자동 진행하지 않는다. Audio 적용은 Batch E에서 시작한다.
 
-현재 Scene과 실제 Gameplay를 Source of Truth로 사용한다.
+## Batch A — Stage 14~16 설계
 
-과거 Stage 의도보다 현재 플레이 결과를 우선한다.
+- 현재 Stage 10~13 Scene/Resource와 Graph/Domain, 미분/적분 지원 범위, 중력·Hazard·Player Collision/점프/경사를 확인한다.
+- 14 구간 연결 → 15 변형·이동 순서 → 16 종합 경로 계획으로 설계한다. 현재 13보다 점진적으로 어려워지는 이유를 경로 선택·순서·효율로 설명한다.
+- Stage별 Spawn/Bounds/Ground/Coin/Exit/Hazard/Item 배치안, 추천/최대 Graph 수, Domain 끝점과 중력 전환 전후 착지·대기 공간을 정리한다.
+- 쉬운 Clear와 전체 Coin 경로, 직선/상수식 우회 샘플, Item 사용/대안 전략을 구분한다. 특정 함수 강제나 신규 함수/Item/Physics를 제안하지 않고 지원하지 않는 변형 식을 풀이 전제로 삼지 않는다.
 
-한 번에 Stage 13개를 무작정 수정하지 않는다.
+완료 조건: 세 Stage의 역할·배치안·풀이 후보·난이도 증가 근거·물리 검증 항목이 있다. 좌표 계산만으로 Clear 가능성을 확정하지 않는다. 설계는 현재 문서 안에서 갱신하며 별도 기능 GOAL/PLAN이나 지속형 Prompt 문서를 만들지 않는다.
 
-분석 → 조정안 → 최소 수정 → 검증 순서로 진행한다.
+## Batch B1 — Stage 14 구현 / 물리 검증
 
----
+기존 StageData/Scene/Entity/공통 UI를 재사용해 Stage 14만 구현한다. 실제 입력과 Collision으로 구간 연결, Domain 끝점, 중력 전환 후 착지, Hazard 대기·통과, 전체 Coin/Exit 경로를 확인한다.
 
-## Batch A 잔여 — Stage 1 Difficulty Audit
+## Batch B2 — Stage 15 구현 / 물리 검증
 
-**추천 모델: GPT-6.1 Sol Medium**
+Stage 14 결과를 기준으로 Stage 15만 구현한다. 변형 Preview/Apply/Cancel·적분 C·Item 소비/재개, 수집·이동 순서, 중력 전환과 Hazard 출발 타이밍의 실제 경로를 확인한다.
 
-Stage 2~13은 사용자 지정 Audit 범위로 검토했고 결과는 [STATUS.md](STATUS.md)에 기록했다. Stage 1은 해당 요청에서 제외했으며 별도 요청이 있을 때만 분석한다. 현재 Scene/Physics를 기준으로 핵심 퍼즐, Coin 전체 수집 우회, 장애물 역할, 권장 Graph 수와 KEEP/MINOR/REWORK를 판단한다. 함수 제한이나 특정 정답 강제는 제안하지 않는다.
+## Batch B3 — Stage 16 구현 / 물리 검증
 
-### 완료 조건
+Stage 15 결과를 기준으로 Stage 16만 구현한다. 종합 경로의 Clear/전체 Coin·효율 선택, 구간 간 연결과 안전한 관찰·대기 공간을 실제 물리로 확인한다.
 
-Stage 1의 별도 Difficulty Audit가 요청된 경우만 전체 진행 곡선과 대조한다. 2026-10-04 최종 Regression에서는 Stage 1 기존 동작·전체 Coin·Clear 경로만 확인했다. 현재는 Batch G 직접 플레이와 재현된 문제 처리가 남았으며 Audit를 자동 진행하지 않는다.
+### B1~B3 공통 완료 조건
 
----
+- 대상 Stage Scene/Resource와 기존 Main 목록·Stage Select·Progress의 최소 등록을 함께 처리한다. Batch별 등록 수와 마지막 Stage Next 처리를 일치시키고 13개 기준 저장의 기존 기록 보존을 확인한다. 필요한 기존 테스트 기대값만 갱신한다.
+- Player 좌표/속도나 Coin/Exit 상태를 강제로 바꾸지 않는 실제 입력 경로로 Clear/전체 Coin을 확인한다. Graph·Domain·Item·점수 및 검증한 대안/우회 샘플을 기록한다.
+- 실제 Segment 경사·Player 크기·점프·Graph 끝점·Bounds를 확인하고 기존 Physics/Collision 구조를 유지한다.
+- EDIT/PLAY, Death는 PLAY Respawn, R은 수식 복원 후 EDIT 복귀, Coin/Item/중력/Hazard reset, Pause/Clear/Next와 추천 수 기반 점수를 검사한다.
+- 관련 기존 회귀·parse/Scene 로딩·diff 검사를 수행한다. 오류 수정/재검증은 [AGENTS.md](AGENTS.md)의 최대 2회를 따르고 실패 시 남은 오류·재현·미완료 범위를 기록한다.
+- 직접 확인할 점프/착지/Hazard 여유·난이도·UI 항목을 남긴다. 자동 PASS를 체감 난이도 검증으로 취급하지 않는다.
 
-## Batch B — Early Stage Refinement
+## Batch C — 후반 난이도 연결 / Stage 콘텐츠 확정
 
-**추천 모델: GPT-6.1 Sol Medium**
+Stage 10→11→12→13→14→15→16의 Clear와 전체 Coin·Graph 효율 난이도를 각각 비교한다. 역할 중복·급격한 난이도 차이·쉬운 우회·연결 부족을 점검한다.
 
-초반 Stage들을 조정한다.
+필요할 때만 Stage 10~13의 Coin/Hazard/Exit/Spawn/Bounds/Hint/추천 수를 소규모 보완하고 관련 물리 경로를 재검증한다. Stage 12의 기존 “최종” 제목도 새 진행과의 불일치를 점검한다. Stage 1~9 재설계나 공통 시스템 확장은 하지 않는다.
 
-Stage 2/3/4의 지정 배치 조정과 물리 경로 검증은 완료했다. 사용자 직접 플레이 확인만 남았다. Stage 1은 별도 지정 없이는 수정하지 않는다.
+완료 조건: 신규 세 Stage의 제작·물리 검증이 끝났고 13 < 14 < 15 < 16의 설계 근거와 직접 플레이 확인 항목이 정리되어 콘텐츠를 확정한다. Audio에 앞서 남은 콘텐츠 오류를 처리한다.
 
-목표:
+## Batch D — Audio 최소 구성 설계
 
-- Graph 입력 방법 이해
-- Graph가 실제 발판이라는 개념 학습
-- Coin과 Exit 관계 이해
-- 지나친 난이도 방지
-- 단순하지만 퍼즐 의도는 존재
+Batch C 이후 메뉴 1곡/Gameplay 공통 1곡 BGM과 UI 확인·점프·Coin·Item 획득/적용·Death/Respawn·Clear SFX를 설계한다. 기존 Kenney UI Sounds의 적합성, 추가 Asset 출처/라이선스, 이벤트 연결 위치, BGM 전환, Pause/Retry 정책, 음량·음소거/볼륨 제어를 정한다.
 
-초반부터 복잡한 Hazard나 Item 조합을 억지로 추가하지 않는다.
+완료 조건: 사용할 소리·이벤트 연결·재생/중단·중복 방지·음량·라이선스·청취 검증 기준이 있다. Stage별 전용곡·동적 음악·대형 Audio Manager/설정 화면은 범위 밖이다.
 
-필요한 경우에만 다음을 최소 수정한다.
+## Batch E — Audio 적용 / 검증
 
-- Coin 위치
-- Exit 위치
-- Hazard 위치
-- Spawn
-- Bounds
-- recommended_graph_count
+확정된 최소 Audio를 기존 이벤트와 화면 구조에 연결한다. Scene 전환·Retry·Death·Pause·Clear의 BGM 겹침과 반복 SFX를 검사하고 Asset/라이선스를 보존한다.
 
-기존 정상 Scene 구조는 유지한다.
+완료 조건: 이벤트/상태 회귀와 parse 검사를 통과하고 음량·음소거/볼륨 제어가 작동한다. 실제 장치 청취는 Batch G에서 확인하며 headless 실행으로 소리 품질을 보증하지 않는다.
 
----
+## Batch F — 전체 Regression
 
-## Batch C — Middle Stage Refinement
+Stage 1~16 로딩·실제 Clear/전체 Coin 경로와 관련 기존 테스트를 실행한다. Parser/미분/적분, Graph Add/Edit/Delete/Domain·표시/Collision, 이동·점프·경사/중력, Hazard·Death/R·Item 복원, Home/Stage Select/해금/Save, Clear/Pause/Focus·키보드/마우스·EDIT Count 및 Audio 상태를 확인한다.
 
-**추천 모델: GPT-6.1 Sol Medium**
+완료 조건: 실행 검사·성공/실패·환경 오류·미실행 범위를 STATUS에 구분해 기록한다. 기존 save fixture로 실제 사용자 진행도를 보호한다. 신규 세 Stage의 도달 가능성 근거와 기존 Stage 회귀를 확보한다.
 
-중반 Stage에서는 단순히 Exit에 도달하는 것보다 Graph 형태와 여러 경로를 고려하게 한다.
+## Batch G — 사용자 직접 플레이
 
-Stage 5/6/7/8의 지정 배치 조정과 물리 경로 검증은 완료했다. 사용자 직접 플레이 확인만 남았다. Stage 9는 KEEP 판단을 직접 플레이로 확인한다.
+사용자가 Stage 1~16을 플레이하며 특히 10~16 난이도 연결, Clear/전체 Coin·Graph 수, Item 가치·우회, 경사·점프·착지·Hazard 여유, 불합리하거나 재미없는 구간을 기록한다. 실제 창 크기/전체 화면의 한글·Focus·Workspace/Help와 Home ESC도 확인한다. BGM/SFX 균형·반복 피로·Pause/전환·음량 제어는 실제 장치로 청취한다.
 
-중점 검토:
+완료 조건: 직접 플레이 결과와 재현 가능한 문제 목록이 있다. 자동 검증으로 사용자의 확인을 대신하지 않는다.
 
-- Graph 2개 활용 가치
-- 경사
-- 장애물 회피
-- Coin 고득점 경로
-- Domain의 선택적 활용
-- Moving Hazard가 있는 경우 Graph 설계와의 관계
+## Batch H — 최종 Polish / Build Readiness
 
-Graph 2개가 자연스럽게 필요한 Stage에서는:
+Batch G에서 재현된 문제만 최소 수정하고 영향 범위의 회귀를 수행한다. 새 Stage/기능이나 전면 UI 개편을 추가하지 않는다. [GOAL.md](GOAL.md)의 발표 Build 기준에 맞춰 대상 OS·Export 설정·독립 실행·입력/화면/진행도 저장과 대표 시연 순서를 점검한다. Asset 라이선스와 AI 활용 기록을 정리한다.
 
-- recommended_graph_count = 2를 기준으로 검토
-- 2개 사용까지 정상 점수
-- 3개 이상부터 Graph 수 감점
+완료 조건: Build/Presentation 진입 준비 상태·실제 독립 실행 검증·남은 오류/제한을 구분한다. Export 또는 에디터 없는 환경에서 실행하지 않았다면 Build 검증 완료로 선언하지 않는다. commit/push/외부 배포는 별도 사용자 요청이 있을 때만 수행한다.
 
-단, 기존 점수 시스템 구조를 먼저 확인하고 중복 시스템을 만들지 않는다.
-
----
-
-## Batch D — Late Stage Refinement
-
-**추천 모델: GPT-6.1 Sol Medium**
-
-후반 Stage에서는 이미 배운 시스템을 조합하도록 한다.
-
-Stage 10/11/12의 지정 배치 조정과 물리 경로 검증은 완료했다. Stage 11은 적분 사용/미사용, Stage 12는 Item 미사용/미분/적분 세 경로의 전체 Coin 수집·Clear를 확인했다. 사용자 직접 플레이 확인만 남았다. Stage 13은 KEEP 판단을 직접 플레이로 확인한다.
-
-중점 검토:
-
-- 미분 Item
-- 적분 Item
-- 방향/중력 관련 Item
-- Moving Hazard
-- 여러 Graph
-- 좁은 공간
-- 고난도 Coin 경로
-
-Item을 사용하지 않으면 무조건 클리어 불가능하도록 만드는 것보다, Item 사용이 더 효율적인 전략이 되도록 우선 설계한다.
-
-단, 해당 Stage의 핵심 기믹상 사용이 필요한 경우에는 실제 플레이 가능성을 기준으로 판단한다.
-
-Stage 13까지 난이도가 갑자기 급증하거나 지나치게 쉬워지지 않도록 한다.
-
----
-
-## Batch E — Graph Count / Score Validation
-
-**추천 모델: GPT-6.1 Sol Medium**
-
-현재 Graph 사용 수 기반 점수 계산 구조를 확인한다.
-
-Stage 3/6/7/8/12의 계산식에서 2개까지 효율 점수 만점, 3개부터 감점을 확인했고 실제 두 Graph 전체 수집·Clear도 검증했다. Stage 2/4/5/10/11은 추천 1개를 유지하고 한 Graph 전체 수집·Clear를 확인했다. Stage 7 최대 Graph는 기존 2이므로 3개 결과는 계산식 검사다. EDIT Graph Count UI는 추천 수 재사용·추가/삭제 갱신·색상·H 연동을 검증했다. 나머지 Stage와 전체 진행 곡선에 맞춘 권장 수 검증이 남았다.
-
-새 점수 시스템을 무작정 만들지 않는다.
-
-Stage별 권장 Graph 개수를 실제 퍼즐 구조와 맞춘다.
-
-특히 Graph 2개가 자연스러운 Stage에서:
-
-- 1개: 가능하면 높은 효율 플레이로 인정 가능
-- 2개: 정상 점수
-- 3개 이상: Graph 개수 감점 시작
-
-이라는 정책이 실제 결과 계산에 반영되는지 확인한다.
-
-Stage마다 무조건 recommended_graph_count = 2로 설정하지 않는다.
-
-퍼즐 설계에 따라 1 또는 2 이상을 결정한다.
-
----
-
-## Batch F — Full Stage Regression
-
-**추천 모델: GPT-6.1 Sol Medium**
-
-2026-10-04 지정 최종 자동 Regression을 완료했다. Stage 1~13 모두 실제 물리 이동으로 전체 Coin 수집·Clear·100점 경로를 확인했다. 최근 수정 Stage의 Item 사용/미사용 경로와 Stage 13 Domain/중력/천장 이동도 검증했다.
-
-기존 주요 테스트에서 Parser/미분/적분/중력, Graph Add/Edit/Delete·Domain, Hazard·Death/R/Pause/Clear, Home/Stage Select/Progress, 키보드/마우스/Focus, Physics/World visual을 확인했다. EDIT Graph Count·색상·H 도움말, 전 Stage 추천 수/점수, parse 및 diff --check도 PASS다. 실행 명령과 제한은 [STATUS.md](STATUS.md)를 따른다.
-
-게임 코드·Scene의 추가 수정은 없었다. 기존 테스트의 EDIT 높이 기준을 Graph Count 행에 맞추고 Stage 1/9/13 실제 경로 테스트를 보완했다. 실제 화면 가독성·체감 난이도·진행 곡선은 Batch G가 남았다. 이후 재현된 문제를 수정하면 관련 검사만 다시 실행한다.
-
----
-
-## Batch G — Human Playtest
-
-**담당: 사용자 직접 플레이**
-
-자동 테스트로 판단할 수 없는 부분을 직접 확인한다.
-
-ESC Navigation / Home 종료 확인 UI는 구현·자동 검증을 완료했다. 남은 직접 확인은 평소 창 크기/전체 화면의 Overlay 배치·명암·한글 가독성·빨간 종료/Mint 계속하기·노란 Focus 식별 및 실제 키보드/마우스 왕복이다. 결과 근거는 [STATUS.md](STATUS.md)를 따른다.
-
-각 Stage에서 기록:
-
-- 클리어 난이도
-- Coin 전체 획득 난이도
-- 가장 쉽게 떠오른 함수
-- Graph 몇 개를 사용했는지
-- 의도치 않은 쉬운 우회 경로
-- 지나치게 어려운 Coin
-- Hazard가 의미 있게 작동하는지
-- 경사/점프 조작감
-- 재미없는 구간
-- 불합리한 구간
-
-특히 모든 Coin을 단순 직선이나 상수함수 하나로 쉽게 획득할 수 있는지 확인한다.
-
-발견한 문제를 Stage별로 기록한다.
-
----
-
-## Batch H — Playtest Fixes
-
-**기본 추천 모델: GPT-6.1 Sol Medium**
-
-2026-10-04 Batch H: 직접 플레이에서 Stage 대부분이 Graph 1개로 클리어되는 결과를 반영해 추천 수를 조정했다. Stage 3/6/7/8/12/13은 2→1, 기존 1개 추천은 유지했다. max_graph_count, 배치·Physics, Score 구조는 그대로다. 전 Stage 점수, EDIT Graph Count 및 Stage 경로 회귀를 재검증했다. 자세한 결과와 직접 확인 항목은 [STATUS.md](STATUS.md)를 따른다.
-
-Human Playtest에서 실제로 확인된 문제만 수정한다.
-
-단순 위치/수치 조정만 반복되는 경우:
-
-**GPT-6 Luna Medium 사용 가능**
-
-Physics / Collision / 상태 전환 문제인 경우에만:
-
-**GPT-6.1 Sol High**
-
-를 사용한다.
-
-추측으로 대규모 수정하지 않는다.
-
----
-
-# 모델 사용 원칙
-
-이번 사이클에서는 Astra를 사용하지 않는다.
-
-기본:
-- Stage 분석 / 퍼즐 판단 → GPT-6.1 Sol Medium
-- Stage Scene 및 배치 수정 → GPT-6.1 Sol Medium
-- 반복적인 좌표/텍스트/소규모 배치 조정 → GPT-6 Luna Medium
-- 실제 Physics / Collision 버그 → GPT-6.1 Sol High
-
-GPT-6.1 Sol Extra High 및 GPT-6 Astra는 사용하지 않는다.
-
----
-
-# 최종 완료 조건
-
-Stage 1~13이 다음 조건을 만족하면 이번 Current Cycle을 종료한다.
-
-1. 모든 Stage 클리어 가능
-2. 함수 강제 제한 없음
-3. 각 Stage에 분명한 퍼즐 역할 존재
-4. Coin 배치가 고득점 전략을 만들어냄
-5. 여러 Graph가 필요한 Stage에서는 2개 사용을 불필요하게 감점하지 않음
-6. 3개 이상의 Graph 남용에는 적절한 점수 불이익 존재
-7. 장애물이 단순 방해물이 아니라 Graph 설계에 영향을 줌
-8. Stage 난이도가 전체적으로 점진적으로 상승
-9. 기존 Item / Domain / UI / Physics 정상
-10. 자동 Regression 통과
-11. 사용자 직접 플레이 검증 완료
+완료 Batch의 사실은 [STATUS.md](STATUS.md), 작업 요약은 [AI_WORKLOG.md](AI_WORKLOG.md)에 반영하고 CURRENT 문서에는 실제 남은 범위만 유지한다.
