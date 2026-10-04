@@ -238,26 +238,26 @@ func _stage_select_focus() -> void:
 		_check(root.gui_get_focus_owner() == buttons[5], "Stage Select Down moves four columns")
 		await _send_ui_key(KEY_UP)
 		_check(root.gui_get_focus_owner() == buttons[1], "Stage Select Up preserves grid movement")
-		for index: int in range(13): await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == buttons[14], "Stage Select Right preserves all Stage transitions")
+		for index: int in range(14): await _send_ui_key(KEY_RIGHT)
+		_check(root.gui_get_focus_owner() == buttons[15], "Stage Select Right preserves all Stage transitions")
 		await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 14, "Locked selection skips disabled PLAY to BACK")
+		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 15, "Locked selection skips disabled PLAY to BACK")
 		await _send_ui_key(KEY_UP)
-		_check(root.gui_get_focus_owner() == buttons[14] and int(menu.get("selected_stage_index")) == 14, "BACK Up restores selected Locked Card")
-		fixture["highest_unlocked_stage"] = 14
+		_check(root.gui_get_focus_owner() == buttons[15] and int(menu.get("selected_stage_index")) == 15, "BACK Up restores selected Locked Card")
+		fixture["highest_unlocked_stage"] = 15
 		fixture["cleared_stages"] = PackedInt32Array([4])
 		menu.call("_apply_progress_ui", fixture)
 		buttons[4].grab_focus()
 		_check((menu.get_node("StageDetail/Content/State") as Label).text == "CLEARED" and not play.disabled, "Cleared Card state preserved")
-		buttons[14].grab_focus()
+		buttons[15].grab_focus()
 		await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == play and int(menu.get("selected_stage_index")) == 14, "Card to PLAY keeps Stage selection")
+		_check(root.gui_get_focus_owner() == play and int(menu.get("selected_stage_index")) == 15, "Card to PLAY keeps Stage selection")
 		await _send_ui_key(KEY_DOWN)
-		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 14, "PLAY Down reaches BACK without changing selection")
+		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 15, "PLAY Down reaches BACK without changing selection")
 		await _send_ui_key(KEY_RIGHT)
 		_check(root.gui_get_focus_owner() == play, "BACK Right returns to PLAY")
 		await _send_ui_key(KEY_LEFT)
-		_check(root.gui_get_focus_owner() == buttons[14], "PLAY Left restores selected Card")
+		_check(root.gui_get_focus_owner() == buttons[15], "PLAY Left restores selected Card")
 		await _send_ui_key(KEY_DOWN)
 		_check(root.gui_get_focus_owner() == back, "Last Card Down reaches BACK")
 		await _capture("stage-select-back-focus")
@@ -266,7 +266,7 @@ func _stage_select_focus() -> void:
 			motion.position = back.get_global_rect().get_center()
 			root.push_input(motion, true)
 			await process_frame
-			_check(back.is_hovered() and int(menu.get("selected_stage_index")) == 14, "BACK Mouse Hover preserves selection")
+			_check(back.is_hovered() and int(menu.get("selected_stage_index")) == 15, "BACK Mouse Hover preserves selection")
 			var click: InputEventMouseButton = InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
 			click.position = motion.position
@@ -293,13 +293,13 @@ func _stage_select_focus() -> void:
 			current_scene = menu
 			await process_frame
 			var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
-			fixture["highest_unlocked_stage"] = 14
+			fixture["highest_unlocked_stage"] = 15
 			menu.call("_apply_progress_ui", fixture)
-			(menu.get("stage_buttons") as Array[Button])[14].grab_focus()
+			(menu.get("stage_buttons") as Array[Button])[15].grab_focus()
 			if not from_card: await _send_ui_key(KEY_RIGHT)
 			await _send_ui_key(accept)
 			await process_frame
-			_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn" and int(current_scene.get_node("GraphEditor").get("current_stage_index")) == 14, "Card/PLAY Enter/Space still enters selected Stage")
+			_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn" and int(current_scene.get_node("GraphEditor").get("current_stage_index")) == 15, "Card/PLAY Enter/Space still enters selected Stage")
 			if current_scene != null:
 				var remaining: Node = current_scene
 				current_scene = null
@@ -526,7 +526,7 @@ func _clear_navigation() -> void:
 	await process_frame
 	await _send_ui_key(KEY_SPACE)
 	_check(not overlay.visible and not bool(editor.get("game_started")) and (editor.get("graphs") as Array).size() == 1 and (editor.get("add_button") as Button).has_focus(), "Space executes Retry preserving Graphs and restoring EDIT focus")
-	editor.call("load_stage", 12)
+	editor.call("load_stage", 15)
 	editor.call("_on_add_pressed")
 	editor.call("_on_save_pressed")
 	editor.call("_on_start_pressed")

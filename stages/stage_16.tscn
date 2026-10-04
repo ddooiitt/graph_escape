@@ -1,0 +1,178 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+[ext_resource type="Resource" path="res://stages/stage_16.tres" id="Data"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
+[ext_resource type="PackedScene" path="res://scenes/orbit_hazard.tscn" id="Orbit"]
+[ext_resource type="PackedScene" path="res://scenes/blink_hazard.tscn" id="Blink"]
+
+[sub_resource type="RectangleShape2D" id="HubShape"]
+size = Vector2(220, 30)
+
+[sub_resource type="RectangleShape2D" id="LeftWaitShape"]
+size = Vector2(120, 30)
+
+[sub_resource type="RectangleShape2D" id="GravityOneShape"]
+size = Vector2(200, 30)
+
+[sub_resource type="RectangleShape2D" id="LeftCeilingShape"]
+size = Vector2(200, 30)
+
+[sub_resource type="RectangleShape2D" id="UpperWaitAShape"]
+size = Vector2(100, 30)
+
+[sub_resource type="RectangleShape2D" id="UpperWaitBShape"]
+size = Vector2(100, 30)
+
+[sub_resource type="RectangleShape2D" id="GravityTwoCeilingShape"]
+size = Vector2(280, 30)
+
+[sub_resource type="RectangleShape2D" id="DownLandingShape"]
+size = Vector2(180, 30)
+
+[sub_resource type="RectangleShape2D" id="RightCollectShape"]
+size = Vector2(120, 20)
+
+[sub_resource type="RectangleShape2D" id="GoalShape"]
+size = Vector2(160, 30)
+
+[node name="Stage16" type="Node2D"]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Hub" type="StaticBody2D" parent="."]
+position = Vector2(780, 405)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hub"]
+shape = SubResource("HubShape")
+[node name="Polygon2D" type="Polygon2D" parent="Hub"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-110.0, -15.0, 110.0, -15.0, 110.0, 15.0, -110.0, 15.0)
+
+[node name="LeftWait" type="StaticBody2D" parent="."]
+position = Vector2(570, 470)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftWait"]
+shape = SubResource("LeftWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="LeftWait"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-60.0, -15.0, 60.0, -15.0, 60.0, 15.0, -60.0, 15.0)
+
+[node name="GravityOne" type="StaticBody2D" parent="."]
+position = Vector2(260, 510)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GravityOne"]
+shape = SubResource("GravityOneShape")
+[node name="Polygon2D" type="Polygon2D" parent="GravityOne"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-100.0, -15.0, 100.0, -15.0, 100.0, 15.0, -100.0, 15.0)
+
+[node name="LeftCeiling" type="StaticBody2D" parent="."]
+position = Vector2(300, 210)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftCeiling"]
+shape = SubResource("LeftCeilingShape")
+[node name="Polygon2D" type="Polygon2D" parent="LeftCeiling"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-100.0, -15.0, 100.0, -15.0, 100.0, 15.0, -100.0, 15.0)
+
+[node name="UpperWaitA" type="StaticBody2D" parent="."]
+position = Vector2(560, 210)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="UpperWaitA"]
+shape = SubResource("UpperWaitAShape")
+[node name="Polygon2D" type="Polygon2D" parent="UpperWaitA"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-50.0, -15.0, 50.0, -15.0, 50.0, 15.0, -50.0, 15.0)
+
+[node name="UpperWaitB" type="StaticBody2D" parent="."]
+position = Vector2(1040, 170)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="UpperWaitB"]
+shape = SubResource("UpperWaitBShape")
+[node name="Polygon2D" type="Polygon2D" parent="UpperWaitB"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-50.0, -15.0, 50.0, -15.0, 50.0, 15.0, -50.0, 15.0)
+
+[node name="GravityTwoCeiling" type="StaticBody2D" parent="."]
+position = Vector2(1280, 210)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GravityTwoCeiling"]
+shape = SubResource("GravityTwoCeilingShape")
+[node name="Polygon2D" type="Polygon2D" parent="GravityTwoCeiling"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-140.0, -15.0, 140.0, -15.0, 140.0, 15.0, -140.0, 15.0)
+
+[node name="DownLanding" type="StaticBody2D" parent="."]
+position = Vector2(1260, 500)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DownLanding"]
+shape = SubResource("DownLandingShape")
+[node name="Polygon2D" type="Polygon2D" parent="DownLanding"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-90.0, -15.0, 90.0, -15.0, 90.0, 15.0, -90.0, 15.0)
+
+[node name="RightCollect" type="StaticBody2D" parent="."]
+position = Vector2(1080, 550)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RightCollect"]
+shape = SubResource("RightCollectShape")
+[node name="Polygon2D" type="Polygon2D" parent="RightCollect"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-60.0, -10.0, 60.0, -10.0, 60.0, 10.0, -60.0, 10.0)
+
+[node name="Goal" type="StaticBody2D" parent="."]
+position = Vector2(780, 235)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Goal"]
+shape = SubResource("GoalShape")
+[node name="Polygon2D" type="Polygon2D" parent="Goal"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80.0, -15.0, 80.0, -15.0, 80.0, 15.0, -80.0, 15.0)
+
+[node name="Coins" type="Node2D" parent="."]
+[node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(190, 470)
+[node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(520, 525)
+[node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(450, 330)
+[node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(300, 240)
+[node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(650, 240)
+[node name="Coin6" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(940, 300)
+[node name="Coin7" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1300, 240)
+[node name="Coin8" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1320, 465)
+[node name="Coin9" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1080, 505)
+
+[node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
+position = Vector2(580, 430)
+item_id = &"differentiate"
+display_text = "d/dx"
+
+[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
+position = Vector2(1080, 515)
+item_id = &"integrate"
+display_text = "∫"
+
+[node name="GravityItemOne" parent="." instance=ExtResource("Item")]
+position = Vector2(260, 470)
+item_id = &"gravity"
+display_text = "G"
+
+[node name="GravityItemTwo" parent="." instance=ExtResource("Item")]
+position = Vector2(1260, 240)
+item_id = &"gravity"
+display_text = "G"
+
+[node name="OrbitHazard" parent="." instance=ExtResource("Orbit")]
+position = Vector2(450, 415)
+orbit_center = Vector2(450, 350)
+
+[node name="BlinkHazard" parent="." instance=ExtResource("Blink")]
+position = Vector2(650, 240)
+spawn_points = PackedVector2Array(650, 240, 940, 300, 1200, 440)
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(780, 190)

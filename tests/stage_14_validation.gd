@@ -94,7 +94,7 @@ func _migration() -> void:
 	var progress: GDScript = preload("res://scripts/stage_progress.gd")
 	var migrated: Dictionary = progress.load_progress(path)
 	_check(int(migrated["highest_unlocked_stage"]) == 13, "Old final Clear unlocks 14")
-	_check((migrated["best_score_by_stage"] as PackedInt32Array).size() == 15, "Records extend to 15")
+	_check((migrated["best_score_by_stage"] as PackedInt32Array).size() == 16, "Records extend to 16")
 	for index: int in range(13):
 		_check(migrated["best_score_by_stage"][index] == scores[index] and migrated["best_coins_by_stage"][index] == coins[index] and migrated["coin_totals_by_stage"][index] == coins[index], "Preserve old record %d" % index)
 	_check(progress.mark_stage_cleared(13, 7, 7, 100, path) == OK, "Save new Stage record")

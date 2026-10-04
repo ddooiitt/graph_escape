@@ -158,7 +158,7 @@ func _route(right_first: bool, third: bool = false, easy: bool = false) -> void:
 	_check(int(editor.get("attempt_serial"))==start_serial and bool(editor.get("stage_cleared")), "Actual input Clear / no death")
 	_check(count<8 if easy else count==8, "Easy partial / full 8 Coin by contact")
 	_check(int((editor.get("last_score") as Dictionary).get("total",-1))==expected, "Actual Clear score uses 8 total Coins")
-	_check(not (editor.get("next_button") as Button).visible, "Stage 15 final NEXT hidden")
+	_check((editor.get("next_button") as Button).visible, "Stage 15 now offers Stage 16 NEXT")
 	print("RESULT right_first=",right_first," easy=",easy," graphs=",3 if third else 2," coins=",count,"/8 score=",editor.get("last_score"))
 	Input.action_press(&"restart")
 	await _ticks(1)
@@ -209,7 +209,7 @@ func _migration() -> void:
 		for key: String in ["best_score_by_stage","best_coins_by_stage","coin_totals_by_stage"]: cfg.set_value("progress",key,records)
 		_check(cfg.save(path)==OK,"Old save fixture")
 		var result: Dictionary=progress.load_progress(path)
-		_check(result["highest_unlocked_stage"]==length and result["best_score_by_stage"].size()==15,"Save extends / new unlock")
+		_check(result["highest_unlocked_stage"]==length and result["best_score_by_stage"].size()==16,"Save extends / new unlock")
 		for i: int in range(length):
 			for key: String in ["best_score_by_stage","best_coins_by_stage","coin_totals_by_stage"]: _check(result[key][i]==records[i],"Preserve old save record")
 		_check(progress.mark_stage_cleared(14,8,8,100,path)==OK and progress.load_progress(path)["best_score_by_stage"][14]==100,"Stage 15 save/reload")

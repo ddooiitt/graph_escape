@@ -211,6 +211,47 @@
 - Human Verification: 경고/활성 구분·순서/NEXT 가독성, 경고 1초·UP 이동의 대기/탈출 여유는 Stage 16 배치 전후 직접 확인 필요.
 - Notes: HZ2 자동 검증 완료, B1 보류 유지. Stage 16/다음 Batch 자동 진행 및 commit/push 없음.
 
+## 2026-10-04 — Batch B3 Stage 16 구현 / 물리 검증 미완료
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: Stage 16 콘텐츠·16개 등록·실제 입력/접촉과 저장/회귀 검증.
+- Scope: Stage 16 Scene/Resource, Main/Select/Progress, Stage 16 검사·UID/등록 기대값, CURRENT_PLAN/STATUS/AI_WORKLOG. Stage 1~15·Player/Graph/Editor·Orbit/Blink 공통 코드 보존.
+- Main Changes: 중앙 Spawn, 좌우/음수 X 수집, 왼쪽 UP·오른쪽 DOWN·중앙 상단 Exit 설계, Orbit 1/Blink 1, 추천/최대 3/4를 구현.
+- Validation: 초기+2회 보완에서 왼쪽 3 Coin/중앙 복귀·오른쪽 2 Coin·합계 5/9까지 확인. 오른쪽 중앙 복귀와 쉬운 UP 경로 실패로 전체 Coin/Clear/점수 미완료. G1 UP/A 경고 겹침 안전/활성 Death·Pause/reset·D/I Apply/Preview·15 Save 보존/16 저장·Preview PASS. Hazard/Stage 15/기존 1·9·13/fix/UI/parse/Scene PASS, 키보드 회귀의 Stage 13 마지막 Stage 가정 실패. 상세 재현/환경 제약은 [STATUS.md](STATUS.md).
+- Human Verification: 경로 보완 후 Orbit 높은 Coin/탈출, Blink 순서/경고·대기 Ground 가독성 및 두 중력 전환 난이도 직접 확인 필요.
+- Notes: 자동 보완 한도로 B3 미완료 유지. B1 보류·Batch C/Audio 미착수, commit/push 없음.
+
+## 2026-10-04 — Stage Select Preview Grid 가독성 수정
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: Preview Grid 렌더링·전용 검증·문서 최소 기록. 기존 B3 변경 보존.
+- Main Changes: 수학 한 단위/부분 범위 Grid를 Preview 16 논리 px 정사각/전체 Bounds Grid로 통일. Entity 좌표/축척·Orbit/Blink 표시 유지.
+- Validation: 1280×720 Stage 1~16 실제 렌더/선 간격·개수·수정 전후 snapshot 동일 PASS, 전체 이미지와 12/13 시각 확인. 관련 UI/기존 Preview/Stage Select Focus·parse·링크/diff 검사 PASS. 상세 근거/환경 제약은 [STATUS.md](STATUS.md).
+- Human Verification: 현재 1280 렌더의 Grid 정돈 상태는 확인했으며 다른 창 크기의 체감은 기존 UI 직접 확인 항목을 따른다.
+- Notes: Stage 1~16/Gameplay Grid/Physics 보존, B3 미완료 유지·미재개, commit/push 없음.
+
+## 2026-10-04 — B3 잔여 물리 검증 재개
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: Stage 16 끊긴 경로 최소 보완/입력 검증, 마지막 Stage 키보드 기대값과 문서 기록.
+- Main Changes: LeftWait 10px 왼쪽 이동만 Scene 수정. 아래 복귀 경로·Orbit 위상 대기·Goal/Domain 모서리 점프를 기존 입력으로 검증, 키보드 마지막 Stage index 12→15.
+- Validation: 추가 2회 보완 후 좌/우 순서 중앙 복귀·G1 UP·Blink A/B/C 통과/대기·G2 DOWN·9/9 Coin(3/4 Graph·변형 후보) 성공. 마지막 Goal/Exit 점프 실패로 Clear/실제 점수 미완료. Death/R/Pause/reset·관련 전체 회귀·parse/Scene·링크/diff PASS. 상세 재현은 [STATUS.md](STATUS.md).
+- Human Verification: 최종 연결 이후 난이도/Orbit/Blink 경고와 탈출 체감은 C/G 직접 플레이에서 확인.
+- Notes: 허용 추가 2회 소진으로 B3 미완료 유지. 기존 Stage/Physics/Preview Grid 보존, 난이도 튜닝·Audio·commit/push 없음.
+
+## 2026-10-04 — B3 최종 Exit 연결 완료
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: Stage 16 마지막 점프 천장 간섭만 배치 보완하고 기존 실제 입력 경로/상태/회귀 검증.
+- Main Changes: UpperWaitB Y=210→170 (40px 상향), X/크기 유지. 다른 콘텐츠·Physics·Preview Grid 보존.
+- Validation: 첫 보완에서 좌/우 9/9 + 실제 Clear, 3 Graph 100/4 Graph 93, 변형 경로 100/쉬운 7/9 84 PASS. Death/R/Pause/Clear/Hazard reset·관련 회귀·parse/Scene·링크/diff PASS. 상세 명령/환경 제한은 [STATUS.md](STATUS.md).
+- Human Verification: 체감 난이도·경고/탈출·점프 여유는 C/G 직접 플레이 항목 유지.
+- Notes: B3 자동 검증 완료, B1 보류 유지·다음 Batch/Audio 자동 진행 및 commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

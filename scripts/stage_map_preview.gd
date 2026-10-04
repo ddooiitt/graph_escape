@@ -4,6 +4,7 @@ extends Control
 var bounds: Rect2
 var data: StageData
 var shapes: Array[Dictionary] = []
+const PREVIEW_GRID_SPACING: float = 16.0
 
 
 func _init() -> void:
@@ -67,6 +68,23 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 		_snapshot(child, transform)
 
 
+func _preview_grid_lines(rect: Rect2, origin: Vector2) -> PackedVector2Array:
+	# Screen-space spacing adapts the world interval to any Bounds/preview scale.
+	# Anchor to the real graph origin, but fill the whole map instead of graph limits.
+	var lines: PackedVector2Array = PackedVector2Array()
+	var first_x: float = rect.position.x + fposmod(origin.x - rect.position.x, PREVIEW_GRID_SPACING)
+	var first_y: float = rect.position.y + fposmod(origin.y - rect.position.y, PREVIEW_GRID_SPACING)
+	for index: int in range(maxi(0, floori((rect.end.x - first_x) / PREVIEW_GRID_SPACING) + 1)):
+		var at: float = first_x + float(index) * PREVIEW_GRID_SPACING
+		lines.append(Vector2(at, rect.position.y))
+		lines.append(Vector2(at, rect.end.y))
+	for index: int in range(maxi(0, floori((rect.end.y - first_y) / PREVIEW_GRID_SPACING) + 1)):
+		var at: float = first_y + float(index) * PREVIEW_GRID_SPACING
+		lines.append(Vector2(rect.position.x, at))
+		lines.append(Vector2(rect.end.x, at))
+	return lines
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0b1420"))
 	if data == null or not bounds.has_area():
@@ -75,14 +93,10 @@ func _draw() -> void:
 	var offset: Vector2 = (size - bounds.size * scale_factor) * 0.5
 	var rect: Rect2 = Rect2(offset, bounds.size * scale_factor)
 	draw_rect(rect, Color("#2e475c"), false, 1.0)
-	for x: int in range(ceili(data.graph_x_min), floori(data.graph_x_max) + 1):
-		var at: float = offset.x + (data.math_to_stage_position(Vector2(x, 0)).x - bounds.position.x) * scale_factor
-		if at >= rect.position.x and at <= rect.end.x:
-			draw_line(Vector2(at, rect.position.y), Vector2(at, rect.end.y), Color("#203448"))
-	for y: int in range(ceili(data.graph_y_min), floori(data.graph_y_max) + 1):
-		var at: float = offset.y + (data.math_to_stage_position(Vector2(0, y)).y - bounds.position.y) * scale_factor
-		if at >= rect.position.y and at <= rect.end.y:
-			draw_line(Vector2(rect.position.x, at), Vector2(rect.end.x, at), Color("#203448"))
+	var origin: Vector2 = offset + (data.graph_origin - bounds.position) * scale_factor
+	var grid_lines: PackedVector2Array = _preview_grid_lines(rect, origin)
+	for index: int in range(0, grid_lines.size(), 2):
+		draw_line(grid_lines[index], grid_lines[index + 1], Color("#203448"))
 	# Collision-sized markers were reduced to 2px and lost their identity at preview scale.
 	# Keep positions exact; give entities a readable minimum icon size above terrain.
 	for terrain_pass: bool in [true, false]:
