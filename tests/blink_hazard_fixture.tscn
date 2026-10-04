@@ -1,0 +1,31 @@
+[gd_scene format=3]
+[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="Data"]
+[ext_resource type="PackedScene" path="res://scenes/blink_hazard.tscn" id="Blink"]
+[ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[sub_resource type="RectangleShape2D" id="GroundShape"]
+size = Vector2(710, 40)
+[sub_resource type="Resource" id="Data"]
+script = ExtResource("Data")
+stage_title = "Blink fixture (test only)"
+allowed_items = PackedStringArray("differentiate", "integrate", "gravity")
+spawn_position = Vector2(100, 545)
+[node name="BlinkFixture" type="Node2D"]
+script = ExtResource("Stage")
+data = SubResource("Data")
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(360, 580)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("GroundShape")
+[node name="BlinkHazard" parent="." instance=ExtResource("Blink")]
+position = Vector2(420, 545)
+spawn_points = PackedVector2Array(420, 545, 550, 545, 650, 545)
+[node name="Derivative" parent="." instance=ExtResource("Item")]
+position = Vector2(180, 535)
+item_id = &"differentiate"
+[node name="Integral" parent="." instance=ExtResource("Item")]
+position = Vector2(220, 535)
+item_id = &"integrate"
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(40, 530)

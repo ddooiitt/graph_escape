@@ -2,7 +2,7 @@
 
 기준: **2026-10-04 현재 Repository**. 목표는 [CURRENT_GOAL.md](CURRENT_GOAL.md), 기존 검증 근거는 [STATUS.md](STATUS.md)를 따른다. 이전 Cycle은 종료했고 미확인 플레이 항목은 새 전체 Regression/사용자 직접 플레이에서 함께 확인한다.
 
-문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1은 미완료 상태 유지라는 사용자 답변에 따라 보류하며 Stage 14 배치는 유지한다. **HZ1 Orbit 구현/공통 자동 검증은 완료**했다. **B2 Stage 15 구현/공통 및 경로 자동 검증도 완료**했다. 다음 범위는 **HZ2 Blink → B3 Stage 16**이며 자동 진행하지 않는다. 기존 B1 완료 전 B2 게이트는 이 사용자 지정 순서로 조정하되, B1 잔여 검증은 별도 사용자 재개 요청 후 수행하고 Batch C 완료 전에 반드시 해소한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
+문서 전환·Batch A와 **Stage 15/16 좌우 구조 설계 보완은 완료**했다. B1은 미완료 상태 유지라는 사용자 답변에 따라 보류하며 Stage 14 배치는 유지한다. **HZ1 Orbit 구현/공통 자동 검증은 완료**했다. **B2 Stage 15 구현/공통 및 경로 자동 검증도 완료**했다. **HZ2 Blink 구현/공통 자동 검증도 완료**했다. 다음 범위는 **B3 Stage 16**이며 자동 진행하지 않는다. 기존 B1 완료 전 B2 게이트는 이 사용자 지정 순서로 조정하되, B1 잔여 검증은 별도 사용자 재개 요청 후 수행하고 Batch C 완료 전에 반드시 해소한다. 한 번에 지정 Batch만 수행하며 Audio 적용은 콘텐츠 확정 뒤 Batch E에서 시작한다.
 
 ## Batch A — 설계 완료 / B1~B3 구현 기준
 
@@ -54,12 +54,12 @@ Item 경로 후보는 (660,580) 고정 발판에서 아래 Graph를 미분으로
 
 ### 신규 Hazard 선택과 기존 구조 재사용
 
-이번 사용자 요청 범위에서 **Orbit와 Blink 두 종류만 실제 구현 대상으로 선택**한다. 새 함수/Item/Player Physics는 추가하지 않는다. Orbit 공통 구현은 HZ1에서 완료했고 아래 Stage 배치와 Blink 동작은 후속 Batch 설계다. 실제 결과는 [STATUS.md](STATUS.md)의 HZ1 기록을 따른다.
+이번 사용자 요청 범위에서 **Orbit와 Blink 두 종류만 실제 구현 대상으로 선택**한다. 새 함수/Item/Player Physics는 추가하지 않는다. Orbit/Blink 공통 구현은 HZ1/HZ2에서 완료했다. Stage 15는 B2 결과를 따르고 아래 Stage 16 배치는 미구현 설계다. 실제 결과는 [STATUS.md](STATUS.md)의 HZ1 기록을 따른다.
 
 | 후보 | 기존 구조 대비 구현 범위 / 결정 |
 | --- | --- |
 | Orbit | [MovingHazard](scripts/moving_hazard.gd)의 시간·정지·reset을 재사용하고 위치식만 중심+반지름×(cos,sin)으로 분리한다. 부담 낮음. HZ1 구현/자동 검증 완료, Stage 15 배치 후 16 재사용. |
-| Blink | [Hazard](scripts/hazard.gd)의 실제 Area2D 접촉에 고정 지점 순환·경고/활성/숨김 상태를 추가한다. Collision 전환·겹침·경고 표시 검증이 필요해 부담 중간. HZ2에서 구현, Stage 16 도입. |
+| Blink | [Hazard](scripts/hazard.gd)의 실제 Area2D 접촉에 고정 지점 순환·경고/활성/숨김 상태를 추가한다. Collision 전환·겹침·경고 표시 검증이 필요해 부담 중간. HZ2 구현/자동 검증 완료, Stage 16에서 도입 예정. |
 | Pop-up | Blink와 유사한 상태/Collision 작업이 필요하고 고정 지점 시간 관문의 역할이 겹친다. 이번 3개 Stage 범위에서는 구현하지 않는다. |
 | Path/Sweeper | 직선 통로 왕복은 기존 MovingHazard로 가능하다. 다중 경로는 구간/속도/회귀 검증을 추가하지만 이번 퍼즐에 필수적이지 않아 신규 구현하지 않는다. |
 
@@ -124,11 +124,15 @@ B1~B3에서는 각 Stage의 쉬운 Clear·전체 Coin·미분/적분/미사용 �
 
 초기+최대 2회 보완 후 좌/우 먼저 시작하는 두 실제 입력 경로 모두 중앙 발판 복귀·8/8 Coin·2 Graph Clear 100점 PASS. 3 Graph 전체 수집 Clear 90점, 쉬운 2 Graph Clear 6/8 Coin·83점 PASS. 안전 Ground Orbit 대기/우회·적분/C 후 경로 사용·UP 천장 착지/연결, 별도 미분 Apply/소비·Death 수식 복원·Pause·R/중력/Orbit reset·13/14개 Save 기록 보존과 15 기록 재로드 PASS. 미분은 왼쪽 분기/상태 검증이며 미분 적용 전체 Clear의 별도 증거는 없다. 세 번째 Graph는 동일 경로에 여유 Graph를 추가한 실제 효율 점수 검증이다. 모든 상세 입력/검사/제한은 [STATUS.md](STATUS.md)를 따른다.
 
-관련 Orbit/기존 Hazard 상태·기존 1/9/13 경로·fix/UI/15번째 Card Focus 회귀, parse/Scene 로딩 PASS. 남은 것은 궤도/대기·탈출 체감과 좌우 순서·수집/변형 가치·13~15 체감 난이도의 사용자 직접 확인이다. Stage 1~14 배치와 Player/Graph Physics는 보존했고 B1 전체 경로는 보류를 유지한다. Blink/Stage 16/Audio는 시작하지 않았다.
+관련 Orbit/기존 Hazard 상태·기존 1/9/13 경로·fix/UI/15번째 Card Focus 회귀, parse/Scene 로딩 PASS. 남은 것은 궤도/대기·탈출 체감과 좌우 순서·수집/변형 가치·13~15 체감 난이도의 사용자 직접 확인이다. Stage 1~14 배치와 Player/Graph Physics는 보존했고 B1 전체 경로는 보류를 유지한다. B2 당시 Blink/Stage 16/Audio는 시작하지 않았다. Blink의 이후 구현은 HZ2 기록을 따른다.
 
-## Batch HZ2 — Blink 구현 / 공통 상태 검증
+## Batch HZ2 — Blink 구현 / 공통 상태 검증 (완료)
 
-Orbit/B2 결과 뒤 고정 지점 순서·숨김/1초 경고/활성·한 몸체 Collision 전환을 최소 구현한다. 경고 중 안전·활성 순간 이미 겹친 접촉·정지/재개·Death/R 초기화, UI 경고/모든 지점 Preview를 확인한다. Stage 15의 Orbit 회귀를 포함하고 Stage 14 배치는 유지한다.
+2026-10-04 [Blink Script](scripts/blink_hazard.gd)/[Scene](scenes/blink_hazard.tscn)을 MovingHazard 상속과 기존 접촉/reset 계약으로 추가했다. Scene 고정 A→B→C, 숨김 1.5초→경고 1초→활성 1.25초, 실제 충돌 활성 구간, 잔여 신호 방어와 활성 순간 이미 겹친 접촉을 단독 fixture로 검증했다. 공통 Entity는 Blink 내부에서 재사용하며 World의 A/B/C·NEXT·경고 윤곽/기호/카운트다운과 정적 Map Preview 전체 지점/순서를 표시한다.
+
+초기 테스트 대기 한도가 숨김+경고보다 짧았던 것을 1회 보완한 뒤 전체 PASS. EDIT/PLAY·Pause/Item Preview/Clear·Death/R hidden A 초기화, 기존 Orbit/Hazard 및 Stage 15 두 순서/전체 수집/점수/상태 회귀, parse/Scene 로딩 PASS. 상세 명령·환경 제한은 [STATUS.md](STATUS.md)를 따른다.
+
+남은 것은 Stage 16 배치에서 경고/활성의 실제 구분과 작은 Preview/창 크기 가독성, A/B/C·NEXT 예측, UP 이동 및 경고 1초의 대기/탈출 여유를 사용자 직접 플레이로 확인하는 일이다. Stage 16은 미구현이며 Stage 15/Orbit 배치·Player/Graph Physics는 보존했다.
 
 ## Batch B3 — Stage 16 구현 / 물리 검증
 

@@ -200,6 +200,17 @@
 - Human Verification: Orbit 궤도/대기·탈출 여유, 왼쪽 틈·점프, 좌우 선택/Item 가치와 난이도는 직접 확인 필요. 미분 적용 전체 Clear는 미검증.
 - Notes: B2 자동 검증 완료, B1 보류 유지. Blink/Stage 16/Audio·다음 Batch 자동 진행 및 commit/push 없음.
 
+## 2026-10-04 — Batch HZ2 Blink 구현 / 공통 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 기존 Hazard 계약 재사용 Blink 상태/Collision·예고 시각과 정적 Preview, 단독 실제 접촉 검증.
+- Scope: Blink Script/Scene·UID, Map Preview, 단독 fixture/검증·UID, CURRENT_PLAN/STATUS/AI_WORKLOG. Stage 15/Orbit 배치와 Player/Graph/Editor 보존; Stage 16 미착수.
+- Main Changes: A→B→C 지정 위치, 1.5초 숨김/1초 경고/1.25초 활성, 활성만 실제 접촉·기존 겹침 Death, 잔여 신호 방어·정지/reset·모든 위치와 NEXT 표시.
+- Validation: 초기 대기 한도 실패 후 테스트만 1회 보완해 PASS. Orbit/Hazard/Stage 15 두 순서·점수·상태/기존 Clear/fix 회귀·parse/Scene 로딩 exit 0. 상세 명령/환경 오류·문서/diff 검사는 [STATUS.md](STATUS.md).
+- Human Verification: 경고/활성 구분·순서/NEXT 가독성, 경고 1초·UP 이동의 대기/탈출 여유는 Stage 16 배치 전후 직접 확인 필요.
+- Notes: HZ2 자동 검증 완료, B1 보류 유지. Stage 16/다음 Batch 자동 진행 및 commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

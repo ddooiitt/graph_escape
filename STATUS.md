@@ -438,3 +438,26 @@ Godot 4.7.2 headless (`--path . --fixed-fps 60`):
 - `res://stages/stage_15.tscn --quit-after 3`, `--editor --quit`: exit 0, GDScript parse 오류 없음. `.godot/b2-scene.log`, `b2-parse-initial.log`, `b2-parse-final.log`.
 
 남은 환경 ERROR는 user 로그 쓰기·인증서 저장소 읽기·editor settings 저장 권한이며 기능 검사와 구분한다. 사용자 직접 확인: Orbit 궤도/몸체의 가독성·창 크기/Map Preview, 위상 예측과 안전 대기/탈출 여유, 왼쪽 40px 틈과 선행 점프의 체감, 좌우 공략 순서·Item 가치·전체 수집 난이도. B1 미완료 보류 유지, Blink/Stage 16/Audio 미착수, commit/push 없음. CURRENT_GOAL/PLAN의 14개 등록·Stage 15 미착수 문장은 이전 시점이며 이번 STATUS/CURRENT_PLAN이 최신 구현 근거다. 활성 문서 링크 145개·새 파일 경로/공백·git diff --check PASS. 기존 Stage 1~14와 Player/Graph 해시 동일.
+
+## 2026-10-04 — Batch HZ2 Blink 구현 / 공통 자동 검증 완료
+
+[blink_hazard.gd](scripts/blink_hazard.gd)/[Scene](scenes/blink_hazard.tscn)은 MovingHazard를 상속해 기존 활성화/reset 그룹과 Hazard Death를 재사용한다. Scene의 부모 좌표 `spawn_points`를 A→B→C 순환하는 한 Area2D/원형 Collision 19px다. 각 지점은 숨김 1.5초→경고 1.0초→활성 1.25초이며 Collision은 활성만 ON이다. 경고는 반투명 면·윤곽·!·남은 시간, 활성 몸체는 기존 공통 Entity로 구분하고 모든 지점의 A/B/C 및 NEXT를 항상 표시한다. Map Preview는 실행 없는 snapshot으로 세 위치/순서를 표시한다.
+
+Collision 변경은 deferred 시점의 최신 상태를 읽고, body_entered와 겹침 검사 모두 PLAY·활성·비Pause·실제 Area2D overlap 조건을 확인한다. 활성 순간의 기존 겹침을 실제 물리 캐시로 검사하며 숨김/경고의 잔여 신호는 Death를 발생시키지 않는다. EDIT 정지/접촉 OFF, PLAY 진행, Pause/Item Preview/Clear 정지, Death/R hidden A/elapsed=0 초기화를 기존 Editor 계약에 연결했다. Manager/Player/Graph Physics 수정 없음.
+
+단독 [fixture](tests/blink_hazard_fixture.tscn)/[검증](tests/blink_hazard_validation.gd)은 격리 Progress와 실제 Player 입력/Item/Exit 접촉을 사용한다. 세 지점의 각 상태 시간을 60fps 기준 90/60/75 ticks(프레임 경계 ±1)로 확인했다. Player가 A에 걸어 들어와 경고 동안 정지해도 안전하고, 활성 순간 실제 Collision으로 Death/PLAY Respawn한다. 활성 도중 진입 접촉도 Death를 확인했다. 비활성 잔여 신호 방어 검사만 신호를 주입하며 Player 위치/속도·Death 결과를 강제로 바꾸지 않는다. 초기 실패는 `_wait_phase` 130tick 한도가 숨김+경고 150tick보다 짧았기 때문이고, 테스트 한도만 225로 1회 보완 후 PASS. 런타임 수정 보완은 없었다.
+
+Godot 4.7.2 headless (`--path .`, 테스트는 `--fixed-fps 60`):
+
+| 명령 | 결과 |
+| --- | --- |
+| `--script res://tests/blink_hazard_validation.gd` | 최종 exit 0. A/B/C 순환·상태 시간·Collision OFF/ON·정지 경고 안전/기존 겹침 활성 Death·활성 진입·잔여 신호, EDIT/PLAY·Pause/Resume·실제 Item Preview/Cancel·Death/R·실제 Exit Clear·Preview 위치/순서/크기·한 몸체 검증 |
+| `--script res://tests/orbit_hazard_validation.gd` | exit 0. 기존 Orbit 전체 공통 회귀 |
+| `--script res://tests/stage_15_validation.gd`, 위 명령에 `-- --states-only` | 각각 exit 0. 좌/우 순서 전체 8/8·2 Graph 100, 3 Graph 90, 쉬운 6/8·83 유지; 미분/Death/R/Pause/Save 회귀 |
+| `--script res://tests/stage_14_validation.gd -- --states-only` | exit 0. 기존 Static/MovingHazard 상태/Save 회귀. B1 전체 경로는 보류 유지 |
+| `--script res://tests/final_stage_reachability_validation.gd`, `fix_validation.gd` | 각각 exit 0. 기존 1/9/13 실제 Clear·기존 시스템 회귀 |
+| `res://tests/blink_hazard_fixture.tscn --quit-after 3`, `--editor --quit` | 각각 exit 0. 새 Scene/fixture 로딩·초기/최종 GDScript parse 오류 없음 |
+
+로그: `.godot/hz2-blink-initial.log`, `hz2-blink-repair1.log`, `hz2-orbit.log`, `hz2-stage15.log`, `hz2-stage15-states.log`, `hz2-hazard.log`, `hz2-reachability.log`, `hz2-fix.log`, `hz2-scene.log`, `hz2-parse-initial.log`, `hz2-parse-final.log`. 기존 user 로그 쓰기·인증서 저장소 읽기·editor settings 저장 권한 환경 ERROR는 남으며 기능 실패와 구분한다.
+
+사용자 직접 확인: 경고/활성 식별과 약 1초의 체감, A/B/C/NEXT·Map Preview/창 크기 가독성, UP 이동 중 경고 관측·안전 대기/탈출 여유. Stage 16 배치에서 실제 경로를 추가 검증해야 하며 이번 단독 자동 PASS로 난이도를 확정하지 않는다. Stage 1~15/Orbit 배치·Player/Graph/Editor는 보존했고 Stage 16 미착수, commit/push 없음. 활성 문서 링크 153개·새 파일 경로/공백·git diff --check PASS. Stage 1~15·Orbit·Player/Graph/Editor 시작/종료 SHA-256 동일.

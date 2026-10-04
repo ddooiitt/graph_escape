@@ -33,6 +33,12 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 			for index: int in range(65):
 				points.append(center + parent_transform.basis_xform(Vector2.from_angle(TAU * float(index) / 64.0) * guide_radius))
 			shapes.append({"position": center, "size": Vector2.ZERO, "color": Color("#ee7a78"), "circle": false, "kind": "orbit_path", "points": points, "source": String(node.name)})
+	if node is Node2D and node.get_script() != null and (node.get_script() as Script).resource_path.ends_with("blink_hazard.gd"):
+		var points: PackedVector2Array = node.get("spawn_points") as PackedVector2Array
+		for index: int in range(points.size()):
+			shapes.append({"position": parent_transform * points[index], "size": Vector2(38, 38) * parent_transform.get_scale().abs(), "color": Color("#eba672"), "circle": true, "kind": "blink_point", "label": String.chr(65 + index), "source": String(node.name)})
+		# Snapshot all configured locations, not a duplicate body at its authored position.
+		return
 	if node is CollisionShape2D:
 		var shape: Shape2D = (node as CollisionShape2D).shape
 		if not (shape is RectangleShape2D or shape is CircleShape2D):
@@ -92,6 +98,8 @@ func _draw() -> void:
 			var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * scale_factor
 			var extent: Vector2 = (shape["size"] as Vector2) * scale_factor
 			_draw_entity(kind, at, extent, shape["color"] as Color, bool(shape["circle"]))
+			if kind == "blink_point":
+				draw_string(ThemeDB.fallback_font, at + Vector2(-5, -11), shape["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#eba672"))
 
 
 func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circle: bool) -> void:
@@ -107,6 +115,8 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 			var door_size: Vector2 = extent.max(Vector2(10, 14))
 			draw_rect(Rect2(at-door_size*0.5, door_size), color, false, 2.0)
 			draw_circle(at+Vector2(door_size.x*0.2, 0), 1.0, color)
+		"blink_point":
+			draw_arc(at, maxf(7.0, extent.x * 0.5), 0, TAU, 24, color, 1.5, true)
 		"hazard", "moving_hazard":
 			if circle:
 				draw_circle(at, maxf(7.0, extent.x*0.5), color)
