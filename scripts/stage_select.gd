@@ -29,6 +29,7 @@ var map_preview: Control
 	$CenterContainer/Menu/StageGrid/Stage12Button,
 	$CenterContainer/Menu/StageGrid/Stage13Button,
 	$CenterContainer/Menu/StageGrid/Stage14Button,
+	$CenterContainer/Menu/StageGrid/Stage15Button,
 ]
 
 
@@ -102,6 +103,10 @@ func _on_stage_13_button_pressed() -> void:
 
 func _on_stage_14_button_pressed() -> void:
 	_preview_stage(13)
+
+
+func _on_stage_15_button_pressed() -> void:
+	_preview_stage(14)
 
 
 func _on_back_button_pressed() -> void:

@@ -1,0 +1,148 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+[ext_resource type="Resource" path="res://stages/stage_15.tres" id="Data"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
+[ext_resource type="PackedScene" path="res://scenes/hazard.tscn" id="Hazard"]
+[ext_resource type="PackedScene" path="res://scenes/orbit_hazard.tscn" id="Orbit"]
+
+[sub_resource type="RectangleShape2D" id="HubShape"]
+size = Vector2(200, 30)
+
+[sub_resource type="RectangleShape2D" id="LeftLowShape"]
+size = Vector2(160, 30)
+
+[sub_resource type="RectangleShape2D" id="LeftTransformShape"]
+size = Vector2(160, 30)
+
+[sub_resource type="RectangleShape2D" id="LeftBridgeShape"]
+size = Vector2(100, 20)
+
+[sub_resource type="RectangleShape2D" id="RightWaitShape"]
+size = Vector2(120, 30)
+
+[sub_resource type="RectangleShape2D" id="GravityGroundShape"]
+size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="RightCeilingShape"]
+size = Vector2(240, 30)
+
+[sub_resource type="RectangleShape2D" id="ExitCeilingShape"]
+size = Vector2(280, 30)
+
+[node name="Stage15" type="Node2D"]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Hub" type="StaticBody2D" parent="."]
+position = Vector2(780, 420)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hub"]
+shape = SubResource("HubShape")
+[node name="Polygon2D" type="Polygon2D" parent="Hub"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-100.0, -15.0, 100.0, -15.0, 100.0, 15.0, -100.0, 15.0)
+
+[node name="LeftLow" type="StaticBody2D" parent="."]
+position = Vector2(250, 500)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftLow"]
+shape = SubResource("LeftLowShape")
+[node name="Polygon2D" type="Polygon2D" parent="LeftLow"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80.0, -15.0, 80.0, -15.0, 80.0, 15.0, -80.0, 15.0)
+
+[node name="LeftTransform" type="StaticBody2D" parent="."]
+position = Vector2(450, 470)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftTransform"]
+shape = SubResource("LeftTransformShape")
+[node name="Polygon2D" type="Polygon2D" parent="LeftTransform"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80.0, -15.0, 80.0, -15.0, 80.0, 15.0, -80.0, 15.0)
+
+[node name="LeftBridge" type="StaticBody2D" parent="."]
+position = Vector2(580, 410)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftBridge"]
+shape = SubResource("LeftBridgeShape")
+[node name="Polygon2D" type="Polygon2D" parent="LeftBridge"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-50.0, -10.0, 50.0, -10.0, 50.0, 10.0, -50.0, 10.0)
+
+[node name="RightWait" type="StaticBody2D" parent="."]
+position = Vector2(900, 500)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RightWait"]
+shape = SubResource("RightWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="RightWait"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-60.0, -15.0, 60.0, -15.0, 60.0, 15.0, -60.0, 15.0)
+
+[node name="GravityGround" type="StaticBody2D" parent="."]
+position = Vector2(1260, 480)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GravityGround"]
+shape = SubResource("GravityGroundShape")
+[node name="Polygon2D" type="Polygon2D" parent="GravityGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80.0, -20.0, 80.0, -20.0, 80.0, 20.0, -80.0, 20.0)
+
+[node name="RightCeiling" type="StaticBody2D" parent="."]
+position = Vector2(1240, 210)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RightCeiling"]
+shape = SubResource("RightCeilingShape")
+[node name="Polygon2D" type="Polygon2D" parent="RightCeiling"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-120.0, -15.0, 120.0, -15.0, 120.0, 15.0, -120.0, 15.0)
+
+[node name="ExitCeiling" type="StaticBody2D" parent="."]
+position = Vector2(340, 210)
+metadata/visual_orientation_degrees = 180
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ExitCeiling"]
+shape = SubResource("ExitCeilingShape")
+[node name="Polygon2D" type="Polygon2D" parent="ExitCeiling"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-140.0, -15.0, 140.0, -15.0, 140.0, 15.0, -140.0, 15.0)
+
+[node name="Coins" type="Node2D" parent="."]
+[node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(230, 455)
+[node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(390, 535)
+[node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(550, 375)
+[node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1000, 520)
+[node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1070, 330)
+[node name="Coin6" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1250, 240)
+[node name="Coin7" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(820, 240)
+[node name="Coin8" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(650, 300)
+
+[node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
+position = Vector2(450, 430)
+item_id = &"differentiate"
+display_text = "d/dx"
+
+[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
+position = Vector2(1200, 445)
+item_id = &"integrate"
+display_text = "∫"
+
+[node name="GravityItem" parent="." instance=ExtResource("Item")]
+position = Vector2(1260, 445)
+item_id = &"gravity"
+display_text = "G"
+
+[node name="StaticHazard" parent="." instance=ExtResource("Hazard")]
+position = Vector2(510, 550)
+scale = Vector2(0.4, 0.75)
+
+[node name="OrbitHazard" parent="." instance=ExtResource("Orbit")]
+position = Vector2(1080, 455)
+orbit_center = Vector2(1080, 390)
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(240, 240)
+metadata/visual_orientation_degrees = 180

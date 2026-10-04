@@ -189,6 +189,17 @@
 - Human Verification: 궤도 가독성·방향/속도 예측·Player 크기 포함 대기 여유·Stage 15 배치 경로는 직접 확인 필요.
 - Notes: HZ1 자동 검증 완료, 다음 B2 자동 진행/commit/push 없음. B1 전체 경로 미완료 보류 유지.
 
+## 2026-10-04 — Batch B2 Stage 15 구현 / 물리 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 중앙/좌우 Stage 콘텐츠·15개 최소 등록·실제 입력/접촉 경로와 상태/회귀 검증.
+- Scope: Stage 15 Scene/Resource, Main/Select/Progress, 새 물리/Save 검사와 등록 기대값, CURRENT_PLAN/STATUS/AI_WORKLOG. 기존 Stage 배치·Player/Graph/Orbit/Editor 보존.
+- Main Changes: Spawn (780,390), 음수 X 수집/미분, 오른쪽 적분/G/Orbit, 왼쪽 천장 Exit, 추천/최대 2/3. 왼쪽 낮은 발판 폭 180→160px로만 배치 보완.
+- Validation: 초기+2회 보완 뒤 좌/우 먼저 실제 중앙 복귀·8/8 Coin 2 Graph Clear 100, 3 Graph 90, 쉬운 6/8 Coin 83 PASS. 별도 미분/Death/R/Pause·적분/C·UP·Orbit 대기·13/14 Save 보존 PASS. Orbit/14 states/1·9·13 경로/fix/UI/15 Card Focus·parse/Scene 로딩 PASS. 상세 명령/환경 오류·문서/diff 검사 기록은 [STATUS.md](STATUS.md).
+- Human Verification: Orbit 궤도/대기·탈출 여유, 왼쪽 틈·점프, 좌우 선택/Item 가치와 난이도는 직접 확인 필요. 미분 적용 전체 Clear는 미검증.
+- Notes: B2 자동 검증 완료, B1 보류 유지. Blink/Stage 16/Audio·다음 Batch 자동 진행 및 commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

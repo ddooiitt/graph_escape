@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "Stage 15 · 중앙에서 양쪽으로"
+hint = "중앙 발판에서 좌우 수집 순서를 선택하세요. 원형 궤도와 안전 발판을 관찰하고, 오른쪽 G로 UP 전환해 왼쪽 천장 출구로 이동하세요. Domain과 미분/적분은 경로 설계의 대안입니다."
+recommended_graph_count = 2
+max_graph_count = 3
+allowed_items = PackedStringArray("differentiate", "integrate", "gravity")
+graph_origin = Vector2(780, 560)
+graph_x_min = -15.0
+graph_x_max = 15.0
+graph_y_min = -2.0
+graph_y_max = 9.0
+spawn_position = Vector2(780, 390)
+bounds_use_graph_range = true

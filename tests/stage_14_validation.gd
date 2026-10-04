@@ -67,7 +67,7 @@ func _route14(full: bool) -> void:
 	await _ticks(65)
 	await _move_to(1440)
 	await _guard("Exit")
-	_check(not (editor.get("next_button") as Button).visible, "Stage 14 is final stage")
+	_check((editor.get("next_button") as Button).visible, "Stage 14 now offers Stage 15 NEXT")
 	if full:
 		await _finish("Stage 14 full 2 Graph physical route", 7)
 	else:
@@ -94,7 +94,7 @@ func _migration() -> void:
 	var progress: GDScript = preload("res://scripts/stage_progress.gd")
 	var migrated: Dictionary = progress.load_progress(path)
 	_check(int(migrated["highest_unlocked_stage"]) == 13, "Old final Clear unlocks 14")
-	_check((migrated["best_score_by_stage"] as PackedInt32Array).size() == 14, "Records extend to 14")
+	_check((migrated["best_score_by_stage"] as PackedInt32Array).size() == 15, "Records extend to 15")
 	for index: int in range(13):
 		_check(migrated["best_score_by_stage"][index] == scores[index] and migrated["best_coins_by_stage"][index] == coins[index] and migrated["coin_totals_by_stage"][index] == coins[index], "Preserve old record %d" % index)
 	_check(progress.mark_stage_cleared(13, 7, 7, 100, path) == OK, "Save new Stage record")

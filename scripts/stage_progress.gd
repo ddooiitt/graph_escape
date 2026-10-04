@@ -1,6 +1,6 @@
 extends RefCounted
 
-const STAGE_COUNT: int = 14
+const STAGE_COUNT: int = 15
 const SAVE_PATH: String = "user://stage_progress.cfg"
 const SAVE_SECTION: String = "progress"
 

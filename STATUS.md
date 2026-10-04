@@ -411,3 +411,30 @@ Stage 14 배치와 B1 미완료/보류 상태를 유지했다. 현재 Hazard/Mov
 | `--editor --quit` | exit 0, GDScript parse 오류 없음 |
 
 로그는 `.godot/hz1-orbit-initial.log`, `hz1-orbit-repair1.log`, `hz1-hazard-regression.log`, `hz1-reachability.log`, `hz1-fix.log`, `hz1-scene.log`, `hz1-parse-initial.log`, `hz1-parse-final.log`에 있다. user 로그 경로 쓰기·인증서 저장소 읽기·editor settings 저장 권한 환경 ERROR는 남아 있으며 기능 실패와 구분한다. Stage 14 배치·Player/Graph/Editor 코드·CURRENT_GOAL은 보존했고 Stage 15/16/Blink는 미착수다. 사용자 직접 확인은 궤도/몸체 구분·Preview/창 크기 가독성, 방향/속도 예측과 대기·탈출 여유이며 B2의 Stage 15 실제 배치에서 검증해야 한다. 최종 editor parse exit 0(GDScript 오류 없음), 활성 문서 링크 140개·새 파일 경로/공백·git diff --check PASS. Stage 14 Scene/Resource·Player/Graph/Editor·CURRENT_GOAL의 시작/종료 SHA-256 동일. commit/push 없음.
+
+## 2026-10-04 — Batch B2 Stage 15 구현 / 물리 자동 검증 완료
+
+[Stage 15 Scene](stages/stage_15.tscn)/[데이터](stages/stage_15.tres)는 중앙 Spawn (780,390), 원점 (780,560)/50px, X [-15,15]/Y [-2,9], 왼쪽 미분/3 Coin 및 오른쪽 적분/G/Orbit 분기, UP 이후 왼쪽 천장 Exit (240,240)와 총 8 Coin이다. Orbit 중심 (1080,390), 반지름 65/Collision 19px/6초, 기존 Static Hazard (510,550)·추천/최대 Graph 2/3을 사용한다. Main·Stage Select·Progress는 15개 등록, Stage 14 NEXT가 목록상 활성화되고 Stage 15는 마지막 NEXT 숨김이다. 기존 Stage 14 실제 Clear는 보류로 이번에도 실행하지 않았다.
+
+초기 수집 실패에서 왼쪽 Ground 사이 틈 30px가 Player 폭과 같음을 확인해 LeftLow 폭만 180→160px로 보완했다(위치 유지, 틈 40px). 두 번째 보완은 왼쪽 Bridge의 underside에 부딪히지 않는 수직 선행 점프, 오른쪽 진입 전 안전 Ground의 Orbit 위상 대기, 미분 deferred commit 대기와 의도한 Death 입력 검사였다. Stage 1~14 Scene/Resource·Player/Graph Physics의 시작/종료 해시는 동일하며 Orbit/Editor 런타임도 수정하지 않았다.
+
+[stage_15_validation.gd](tests/stage_15_validation.gd)는 격리 Save와 기존 실제 이동/점프 입력을 재사용한다. Player 위치/속도·Coin/Exit 상태를 강제로 바꾸지 않는다. 검증한 예시는 아래 Graph `0.2`, Domain [-11.2,8.6], 위 `6.4648+0.088*x-0.055*x^2`, Domain [-6,6.4]이며 정답 강제가 아니다. 좌측 선반 위→미분→선반 아래 Coin→왼쪽 낮은 발판→Bridge→중앙 복귀를 확인했다. 우측 먼저 적분/G 보유 후 Orbit가 위쪽일 때 하단 우회→중앙→왼쪽 분기 순서도 확인했다. 우측 안전 Ground에서 아래 Graph를 적분/C=0.2로 바꿔 G 접근에 사용하고 UP 착지 후 Orbit 하단 위상에 출발해 위 Graph/선택 Coin/왼쪽 천장 Exit로 이동했다.
+
+| 실제 입력 Clear 결과 | Coin / Graph / 점수 |
+| --- | --- |
+| 왼쪽 먼저 → 중앙 → 오른쪽 → 변형/UP → 왼쪽 Exit | 8/8 · 2 · 100 |
+| 오른쪽 먼저 → 중앙 → 왼쪽 → 중앙 → 오른쪽/UP → Exit | 8/8 · 2 · 100 |
+| 같은 왼쪽 시작 경로에 여유 Graph 추가 | 8/8 · 3 · 90 |
+| 선택 수집 일부 생략한 쉬운 Clear | 6/8 · 2 · 83 (전체 Coin=8 기준) |
+
+별도 states-only는 미분 가능 초기 위 Graph `6.4648*x+0.044*x^2-0.0183333333333333*x^3`의 실제 Apply/소비→좌측/중앙 복귀, Pause 정지/재개, 실제 Static Hazard 접촉 Death와 PLAY Respawn·Coin/Inventory·수식/Orbit 초기화, R의 EDIT 복귀를 확인했다. 전체 경로 Clear 후 실제 R로 적분 전 수식·DOWN·Orbit 시작 위상 복원을 확인했다. 미분 적용 전체 Clear는 검증하지 않았으며 CLI PASS로 사용자 체감/창 크기 가독성을 보증하지 않는다.
+
+Godot 4.7.2 headless (`--path . --fixed-fps 60`):
+
+- `--script res://tests/stage_15_validation.gd`: 초기 FAIL → 1차 FAIL → 2차 PASS(exit 0). 로그 `.godot/b2-route-initial.log`, `b2-route-repair1.log`, `b2-route-repair2.log`.
+- 위 명령에 `-- --states-only`: 초기 FAIL → 두 번째 보완에 포함 후 PASS(exit 0). `.godot/b2-states-initial.log`, `b2-states-repair2.log`.
+- 새 검사 내 13/14개 Save fixture의 모든 기존 Coin/Score/총 Coin 및 Cleared 기록을 유지하며 길이 15 확장·기존 마지막 Clear 해금·Stage 15 기록 재로드 PASS. 실제 사용자 Save는 사용하지 않음.
+- `orbit_hazard_validation.gd`, `stage_14_validation.gd -- --states-only`, `final_stage_reachability_validation.gd`, `fix_validation.gd`, `ui_validation.gd`, `post_play_fix_validation.gd -- --stage-select-focus-only`: 모두 exit 0. 기존 Orbit/Hazard/1·9·13 실제 Clear와 15번째 Card의 Enter/Space·잠금/Focus 회귀. 로그 `.godot/b2-orbit.log`, `b2-stage14-states.log`, `b2-reachability.log`, `b2-fix.log`, `b2-ui.log`, `b2-focus.log`.
+- `res://stages/stage_15.tscn --quit-after 3`, `--editor --quit`: exit 0, GDScript parse 오류 없음. `.godot/b2-scene.log`, `b2-parse-initial.log`, `b2-parse-final.log`.
+
+남은 환경 ERROR는 user 로그 쓰기·인증서 저장소 읽기·editor settings 저장 권한이며 기능 검사와 구분한다. 사용자 직접 확인: Orbit 궤도/몸체의 가독성·창 크기/Map Preview, 위상 예측과 안전 대기/탈출 여유, 왼쪽 40px 틈과 선행 점프의 체감, 좌우 공략 순서·Item 가치·전체 수집 난이도. B1 미완료 보류 유지, Blink/Stage 16/Audio 미착수, commit/push 없음. CURRENT_GOAL/PLAN의 14개 등록·Stage 15 미착수 문장은 이전 시점이며 이번 STATUS/CURRENT_PLAN이 최신 구현 근거다. 활성 문서 링크 145개·새 파일 경로/공백·git diff --check PASS. 기존 Stage 1~14와 Player/Graph 해시 동일.
