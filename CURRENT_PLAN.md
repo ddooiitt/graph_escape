@@ -154,6 +154,8 @@ Stage마다 무조건 recommended_graph_count = 2로 설정하지 않는다.
 
 자동 테스트로 판단할 수 없는 부분을 직접 확인한다.
 
+ESC Navigation / Home 종료 확인 UI는 구현·자동 검증을 완료했다. 남은 직접 확인은 평소 창 크기/전체 화면의 Overlay 배치·명암·한글 가독성·빨간 종료/Mint 계속하기·노란 Focus 식별 및 실제 키보드/마우스 왕복이다. 결과 근거는 [STATUS.md](STATUS.md)를 따른다.
+
 각 Stage에서 기록:
 
 - 클리어 난이도

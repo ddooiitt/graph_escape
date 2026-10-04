@@ -220,14 +220,17 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: InputEventKey = event as InputEventKey
 	if key.keycode == KEY_ESCAPE:
+		# Scene changes detach this node immediately, so consume input first.
+		get_viewport().set_input_as_handled()
 		_on_back_button_pressed()
+		return
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		# Buttons use native ui_accept; cards retain Enter/Space = Stage entry.
 		if back_button.has_focus() or play_button.has_focus():
 			return
+		get_viewport().set_input_as_handled()
 		_on_play_button_pressed()
 	elif key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
 		return # Native focus neighbors update the preview through focus_entered.
 	else:
 		return
-	get_viewport().set_input_as_handled()

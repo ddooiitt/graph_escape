@@ -112,6 +112,17 @@
 - Human Verification: 전 Stage 체감 난이도·진행 곡선·점프/위험물 여유·화면 가독성은 사용자 직접 확인으로 분리.
 - Notes: 기존 높이 검사 실패는 새 승인 UI 행에 맞춘 1회 보완으로 통과. Stage 13 테스트의 시작 Ground와 Graph 중첩은 EDIT Domain으로 경로를 분리한 1회 보완으로 통과. 게임 오류로 확정하지 않았고 배치를 재설계하지 않음. 기존 환경 인증서/editor settings ERROR는 남음. 실제 진행도는 저장 fixture로 보호. commit/push 없음.
 
+## 2026-10-04 — ESC Navigation / Home 종료 확인 UI
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: Scene 전환 입력 오류 원인 확인, 기존 Home 구조/Theme 재사용, 자동 입력 회귀 및 최종 문서 정리.
+- Scope: Home Script/Scene, Stage Select Script, 신규 ESC navigation 테스트/UID, STATUS/CURRENT/UI_GUIDE/AI_WORKLOG.
+- Main Changes: Stage Select 입력 처리 완료를 Scene 전환 전으로 이동. Home 종료 확인 Overlay, 빨간 종료/Mint 계속하기, Focus 순환·복원과 배경 입력 차단. 현재 Home 시작 버튼 하나에 맞춰 문서 불일치 수정.
+- Validation: 최종 ESC navigation, 실제 종료 Enter/Space/마우스 별도 프로세스, 기존 Home/Stage Select Focus/UI 회귀, editor parse 모두 exit 0. git diff --check PASS. 상세 명령/범위는 [STATUS.md](STATUS.md).
+- Human Verification: 실제 색상·배치·한글/Focus 가독성, 창 크기/전체 화면 및 사용자 입력 경험 확인 필요.
+- Notes: 중단 전 구현을 유지하고 문서/최종 재확인만 마무리. 기존 인증서/editor settings 권한 환경 ERROR는 남음. commit/push 하지 않음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

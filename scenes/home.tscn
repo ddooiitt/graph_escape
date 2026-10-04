@@ -1,11 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3 uid="uid://d0bydvpykbphg"]
 
-[ext_resource type="Script" path="res://scripts/home.gd" id="1_home"]
-[ext_resource type="Theme" path="res://themes/home_theme.tres" id="2_theme"]
-[ext_resource type="FontFile" path="res://assets/ui/kenney_ui/Font/Kenney Future.ttf" id="3_title"]
-[ext_resource type="Script" path="res://scripts/home_graph_art.gd" id="4_art"]
+[ext_resource type="Script" uid="uid://ga6t4blw5ftd" path="res://scripts/home.gd" id="1_home"]
+[ext_resource type="Theme" uid="uid://c6fmdtakq6mb1" path="res://themes/home_theme.tres" id="2_theme"]
+[ext_resource type="FontFile" uid="uid://4biavdelbjiy" path="res://assets/ui/kenney_ui/Font/Kenney Future.ttf" id="3_title"]
+[ext_resource type="Script" uid="uid://douqoreqw3piq" path="res://scripts/home_graph_art.gd" id="4_art"]
 
-[node name="Home" type="Control"]
+[node name="Home" type="Control" unique_id=861631267]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -15,7 +15,7 @@ grow_vertical = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_home")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=1353921829]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -25,7 +25,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.043, 0.078, 0.125, 1)
 
-[node name="Brand" type="Label" parent="."]
+[node name="Brand" type="Label" parent="." unique_id=1814112142]
 layout_mode = 1
 offset_left = 96.0
 offset_top = 52.0
@@ -35,8 +35,9 @@ theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
 theme_override_font_sizes/font_size = 14
 text = "G / E     •     A MATHEMATICAL PLATFORM PUZZLE"
 
-[node name="TopRule" type="ColorRect" parent="."]
+[node name="TopRule" type="ColorRect" parent="." unique_id=681624902]
 layout_mode = 1
+anchors_preset = 10
 anchor_right = 1.0
 offset_left = 96.0
 offset_top = 112.0
@@ -45,8 +46,9 @@ offset_bottom = 113.0
 mouse_filter = 2
 color = Color(0.18, 0.28, 0.36, 1)
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=99637698]
 layout_mode = 1
+anchors_preset = -1
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = 96.0
@@ -55,32 +57,33 @@ offset_right = -40.0
 offset_bottom = -120.0
 grow_vertical = 2
 
-[node name="Menu" type="VBoxContainer" parent="CenterContainer"]
+[node name="Menu" type="VBoxContainer" parent="CenterContainer" unique_id=1171553802]
 custom_minimum_size = Vector2(580, 0)
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="CenterContainer/Menu"]
+[node name="Title" type="Label" parent="CenterContainer/Menu" unique_id=1419745593]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("3_title")
 theme_override_font_sizes/font_size = 76
 text = "GRAPH
 ESCAPE"
 
-[node name="Spacer" type="Control" parent="CenterContainer/Menu"]
+[node name="Spacer" type="Control" parent="CenterContainer/Menu" unique_id=270924181]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="StartButton" type="Button" parent="CenterContainer/Menu"]
+[node name="StartButton" type="Button" parent="CenterContainer/Menu" unique_id=1926491433]
 custom_minimum_size = Vector2(580, 76)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"PrimaryButton"
 text = "게임 시작    →"
 
-[node name="GraphPanel" type="PanelContainer" parent="."]
+[node name="GraphPanel" type="PanelContainer" parent="." unique_id=1145947551]
 layout_mode = 1
+anchors_preset = -1
 anchor_left = 0.53
 anchor_top = 0.5
 anchor_right = 1.0
@@ -92,28 +95,96 @@ offset_bottom = 298.0
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Content" type="VBoxContainer" parent="GraphPanel"]
+[node name="Content" type="VBoxContainer" parent="GraphPanel" unique_id=695605737]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 16
 
-[node name="Header" type="HBoxContainer" parent="GraphPanel/Content"]
+[node name="Header" type="HBoxContainer" parent="GraphPanel/Content" unique_id=1400184129]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Formula" type="Label" parent="GraphPanel/Content/Header"]
+[node name="Formula" type="Label" parent="GraphPanel/Content/Header" unique_id=1781595609]
 layout_mode = 2
 size_flags_horizontal = 3
-horizontal_alignment = 2
 theme_override_colors/font_color = Color(0.45, 0.88, 0.8, 1)
 theme_override_font_sizes/font_size = 20
 text = "y = ax²"
+horizontal_alignment = 2
 
-[node name="Diagram" type="Control" parent="GraphPanel/Content"]
+[node name="Diagram" type="Control" parent="GraphPanel/Content" unique_id=1743748245]
 custom_minimum_size = Vector2(0, 420)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 script = ExtResource("4_art")
+
+[node name="QuitOverlay" type="ColorRect" parent="." unique_id=687346168]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.07, 0.8)
+
+[node name="Center" type="CenterContainer" parent="QuitOverlay" unique_id=1183665954]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="QuitOverlay/Center" unique_id=1706966780]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="QuitOverlay/Center/Panel" unique_id=297775390]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="QuitOverlay/Center/Panel/Content" unique_id=941101060]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "게임을 종료할까요?"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="QuitOverlay/Center/Panel/Content" unique_id=814044302]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
+text = "ESC를 누르면 Home으로 돌아갑니다."
+horizontal_alignment = 1
+
+[node name="Actions" type="HBoxContainer" parent="QuitOverlay/Center/Panel/Content" unique_id=1938364669]
+layout_mode = 2
+
+[node name="QuitButton" type="Button" parent="QuitOverlay/Center/Panel/Content/Actions" unique_id=556527665]
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_neighbor_left = NodePath("../ContinueButton")
+focus_neighbor_top = NodePath("../ContinueButton")
+focus_neighbor_right = NodePath("../ContinueButton")
+focus_neighbor_bottom = NodePath("../ContinueButton")
+focus_next = NodePath("../ContinueButton")
+focus_previous = NodePath("../ContinueButton")
+mouse_default_cursor_shape = 2
+text = "종료"
+
+[node name="ContinueButton" type="Button" parent="QuitOverlay/Center/Panel/Content/Actions" unique_id=296314586]
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_neighbor_left = NodePath("../QuitButton")
+focus_neighbor_top = NodePath("../QuitButton")
+focus_neighbor_right = NodePath("../QuitButton")
+focus_neighbor_bottom = NodePath("../QuitButton")
+focus_next = NodePath("../QuitButton")
+focus_previous = NodePath("../QuitButton")
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PrimaryButton"
+text = "계속"
 
 [connection signal="pressed" from="CenterContainer/Menu/StartButton" to="." method="_on_start_button_pressed"]

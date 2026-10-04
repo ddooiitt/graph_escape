@@ -20,8 +20,8 @@
 
 ## 화면 구성과 입력
 
-- Home: 현재 두 버튼과 Stage Select 전환, 왼쪽 메뉴/오른쪽 그래프 장식, 초기 Focus를 유지한다.
-- Stage Select: Card Grid + 지도/정보 Preview + PLAY/BACK. 잠긴 Card도 정보를 볼 수 있으나 실행은 차단한다. 방향키로 Card와 PLAY/BACK을 왕복하고 Enter/Space로 확인한다.
+- Home: 현재 시작 버튼 하나와 Stage Select 전환, 왼쪽 메뉴/오른쪽 그래프 장식, 초기 Focus를 유지한다. ESC 종료 확인은 기존 Home 패널/노란 Focus를 재사용하고 종료는 빨간색, 계속하기는 Mint로 표시한다. 초기 Focus는 계속하기이며 Dialog 안에서 탐색하고 배경 입력을 차단한다. 계속하기/ESC로 닫으면 시작 버튼 Focus를 복원한다.
+- Stage Select: Card Grid + 지도/정보 Preview + PLAY/BACK. 잠긴 Card도 정보를 볼 수 있으나 실행은 차단한다. 방향키로 Card와 PLAY/BACK을 왕복하고 Enter/Space로 확인한다. ESC는 Home으로 돌아간다.
 - Gameplay: Top HUD, Right Context, EDIT Bottom Workspace를 공통 구조로 사용한다. PLAY에서는 편집 영역을 접고 이동 공간과 최소 HUD를 우선한다.
 - 수식 입력과 Graph 목록/선택/EDIT/DEL/PLAY의 구분을 유지한다. Domain은 선택 체크를 켰을 때 입력을 표시하며 기본은 OFF다.
 - **일반 EDIT 화면에서는 현재 Graph 수와 해당 Stage의 100점 허용 Graph 수를 `Graphs 현재 / 기준` 형태로 표시한다.** 예: `Graphs 0 / 2`, `Graphs 2 / 2`, `Graphs 3 / 2`.

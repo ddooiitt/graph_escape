@@ -6,7 +6,7 @@
 
 | 영역 | Repository에서 확인한 상태 | 근거 |
 | --- | --- | --- |
-| Home | 프로젝트 시작 Scene. 두 시작 버튼이 Stage Select로 연결되며 Home 전용 Theme/그래프 장식 사용 | [home.tscn](scenes/home.tscn), [home.gd](scripts/home.gd), [project.godot](project.godot) |
+| Home | 프로젝트 시작 Scene. 시작 버튼 하나가 Stage Select로 연결되며 Home 전용 Theme/그래프 장식 사용. ESC 종료 확인은 아래 2026-10-04 기록 참고 | [home.tscn](scenes/home.tscn), [home.gd](scripts/home.gd), [project.godot](project.godot) |
 | Stage Select | 13개 Card, 지도 Preview, PLAY/BACK, Locked/Available/Cleared 및 최고 기록 표시 | [stage_select.gd](scripts/stage_select.gd), [stage_select.tscn](scenes/stage_select.tscn) |
 | Progress | 총 13개, 순차 해금, Coin/Score 최고 기록, `user://stage_progress.cfg` 저장/로드 | [stage_progress.gd](scripts/stage_progress.gd) |
 | Graph Editor | 추가·수정·삭제(DEL), A/B/C 순서, 수식 입력/검증, EDIT/PLAY, Stage별 최대 Graph 수 | [graph_editor.gd](scripts/graph_editor.gd) |
@@ -297,3 +297,28 @@ Stage 5는 미분 사용/미사용, 10/11은 적분 사용/미사용, 12는 Item
 - 최종 검사에서 미해결 게임 assertion/parse 오류는 없다. 인증서 저장소 읽기 실패와 editor settings 저장 권한 환경 ERROR는 이전과 동일하게 남아 있다.
 - H 도움말 전환 시 일반 Context/Count 숨김·복원, Map 크기 유지와 UI geometry는 자동 검사했다. 실제 화면 렌더 가독성·글꼴·겹침 판단은 사용자 직접 확인이다.
 - 다음 사이클 전 남은 필수 사항은 위 Stage별 사용자 직접 플레이, Stage 2→13 진행 곡선·난이도·우회/재미 판단, 실제 창 크기/전체 화면의 UI 확인과 재현된 문제 처리다. 신규 Stage/다음 기능을 자동 진행하지 않는다. 독립 실행 Build/Export는 이번 범위의 검증으로 취급하지 않는다.
+
+## 2026-10-04 — ESC Navigation / Home 종료 확인 UI
+
+구현 및 자동 검증 완료. 변경: [home.gd](scripts/home.gd), [home.tscn](scenes/home.tscn), [stage_select.gd](scripts/stage_select.gd), 신규 [esc_navigation_validation.gd](tests/esc_navigation_validation.gd) 및 UID, 진행 문서/UI_GUIDE.
+
+- Stage Select의 ESC 오류 원인: 동기 Signal로 호출된 `change_scene_to_file()`이 현재 Scene을 트리에서 즉시 제거한 뒤, 기존 `_input()` 마지막 줄이 `get_viewport().set_input_as_handled()`를 호출해 null을 참조했다. 입력을 먼저 처리 완료하고 Scene을 전환한 뒤 return하도록 최소 수정했다. Card Enter/Space 입력도 행동 호출 전에 처리 완료한다.
+- Home ESC는 종료 확인 Overlay를 표시한다. 종료는 빨간색, 계속하기는 기존 Mint PrimaryButton을 사용하며 Home의 패널·노란 Focus 스타일을 재사용한다. 초기 Focus는 계속하기, 방향키/Tab은 두 버튼 안에서 순환한다. Enter/Space와 마우스를 지원한다.
+- Dialog가 열린 동안 시작 버튼을 disabled/FOCUS_NONE으로 설정하고 Overlay가 배경 마우스를 차단한다. 시작 Signal의 Scene 전환도 차단한다. 계속하기/ESC로 닫으면 시작 버튼과 Focus를 복원한다. ESC 반복 입력(echo)은 무시한다.
+- 기존 문서의 Home “두 시작 버튼” 설명은 현재 Scene의 시작 버튼 하나와 불일치하여 수정했다.
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless 최종 재확인:
+
+| 실행 (`godot --headless --path .` 뒤 옵션) | 결과 |
+| --- | --- |
+| `--script res://tests/esc_navigation_validation.gd` | PASS, exit 0. 1900×960/1280×720 Dialog rect, Focus 순환, ESC 열기/닫기/echo, 계속하기 Enter/Space/KP Enter/마우스, 배경 입력 차단, Home→Stage Select→ESC Home 왕복 |
+| 위 검사에 `-- --quit=enter`, `--quit=space`, `--quit=mouse` 각각 추가 | 각 exit 0. 실제 종료 버튼 처리로 별도 테스트 프로세스 종료; 종료하지 않으면 assertion 실패하는 검사 |
+| `--script res://tests/home_validation.gd` | PASS, exit 0. 기존 Signal/Focus/Theme/Stage Select 전환 |
+| `--script res://tests/post_play_fix_validation.gd -- --stage-select-focus-only` | PASS, exit 0. Card/PLAY/BACK Focus 및 Enter/Space Stage 진입 회귀 |
+| `--script res://tests/ui_validation.gd` | PASS, exit 0. 기존 Stage Select/공통 UI/Domain/EDIT/PLAY/Death/R |
+| `--editor --quit` | exit 0, parse 오류 없음 |
+| `git diff --check` | PASS |
+
+로그: `.godot/esc-final-*.log` (Git 제외). 미해결 게임 assertion/parse 오류는 없다. 기존 인증서 저장소 읽기 실패 및 editor settings 저장 권한 환경 ERROR는 남아 있다. commit/push 하지 않았다.
+
+사용자 직접 확인: 평소 창 크기/전체 화면에서 Overlay 중앙 배치·배경 명암·한글 가독성·잘림, 종료의 빨간색/계속하기의 Mint 및 노란 Focus 식별, 실제 키보드/마우스 왕복과 종료 경험. Headless rect/입력 PASS는 실제 렌더 품질 확인이 아니다.

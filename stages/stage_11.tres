@@ -1,15 +1,13 @@
-[gd_resource type="Resource" script_class="StageData" format=3]
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://dwuyj1174tx3e"]
 
-[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
 stage_title = "Stage 11 · 적분과 위험물"
 hint = "첫 발판에서 수평 위험물이 멀어질 때 중앙 Coin으로 이동하세요. 후반 발판에서는 수직 위험물의 위치를 살펴 높은 Coin과 출구로 건너가세요. 적분으로 상승 곡선을 만드는 것도 한 가지 방법입니다."
 max_graph_count = 1
-recommended_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "exp")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
 allowed_items = PackedStringArray("integrate")
 graph_x_max = 16.0
-
