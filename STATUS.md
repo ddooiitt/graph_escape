@@ -352,3 +352,9 @@ Godot 4.7.2, Windows headless 최종 결과:
 현재 Repository는 Stage Scene/Resource와 Main/Progress 기준 13개이며 Stage 14~16은 미구현이다. scripts/scenes/project.godot에서 AudioStream/BGM/SFX 재생 연결은 확인되지 않았고 기존 Kenney UI Sounds의 .ogg 6개는 존재한다. 신규 Stage 역할과 최소 Audio는 계획이며 구현 사실이 아니다. 다음 실행 대상은 Batch A 설계다.
 
 변경은 CURRENT_GOAL.md, CURRENT_PLAN.md, PLAN.md, STATUS.md, AI_WORKLOG.md 다섯 문서뿐이다. 활성 문서 8개의 로컬 링크 113개 경로 검사와 구현 근거 대조, git diff --check PASS. 미해결 문서 검사 오류 없음. Godot 실행·게임 테스트·직접 플레이·청취·Build는 이번 문서 Batch에서 수행하지 않으며 기존 검증 이력을 새 실행으로 취급하지 않는다. commit/push 하지 않는다.
+
+## 2026-10-04 — Batch A Stage 14~16 설계 완료
+
+현재 Stage 10~13 Scene/Resource와 Graph/Domain·미분/적분·중력/Inventory·MovingHazard·Player Collision을 대조해 CURRENT_PLAN에 배치 초안, 경로/대안/우회 후보와 B1~B3 물리 검증 항목을 정리했다. Stage 14는 분리 천장 연결·UP 착지(추천/최대 2/3), 15는 수집 후 변형·Hazard 순서(2/3), 16은 G 2개로 UP→DOWN 복귀 후 마지막 상승(3/4)이다. 모든 수치·추천 수·풀이 가능성은 미구현 초안이며 실제 물리 성공이나 체감 난이도 순서를 확정하지 않았다.
+
+다음 범위는 B1 — Stage 14 구현/물리 검증이다. 수정은 CURRENT_GOAL/CURRENT_PLAN 및 이 완료 기록과 AI_WORKLOG뿐이며 코드·Scene·Resource·테스트 파일은 변경하지 않았다. 로컬 문서 링크 124개·기술 내용 대조와 git diff --check PASS. 미해결 문서 오류 없음. Godot/직접 플레이는 설계 전용 Batch라 미실행이며 commit/push 하지 않는다.

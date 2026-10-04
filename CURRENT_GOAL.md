@@ -6,11 +6,11 @@
 
 기존 시스템으로 고난도 Stage 14~16을 제작하고, 필요할 때만 Stage 10~13의 난이도 연결을 소규모 보완한다. Stage 콘텐츠 확정 후 최소 Audio/BGM/SFX를 추가하고, 전체 Regression과 사용자 직접 플레이를 거쳐 최종 Polish 및 Build/Presentation 준비로 진입한다.
 
-현재 Repository는 Stage 1~13까지 구현되어 있다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 이번 문서 전환 Batch에서는 게임 코드·Scene·Resource를 수정하지 않으며 신규 Stage/Audio 구현은 미착수다.
+현재 Repository는 Stage 1~13까지 구현되어 있다. 신규 Stage는 우선 **14~16 세 개로 제한**한다. 2026-10-04 Batch A에서 배치·경로 설계를 문서로 정리했다. 게임 코드·Scene·Resource 변경은 없으며 신규 Stage/Audio 구현은 미착수다. 구체안과 미검증 항목은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 B1~B3 구현 기준을 따른다.
 
 ## Stage 역할과 난이도
 
-기준점은 현재 [Stage 13 데이터](stages/stage_13.tres)와 [Scene](stages/stage_13.tscn)의 음수 X, Domain, 미분/적분/중력 Item, 천장 이동 및 Hazard 조합이다. 아래는 설계 방향이며 배치·수치·풀이 가능성은 설계와 실제 물리 검증에서 확정한다.
+기준점은 현재 [Stage 13 데이터](stages/stage_13.tres)와 [Scene](stages/stage_13.tscn)의 음수 X, Domain, 미분/적분/중력 Item, 천장 이동 및 Hazard 조합이다. 아래는 설계 방향이며 배치·수치 초안은 Batch A에서 정리했고 풀이 가능성과 최종 수치는 B1~B3 실제 물리 검증에서 확정한다.
 
 | Stage | 역할 | 난이도 증가 방향 |
 | --- | --- | --- |

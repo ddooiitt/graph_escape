@@ -145,6 +145,17 @@
 - Human Verification: 새 Stage 난이도·Collision 감각, 기존 미확인 UI/플레이 및 Audio 청취는 후속 Batch에서 확인. 신규 Stage/Audio는 미구현.
 - Notes: 다음은 Batch A 설계이며 자동 진행하지 않음. 기존 검증 이력 보존. commit/push 없음. 상세 기준은 [CURRENT_GOAL.md](CURRENT_GOAL.md), [CURRENT_PLAN.md](CURRENT_PLAN.md), [STATUS.md](STATUS.md).
 
+## 2026-10-04 — Batch A Stage 14~16 설계
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 현재 후반 Stage/Physics/Graph/Item 구현 대조, 배치·경로·대안·검증 설계.
+- Scope: CURRENT 문서 설계 반영 및 STATUS/AI_WORKLOG 최소 기록. 별도 설계 문서나 게임 코드/Scene/Resource/테스트 변경 없음.
+- Main Changes: 14 분리 천장·UP 착지, 15 수집 후 변형·Hazard 순서, 16 UP→DOWN 복귀·최종 상승. 좌표/Bounds/Ground/Coin/Exit/Item/Hazard/Domain·추천/최대 Graph 수와 쉬운 Clear/전체 Coin/우회 후보 구체화.
+- Validation: 로컬 문서 링크 124개·기술 내용 대조 및 git diff --check PASS. Godot·실제 물리 경로는 미실행이며 B1~B3에서 검증.
+- Human Verification: 모든 신규 배치·추천 수·풀이·난이도는 초안. 체감 난이도/착지·점프·위험물 여유는 구현 후 직접 확인.
+- Notes: 특정 정답 수식·신규 함수/Item/Physics 없음. G 2개는 기존 Item 수량 재사용. 다음 B1을 자동 진행하지 않고 commit/push 없음. 상세는 [CURRENT_PLAN.md](CURRENT_PLAN.md).
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.
