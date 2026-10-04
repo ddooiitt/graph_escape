@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_7.tres" id="Data"]
@@ -7,6 +7,9 @@
 
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="TransitionShape"]
+size = Vector2(120, 30)
 
 [node name="Stage7" type="Node2D"]
 script = ExtResource("Stage")
@@ -19,7 +22,7 @@ shape = SubResource("GroundShape")
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="GoalGround" type="StaticBody2D" parent="."]
-position = Vector2(1180, 510)
+position = Vector2(1180, 580)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround"]
 shape = SubResource("GroundShape")
 [node name="Polygon2D" type="Polygon2D" parent="GoalGround"]
@@ -27,16 +30,24 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(200, 375)
+position = Vector2(210, 390)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(360, 545)
+position = Vector2(370, 550)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(520, 375)
+position = Vector2(570, 360)
 [node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(680, 545)
+position = Vector2(870, 550)
 [node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(840, 375)
+position = Vector2(1070, 360)
 [node name="Coin6" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(1000, 545)
+position = Vector2(1160, 535)
 [node name="Exit" parent="." instance=ExtResource("Exit")]
-position = Vector2(1150, 460)
+position = Vector2(1240, 530)
+
+[node name="TransitionGround" type="StaticBody2D" parent="."]
+position = Vector2(620, 495)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TransitionGround"]
+shape = SubResource("TransitionShape")
+[node name="Polygon2D" type="Polygon2D" parent="TransitionGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-60, -15, 60, -15, 60, 15, -60, 15)

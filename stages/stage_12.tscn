@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_12.tres" id="Data"]
@@ -10,6 +10,9 @@
 
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="RouteShelfShape"]
+size = Vector2(410, 30)
 
 [node name="Stage12" type="Node2D"]
 script = ExtResource("Stage")
@@ -30,13 +33,13 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(300, 510)
+position = Vector2(300, 535)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(510, 390)
+position = Vector2(480, 385)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(720, 500)
+position = Vector2(570, 535)
 [node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(930, 315)
+position = Vector2(900, 210)
 [node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
 position = Vector2(205, 530)
 [node name="IntegrationItem" parent="." instance=ExtResource("Item")]
@@ -44,15 +47,24 @@ position = Vector2(265, 530)
 item_id = &"integrate"
 display_text = "∫"
 [node name="StaticHazard" parent="." instance=ExtResource("Hazard")]
-position = Vector2(650, 555)
+position = Vector2(800, 450)
+scale = Vector2(0.5, 1)
 [node name="MovingHazardH" parent="." instance=ExtResource("Moving")]
-position = Vector2(430, 440)
+position = Vector2(430, 535)
 travel_distance = 220.0
 move_speed = 75.0
 [node name="MovingHazardV" parent="." instance=ExtResource("Moving")]
-position = Vector2(860, 250)
+position = Vector2(950, 250)
 movement_axis = 1
 travel_distance = 210.0
 move_speed = 60.0
 [node name="Exit" parent="." instance=ExtResource("Exit")]
 position = Vector2(1150, 280)
+
+[node name="RouteShelf" type="StaticBody2D" parent="."]
+position = Vector2(445, 425)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RouteShelf"]
+shape = SubResource("RouteShelfShape")
+[node name="Polygon2D" type="Polygon2D" parent="RouteShelf"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-205, -15, 205, -15, 205, 15, -205, 15)

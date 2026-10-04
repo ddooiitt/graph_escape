@@ -8,6 +8,9 @@
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
 
+[sub_resource type="RectangleShape2D" id="RouteShelfShape"]
+size = Vector2(700, 30)
+
 [node name="Stage3" type="Node2D" unique_id=343484194]
 script = ExtResource("Stage")
 data = ExtResource("Data")
@@ -53,4 +56,14 @@ position = Vector2(600, 385)
 position = Vector2(900, 385)
 
 [node name="Exit" parent="." unique_id=2143540319 instance=ExtResource("Exit")]
-position = Vector2(1080, 385)
+position = Vector2(1150, 335)
+
+[node name="RouteShelf" type="StaticBody2D" parent="."]
+position = Vector2(600, 425)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RouteShelf"]
+shape = SubResource("RouteShelfShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="RouteShelf"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-350, -15, 350, -15, 350, 15, -350, 15)

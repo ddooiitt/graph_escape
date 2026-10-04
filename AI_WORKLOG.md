@@ -46,6 +46,72 @@
 - Human Verification: 플레이와 실제 UI 렌더는 수행하지 않음. 구체적 목록은 [STATUS.md](STATUS.md).
 - Notes: 인증서 읽기 및 editor settings 저장 권한 ERROR는 게임 assertion/parse 결과와 별도 기록. commit/push 하지 않음. 과거 모델명을 추측하지 않음. Batch 추천은 사용자 역할 기준과 OpenAI 공식 모델 선택 안내를 참고한 권고임.
 
+## 2026-10-01 — Stage 3 / 8 / 10 배치 조정과 물리 경로 검증
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 모델 식별자는 미기록)
+- Role: 직전 Stage Audit 기반 배치 설계, Scene/Resource 최소 수정, 실제 입력 경로 및 기존 회귀 검증.
+- Scope: Stage 3/8/10 Scene·Resource 6개, `tests/stage_layout_validation.gd`, 진행 문서. Stage 1 및 다른 Stage 배치, Physics/Graph Collision/Item/Domain/UI 구현은 변경하지 않음.
+- Main Changes: Stage 3 위·아래 경로 분리 선반, Stage 8 낮은/높은 수집 구간과 Hazard 목적 재배치·추천 Graph 2개, Stage 10 낮은 통로 후 상승·선택적 적분 경로.
+- Validation: Godot 4.7.2 실제 이동·점프·Coin/Exit 접촉으로 3/8 전체 수집 Clear, 10 적분 사용/미사용 전체 수집 Clear. 2 Graph 정상 점수·3 Graph 감점 확인. UI validation, current fix phase 6, editor parse, git diff --check PASS. 실제 진행도는 기존 테스트 save fixture로 격리. [STATUS.md](STATUS.md)에 풀이·제한 기록.
+- Human Verification: 실제 화면, 경로 이해도, 점프 여유·체감 난이도는 직접 확인 필요.
+- Notes: 검증 준비 오류 1회와 배치/관찰 조정 2회 후 최종 PASS. 기존 인증서/editor settings 권한 ERROR는 남음. commit/push 하지 않음.
+
+## 2026-10-01 — Stage 6 / 12 두 경로 배치 조정
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 지정 Stage 배치 수정, 물리 경로/우회 샘플/기존 회귀 검증.
+- Scope: Stage 6/12 Scene·Resource 4개, 신규 `tests/stage_pair_layout_validation.gd`, 진행 문서. 다른 Stage 및 공통 시스템 변경 없음.
+- Main Changes: 낮은 수집 경로와 높은 이동 경로를 선반으로 분리, 합류 Static Hazard. Stage 12 기존 Item/Hazard 보존·재배치, 추천 Graph 2개.
+- Validation: Stage 6 두 Graph·Coin 4/4·실제 Clear·100점 확인. Stage 12 세 모드의 Item 준비/아래층 통과 확인, 상층 진입 전 착지 assertion 실패로 전체 경로 미확인. 신규 테스트 최종 FAIL(exit 1), 2회 수정/재검증 후 중단. 우회 샘플 최대 2/4 이하, 점수 계산 2개=100/3개=90. UI/current-fix phase 6/item-resume 기존 회귀 PASS. 상세 재현과 남은 범위는 [STATUS.md](STATUS.md).
+- Human Verification: Stage 6 합류 점프 여유, Stage 12 착지·상층/높은 Coin/Exit와 Item 이점 확인 필요.
+- Notes: 완료 범위를 축소하지 않으며 Stage 12는 미완료로 유지. 기존 사용자 변경 보존. commit/push 없음.
+
+## 2026-10-01 — Stage 12 남은 물리 경로 검증 완료
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 사용자의 계속 작업 요청에 따른 미완료 검증 재개.
+- Scope: `tests/stage_pair_layout_validation.gd`와 진행 문서. 게임 배치 및 공통 코드 추가 변경 없음.
+- Main Changes: 아래층 통과 후 실제 착지 대기, Hazard가 멀어지는 동안 낮은 Coin을 먼저 수집하고 점프하는 검증 입력 순서 보완.
+- Validation: 재개 후 2회 검증. 최종 `STAGE PAIR VALIDATION PASSED`, exit 0. Stage 6 및 Stage 12 미사용/미분/적분 세 모드 모두 두 Graph·Coin 4/4·실제 Clear·100점·Death/Reset 없음. 우회 샘플 최대 2/4 이하, 추천 2개 및 3개부터 감점 확인. 이전 UI/current-fix phase 6/item-resume 회귀 PASS 로그 대조. git diff --check PASS. [STATUS.md](STATUS.md)에 최종 결과 반영.
+- Human Verification: 선반 진입, Hazard 점프·대기 여유, Item 사용 편의와 난이도는 직접 확인 필요.
+- Notes: 이전 실패는 검증 입력 순서 문제로 해소. 특정 수식/Item 강제 없음. commit/push 없음.
+
+## 2026-10-04 — Stage 4 / 7 완만한 경로와 전환 배치
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 모델 식별자는 미기록)
+- Role: 배치 최소 조정, 실제 물리 경로·우회 샘플 검증, 기존 회귀 실행.
+- Scope: Stage 4/7 Scene·Resource 4개, `tests/stage_curve_layout_validation.gd`, 진행 문서. 다른 Stage와 공통 시스템의 기존 변경은 보존.
+- Main Changes: Stage 4 중앙 Coin 하강과 양쪽 높은 Coin 배치, 한 Graph 유지. Stage 7 두 낮은 수집 구간·중앙 착지 발판·후반 Coin/Exit 분리, 추천 Graph 2개.
+- Validation: Godot 4.7.2에서 Stage 4 한 Graph Coin 5/5, Stage 7 두 Graph Coin 6/6, 실제 이동·점프·접촉 Clear·100점·Death/Reset 없음. Segment 경사 모두 45도 미만, 상수+점프 우회 샘플은 전체 수집 실패. UI validation/current-fix phase 6/editor parse/git diff --check PASS. 실제 save는 기존 fixture로 격리. 상세 근거와 제한은 [STATUS.md](STATUS.md).
+- Human Verification: Stage 4 양쪽 높은 Coin 점프와 Exit 복귀, Stage 7 시작 진입·중앙 발판 착지·Graph 끝점 연결과 높은 Coin 점프 여유.
+- Notes: 초기 검증 후 2회 보완으로 발판 진입 점프와 EDIT Domain 끝점 위치를 조정한 테스트가 통과. 특정 함수 강제나 공통 Physics 변경 없음. 인증서/editor settings 환경 ERROR는 별도 기록. commit/push 없음.
+
+## 2026-10-04 — Stage 2 / 5 / 11 MINOR 및 EDIT Graph Count
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 지정 Stage 배치 조정, 기존 UI Label 재사용, 실제 물리·UI 회귀 검증.
+- Scope: Stage 2/5/11 Scene·Resource, `scripts/stage_13_ui.gd`, `tests/stage_minor_layout_validation.gd`, UI_GUIDE/진행 문서. 다른 Stage와 사용자 기존 변경은 보존.
+- Main Changes: Stage 2 Coin 2개를 경사 위 점프 위치로 이동. Stage 5/11 위험물은 유지하고 대기 발판·Coin 경로 조정. EDIT Graph 수/추천 수를 Mint/Yellow로 표시하고 H 도움말에서 숨김. 점수·추천 수·최대 Graph 수 계산은 그대로 유지.
+- Validation: Stage 2 4/4, Stage 5 미분 사용/미사용 5/5, Stage 11 적분 사용/미사용 3/3, 모두 실제 입력·접촉 Clear·100점·Death/Reset 없음. Graph 추가/삭제 즉시 갱신·기준 초과 색 전환·H 키·Stage 기준 변경·1280/1900 폭 확인. UI/current-fix phase 6/item-resume/editor parse/diff --check PASS. [STATUS.md](STATUS.md)에 근거 기록.
+- Human Verification: Stage 2 높은 Coin 점프, Stage 5/11 위험물 대기·출발 여유, EDIT 표시 가독성·H 도움말 겹침.
+- Notes: 초기 검증 후 테스트의 미분 호출을 실제 보유함/Apply 흐름으로 2회 보완해 최종 PASS. 초기 Nil 오류가 남긴 Scene으로 후속 검사가 오염됐으며 최종 실행에서는 해소됨. 게임 Physics 변경 없음. 실제 진행도는 fixture로 격리. commit/push 없음.
+
+## 2026-10-04 — Stage 1~13 최종 자동 Regression / Play Validation
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 현재 Repository 기준 실제 물리 경로와 기존 주요 테스트 전 범위 재실행, 증거/제한 정리.
+- Scope: `tests/fix_validation.gd`, 새 `tests/final_stage_reachability_validation.gd`, 진행 문서. 게임 코드·Stage Scene·Resource 추가 변경 없음.
+- Main Changes: EDIT Graph Count 추가로 늘어난 행 높이를 기존 compact UI 검사에 반영. Stage 1/9/13 전체 Coin·Clear 경로 및 전 Stage 추천 수/점수 검사를 추가.
+- Validation: 최근 Stage 경로 테스트 4개, 1/9/13 실제 물리/Domain/중력 경로, UI validation, current-fix phase 10, post-play 전체 + graph-index/legacy, fix validation, home, world-visual phase 8, wedged-jump, editor parse, diff --check 모두 최종 PASS. Stage 1~13 전부 전체 Coin·실제 Clear·100점 경로 존재. [STATUS.md](STATUS.md)에 검사별 범위 기록.
+- Human Verification: 전 Stage 체감 난이도·진행 곡선·점프/위험물 여유·화면 가독성은 사용자 직접 확인으로 분리.
+- Notes: 기존 높이 검사 실패는 새 승인 UI 행에 맞춘 1회 보완으로 통과. Stage 13 테스트의 시작 Ground와 Graph 중첩은 EDIT Domain으로 경로를 분리한 1회 보완으로 통과. 게임 오류로 확정하지 않았고 배치를 재설계하지 않음. 기존 환경 인증서/editor settings ERROR는 남음. 실제 진행도는 저장 fixture로 보호. commit/push 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.

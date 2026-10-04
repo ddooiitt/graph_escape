@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_8.tres" id="Data"]
@@ -8,6 +8,9 @@
 
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="LowPassageShape"]
+size = Vector2(280, 30)
 
 [node name="Stage8" type="Node2D"]
 script = ExtResource("Stage")
@@ -28,14 +31,26 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(300, 515)
+position = Vector2(300, 535)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(600, 465)
+position = Vector2(460, 535)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(900, 415)
+position = Vector2(800, 300)
+[node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(980, 300)
 [node name="Hazard1" parent="." instance=ExtResource("Hazard")]
-position = Vector2(430, 565)
+position = Vector2(680, 485)
+scale = Vector2(0.6, 1)
 [node name="Hazard2" parent="." instance=ExtResource("Hazard")]
-position = Vector2(770, 515)
+position = Vector2(900, 270)
+scale = Vector2(1.2, 1)
 [node name="Exit" parent="." instance=ExtResource("Exit")]
 position = Vector2(1150, 380)
+
+[node name="LowPassageRoof" type="StaticBody2D" parent="."]
+position = Vector2(380, 485)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LowPassageRoof"]
+shape = SubResource("LowPassageShape")
+[node name="Polygon2D" type="Polygon2D" parent="LowPassageRoof"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-140, -15, 140, -15, 140, 15, -140, 15)

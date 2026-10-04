@@ -5,8 +5,9 @@
 [resource]
 script = ExtResource("1")
 stage_title = "Stage 4 · 이차함수"
-hint = "완만한 곡선을 만들어 낮은 곳의 코인과 높은 출구를 연결하세요."
+hint = "양쪽의 높은 Coin과 중앙의 낮은 Coin을 살펴보세요. 한 Graph로 중앙까지 내려갔다가 출구 높이로 돌아올 수 있는 완만한 경로를 설계하세요."
 max_graph_count = 1
+recommended_graph_count = 1
 allowed_functions = PackedStringArray()
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
 allowed_items = PackedStringArray()

@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bkxh7c18xo1jb"]
 
 [ext_resource type="Script" uid="uid://lhj20ph0vqqm" path="res://scripts/stage_select.gd" id="1_stage_select"]
-[ext_resource type="Theme" path="res://themes/prototype_ui_theme.tres" id="2_theme"]
+[ext_resource type="Theme" uid="uid://bacccqq2h87fi" path="res://themes/prototype_ui_theme.tres" id="2_theme"]
 [ext_resource type="FontFile" uid="uid://4biavdelbjiy" path="res://assets/ui/kenney_ui/Font/Kenney Future.ttf" id="3_title"]
 
 [node name="StageSelect" type="Control" unique_id=1232094093]

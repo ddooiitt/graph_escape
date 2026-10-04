@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_11.tres" id="Data"]
@@ -9,6 +9,12 @@
 
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="EarlyWaitShape"]
+size = Vector2(100, 20)
+
+[sub_resource type="RectangleShape2D" id="LateWaitShape"]
+size = Vector2(80, 20)
 
 [node name="Stage11" type="Node2D"]
 script = ExtResource("Stage")
@@ -29,11 +35,11 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(340, 505)
+position = Vector2(390, 505)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(560, 445)
+position = Vector2(550, 445)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(800, 345)
+position = Vector2(820, 320)
 [node name="IntegrationItem" parent="." instance=ExtResource("Item")]
 position = Vector2(220, 530)
 item_id = &"integrate"
@@ -49,3 +55,19 @@ travel_distance = 180.0
 move_speed = 55.0
 [node name="Exit" parent="." instance=ExtResource("Exit")]
 position = Vector2(950, 300)
+
+[node name="EarlyWaitGround" type="StaticBody2D" parent="."]
+position = Vector2(390, 545)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="EarlyWaitGround"]
+shape = SubResource("EarlyWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="EarlyWaitGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-50, -10, 50, -10, 50, 10, -50, 10)
+
+[node name="LateWaitGround" type="StaticBody2D" parent="."]
+position = Vector2(680, 440)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LateWaitGround"]
+shape = SubResource("LateWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="LateWaitGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-40, -10, 40, -10, 40, 10, -40, 10)

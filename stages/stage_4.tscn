@@ -35,19 +35,19 @@ polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 [node name="Coins" type="Node2D" parent="." unique_id=61450409]
 
 [node name="Coin1" parent="Coins" unique_id=1729382219 instance=ExtResource("Coin")]
-position = Vector2(320, 500)
+position = Vector2(260, 420)
 
 [node name="Coin2" parent="Coins" unique_id=356964651 instance=ExtResource("Coin")]
-position = Vector2(520, 532)
+position = Vector2(500, 615)
 
 [node name="Coin3" parent="Coins" unique_id=1701551857 instance=ExtResource("Coin")]
-position = Vector2(620, 536)
+position = Vector2(620, 630)
 
 [node name="Coin4" parent="Coins" unique_id=982065156 instance=ExtResource("Coin")]
-position = Vector2(720, 532)
+position = Vector2(740, 615)
 
 [node name="Coin5" parent="Coins" unique_id=1865662780 instance=ExtResource("Coin")]
-position = Vector2(920, 500)
+position = Vector2(980, 420)
 
 [node name="Exit" parent="." unique_id=1975470713 instance=ExtResource("Exit")]
 position = Vector2(1150, 430)

@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 stage_title = "Stage 5 · 위험물과 미분"
-hint = "0.05x^2로 시작해 보라색 d/dx를 획득하세요. 보유함에서 Graph A에 미분을 사용하면 이동하기 좋은 그래프로 변합니다. 위험물을 피해 출구까지 이동하세요."
+hint = "보라색 d/dx로 Graph를 이동하기 좋은 경사로 바꿀 수 있습니다. 위험물 앞 발판에서 이동 방향을 관찰하고, 높은 Coin을 수집한 뒤 마지막 발판에서 출구로 건너가세요."
 max_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")

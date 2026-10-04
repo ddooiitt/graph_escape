@@ -7,6 +7,7 @@
 - Dark Navy 배경/패널, near-white 본문, 청회색 보조 설명, Mint 주요 행동/강조를 유지한다. Graph·Player·Coin이 배경보다 명확히 읽혀야 한다.
 - 공통 기준색: Mint `#73E0CC`, Text `#E8F2F5`, Muted `#8FA8BD`, Coin Yellow `#EDC76B`. 실제 값은 [stage_13_ui.gd](scripts/stage_13_ui.gd)와 [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd)를 따른다.
 - Focus는 화면별 현행 스타일을 보존한다. **Clear/Pause는 민트 2px 외곽선**, Home과 공통 Theme의 기본 Focus는 노란 계열이다. 모든 화면이 Mint Focus라고 가정하지 않는다.
+- Graph 수 등 **정상/권장 범위 상태는 기존 UI와 어울리는 초록·Mint 계열**, 점수 기준을 초과한 경고 상태는 Coin Yellow 계열을 사용한다. 위험/경고 의미가 아닌 상태에 불필요하게 빨간색을 사용하지 않는다.
 - 얇은 테두리·둥근 모서리·낮은 대비 격자를 사용한다. 과한 glow/장식을 추가하지 않는다.
 - [home_theme.tres](themes/home_theme.tres)는 Home 전용, [prototype_ui_theme.tres](themes/prototype_ui_theme.tres)는 Stage Select 및 Gameplay 스타일 기반이다. [ui_theme.tres](ui_theme.tres)도 기존 코드에서 사용하므로 임의 삭제/통합하지 않는다.
 - Kenney Future는 영문 타이틀에 사용하고 한글 본문은 기존 fallback을 유지한다. 실제 표시와 글꼴은 OS별 직접 확인이 필요하다.
@@ -23,6 +24,13 @@
 - Stage Select: Card Grid + 지도/정보 Preview + PLAY/BACK. 잠긴 Card도 정보를 볼 수 있으나 실행은 차단한다. 방향키로 Card와 PLAY/BACK을 왕복하고 Enter/Space로 확인한다.
 - Gameplay: Top HUD, Right Context, EDIT Bottom Workspace를 공통 구조로 사용한다. PLAY에서는 편집 영역을 접고 이동 공간과 최소 HUD를 우선한다.
 - 수식 입력과 Graph 목록/선택/EDIT/DEL/PLAY의 구분을 유지한다. Domain은 선택 체크를 켰을 때 입력을 표시하며 기본은 OFF다.
+- **일반 EDIT 화면에서는 현재 Graph 수와 해당 Stage의 100점 허용 Graph 수를 `Graphs 현재 / 기준` 형태로 표시한다.** 예: `Graphs 0 / 2`, `Graphs 2 / 2`, `Graphs 3 / 2`.
+- Graph 수 표시는 기존 점수 시스템의 `recommended_graph_count` 등 실제 100점 기준 데이터를 재사용하고, UI만을 위한 별도 기준값을 중복 생성하지 않는다.
+- 현재 구현은 일반 EDIT의 우측 정보 영역에서 `recommended_graph_count`를 재사용한다. 이는 전체 Coin 수집 시 효율 만점 기준이며, 추가 가능한 최대 Graph 수와는 별개다.
+- 현재 Graph 수가 100점 허용 수 이하이면 초록·Mint 계열을 유지하고, 초과하면 Coin Yellow 계열로 변경해 감점 가능성을 즉시 알린다.
+- Graph 추가·삭제·Stage 변경 시 Graph 수 표시는 즉시 갱신한다.
+- H 함수 도움말 Overlay가 열려 있는 동안 Graph 수 표시가 도움말을 가리거나 시선을 분산시키지 않도록 숨기거나 적절히 비활성화한다. Overlay를 닫으면 일반 EDIT 표시로 복원한다.
+- Graph 수 표시는 **Graph 개수 제한을 의미하지 않는다.** 기준을 넘어도 Graph 추가는 가능하며, 높은 점수 기준을 알려주는 정보 UI로만 사용한다.
 - 미분·적분은 Bottom Item Workspace에서 대상을 선택하고 Map에서 Preview를 확인한다. 적분 C와 Apply/Cancel이 분명해야 한다. 중력 선택은 Map 영역 Overlay를 사용한다.
 - Clear: 결과 Card와 Retry/Next/Stage Select, 초기 Retry Focus. 마지막 Stage에서는 Next를 제외한 탐색 순서를 구성한다.
 - Pause: Resume/Restart/Stage Select, 초기 Resume Focus. ESC 재개와 방향키 순환을 유지한다.

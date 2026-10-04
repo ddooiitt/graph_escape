@@ -290,9 +290,13 @@ func update(editor: Node) -> void:
 	box.add_theme_constant_override("separation", 12)
 	var controls: Label = editor.get("context_status_label") as Label
 	controls.add_theme_font_size_override("font_size", 16)
-	controls.add_theme_color_override("font_color", MUTED)
-	controls.text = "R  EDIT" if playing else ""
-	controls.visible = playing
+	var graph_count: int = (editor.get("graphs") as Array).size()
+	var full_score_count: int = maxi(1, data.recommended_graph_count)
+	controls.add_theme_color_override("font_color", MUTED if playing else (
+		PRIMARY if graph_count <= full_score_count else Color("#edc76b")))
+	controls.text = "R  EDIT" if playing else "Graphs %d / %d" % [graph_count, full_score_count]
+	controls.tooltip_text = "" if playing else "전체 Coin 수집 시 Graph 효율 만점 기준입니다. 추가 가능 최대 수: %d" % data.max_graph_count
+	controls.visible = true
 	(editor.get("add_button") as Button).text = "ADD GRAPH [G]"
 	(editor.get("context_edit_button") as Button).text = "EDIT [E]"
 	var actions: Control = (editor.get("context_edit_button") as Control).get_parent()

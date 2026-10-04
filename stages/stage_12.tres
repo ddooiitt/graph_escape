@@ -1,15 +1,13 @@
-[gd_resource type="Resource" script_class="StageData" format=3]
+[gd_resource type="Resource" script_class="StageData" format=3 uid="uid://o66scmd0pb8v"]
 
-[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+[ext_resource type="Script" uid="uid://bs14nk000qb6j" path="res://scripts/stage_data.gd" id="1"]
 
 [resource]
 script = ExtResource("1")
 stage_title = "Stage 12 · 최종 혼합 퍼즐"
-hint = "FINAL · 코인과 이동 위험물을 함께 고려해 Graph를 설계하세요. 필요한 Graph에만 Domain과 미분/적분을 활용할 수 있습니다."
-max_graph_count = 3
-recommended_graph_count = 3
+hint = "선반 아래 수집 경로와 높은 출구 경로를 연결하세요. 움직이는 위험물 앞에서 점프하거나 기다릴 공간을 남겨 보세요. 필요한 Graph만 미분/적분으로 바꾸거나 Domain으로 길이를 조절할 수 있습니다."
+recommended_graph_count = 2
 allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "%", "^")
 allowed_items = PackedStringArray("differentiate", "integrate")
 domain_unlocked = true
-

@@ -202,7 +202,12 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	var map_host: ColorRect = main.get_node("MapHost") as ColorRect
 	if map_host.position != Vector2(0.0, 80.0) or map_host.size != Vector2(1560.0, 740.0):
 		failures.append("Stage 13 EDIT map layout does not match the reserved workspace")
-	if right_context.offset_top != 88.0 or right_context.size.y > 200.0:
+	# EDIT now includes the approved Graph Count row in the existing context.
+	var count_label: Label = editor.get("context_status_label") as Label
+	var count_row_height: float = count_label.get_combined_minimum_size().y + 12.0
+	if count_label.text != "Graphs 0 / 2" or not count_label.is_visible_in_tree():
+		failures.append("Stage 13 EDIT Graph Count is missing")
+	if right_context.offset_top != 88.0 or right_context.size.y > 200.0 + count_row_height:
 		failures.append("Stage 13 empty Right Context is not compact")
 	var top_stage_label: Label = editor.get("top_stage_label") as Label
 	var coin_summary: Label = editor.get("coin_hud_label") as Label

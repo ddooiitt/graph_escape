@@ -11,6 +11,12 @@
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
 
+[sub_resource type="RectangleShape2D" id="PatrolWaitShape"]
+size = Vector2(80, 20)
+
+[sub_resource type="RectangleShape2D" id="VerticalWaitShape"]
+size = Vector2(90, 20)
+
 [node name="Stage5" type="Node2D" unique_id=306598321]
 script = ExtResource("Stage")
 data = ExtResource("Data")
@@ -41,13 +47,13 @@ polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 position = Vector2(300, 517)
 
 [node name="Coin2" parent="Coins" unique_id=1400375505 instance=ExtResource("Coin")]
-position = Vector2(460, 501)
+position = Vector2(450, 505)
 
 [node name="Coin3" parent="Coins" unique_id=1201674976 instance=ExtResource("Coin")]
-position = Vector2(680, 479)
+position = Vector2(690, 480)
 
 [node name="Coin4" parent="Coins" unique_id=387881828 instance=ExtResource("Coin")]
-position = Vector2(880, 459)
+position = Vector2(880, 390)
 
 [node name="Coin5" parent="Coins" unique_id=102564923 instance=ExtResource("Coin")]
 position = Vector2(1060, 441)
@@ -70,3 +76,19 @@ move_speed = 60.0
 
 [node name="MathItem1" parent="." unique_id=1951953801 instance=ExtResource("Item")]
 position = Vector2(240, 525)
+
+[node name="PatrolWaitGround" type="StaticBody2D" parent="."]
+position = Vector2(690, 513)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="PatrolWaitGround"]
+shape = SubResource("PatrolWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="PatrolWaitGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-40, -10, 40, -10, 40, 10, -40, 10)
+
+[node name="VerticalWaitGround" type="StaticBody2D" parent="."]
+position = Vector2(955, 440)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="VerticalWaitGround"]
+shape = SubResource("VerticalWaitShape")
+[node name="Polygon2D" type="Polygon2D" parent="VerticalWaitGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-45, -10, 45, -10, 45, 10, -45, 10)

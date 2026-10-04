@@ -38,13 +38,13 @@ polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 position = Vector2(320, 486)
 
 [node name="Coin2" parent="Coins" unique_id=482685470 instance=ExtResource("Coin")]
-position = Vector2(520, 436)
+position = Vector2(520, 365)
 
 [node name="Coin3" parent="Coins" unique_id=304851197 instance=ExtResource("Coin")]
 position = Vector2(720, 386)
 
 [node name="Coin4" parent="Coins" unique_id=1626845969 instance=ExtResource("Coin")]
-position = Vector2(920, 336)
+position = Vector2(920, 265)
 
 [node name="Exit" parent="." unique_id=1426145742 instance=ExtResource("Exit")]
 position = Vector2(1150, 280)

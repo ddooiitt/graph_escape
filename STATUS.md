@@ -110,3 +110,190 @@ Stage 8/10/11/12의 전략 안내 변경은 `4384be4`의 `.tres` 변경 및 현�
 5. Clear 후 해금·최고 기록과 재실행 후 저장 유지, Stage 13 이후 Next가 없는 흐름.
 
 다음 작업 제안 및 Candidate는 [CURRENT_PLAN.md](CURRENT_PLAN.md)에서만 관리한다. 과거 문서와의 차이 및 흡수 내역은 [Archive 분류표](docs/archive/README.md)를 참고한다.
+
+## 2026-10-01 — Stage 3 / 8 / 10 배치 조정
+
+이 절은 위의 초기 상태보다 최신이다. Stage 1 및 다른 Stage의 Scene/Resource, Player Physics, Graph Collision, Item/Domain/UI 구현과 점수 계산 코드는 변경하지 않았다.
+
+- 직전 Batch A는 사용자 지정으로 Stage 2~13만 분석했다. KEEP: 9/13, MINOR: 2/4/5/7/11, REWORK: 3/6/8/10/12. 이는 배치·코드 기반 판단이며 전체 Stage 실플레이 완료 선언이 아니다. Stage 1은 분석하지 않았다.
+- Stage 3: X=250~950, Y=410~440의 Ground 선반으로 아래 Coin과 위 Coin 경로를 분리. 오른쪽에서 상승한 뒤 위층 Coin을 회수하는 구조. Exit은 (1150,335), 추천 Graph 2개 유지.
+- Stage 8: 초반 낮은 통로 Coin 2개와 후반 높은 Coin 2개로 재배치. 첫 Static Hazard는 통로 밖 상승 경로의 점프를 요구하고, 두 번째는 높은 경로 위쪽 공간을 제한한다. 추천 Graph 3→2, 최대 3 유지.
+- Stage 10: 낮은 통로 Coin 2개, 후반 상승 Coin 2개. 적분 Item을 통로 밖 (430,530)으로 이동해 먼저 낮은 경로를 통과한 뒤 변형을 선택할 수 있게 함. 도착 Ground/Exit 높이 조정. 최대·추천 Graph 1개 유지.
+- 세 Stage의 hint는 공간 관찰과 경로 선택 안내로 변경했고 특정 정답 함수나 함수 제한을 추가하지 않았다.
+
+### 이번 검증
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless:
+
+| 검사 | 결과 |
+| --- | --- |
+| `--fixed-fps 60 --script res://tests/stage_layout_validation.gd` | PASS, exit 0. Stage 3/8/10 로딩, 실제 CharacterBody2D 입력·점프·Graph Collision·Coin/Exit 접촉으로 전체 수집과 Clear |
+| Stage 3 물리 경로 | Graph 2개, Coin 6/6, Death/Reset 없이 Clear, 100점 |
+| Stage 8 물리 경로 | Graph 2개, Coin 4/4, Death/Reset 없이 Clear, 100점 |
+| Stage 10 적분 사용 경로 | 실제 Item 접촉 획득, C Preview/Apply·소비·재개, Coin 4/4, Death/Reset 없이 Clear, 100점 |
+| Stage 10 적분 미사용 경로 | 처음부터 곡선 설계, Coin 4/4, Death/Reset 없이 Clear, 100점 |
+| Stage 3/8 점수 | 2 Graph=100점, 3 Graph=90점(전체 Coin 기준), 기존 계산식 유지 |
+| `--script res://tests/ui_validation.gd` | `UI VALIDATION PASSED`, exit 0. 기존 Domain/EDIT/PLAY/Death/R 및 공통 UI 회귀 |
+| `--script res://tests/current_fix_validation.gd -- --phase=6` | `CURRENT FIX VALIDATION PASSED: FIX-6`, exit 0. 기존 좌표·Item·변형 Workspace 회귀 |
+| `--editor --quit` | exit 0, parse 오류 없음 |
+| `git diff --check` | PASS |
+
+검증용 풀이 예시(정답 강제 아님): Stage 3은 `0`과 `0.65*(x-14.6)`, Stage 8은 `0`과 `0.5*(x-8)`. Stage 10은 `0.08x`로 초반 통과 후 적분/C=-1.05, 또는 처음부터 `0.04x^2-1.05`. 테스트는 Player 위치/속도나 Coin/Exit 상태를 강제로 바꾸지 않으며 저장 의존성만 기존 UI 테스트 fixture로 격리해 실제 진행도 저장을 보호한다.
+
+초기 검사에서 테스트용 editor 교체 시 Stage 목록 복원 누락을 수정했다. 실제 경로 검사에서는 Stage 8 첫 Hazard의 점프 여유와 Stage 10 도착 Ground 높이를 조정했고, Stage 8 최종 낙하·착지까지 관찰한 뒤 최종 검사가 통과했다. 게임 코드 변경 없이 배치 검증/조정은 2회로 마쳤다.
+
+기존 환경 ERROR인 인증서 저장소 읽기 실패와 editor 설정 저장 권한 ERROR는 이번에도 출력되었다. 게임 assertion/parse 오류와 구분한다. 로그는 `.godot/stage-layout-*.log`에 있으며 Git에는 포함하지 않는다.
+
+### 직접 확인 필요
+
+- Stage 3: 아래층 수집 후 오른쪽 상승·위층 왕복 경로가 자연스럽게 보이는지, 선반 가장자리 점프와 Exit 접근 여유.
+- Stage 8: 낮은 통로에서 상승 경로로 전환할 때 첫 Hazard 점프 여유, 높은 Coin 점프와 위쪽 Hazard 간격, Domain/두 Graph의 활용 가치.
+- Stage 10: Item 획득 후 C를 현재 발판 높이에 맞추는 과정의 이해도, 적분 사용 경로의 편의와 미사용 곡선 경로의 점프 부담.
+- 모든 단순 직선/상수식과 조작 전략을 열거하지 않았다. 자동 경로 PASS는 풀이 존재를 확인하며 실제 난이도·재미·화면 배치와 모든 우회 경로의 부재를 보증하지 않는다.
+
+## 2026-10-01 — Stage 6 / 12 배치 조정 및 최종 검증
+
+Stage 6/12 지정 배치 조정과 두 Graph 전체 수집·Clear 경로 검증을 완료했다. Stage 12는 Item 미사용/미분/적분 세 경로 모두 통과했다. 다른 Stage의 기존 작업과 공통 시스템은 수정하지 않았다. 실제 화면과 체감 난이도는 사용자 직접 확인이 남았다.
+
+- Stage 6: Coin 2개를 Y=535의 아래층으로 배치. X=240~720, Y=425~455의 선반 위 Coin과 오른쪽 높은 이동 경로를 연결한다. (860,450)의 작은 Static Hazard가 합류 후 점프 경로를 요구한다. 최대/추천 Graph 2개 유지.
+- Stage 12: 아래층 Coin (300,535)/(570,535), 선반 위 Coin (480,385), 높은 Coin (900,210). X=240~650, Y=410~440 선반으로 수집과 상층 접근을 분리. 기존 미분/적분 Item 2개 및 Hazard 3개 유지. 수평 Moving Hazard는 아래층, Static Hazard는 상승 구간, 수직 Moving Hazard는 높은 출구 접근에 배치. 추천 Graph 3→2, 최대 3 유지.
+- Hint는 경로 분리·합류와 선택적 Item/Domain 안내로 조정. 특정 함수나 Item 사용을 강제하는 로직을 추가하지 않았다.
+
+### 최종 검증
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless:
+
+| 검사 | 결과 |
+| --- | --- |
+| `--fixed-fps 60 --script res://tests/stage_pair_layout_validation.gd` | **PASS, exit 0**. Stage 6/12 실제 입력·Collision·Coin/Exit 접촉, 전체 수집·두 Graph·Item 선택·우회 샘플 검사 |
+| Stage 6 물리 경로 | `0`, `0.7*(x-10.6)`의 두 Graph로 Coin 4/4·실제 Exit 접촉 Clear·100점·Death/Reset 없음. 선반 재진입과 합류 후 점프 확인 |
+| Stage 12 Item 경로 준비 | 실제 접촉으로 미분/적분 Item 획득. 미사용/미분/적분 세 경로의 두 번째 Graph 설정·적용/소비/재개 확인. 아래층 Moving Hazard 통과 확인 |
+| Stage 12 상층 / 전체 수집 | Item 미사용/미분/적분 세 경로 모두 Graph 2개·Coin 4/4·실제 Exit 접촉 Clear·100점·Death/Reset 없음. 아래층 Coin 수집 대기, Hazard 점프, 상층 재진입, 높은 Coin, 수직 Hazard 대기와 Exit 접근 확인 |
+| 쉬운 우회 샘플 | 전진·반복 점프에서 Stage 6의 `0`은 최대 2/4, `0.2x`는 0/4. Stage 12의 `0`, `0.3x-2`는 각각 최대 2/4. 모든 직선/왕복/점프 전략의 불가능성을 증명하는 검사는 아님 |
+| 점수 계산 | Stage 6/12 모두 추천 2개, 전체 Coin 기준 2 Graph=100점, 3 Graph=90점. Stage 6 최대 Graph는 기존 2이므로 3개 결과는 계산식 검사 |
+| `--script res://tests/ui_validation.gd` | PASS, exit 0 |
+| `--script res://tests/current_fix_validation.gd -- --phase=6` | PASS, exit 0 |
+| `--script res://tests/post_play_fix_validation.gd -- --item-resume-only` | PASS, exit 0. Stage 12 미분 후 Player/Hazard 재개·Death/R 회귀 포함 |
+| `--editor --quit` | exit 0, parse 오류 없음. 기존 editor settings 권한 ERROR 출력 |
+| `git diff --check` | PASS |
+
+테스트는 기존 `stage_layout_validation.gd`의 실제 입력/접촉 및 격리된 save fixture를 재사용한다. Stage 12의 검증된 예시는 첫 Graph `0`, 두 번째 Graph `0.8*(x-10)` 직접 설계, 또는 `0.4x^2-8x+40` 미분, 또는 `0.8` 적분/C=-8이다. 특정 정답을 강제하지 않으며 서로 다른 전략의 실제 풀이 존재를 확인한다.
+
+초기 실행 후 2회 수정/재검증에서 Stage 12 상층 진입 전 착지 확인이 남아 중단·보고했다. 이후 사용자의 계속 작업 요청으로 검증을 재개했다. 배치나 공통 코드는 추가 변경하지 않고 검증 스크립트에 착지 대기를 보완했다. 세 경로의 Clear는 성공했지만 낮은 Coin을 Hazard와 함께 뛰어넘어 3/4였으므로, 위험물이 멀어지는 동안 Coin을 먼저 수집한 뒤 점프하는 실제 입력 순서로 보완했다. 재개 후 2회 검증에서 최종 PASS. 기존 실패는 테스트 입력 순서 문제로 해소됐으며 게임 Physics 버그로 기록하지 않는다.
+
+직접 확인: Stage 6 선반 오른쪽 재진입 점프와 합류 Hazard 여유. Stage 12 아래층 Hazard 통과·상층 진입 착지·높은 Coin 점프·수직 Hazard 대기 공간 및 Item 활용 이점. 인증서 읽기 환경 ERROR는 이번에도 출력되었다. commit/push 하지 않았다.
+
+## 2026-10-04 — Stage 4 / 7 배치 조정과 물리 검증
+
+Stage 4/7만 배치·안내·추천 Graph 수를 조정했다. 다른 Stage와 공통 Physics/Graph Collision/Item/Domain/UI의 기존 변경은 보존했다. 함수 제한과 특정 정답 강제는 추가하지 않았다.
+
+- Stage 4: 양쪽 Coin을 (260,420)/(980,420), 중앙 Coin을 (500,615)/(620,630)/(740,615)에 배치했다. 얕은 36px 높이차 대신 210px 높이차로 하강 후 복귀 경로를 요구한다. Spawn/Ground/Exit/Bounds와 최대·추천 Graph 1개는 유지한다. 위험물은 추가하지 않았다.
+- Stage 7: 낮은 Coin을 (370,550)/(870,550), 높은 Coin을 (210,390)/(570,360)/(1070,360)에 배치했다. 중앙 Ground는 X=560~680, top Y=480으로 착지·경로 전환 공간을 제공한다. 도착 Ground top Y=560, 마지막 Coin (1160,535), Exit (1240,530)으로 마지막 수집 후 Clear를 분리했다. 최대 Graph 2개 유지, 추천 1→2.
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless 검증:
+
+| 검사 | 결과 |
+| --- | --- |
+| `--fixed-fps 60 --script res://tests/stage_curve_layout_validation.gd` | PASS, exit 0. Stage 4/7 로딩·실제 입력·Graph Collision·Coin/Exit 접촉 |
+| Stage 4 | 한 Graph, Coin 5/5, Clear, 100점, Death/Reset 없음. 실제 Segment 최대 기울기 0.7562(약 37.1도) |
+| Stage 7 | 두 Graph와 중앙 발판, Coin 6/6, Clear, 100점, Death/Reset 없음. 실제 Segment 최대 기울기 0.7920(약 38.4도) |
+| 상수+반복 전진 점프 샘플 | Stage 4 `0.24`: 최대 0/5, `-1.8`: 2/5. Stage 7 `-0.3`: 0/6, `-1`: 3/6. 모든 수식/왕복/점프 전략을 배제한 증명은 아님 |
+| 점수 | Stage 4 추천 1개. Stage 7 추천 2개: 전체 Coin 기준 2 Graph=100점, 3 Graph=90점. 최대 2개는 유지하므로 3개는 계산식 검사 |
+| `--script res://tests/ui_validation.gd` | PASS, exit 0. 공통 Domain/EDIT/PLAY/Death/R·UI 회귀 |
+| `--script res://tests/current_fix_validation.gd -- --phase=6` | PASS, exit 0. 기존 Item/변형 Workspace 회귀 |
+| `--editor --quit` | exit 0, parse 오류 없음. 인증서 읽기/editor settings 저장 환경 ERROR 출력 |
+| `git diff --check` | PASS |
+
+풀이 존재 확인용 예시이며 정답 강제가 아니다. Stage 4는 `0.038*(x-10)^2-1.9`. Stage 7은 `0.08*(x-5)^2-1` Domain [1,9.5], `0.08*(x-15)^2-1` Domain [10.6,20]이다. Domain은 EDIT에서 설정하며, Player 위치/속도와 Coin/Exit 상태는 강제로 변경하지 않는다. 진행도 저장은 기존 테스트 fixture로 격리한다.
+
+초기 검증에서 중앙 발판 옆면에 걸려 진입 점프를 추가했다. 첫 보완 후에는 두 번째 Graph의 끝점이 발판 top보다 높아 막혔으며, 두 번째 보완에서 EDIT Domain 시작점을 발판 top 아래로 옮긴 예시로 연결을 확인했다. Scene이나 공통 Physics 버그로 확정하지 않았다. 우회 검사 종료 시 진행 중 Respawn을 기다리도록 테스트 수명도 보완했다. 2회 보완 후 최종 PASS.
+
+직접 확인: Stage 4 높은 양쪽 Coin 점프와 낮은 중앙에서 Exit 복귀 여유. Stage 7 시작 Graph 진입, 중앙 발판 점프·착지, 두 Graph 끝점이 보행을 막지 않는 연결, 높은 Coin 점프와 마지막 Coin 이후 Exit 순서. 실제 화면·조작감·난이도와 다른 풀이의 우회 여부는 직접 플레이가 필요하다. commit/push 하지 않았다.
+
+## 2026-10-04 — Stage 2 / 5 / 11 MINOR + EDIT Graph Count
+
+- Stage 2: Coin2 Y=436→365, Coin4 Y=336→265. 완만한 경사 학습은 유지하면서 경사 위의 높은 Coin 2개는 점프로 수집하도록 구분했다. 직선 풀이 자체를 막지 않으며, 경사 위 보행만으로 전체 Coin을 수집하는 구조를 완화한다.
+- Stage 5: 기존 Static Hazard·Moving Hazard 2개 및 미분 Item 위치·속도·이동 범위를 모두 유지했다. Coin2는 (450,505), Coin3는 첫 대기 발판 근처 (690,480), Coin4는 수평 위험물을 넘는 점프 위치 (880,390)로 이동했다. 첫 발판 X=650~730/top Y=503은 순찰 밖 대기 공간, 높은 발판 X=910~1000/top Y=430은 수평 위험물 위에서 수직 위험물을 관찰할 공간이다.
+- Stage 11: 기존 수평/수직 Moving Hazard와 적분 Item을 유지했다. Coin은 (390,505)/(550,445)/(820,320). 첫 발판 X=340~440/top Y=535에서 순찰이 멀어질 때 중앙 Coin으로 진행하고, 후반 발판 X=640~720/top Y=430에서 수직 위험물의 이동을 보고 건너간다.
+- 세 Stage의 추천 수·최대 수, Spawn/Exit/Bounds, 공통 Physics/Collision/Item/Domain 및 Score 계산은 변경하지 않았다. Hint는 특정 수식 강제 대신 공간·타이밍 안내로 조정했다.
+- 일반 EDIT 우측 기존 `context_status_label`에서 `Graphs 현재 / recommended_graph_count`를 표시한다. 기준 이하는 Mint `#73E0CC`, 초과는 Yellow `#EDC76B`. 전체 Coin 수집 시 Graph 효율 만점 기준을 재사용하며, 최대 추가 가능 수와 구분하는 tooltip을 제공한다. 추가/삭제/Stage 변경의 기존 갱신 흐름과 H 도움말의 부모 영역 숨김을 재사용한다. PLAY의 `R EDIT` 표시는 유지한다. UI_GUIDE의 사용자 기존 규칙을 보존하고 실제 데이터 재사용 설명만 보완했다.
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless 검증:
+
+| 검사 | 결과 |
+| --- | --- |
+| `--fixed-fps 60 --script res://tests/stage_minor_layout_validation.gd` | PASS, exit 0. 실제 Player 입력·Graph Collision·Coin/Item/Exit 접촉 |
+| Stage 2 | Graph 1개, Coin 4/4·Clear·100점·Death/Reset 없음 |
+| Stage 5 | Graph 1개, 미분 사용/미사용 각각 Coin 5/5·Clear·100점·Death/Reset 없음. 두 위험물 앞 실제 정지·대기·출발 확인 |
+| Stage 11 | Graph 1개, 적분 사용/미사용 각각 Coin 3/3·Clear·100점·Death/Reset 없음. 두 대기 발판과 Coin 수집 타이밍 확인 |
+| EDIT Count UI | Stage 8 기준 2에서 0/1/2/3 수·추가/삭제 즉시 갱신·Mint/Yellow 전환. 실제 H 키 숨김/복원. Stage 5 기준 1로 전환. 1280×720/1900×960 Label 폭 검사 PASS |
+| `ui_validation.gd` | PASS, exit 0. 공통 UI/Domain/EDIT/PLAY/Death/R 회귀 |
+| `current_fix_validation.gd -- --phase=6` | PASS, exit 0. 기존 Item/변형 Workspace 회귀 |
+| `post_play_fix_validation.gd -- --item-resume-only` | PASS, exit 0. Stage 5/12 미분 Apply 후 이동·점프·위험물 재개 및 Death/R |
+| `--editor --quit` | exit 0, parse 오류 없음. 기존 인증서/editor settings 권한 환경 ERROR 출력 |
+| `git diff --check` | PASS |
+
+경로 예시(강제 정답 아님): Stage 2 `0.25x`와 높은 Coin 점프. Stage 5 `0.05x^2`를 실제 접촉 Item/보유함/Apply로 미분하거나 처음부터 `0.1x`. Stage 11 `0.04x`를 적분/C=0으로 변형하거나 처음부터 `0.02x^2`. 테스트는 Player 위치/속도, Coin/Exit 상태를 강제로 설정하지 않고 기존 저장 fixture로 실제 진행도를 보호한다.
+
+초기 테스트는 직접 미분 호출 후 존재하지 않는 Workspace Apply 버튼을 참조했고 Scene이 정리되지 않아 후속 경로에도 영향을 주었다. 2회 보완에서 실제 보유함/Apply 흐름으로 수정한 뒤 전체 경로가 통과했다. 게임 버그로 확정하지 않으며 공통 게임 로직은 변경하지 않았다.
+
+직접 확인: Stage 2 점프 Coin이 초반 학습에 과하지 않은지. Stage 5 첫 대기 위치·수평 위험물 점프와 높은 발판 착지·수직 위험물 통과 여유. Stage 11 중앙 Coin 출발 타이밍과 후반 대기/점프 여유. 일반 EDIT Graph 수의 실제 가독성, 노란색 경고 및 H 도움말 겹침. Headless 통과는 체감 난이도나 실제 렌더 품질을 보증하지 않는다. 다른 Stage 기존 변경을 보존했고 commit/push 하지 않았다.
+
+## 2026-10-04 — Stage 1~13 최종 Regression / Play Validation
+
+**최종 자동 결과 PASS.** 이번 작업은 게임 코드·Scene·Resource를 추가 수정하지 않았다. 기존 작업과 사용자 변경을 보존했다. 새로운 퍼즐/기능은 추가하지 않았으며 commit/push 하지 않았다. 사용자 직접 플레이와 전체 사이클 완료는 별개다.
+
+### 실제 경로 증거
+
+Godot `4.7.2.stable.official.ed1daf0bf`, Windows headless. 경로 테스트는 `--fixed-fps 60`으로 실제 Player 입력·Graph Collision·Coin/Item/Exit 접촉을 사용했다. 아래 경로는 모두 Death/Reset 없이 전체 Coin·Clear·100점을 확인했다.
+
+| Stage | Coin | 검증 경로 Graph 수 | 사용자 직접 확인 |
+| --- | --- | --- | --- |
+| 1 | 4/4 | 1 | 처음 입력·수집·Exit 흐름 이해도 |
+| 2 | 4/4 | 1 | 높은 Coin 점프 부담·기본 경사 학습 |
+| 3 | 6/6 | 2 | 아래층→오른쪽 상승→위층 왕복의 직관성 |
+| 4 | 5/5 | 1 | 양쪽 Coin 점프·중앙 하강 후 Exit 복귀 여유 |
+| 5 | 5/5 | 1 | 두 대기 위치·높은 Coin과 Hazard 점프 여유 |
+| 6 | 4/4 | 2 | 선반 재진입·합류 Hazard 통과 여유 |
+| 7 | 6/6 | 2 | 시작 진입·중앙 착지·Graph 끝점 연결 |
+| 8 | 4/4 | 2 | 낮은 통로→상승 전환·두 Hazard 간격 |
+| 9 | 5/5 | 1 | 봉우리 경사의 이동 감각·진행 난이도 |
+| 10 | 4/4 | 1 | 적분 C 높이 이해·미사용 경로 점프 부담 |
+| 11 | 3/3 | 1 | 중앙 Coin 출발 타이밍·후반 대기/점프 여유 |
+| 12 | 4/4 | 2 | 낮은 Coin 수집 대기·상층 진입·두 Moving Hazard 여유 |
+| 13 | 7/7 | 1 | Domain 시작 연결·중력 전환·천장 점프와 선택 Coin 타이밍 |
+
+Stage 5는 미분 사용/미사용, 10/11은 적분 사용/미사용, 12는 Item 미사용/미분/적분 세 경로 모두 통과했다. Stage 13은 실제 접촉으로 미분·적분·중력 Item을 모두 획득하고 중력 UP 적용/소비/재개·실제 천장 착지·위험물 타이밍을 사용해 전체 Coin을 수집했다. 13의 미분/적분 기능은 다른 공통 회귀에서도 검사했다.
+
+추가 경로 테스트의 예시(정답 강제 아님): 1은 `0`, 9는 `3.8*exp(-((x-10)^2)/12)`, 13은 `0.7-2*exp(-((x+2)^2)/4)`를 EDIT Domain [-3.2,10.5]로 설정하고 G를 획득해 UP으로 전환한다. Player 위치/속도·Coin/Exit 상태는 강제로 바꾸지 않았다. 기존 일반 시스템 테스트 중에는 상태/좌표를 직접 설정하는 검사가 있으며, 이를 실제 풀이 증거와 구분한다. Clear 저장은 기존 isolated fixture를 재사용한다.
+
+### 재실행한 주요 자동 검사
+
+모두 최종 exit 0/PASS. 로그는 `.godot/final-*.log`이며 Git에는 포함하지 않는다.
+
+| 검사 | 이번 확인 범위 |
+| --- | --- |
+| `stage_layout_validation.gd` | Stage 3/8/10 물리 전체 수집·Clear·적분 선택·2/3 Graph 점수 |
+| `stage_pair_layout_validation.gd` | Stage 6/12 전체 수집·미분/적분 선택·Moving/Static Hazard·우회 샘플 |
+| `stage_curve_layout_validation.gd` | Stage 4/7 전체 수집·실제 Segment 45도 미만·Domain 전환·우회 샘플 |
+| `stage_minor_layout_validation.gd` | Stage 2/5/11 전체 수집·Item 선택·EDIT Count 추가/삭제/색·실제 H 키·Stage 기준 변경·1280/1900 Label 폭 |
+| `final_stage_reachability_validation.gd` | Stage 1/9/13 실제 전체 수집·Domain/중력/천장·전 Stage 추천 수와 허용 Graph 수별 점수 |
+| `ui_validation.gd` | Stage Select, Domain 표시/Collision 일치, Stage 1~13 EDIT/PLAY/Death/R 공통 UI |
+| `current_fix_validation.gd -- --phase=10` | 좌표/입력/선택/적분/변형 Workspace/중력 Overlay/UI/World/Stage 13 통합/기존 Item·Scope |
+| `post_play_fix_validation.gd` 전체 | Help·키보드 입력·미분/적분·Preview·Bounds·통합·Pause/Clear·Item 재개·EDIT/BACK Focus·마우스 메뉴 전환 |
+| post-play `--graph-index-only`, `--legacy-only` | Graph 순서/이름·삭제 및 Stage 1~12 기존 이동/점프 회귀 |
+| `fix_validation.gd` | Parser·미분/적분·4방향 중력·격리된 Progress 저장/최고 기록·Graph geometry·전 Stage 진입/상태 |
+| `home_validation.gd` | Home 버튼/Signal/Focus/Theme 및 Stage Select 전환 |
+| `world_visual_validation.gd` 기본 phase 8 | 기존 보존 baseline과 Physics/좌표/Script 일치·World visual·실제 Graph 이동/점프·위험물 reset |
+| `wedged_jump_validation.gd` | 4방향 중력의 바닥/벽/공중/완만·급경사/골짜기/교차/파동 점프·끼임 구조 |
+| `--editor --quit`, `git diff --check` | parse 오류 없음, whitespace 검사 PASS |
+
+전 Stage 추천 수는 최대 수 이내다. 추천 1개: 1/2/4/5/9/10/11. 추천 2개: 3/6/7/8/12/13. 추천 이하는 Coin 전체 수집 시 100점, 초과는 기존 효율 비율로 감점되는 계산을 확인했다. 최대 2개인 Stage에서 3개 사용을 새로 허용하지 않는다. Stage 13 한 Graph 풀이도 기존 점수 정책상 100점으로 인정된다.
+
+### 보완 및 남은 문제
+
+- 수정 파일: `tests/fix_validation.gd`의 empty EDIT 높이 검사는 Graph Count 행 추가 전 200px 상한 때문에 실패했다. 기존 상한에 새 행의 실제 최소 높이와 separation만 반영하고 `Graphs 0 / 2` 표시도 검사하도록 보완했다. 1회 재검증 PASS.
+- 추가 파일: `tests/final_stage_reachability_validation.gd` 및 UID. Stage 1/9/13의 부족한 실제 풀이 증거를 보완했다. 첫 Stage 13 예시는 StartGround와 겹친 Graph에 걸렸으며, EDIT에서 Domain을 StartGround 밖으로 분리한 1회 보완으로 PASS. 게임 버그로 확정하거나 Stage 배치를 바꾸지 않았다.
+- 최종 검사에서 미해결 게임 assertion/parse 오류는 없다. 인증서 저장소 읽기 실패와 editor settings 저장 권한 환경 ERROR는 이전과 동일하게 남아 있다.
+- H 도움말 전환 시 일반 Context/Count 숨김·복원, Map 크기 유지와 UI geometry는 자동 검사했다. 실제 화면 렌더 가독성·글꼴·겹침 판단은 사용자 직접 확인이다.
+- 다음 사이클 전 남은 필수 사항은 위 Stage별 사용자 직접 플레이, Stage 2→13 진행 곡선·난이도·우회/재미 판단, 실제 창 크기/전체 화면의 UI 확인과 재현된 문제 처리다. 신규 Stage/다음 기능을 자동 진행하지 않는다. 독립 실행 Build/Export는 이번 범위의 검증으로 취급하지 않는다.
