@@ -367,3 +367,12 @@
 - 기존 Co-op Scene/Transport 수명을 재사용해 텍스트 2개 카드 Carousel/Host 방향키/Client 동일 이동/Enter·Space·echo 차단, Host 확정 ESC Lobby 복귀를 최소 추가. SP 메뉴는 이미 방향키 전용이라 변경하지 않고 실제 Player A/D와 InputMap 보존.
 - 새 `online_carousel_validation.gd`로 실제 별도 localhost 비-headless 두 프로세스 입력/전환/권한/종료 및 SP 메뉴·실제 Player 이동 확인. 초기 카드 중앙 배치 오류 자동 보완 1회 후 양쪽 종료 0. 기존 MP5 pair(3번째/퇴장·재입장/Ping 포함), Home/UI/fix 및 parse/Scene 로딩 PASS. 렌더 이미지로 중앙/인접 카드 표시 확인. 기존 추가 창 cleanup 오류는 이번 새 검사에서 미재현이나 원래 검사 미수정/미해결.
 - git diff/내용·링크/변경 전 파일 hash 대조 및 diff --check 확인. MP6/Stage/EDIT/Gameplay 네트워크화·맵 콘텐츠 추가 없음, commit/push 없음. 환경 인증서/editor 설정 접근 오류와 SP 테스트 종료 리소스 경고·사용자 Carousel 직접 확인은 잔여로 기록.
+
+## 2026-10-05 — MP6 Co-op Stage 로드 / 공동 EDIT 기반
+
+- Tool: Codex / Godot 4.7.2 Stable CLI. Model: Unknown. Role: 구현·검증·문서 정리.
+- Scope: 사용자 승인 MP6 하나. 최신 8개 문서/Transport·화면·Carousel·Editor/Stage UI 확인 후 기존 phase/barrier를 확장. session/load/transition/Stage 검증, 양쪽 loaded/Fade 완료 전 입력 잠금, 로드 실패/이탈 복귀·재시도 추가.
+- Main Changes: 별도 테스트 Co-op Stage 1, 기존 Editor 패널 생성/Grid 그리기 재사용. 로컬 draft만 허용, Graph 확정·Player·PLAY 없음. Stage 2 placeholder 잠금. 기존 MP5/Carousel 검사 중 Stage 2 ENTER 기대만 갱신, cleanup 오류 코드 미수정.
+- Validation: 실제 localhost 비-headless 두 프로세스 세 차례 exit 0/PASS, 지연/실패 fixture·오래된 메시지·로딩 중 Client 해제/재입장·공동 EDIT/ESC/Ping/종료. 작은 창 Editor 하단 잘림 1차, EDIT 완료 Fade의 mouse filter 차단 2차 보완 후 rect/렌더·실제 마우스 Focus PASS. MP5/5.1/MP1 pair·MP2 Ready 별도 pair·SP Home/UI/fix/메뉴·실제 A/D·parse/Scene 및 diff/링크/hash 확인. 상세는 [STATUS.md](STATUS.md).
+- Human Verification: 실제 두 창 Fade/가독성·draft·ESC/재시도 확인 필요. LAN/인터넷·장시간·실제 파일 손상/10초 timeout 미실행. fixture 실패를 실제 환경 실패로 기록하지 않음.
+- Notes: 기존 추가 창 cleanup 오류는 이번 검사에서 미재현하나 미해결 제한 유지. 환경 인증서/editor 설정 접근 오류 및 SP 종료 리소스 경고 유지. SP 1~16/Save/Physics/Graph/Item/InputMap 보존. 자동 보완 2/2회, MP7·commit/push 없음.

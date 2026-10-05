@@ -1,10 +1,10 @@
-# Current Goal — Multiplayer Cycle / MP5.1 입력 정리 완료·후속 범위
+# Current Goal — Multiplayer Cycle / MP6 공동 EDIT 기반 완료·MP7 잔여
 
 기준: **2026-10-05**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 확인 이력은 [STATUS.md](STATUS.md)를 따른다. 이전 Stage 14~16/Audio·전체 Regression·직접 플레이/청취·Polish/Build 잔여는 그대로 보존한다.
 
 ## 현재 목표
 
-**검증된 2인 Transport/Lobby 위에 구현할 작은 Online Co-op Gameplay 규칙을 비교하고 사용자 승인을 받는 것.** MP4 사용자 결정은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 텍스트로 확정했고 MP5 이름/Host 선택·Lobby Fade 전환 범위는 사용자 승인으로 구현했다. 나머지 Gameplay 규칙과 MP6 범위는 결정 대기다. PDF는 참고자료이며 최종 명세가 아니다. Gameplay 구현 완료나 기존 Player/Graph/Stage 네트워크화가 이번 목표가 아니다.
+**검증된 2인 Transport/Lobby 위에 구현할 작은 Online Co-op Gameplay 규칙을 비교하고 사용자 승인을 받는 것.** MP4 사용자 결정은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 텍스트로 확정했고 MP5 이름/Host 선택·Lobby Fade 전환 범위는 사용자 승인으로 구현했다. MP6 별도 테스트 Stage 로드·양쪽 loaded/Fade 확인 후 공동 EDIT UI 기반을 구현/localhost 검증했다. 다음 MP7 Graph 범위와 나머지 Gameplay 규칙은 결정 대기다. PDF는 참고자료이며 최종 명세가 아니다. Gameplay 구현 완료나 기존 Player/Graph/Stage 네트워크화가 이번 목표가 아니다.
 
 ## 확인된 기반 / 보존할 원칙
 
@@ -19,4 +19,6 @@
 2. Host 확정 상태와 로컬 UI/이동 예측을 구분하고 약 80~100ms 지연 대응의 검증 범위를 정한다.
 3. MP5 이후를 작은 Batch로 나누고 **사용자가 기본 규칙과 구현 순서를 승인한다**.
 
-MP5 이름(trim/1~12자/빈 이름 금지/중복 허용·세션용)·양쪽 Ready/Fade Stage Select·Host 선택/Client 동기화·ENTER 입력 기록만 구현했다. 필수 localhost pair/기존 영향 범위 회귀/parse/Scene 검증 PASS. 추가 창 렌더 검사의 Home 복귀 테스트 종료 오류는 남아 있으며 MP5 실제 두 창 GUI/Fade/입력 정상과 종료 메모리 오류 미재현은 사용자 직접 보고로 확인했다. 자동 추가 창 cleanup 오류는 해결 완료가 아니다. MP5.1 Carousel/입력·localhost 회귀 완료, 새 Carousel 조작감/가독성은 직접 확인 대상이다. **MP5 자동 보완 2회 / MP5.1 1회 사용, MP6 미착수**다. 다음 후보는 실제 Co-op Stage 로딩 확인/공동 EDIT 진입이며 영역/Spawn·Graph 유효성/PLAY UX·reset/점수/Item/UI 상세는 별도 승인/작은 Batch가 필요하다. SP 1~16/Save/Physics/Graph/Item은 그대로 보존한다.
+MP5/MP5.1 완료 기반 위에 MP6를 구현했다. Host STAGE 1 확정 → 양쪽 Fade Out/동일 별도 테스트 Scene 로드 → 양쪽 loaded → 공동 EDIT 준비/Fade In → 양쪽 완료 후 입력 활성. Editor UI/좌표 Grid만 재사용하며 수식/Domain은 로컬 draft, Graph 생성/확정·PLAY·Player 없음. STAGE 2는 미구현 placeholder/진입 잠금이다. localhost 두 창·로드 실패 주입/로딩 중 Client 해제/재시도·기존 영향 범위 회귀 통과, UI 크기/Fade 마우스 보완 2/2회 사용. MP6 LAN/인터넷/장시간/실제 파일 손상·timeout 검사는 미실행이다.
+
+현재 남은 범위는 MP7 각자 1개 교차 Graph·수식/Domain/완료 상태 동기화의 권한·유효성·수정 처리와 실제 영역/PLAY UX를 작은 Batch로 확정하는 것이다. Player 이동/Physics·Coin/Death/Exit/Item 규칙은 별도 후속 범위다. MP7은 요청 전 시작하지 않는다. 기존 자동 추가 창 cleanup 오류는 이번 두 창 검사에서 미재현했지만 미해결 제한으로 유지한다. Fade/Editor 가독성·로컬 draft/ESC/재입장은 사용자 직접 확인 대상이다. SP 1~16/Save/Physics/Graph/Item은 보존한다.

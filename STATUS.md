@@ -2,6 +2,27 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP6 Co-op Stage 로드 / 공동 EDIT 기반
+
+**MP6 구현·localhost 검증 완료. MP7 미착수. 아래 MP5/MP5.1의 Stage/EDIT 미구현 문구는 당시 이력이다.**
+
+- 변경 파일: `scripts/online_transport.gd`, `scripts/online_transport_screen.gd`, `scripts/coop_stage_select.gd`, `tests/online_carousel_validation.gd`, `tests/online_coop_entry_validation.gd`, CURRENT_GOAL/CURRENT_PLAN/PLAN/STATUS/UI_GUIDE/AI_WORKLOG. 신규: `scenes/coop_stage_1.tscn`, `scripts/coop_stage.gd`/UID, `tests/online_stage_load_fixture.gd`/UID, `tests/online_stage_load_validation.gd`/UID. 기존 MP5/Carousel 검사 기대값은 미구현 STAGE 2 진입 차단에 맞게 갱신. 기존 cleanup 검사는 수정하지 않음. SP 코드/Scene/Stage 1~16/Resource/Save/Physics/Graph/Item/InputMap 해시 보존.
+- Host STAGE 1 Enter/Space → session/load/transition 확정 → 양쪽 Fade Out ack → 같은 별도 테스트 Scene 로드 → 양쪽 loaded → 공동 EDIT 준비/Fade In → 양쪽 ack 후 EDIT draft 입력 활성. Transport는 기존 Scene 수명 유지, Co-op Scene만 자식으로 생성/제거한다. 전달 시점의 완전 동일 프레임 도달 보장은 아니다. STAGE 2는 미구현 placeholder/진입 잠금.
+- Editor 생성 함수만 재사용해 기존 수식/Domain 패널 표시, SP lifecycle/Graph callback 미실행. 로컬 draft만 입력 가능, Graph 생성/확정/READY·PLAY 없음. 별도 Grid용 StageData와 기존 Grid/축/눈금 그리기 재사용, Player/Spawn/Collision·Coin/Exit/Item 없음. Grid 치수는 테스트 표시용이며 실제 두 영역 맵 승인 아님.
+- 로드 실패/10초 로드·Fade timeout 시 오류 표시/Stage Select 복귀·부분 Scene 제거·load/transition 무효화. session/load/transition/phase/Stage 검증으로 오래된 loaded 무시. Client 해제는 Host Lobby/Ready 해제, Host 종료는 Client 초기화. EDIT/로드 중 ESC 및 EDIT LOBBY는 연결/이름 유지한 Host 확정 Lobby 복귀.
+
+| 실제 검증 (Godot 4.7.2 Stable) | 결과 |
+| --- | --- |
+| `online_stage_load_validation --host/--client --render` 별도 비-headless 127.0.0.1 두 프로세스 | 세 차례 모두 exit 0/PASS. 동일 Scene·Host 먼저 loaded/Client 지연 시 EDIT 입력 잠금·양쪽 완료/공동 EDIT·Fade·Editor UI·Client 시작 거부·STAGE 2 차단·로딩 중 Client 퇴장/재입장·Host/Client 실패 주입·Stage Select 재시도·오래된 session/load/phase 거부·EDIT ESC/양방향 Ping/Host 종료 |
+| 1280×720 렌더/패널 rect | 초기 이미지 하단 잘림 1차 보완, 검토에서 EDIT 완료 Fade의 mouse filter 차단 2차 보완. rect/렌더 및 양쪽 Editor 실제 마우스 Focus PASS. 자동 보완 2/2회 사용 |
+| MP5.1 Carousel / MP5 pair / MP1 pair | 모두 양쪽 exit 0/PASS. 이름·Ready/Fade·2인 제한(별도 third PASS)·퇴장/재입장·선택/권한·양방향 Ping·세 session/역할 교환 |
+| MP2 Ready/Not Ready 별도 임시 pair | 양쪽 exit 0/PASS. Client 요청 직후 로컬 확정 금지·Host 확인 상태·퇴장 정리. 기존 MP2 검사의 MP5 이전 양쪽 Ready 후 Lobby 유지 기대는 사용하지 않음 |
+| SP Home/UI/fix/메뉴·실제 Player A/D 및 MP6 Scene 검사 | exit 0/PASS. 기존 UI 검사에 마우스/Stage/Gameplay 확인 포함. SP 리소스 종료 경고는 별도 제한 |
+
+- parse/Scene 로딩·git diff·diff --check/신규 파일·문서 링크 확인. 로그/이미지는 `.godot/mp6/`. MP6 LAN/인터넷·장시간·실제 파일 손상·10초 timeout 검사는 미실행; 실패 결과는 테스트 fixture 주입이며 실제 디스크 실패로 과장하지 않음.
+- 이번 실제 두 창 검사에서 이전 null/freed-screen cleanup 오류 미재현. 기존 자동 추가 창 cleanup 오류는 미해결 제한 유지. 인증서 store/editor settings 쓰기 환경 오류와 SP headless 종료 ObjectDB/resource 경고도 유지.
+- 직접 확인: 두 창 Fade/Editor 가독성·수식/Domain draft·ESC/재Ready/연결 종료. MP7은 Graph 소유/교차 영역·수식/Domain/확정 상태 동기화, 유효성/변경 처리 정책 승인 후 별도 Batch. Player/Graph Gameplay 네트워크화·MP7 자동 진행·commit/push 없음.
+
 ## 2026-10-05 — MP5 이름 / Host 확정 Fade / Co-op Stage Select 기반
 
 **MP5 기능 구현·필수 localhost 검증 완료. 추가 창 렌더 검사의 Home 복귀 테스트 종료 오류는 잔여이며 전체 창 검사 PASS로 기록하지 않는다. MP6는 미착수.** 아래 MP4의 MP5 미착수/선택 권한 미확정은 당시 이력이다.

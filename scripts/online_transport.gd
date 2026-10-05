@@ -6,6 +6,11 @@ signal pong_received(peer_id: int, sequence: int, elapsed_ms: int)
 signal stage_enter_requested(stage: int)
 
 const MP5_MAGIC: int = 0x47453535
+const COOP_STAGE_PATH: String = "res://scenes/coop_stage_1.tscn"
+var session_id: String = ""
+var load_id: int = 0
+var loaded: Dictionary[int, bool] = {}
+var load_error: String = ""
 var player_names: Dictionary[int, String] = {}
 var local_name: String = ""
 var phase: String = "lobby"
@@ -43,6 +48,9 @@ func _process(_delta: float) -> void:
 		return
 	var now: int = Time.get_ticks_msec()
 	if role == "host" and _transition_deadline > 0 and now >= _transition_deadline:
+		if phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
+			_abort_stage("Co-op 로드/전환 확인 시간 초과")
+			return
 		message.emit("화면 전환 확인 시간 초과 / 방 종료")
 		close_session()
 		return
@@ -68,6 +76,7 @@ func host_session(display_name: String = "Player 1") -> Error:
 		return _creation_failed(candidate, error)
 	_attach(candidate)
 	role = "host"
+	session_id = Crypto.new().generate_random_bytes(16).hex_encode()
 	lobby[1] = false
 	player_names[1] = local_name
 	_confirm_lobby()
@@ -164,6 +173,8 @@ func _peer_disconnected(id: int) -> void:
 		lobby.erase(id)
 		player_names.erase(id)
 		if phase != "lobby":
+			load_id += 1
+			loaded.clear()
 			phase = "lobby"
 			selected_stage = 1
 			enter_count = 0
@@ -337,6 +348,10 @@ static func valid_name(value: String) -> bool:
 
 
 func _reset_selection() -> void:
+	session_id = ""
+	load_id = 0
+	loaded.clear()
+	load_error = ""
 	player_names.clear()
 	phase = "lobby"
 	selected_stage = 1
@@ -353,7 +368,9 @@ func _send_mp(data: Dictionary) -> void:
 	var bytes: PackedByteArray = PackedByteArray()
 	bytes.resize(4)
 	bytes.encode_u32(0, MP5_MAGIC)
-	bytes.append_array(JSON.stringify(data).to_utf8_buffer())
+	var packet: Dictionary = data.duplicate()
+	packet["session"] = session_id
+	bytes.append_array(JSON.stringify(packet).to_utf8_buffer())
 	api.send_bytes(bytes, remote_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
 
 
@@ -362,6 +379,7 @@ func _confirm_mp() -> void:
 		return
 	_mp_revision += 1
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
+		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
@@ -370,12 +388,12 @@ func _confirm_mp() -> void:
 func _set_phase(value: String) -> void:
 	phase = value
 	_barrier.clear()
-	_transition_deadline = 0 if phase == "stage_select" else Time.get_ticks_msec() + 10000
+	_transition_deadline = 0 if phase in ["stage_select", "edit"] else Time.get_ticks_msec() + 10000
 	_confirm_mp()
 
 
 func acknowledge_phase(value: String, token: int) -> void:
-	if value != phase or token != transition_id or phase not in ["fade_out", "select_loading", "fade_in"]:
+	if value != phase or token != transition_id or phase not in ["fade_out", "select_loading", "fade_in", "stage_fade_out", "edit_fade_in"]:
 		return
 	if role == "client":
 		_send_mp({"kind": "ack", "phase": phase, "transition": token})
@@ -387,7 +405,7 @@ func acknowledge_phase(value: String, token: int) -> void:
 func _advance_barrier() -> void:
 	if not _barrier.get(1, false) or not _barrier.get(remote_id, false):
 		return
-	var next: String = {"fade_out": "select_loading", "select_loading": "fade_in", "fade_in": "stage_select"}.get(phase, "")
+	var next: String = {"fade_out": "select_loading", "select_loading": "fade_in", "fade_in": "stage_select", "stage_fade_out": "stage_loading", "edit_fade_in": "edit"}.get(phase, "")
 	if not next.is_empty():
 		_set_phase(next)
 
@@ -403,19 +421,29 @@ func select_stage(value: int) -> Error:
 func request_stage_enter() -> Error:
 	if role != "host" or phase != "stage_select" or _closing:
 		return ERR_UNAUTHORIZED
+	if selected_stage != 1:
+		message.emit("STAGE 2는 미구현 placeholder입니다.")
+		return ERR_UNAVAILABLE
 	enter_count += 1
-	_confirm_mp()
-	stage_enter_requested.emit(selected_stage) # MP5 only: no Stage/EDIT loading.
+	load_id += 1
+	transition_id += 1
+	loaded.clear()
+	load_error = ""
+	_set_phase("stage_fade_out")
+	stage_enter_requested.emit(selected_stage)
 	return OK
 
 
 func request_lobby_return() -> Error:
-	if phase != "stage_select" or role not in ["host", "client"] or _closing:
+	if phase not in ["stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit"] or role not in ["host", "client"] or _closing:
 		return ERR_UNAUTHORIZED
 	if role == "client":
 		_send_mp({"kind": "lobby_return", "transition": transition_id})
 		return OK
 	phase = "lobby"
+	load_id += 1
+	loaded.clear()
+	load_error = ""
 	selected_stage = 1
 	enter_count = 0
 	_barrier.clear()
@@ -426,6 +454,33 @@ func request_lobby_return() -> Error:
 	return OK
 
 
+func report_stage_loaded(session: String, attempt: int, token: int, success: bool) -> void:
+	if session != session_id or attempt != load_id or token != transition_id or phase != "stage_loading" or _closing:
+		return
+	if role == "client":
+		_send_mp({"kind": "loaded", "load": attempt, "transition": token, "stage": selected_stage, "ok": success})
+	elif role == "host":
+		_accept_loaded(1, success)
+
+
+func _accept_loaded(id: int, success: bool) -> void:
+	if not success:
+		_abort_stage("Co-op Stage 로드 실패")
+		return
+	loaded[id] = true
+	if loaded.get(1, false) and loaded.get(remote_id, false):
+		_set_phase("edit_fade_in") # Both scenes ready; input remains locked until both fades finish.
+
+
+func _abort_stage(reason: String) -> void:
+	load_id += 1 # Invalidate in-flight load completion callbacks/packets.
+	transition_id += 1
+	loaded.clear()
+	load_error = reason
+	message.emit(reason + " / Stage Select 복귀")
+	_set_phase("stage_select")
+
+
 func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if bytes.size() > 1024:
 		return
@@ -434,6 +489,12 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		return
 	var data: Dictionary = parsed
 	if role == "host":
+		if data.get("kind") != "name" and data.get("session") != session_id:
+			return
+		if data.get("kind") == "loaded":
+			if id == remote_id and phase == "stage_loading" and data.get("load") == load_id and data.get("transition") == transition_id and data.get("stage") == selected_stage and data.get("ok") is bool:
+				_accept_loaded(id, data["ok"])
+			return
 		if data.get("kind") == "lobby_return" and id == remote_id and data.get("transition") == transition_id:
 			request_lobby_return()
 			return
@@ -450,22 +511,30 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		return
 	if role != "client" or id != 1 or data.get("kind") != "state":
 		return
-	for field: String in ["revision", "transition", "stage", "enter"]:
+	var session: Variant = data.get("session")
+	if not session is String or session.length() != 32 or (not session_id.is_empty() and session != session_id):
+		return
+	for field: String in ["revision", "transition", "stage", "enter", "load"]:
 		if not data.get(field) is float and not data.get(field) is int:
 			return
 	var revision: int = int(data["revision"])
 	var new_phase: Variant = data.get("phase")
 	var host_name: Variant = data.get("host_name")
 	var client_name: Variant = data.get("client_name")
-	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select"]:
+	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit"]:
 		return
 	if int(data["stage"]) not in [1, 2] or int(data["transition"]) < 0 or int(data["enter"]) < 0:
+		return
+	if int(data["load"]) < load_id or (new_phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit"] and int(data["stage"]) != 1) or not data.get("error") is String:
 		return
 	if not host_name is String or not valid_name(host_name) or not client_name is String:
 		return
 	if not client_name.is_empty() and not valid_name(client_name):
 		return
 	_mp_revision = revision
+	session_id = session
+	load_id = int(data["load"])
+	load_error = data["error"]
 	player_names[1] = host_name
 	if not client_name.is_empty():
 		player_names[api.get_unique_id()] = client_name

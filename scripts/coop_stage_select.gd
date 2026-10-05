@@ -86,7 +86,7 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-func refresh(is_host: bool, stage: int, active: bool, presses: int) -> void:
+func refresh(is_host: bool, stage: int, active: bool, presses: int, error: String = "") -> void:
 	var moved: bool = selected != stage
 	selected = stage
 	_active = active
@@ -95,13 +95,17 @@ func refresh(is_host: bool, stage: int, active: bool, presses: int) -> void:
 		_layout_cards(is_visible_in_tree())
 	left_button.disabled = not is_host or not active or selected == 1
 	right_button.disabled = not is_host or not active or selected == 2
-	enter_button.disabled = not is_host or not active
+	enter_button.disabled = not is_host or not active or selected != 1
 	ping_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
 	notice.text = "Host: ← / → 선택 · Enter / Space 확인 · ESC Lobby"
-	if presses > 0:
-		notice.text = "ENTER 입력 %d회 · Stage 로드는 다음 Batch입니다." % presses
+	if selected == 2:
+		notice.text = "STAGE 2 · 미구현 placeholder (진입 불가)"
+	elif presses > 0:
+		notice.text = "Co-op 테스트 Stage 1 · EDIT UI 확인"
+	if not error.is_empty():
+		notice.text = error
 
 func _layout_cards(animate: bool) -> void:
 	if _motion != null:

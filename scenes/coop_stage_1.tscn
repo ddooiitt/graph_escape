@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/stage.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
+
+[sub_resource type="Resource" id="GridData"]
+script = ExtResource("3")
+graph_origin = Vector2(120, 560)
+pixels_per_unit = 50.0
+graph_x_min = 0.0
+graph_x_max = 28.0
+graph_y_min = -1.0
+graph_y_max = 9.0
+
+[node name="CoopStage1" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="CoordinateGrid" type="Node2D" parent="."]
+script = ExtResource("2")
+data = SubResource("GridData")

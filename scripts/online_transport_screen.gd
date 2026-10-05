@@ -4,6 +4,7 @@ extends Control
 const STAGE_SELECT: PackedScene = preload("res://scenes/coop_stage_select.tscn")
 var player_name: LineEdit
 var stage_select_screen: Control
+var coop_stage: Control
 var lobby_panel: Control
 var fade: ColorRect
 var _tween: Tween
@@ -144,8 +145,10 @@ func _refresh() -> void:
 	client_label.text = "P2 · %s / CLIENT: " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
-	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count)
+	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
 	_update_phase()
+	if is_instance_valid(coop_stage):
+		coop_stage.call("set_edit_enabled", transport.phase == "edit")
 	# Move focus off disabled Host/Join and the hidden Ready button on transition.
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused == host_button or focused == join_button:
@@ -175,6 +178,9 @@ func _input(event: InputEvent) -> void:
 		if transport.phase == "stage_select":
 			return # Stage Select requests a shared Lobby return without disconnecting.
 		get_viewport().set_input_as_handled()
+		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit"]:
+			transport.request_lobby_return()
+			return
 		if transport.phase == "lobby":
 			_back()
 
@@ -193,12 +199,13 @@ func _update_phase() -> void:
 	_transition_seen = token
 	if _tween != null:
 		_tween.kill()
-	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select"] else Control.MOUSE_FILTER_IGNORE
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select", "edit"] else Control.MOUSE_FILTER_IGNORE
 	if value == "lobby":
+		_clear_coop_stage()
 		fade.color.a = 0.0
 		stage_select_screen.hide()
 		lobby_panel.show()
-	elif value == "fade_out":
+	elif value in ["fade_out", "stage_fade_out"]:
 		var focused: Control = get_viewport().gui_get_focus_owner()
 		if focused != null:
 			focused.release_focus()
@@ -210,10 +217,51 @@ func _update_phase() -> void:
 		lobby_panel.hide()
 		stage_select_screen.show()
 		transport.acknowledge_phase.call_deferred(value, token)
-	elif value == "fade_in":
+	elif value in ["fade_in", "edit_fade_in"]:
 		_tween = create_tween()
 		_tween.tween_property(fade, "color:a", 0.0, 0.25)
 		_tween.tween_callback(func() -> void: transport.acknowledge_phase(value, token))
 	elif value == "stage_select":
+		_clear_coop_stage()
+		lobby_panel.hide()
+		stage_select_screen.show()
 		fade.color.a = 0.0
 		(stage_select_screen.get("enter_button") if transport.role == "host" else stage_select_screen.get("close_button")).grab_focus()
+	elif value == "stage_loading":
+		fade.color.a = 1.0
+		stage_select_screen.hide()
+		_load_coop_stage.call_deferred(transport.session_id, transport.load_id, token)
+	elif value == "edit":
+		fade.color.a = 0.0
+		if is_instance_valid(coop_stage):
+			(coop_stage.get("formula_input") as LineEdit).grab_focus()
+
+
+func _clear_coop_stage() -> void:
+	if is_instance_valid(coop_stage):
+		remove_child(coop_stage)
+		coop_stage.queue_free()
+	coop_stage = null
+
+
+func _load_coop_stage(session: String, attempt: int, token: int) -> void:
+	if transport.session_id != session or transport.load_id != attempt or transport.transition_id != token or transport.phase != "stage_loading":
+		return
+	_clear_coop_stage()
+	var packed: PackedScene = load(transport.COOP_STAGE_PATH) as PackedScene
+	if packed == null:
+		transport.report_stage_loaded(session, attempt, token, false)
+		return
+	coop_stage = packed.instantiate() as Control
+	if coop_stage == null:
+		transport.report_stage_loaded(session, attempt, token, false)
+		return
+	add_child(coop_stage)
+	move_child(fade, get_child_count() - 1)
+	coop_stage.lobby_requested.connect(transport.request_lobby_return)
+	coop_stage.ping_requested.connect(transport.send_ping)
+	coop_stage.disconnect_requested.connect(transport.close_session)
+	coop_stage.call("set_participants", transport.player_names.get(1, ""), transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), ""))
+	await get_tree().process_frame
+	if is_instance_valid(coop_stage) and coop_stage.is_node_ready():
+		transport.report_stage_loaded(session, attempt, token, true)
