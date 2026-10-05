@@ -23,8 +23,15 @@ func _palette_checks(editing: bool) -> void:
 		if not editing:
 			_check((_body(slot).get("visual") as Polygon2D).color == graph.graph_color, "Player and owned Graph share color on both peers")
 	if editing:
-		_check(view.position == Vector2(120, 110) and view.size == Vector2(700, 500), "Existing EDIT layout retained")
+		_check(view.position == Vector2(24, 104) and view.get_global_rect().end.y <= (stage.get("editor_panel") as Control).global_position.y, "EDIT Preview does not overlap formula workspace")
 		_check(screen.get_global_rect().encloses((stage.get("editor_panel") as Control).get_global_rect()), "EDIT panel and input fit window")
+		var camera: Camera2D = stage.get("camera") as Camera2D
+		var visible_world: Vector2 = view.size / camera.zoom
+		var left_world: float = camera.position.x - visible_world.x * 0.5
+		var right_world: float = camera.position.x + visible_world.x * 0.5
+		_check(absf(left_world - (820.0 if transport.local_slot() == 1 else 120.0)) < 0.1 and absf(right_world - (1520.0 if transport.local_slot() == 1 else 820.0)) < 0.1, "EDIT shows exactly owned x14..28 / x0..14, no outside grid")
+		_check(visible_world.is_equal_approx(Vector2(700, 500)), "EDIT fills pane with original authored range")
+		_check((stage.get("reference_label") as Label).text.contains("VisualHost") and (stage.get("reference_label") as Label).text.contains("VisualGuest"), "Small status panel shows real names")
 		var preview: GraphPlatform = stage.get("preview")
 		var expected_draft: Color = PALETTE.owner_color(transport.local_slot())
 		expected_draft.a = PALETTE.PREVIEW_ALPHA
@@ -38,6 +45,7 @@ func _palette_checks(editing: bool) -> void:
 		_check((stage.get("camera") as Camera2D).zoom.is_equal_approx(Vector2.ONE * expected_zoom), "Fit entire original area height with canvas-only zoom")
 
 func _render_sizes(editing: bool) -> void:
+	root.content_scale_size = Vector2i.ZERO # Test native logical layouts at both sizes.
 	for dimensions: Vector2i in [Vector2i(1280, 720), Vector2i(1900, 960)]:
 		root.size = dimensions
 		for frame: int in range(5):

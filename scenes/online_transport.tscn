@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://c6aoon1tqsn1c" path="res://scripts/online_transport_screen.gd" id="1"]
 [ext_resource type="Script" uid="uid://m7kw4v6oxy2o" path="res://scripts/online_transport.gd" id="2"]
-[ext_resource type="Theme" uid="uid://bacccqq2h87fi" path="res://themes/prototype_ui_theme.tres" id="3"]
+[ext_resource type="Theme" path="res://themes/coop_ui_theme.tres" id="3"]
 
 [node name="OnlineTransport" type="Control" unique_id=1322155832]
 layout_mode = 3
@@ -22,7 +22,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.018, 0.043, 0.058, 1)
+color = Color(0.99, 0.95, 0.87, 1)
 
 [node name="Transport" type="Node" parent="." unique_id=700007359]
 script = ExtResource("2")

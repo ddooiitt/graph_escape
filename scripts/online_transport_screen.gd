@@ -22,6 +22,9 @@ var lobby_box: VBoxContainer
 var host_label: Label
 var client_label: Label
 var ready_button: Button
+var mode_host: Button
+var mode_join: Button
+var connection_mode: String = "host"
 var title: Label
 var _lines: PackedStringArray = PackedStringArray()
 
@@ -31,55 +34,63 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	lobby_panel = center
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(660, 580)
-	center.add_child(panel)
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
-	panel.add_child(margin)
-	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	margin.add_child(box)
+	var layout: VBoxContainer = VBoxContainer.new()
+	layout.custom_minimum_size = Vector2(1080, 0)
+	center.add_child(layout)
 	title = Label.new()
-	title.text = "ONLINE CO-OP / TRANSPORT"
-	title.add_theme_font_size_override("font_size", 26)
-	box.add_child(title)
-	var hint: Label = Label.new()
-	hint.text = "IP 직접 입력 · UDP 7777"
-	box.add_child(hint)
+	title.text = "ONLINE CO-OP"
+	title.add_theme_font_size_override("font_size", 32)
+	layout.add_child(title)
+	status = Label.new()
+	layout.add_child(status)
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	layout.add_child(columns)
+	var connection: VBoxContainer = _column(columns, 440)
+	var tabs: HBoxContainer = HBoxContainer.new()
+	connection.add_child(tabs)
+	mode_host = _button(tabs, "HOST", func() -> void: _select_mode("host"))
+	mode_join = _button(tabs, "JOIN", func() -> void: _select_mode("join"))
+	_caption(connection, "DISPLAY NAME · 1~12자")
 	player_name = LineEdit.new()
-	player_name.placeholder_text = "Player Name (1~12자)"
+	player_name.placeholder_text = "이름 입력"
+	player_name.keep_editing_on_text_submit = true
+	# Arrow-key focus can focus a LineEdit without entering its native edit mode.
+	# Let LineEdit itself activate/position the Windows IME, including after Enter.
+	player_name.focus_entered.connect(player_name.edit.call_deferred)
 	player_name.custom_minimum_size.y = 44
-	box.add_child(player_name)
+	connection.add_child(player_name)
+	_caption(connection, "IP ADDRESS · UDP 7777")
 	address = LineEdit.new()
 	address.text = "127.0.0.1"
 	address.placeholder_text = "Host IP"
 	address.custom_minimum_size.y = 44
-	box.add_child(address)
-	var actions: HBoxContainer = HBoxContainer.new()
-	box.add_child(actions)
-	host_button = _button(actions, "HOST", _host)
-	join_button = _button(actions, "JOIN", _join)
-	ping_button = _button(actions, "PING", _ping)
-	close_button = _button(actions, "연결 종료", transport.close_session)
-	status = Label.new()
-	box.add_child(status)
-	lobby_box = VBoxContainer.new()
-	box.add_child(lobby_box)
-	host_label = Label.new()
-	lobby_box.add_child(host_label)
-	client_label = Label.new()
-	lobby_box.add_child(client_label)
+	connection.add_child(address)
+	host_button = _button(connection, "HOST ROOM", _host)
+	host_button.theme_type_variation = &"PrimaryButton"
+	join_button = _button(connection, "JOIN ROOM", _join)
+	join_button.theme_type_variation = &"CoralButton"
+	_caption(connection, "Host: 방 생성 · Join: Host IP 입력")
+	var utility: HBoxContainer = HBoxContainer.new()
+	connection.add_child(utility)
+	ping_button = _button(utility, "PING", _ping)
+	close_button = _button(utility, "연결 종료", transport.close_session)
+	lobby_box = _column(columns, 620)
+	_caption(lobby_box, "LOBBY · 2 PLAYERS")
+	host_label = _slot_label(lobby_box)
+	client_label = _slot_label(lobby_box)
+	_caption(lobby_box, "양쪽 READY → Stage Select
+Stage 선택 후 EDIT에서 Host가 PLAY")
 	ready_button = _button(lobby_box, "READY", _ready_pressed)
-	var note: Label = Label.new()
-	note.text = "둘 다 Ready → Co-op Stage Select. Gameplay는 시작하지 않습니다."
-	lobby_box.add_child(note)
+	ready_button.theme_type_variation = &"PrimaryButton"
+	back_button = _button(lobby_box, "BACK", _back)
 	log_label = Label.new()
-	log_label.custom_minimum_size.y = 100
-	box.add_child(log_label)
-	back_button = _button(box, "BACK", _back)
-	var controls: Array[Control] = [player_name, address, host_button, join_button, ping_button, close_button, ready_button, back_button]
+	log_label.custom_minimum_size.y = 60
+	log_label.add_theme_font_size_override("font_size", 14)
+	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lobby_box.add_child(log_label)
+	_select_mode("host")
+	var controls: Array[Control] = [mode_host, mode_join, player_name, address, host_button, join_button, ping_button, close_button, ready_button, back_button]
 	for index: int in range(controls.size()):
 		var control: Control = controls[index]
 		control.focus_next = control.get_path_to(controls[(index + 1) % controls.size()])
@@ -104,6 +115,41 @@ func _ready() -> void:
 	address.text_submitted.connect(func(_text: String) -> void: _join())
 	_refresh()
 	player_name.grab_focus()
+
+
+func _column(parent: Node, width: float) -> VBoxContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(width, 400)
+	parent.add_child(panel)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	return box
+
+
+func _caption(parent: Node, text: String) -> void:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 18)
+	parent.add_child(label)
+
+
+func _slot_label(parent: Node) -> Label:
+	var panel: PanelContainer = PanelContainer.new()
+	parent.add_child(panel)
+	var label: Label = Label.new()
+	label.custom_minimum_size.y = 44
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(label)
+	return label
+
+
+func _select_mode(value: String) -> void:
+	connection_mode = value
+	mode_host.theme_type_variation = &"PrimaryButton" if value == "host" else &"Button"
+	mode_join.theme_type_variation = &"PrimaryButton" if value == "join" else &"Button"
+	host_button.visible = value == "host"
+	join_button.visible = value == "join"
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
@@ -137,14 +183,19 @@ func _refresh() -> void:
 	address.editable = idle
 	close_button.disabled = idle or locked
 	ping_button.disabled = transport.remote_id == 0 or locked
-	status.text = "상태: %s / 상대: %d" % [transport.role.to_upper(), transport.remote_id]
-	lobby_box.visible = transport.role in ["host", "client"]
-	title.text = "ONLINE CO-OP / LOBBY" if lobby_box.visible else "ONLINE CO-OP / TRANSPORT"
+	status.text = "UDP 7777 · %s · %s" % [transport.role.to_upper(), "CONNECTED" if transport.remote_id != 0 else ("WAITING FOR PLAYER" if transport.role == "host" else "연결 대기")]
+	mode_host.disabled = not idle
+	mode_join.disabled = not idle
+	title.text = "ONLINE CO-OP"
+	host_button.visible = connection_mode == "host"
+	join_button.visible = connection_mode == "join"
 	close_button.text = "방 종료" if transport.role == "host" else "연결 해제"
 	host_label.text = "P1 · %s / HOST: " % transport.player_names.get(1, "참가 대기") + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
 	client_label.text = "P2 · %s / CLIENT: " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
+	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
+	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
 	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
 	_update_phase()
 	if is_instance_valid(coop_stage):
@@ -168,12 +219,14 @@ func _ready_pressed() -> void:
 
 func _message(text: String) -> void:
 	_lines.append(text)
-	if _lines.size() > 8:
+	if _lines.size() > 3:
 		_lines.remove_at(0)
 	log_label.text = "\n".join(_lines)
 
 
 func _input(event: InputEvent) -> void:
+	if player_name.has_focus() and player_name.editable:
+		return # All text/composition/cancel keys belong to the native LineEdit.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if transport.phase == "stage_select":
 			return # Stage Select requests a shared Lobby return without disconnecting.

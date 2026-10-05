@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://d0bydvpykbphg"]
 
 [ext_resource type="Script" uid="uid://ga6t4blw5ftd" path="res://scripts/home.gd" id="1_home"]
-[ext_resource type="Theme" uid="uid://c6fmdtakq6mb1" path="res://themes/home_theme.tres" id="2_theme"]
+[ext_resource type="Theme" path="res://themes/home_theme.tres" id="2_theme"]
 [ext_resource type="FontFile" uid="uid://4biavdelbjiy" path="res://assets/ui/kenney_ui/Font/Kenney Future.ttf" id="3_title"]
 [ext_resource type="Script" uid="uid://douqoreqw3piq" path="res://scripts/home_graph_art.gd" id="4_art"]
 
@@ -23,7 +23,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.043, 0.078, 0.125, 1)
+color = Color(0.99, 0.95, 0.87, 1)
 
 [node name="Brand" type="Label" parent="." unique_id=1814112142]
 layout_mode = 1
@@ -31,7 +31,7 @@ offset_left = 96.0
 offset_top = 52.0
 offset_right = 600.0
 offset_bottom = 84.0
-theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
+theme_override_colors/font_color = Color(0.38, 0.43, 0.46, 1)
 theme_override_font_sizes/font_size = 14
 text = "G / E     •     A MATHEMATICAL PLATFORM PUZZLE"
 
@@ -78,7 +78,7 @@ mouse_filter = 2
 custom_minimum_size = Vector2(580, 76)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"CoralButton"
 text = "게임 시작    →"
 
 [node name="SettingsButton" type="Button" parent="CenterContainer/Menu"]
@@ -86,6 +86,13 @@ custom_minimum_size = Vector2(580, 56)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 text = "AUDIO SETTINGS"
+
+[node name="OnlineButton" type="Button" parent="CenterContainer/Menu"]
+custom_minimum_size = Vector2(580, 56)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PrimaryButton"
+text = "ONLINE CO-OP"
 
 [node name="GraphPanel" type="PanelContainer" parent="." unique_id=1145947551]
 layout_mode = 1
@@ -113,7 +120,7 @@ mouse_filter = 2
 [node name="Formula" type="Label" parent="GraphPanel/Content/Header" unique_id=1781595609]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.45, 0.88, 0.8, 1)
+theme_override_colors/font_color = Color(0.13, 0.22, 0.31, 1)
 theme_override_font_sizes/font_size = 20
 text = "y = ax²"
 horizontal_alignment = 2
@@ -159,7 +166,7 @@ horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="QuitOverlay/Center/Panel/Content" unique_id=814044302]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
+theme_override_colors/font_color = Color(0.38, 0.43, 0.46, 1)
 text = "ESC를 누르면 Home으로 돌아갑니다."
 horizontal_alignment = 1
 

@@ -157,12 +157,7 @@ func _host() -> void:
 	await _ticks(10)
 	_check(_body(2).position.distance_to(before_bad) < 1 and transport.last_input_sequence >= before_sequence and transport.last_input_sequence < 999999, "Forged state/position/stale input cannot overwrite Host physics")
 	_mark("physics-fall-now")
-	_hold(KEY_A, true)
-	await _ticks(110)
-	_hold(KEY_A, false)
-	_check(_body(1).position.x < 120 and _body(1).position.y > 460 and _body(1).velocity.y > 0 and not _grounded(1), "P1 falls past real Graph end; no wall/Death/Respawn")
-	await _wait(func() -> bool: return _marked("physics-client-fell"), "P2 Graph-end fall")
-	_check(_body(2).position.x > 1520 and _body(2).position.y > 460 and not _grounded(2), "Host authoritative P2 fall confirmed")
+	await _host_fall_checks()
 	_mark("physics-disconnect")
 	await _wait(func() -> bool: return transport.remote_id == 0 and transport.phase == "lobby", "PLAY Client departure safe Lobby")
 	_check(transport.player_states.is_empty() and transport.player_tick == 0 and transport.last_input_sequence == 0 and screen.get("coop_stage") == null, "Authority/snapshot/intents cleared")
@@ -178,6 +173,14 @@ func _host() -> void:
 	_check(_body(1).position.y < 410 and _body(2).position.y < 410 and transport.last_input_sequence < 30, "Fresh spawn never inherits falling transforms/queue")
 	await _wait(func() -> bool: return _marked("physics-new-client"), "Client new session spawn")
 	transport.close_session()
+
+func _host_fall_checks() -> void:
+	_hold(KEY_A, true)
+	await _ticks(110)
+	_hold(KEY_A, false)
+	_check(_body(1).position.x < 120 and _body(1).position.y > 460 and _body(1).velocity.y > 0 and not _grounded(1), "P1 falls past real Graph end; no wall/Death/Respawn")
+	await _wait(func() -> bool: return _marked("physics-client-fell"), "P2 Graph-end fall")
+	_check(_body(2).position.x > 1520 and _body(2).position.y > 460 and not _grounded(2), "Host authoritative P2 fall confirmed")
 
 func _client() -> void:
 	screen.set("play_behavior", "hold")

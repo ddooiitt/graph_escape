@@ -9,6 +9,7 @@ const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const EDIT_VIEW: Rect2 = Rect2(120, 110, 700, 500)
 var header: HBoxContainer
 var _full_world: bool = false
@@ -26,6 +27,7 @@ var confirm_button: Button
 var error_label: Label
 var ready_label: Label
 var reference_label: Label
+var edit_status_panel: PanelContainer
 var _active: bool = false
 var play_button: Button
 var ready_button: Button
@@ -52,22 +54,23 @@ var _pending_respawns: Dictionary[int, Dictionary] = {}
 var _local_wait_release: bool = false
 
 func _ready() -> void:
+	theme = WARM_THEME
 	# Reuse the existing panel builder without running SP lifecycle or Graph handlers.
 	var builder: CanvasLayer = EDITOR.new() as CanvasLayer
 	builder.call("create_editor_ui")
 	editor_panel = builder.get("editor_panel") as PanelContainer
-	editor_panel.offset_top = -360.0 # Fit the existing panel's minimum content height at 1280x720.
+	editor_panel.offset_top = -360.0
 	formula_input = builder.get("formula_input") as LineEdit
 	domain_min_input = builder.get("domain_min_input") as LineEdit
 	domain_max_input = builder.get("domain_max_input") as LineEdit
-	(builder.get("editor_title") as Label).text = "ONLINE CO-OP / EDIT"
+	(builder.get("editor_title") as Label).text = "FORMULA"
 	(builder.get("domain_row") as Control).hide()
 	domain_toggle = builder.get("domain_toggle") as CheckBox
 	confirm_button = builder.get("save_button") as Button
 	error_label = builder.get("formula_error") as Label
 	domain_min_input.text = "0"
 	domain_max_input.text = "28"
-	confirm_button.text = "GRAPH CONFIRM"
+	confirm_button.text = "CONFIRM"
 	ready_button = builder.get("editor_cancel_button") as Button
 	ready_button.text = "READY"
 	# Reuse the two existing buttons; keep Confirm before Ready.
@@ -75,13 +78,19 @@ func _ready() -> void:
 	builder.remove_child(editor_panel)
 	add_child(editor_panel)
 	builder.free() # Disconnect SP callbacks; no Player, Save or stage lifecycle is instantiated.
+	_prepare_editor_visuals()
 	editor_panel.show()
 	header = HBoxContainer.new()
-	header.position = Vector2(24, 20)
-	header.size = Vector2(1500, 56)
+	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	header.offset_left = 24
+	header.offset_right = -24
+	header.offset_top = 20
+	header.offset_bottom = 68
 	add_child(header)
 	title = Label.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(title)
 	for text: String in ["LOBBY", "PING", "연결 종료"]:
 		var button: Button = Button.new()
@@ -91,10 +100,12 @@ func _ready() -> void:
 		actions.append(button)
 	play_button = Button.new()
 	play_button.text = "PLAY"
+	play_button.theme_type_variation = &"CoralButton"
 	play_button.custom_minimum_size = Vector2(140, 48)
 	confirm_button.get_parent().add_child(play_button)
 	host_start_label = Label.new()
-	host_start_label.text = "HOST가 시작합니다"
+	host_start_label.text = "Host가 시작합니다"
+	host_start_label.add_theme_font_size_override("font_size", 16)
 	confirm_button.get_parent().add_child(host_start_label)
 	play_button.pressed.connect(func() -> void:
 		if transport != null:
@@ -104,8 +115,13 @@ func _ready() -> void:
 	actions[1].pressed.connect(func() -> void: ping_requested.emit())
 	actions[2].pressed.connect(func() -> void: disconnect_requested.emit())
 	ready_label = Label.new()
-	ready_label.position = Vector2(120, 78)
-	ready_label.size = Vector2(1400, 32)
+	ready_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	ready_label.offset_left = 24
+	ready_label.offset_right = -24
+	ready_label.offset_top = 72
+	ready_label.offset_bottom = 96
+	ready_label.add_theme_font_size_override("font_size", 16)
+	ready_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(ready_label)
 	formula_input.text_changed.connect(func(_text: String) -> void: _draft_changed())
 	confirm_button.pressed.connect(_confirm)
@@ -116,10 +132,65 @@ func _ready() -> void:
 	_build_status_hud()
 
 
+func _prepare_editor_visuals() -> void:
+	# Overrides are removed only from this detached Co-op copy of the SP builder.
+	editor_panel.theme = WARM_THEME
+	_warm_controls(editor_panel)
+	confirm_button.theme_type_variation = &"CoralButton"
+	ready_button.theme_type_variation = &"PrimaryButton"
+	var margin: MarginContainer = editor_panel.get_child(0) as MarginContainer
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 8)
+	var box: VBoxContainer = formula_input.get_parent().get_parent() as VBoxContainer
+	box.add_theme_constant_override("separation", 6)
+	# The inherited example repeats input hints and adds unnecessary height.
+	(box.get_child(box.get_child_count() - 2) as Control).hide()
+	error_label.add_theme_font_size_override("font_size", 16)
+	(box.get_child(0) as Label).add_theme_font_size_override("font_size", 18)
+	var composer: VBoxContainer = VBoxContainer.new()
+	composer.add_theme_constant_override("separation", 4)
+	box.add_child(composer)
+	box.move_child(composer, 2)
+	var hint: Label = Label.new()
+	hint.text = "FORMULA BUTTONS · 준비 중"
+	hint.add_theme_font_size_override("font_size", 14)
+	composer.add_child(hint)
+	for tokens: PackedStringArray in [PackedStringArray(["1", "2", "3", "x", "+", "-", "*", "/", "^", "(", ")"]), PackedStringArray(["sin", "cos", "sqrt", "abs", "log", "pi", "e", "Backspace", "Clear"])]:
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		composer.add_child(row)
+		for token: String in tokens:
+			var button: Button = Button.new()
+			button.text = token
+			button.disabled = true
+			button.focus_mode = Control.FOCUS_NONE
+			button.tooltip_text = "Formula Composer 준비 중. 수식 입력창에 직접 입력하세요."
+			button.custom_minimum_size = Vector2(44, 28)
+			button.add_theme_font_size_override("font_size", 14)
+			var style: StyleBoxFlat = WARM_THEME.get_stylebox("disabled", "Button").duplicate() as StyleBoxFlat
+			style.content_margin_top = 3
+			style.content_margin_bottom = 3
+			style.content_margin_left = 8
+			style.content_margin_right = 8
+			button.add_theme_stylebox_override("disabled", style)
+			row.add_child(button)
+
+
+func _warm_controls(node: Node) -> void:
+	if node is Control:
+		var control: Control = node as Control
+		for style: StringName in [&"panel", &"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+			control.remove_theme_stylebox_override(style)
+		if control is Label or control is LineEdit or control is Button:
+			control.add_theme_color_override("font_color", Color("21384f"))
+	for child: Node in node.get_children():
+		_warm_controls(child)
+
+
 func set_participants(host_name: String, client_name: String) -> void:
 	display_names = {1: host_name, 2: client_name}
 	_participant_names = "P1 %s · P2 %s" % [host_name, client_name]
-	title.text = "CO-OP STAGE 1 / EDIT · " + _participant_names
+	title.text = "STAGE 1 / EDIT"
 
 
 func set_edit_enabled(enabled: bool) -> void:
@@ -145,13 +216,15 @@ func bind_transport(value: Node) -> void:
 	domain_min_input.text = str(RULES.minimum(owner_slot))
 	domain_max_input.text = str(RULES.maximum(owner_slot))
 	for slot: int in [1, 2]:
-		confirmed_graphs[slot] = _new_graph("P%d Graph → P%d 영역" % [slot, 3 - slot], slot)
-	preview = _new_graph("P%d 로컬 DRAFT → P%d 영역" % [owner_slot, view_area], owner_slot)
+		confirmed_graphs[slot] = _new_graph("P%d Graph" % slot, slot)
+	preview = _new_graph("미리보기", owner_slot)
 	reference_label = Label.new()
-	reference_label.position = Vector2(870, 150)
-	reference_label.size = Vector2(670, 190)
+	reference_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	reference_label.size_flags_vertical = Control.SIZE_FILL
 	reference_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(reference_label)
+	edit_status_panel = PanelContainer.new()
+	add_child(edit_status_panel)
+	edit_status_panel.add_child(reference_label)
 	transport.graphs_changed.connect(_refresh_graphs)
 	transport.players_changed.connect(_apply_players)
 	transport.objectives_changed.connect(_apply_objectives)
@@ -260,7 +333,7 @@ func _update_preview() -> void:
 		line.default_color = draft_color
 	preview.graph_label.modulate = draft_color
 	preview.visible = not _matches(state)
-	error_label.text = "로컬 DRAFT · P%d Graph → P%d 영역 · 고정 x ∈ [%s, %s] · Enter = GRAPH CONFIRM" % [owner_slot, view_area, draft["min"], draft["max"]]
+	error_label.text = "미리보기 · Enter로 확정"
 	confirm_button.disabled = not _active or state.is_empty()
 
 
@@ -300,7 +373,7 @@ func _refresh_graphs() -> void:
 	var references: Array[String] = []
 	for slot: int in [1, 2]:
 		var state: Dictionary = transport.graph_states[slot]
-		states.append("P%d GRAPH %s / %s · rev %d" % [slot, "CONFIRMED" if state["valid"] else "NOT CONFIRMED", "READY" if state["ready"] else "EDITING", state["revision"]])
+		states.append("P%d · %s\nGraph %s\n%s" % [slot, display_names.get(slot, ""), "확정" if state["valid"] else "작성 중", "READY" if state["ready"] else "NOT READY"])
 		references.append("P%d → P%d 영역 · y = %s · x ∈ [%s, %s]" % [slot, 3 - slot, state["formula"] if state["valid"] else "미확정", state["min"], state["max"]])
 		if _visual_revisions.get(slot, -1) == int(state["revision"]):
 			continue
@@ -314,14 +387,14 @@ func _refresh_graphs() -> void:
 		graph.confirmed = true
 		graph.deactivate_collision()
 		graph.show()
-	reference_label.text = "공유 World 확정 Graph\n" + "\n".join(references) + "\n상대 영역을 보는 Camera · Graph 좌표는 양쪽 동일"
-	ready_label.text = "EDIT: P%d 영역 · " % view_area + " / ".join(states) + (" · PLAY_CAPABLE ON · Host PLAY" if transport.play_available else " · PLAY_CAPABLE OFF")
+	reference_label.text = "\n\n".join(states)
+	ready_label.text = "P%d · x = %s ~ %s" % [owner_slot, RULES.minimum(owner_slot), RULES.maximum(owner_slot)]
 	_update_preview()
 
 
 func present_phase(value: String) -> void:
 	var editing: bool = value == "edit"
-	title.text = "CO-OP STAGE 1 / %s · %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper(), _participant_names]
+	title.text = "STAGE 1 / %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper()]
 	set_edit_enabled(editing)
 	editor_panel.visible = editing
 	# Only canvas layout/visibility changes; World/body transforms never change.
@@ -333,6 +406,7 @@ func present_phase(value: String) -> void:
 	grid.visible = editing
 	if reference_label != null:
 		reference_label.visible = editing
+		edit_status_panel.visible = editing
 	if not editing and preview != null:
 		preview.hide()
 		if formula_input.has_focus():
@@ -366,7 +440,11 @@ func present_phase(value: String) -> void:
 func _layout_world() -> void:
 	var view: SubViewportContainer = get_node("WorldView") as SubViewportContainer
 	var background: ColorRect = get_node("WorldBackground") as ColorRect
-	var rectangle: Rect2 = Rect2(Vector2.ZERO, size) if _full_world else EDIT_VIEW
+	var rectangle: Rect2 = Rect2(Vector2.ZERO, size) if _full_world else Rect2(24, 104, size.x - 304, maxf(100, size.y - 484))
+	if edit_status_panel != null:
+		edit_status_panel.position = Vector2(rectangle.end.x + 16, 104)
+		edit_status_panel.size = Vector2(240, minf(240, rectangle.size.y))
+		reference_label.add_theme_font_size_override("font_size", 18)
 	view.position = rectangle.position
 	view.size = rectangle.size
 	background.position = rectangle.position
@@ -374,8 +452,13 @@ func _layout_world() -> void:
 	if camera != null:
 		# Fit the existing 700x500 area view without cropping its vertical bounds.
 		# Zoom affects rendering only, including when the window is resized.
-		var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y) if _full_world else 1.0
-		camera.zoom = Vector2.ONE * zoom_factor
+		if _full_world:
+			var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y)
+			camera.zoom = Vector2.ONE * zoom_factor
+		else:
+			# EDIT fits exactly the existing 700x500 authored area on each axis.
+			# No World/Graph/physics transforms change; PLAY keeps its uniform zoom.
+			camera.zoom = rectangle.size / EDIT_VIEW.size
 		if camera_target_slot != 0:
 			_align_camera()
 
@@ -612,17 +695,17 @@ func _build_status_hud() -> void:
 		row.add_child(marker)
 		var label: Label = Label.new()
 		label.add_theme_font_size_override("font_size", 20)
-		label.add_theme_color_override("font_color", PALETTE.TEXT)
+		label.add_theme_color_override("font_color", Color("21384f"))
 		row.add_child(label)
 		status_labels[slot] = label
 	coin_label = Label.new()
 	coin_label.add_theme_font_size_override("font_size", 20)
-	coin_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	coin_label.add_theme_color_override("font_color", Color("21384f"))
 	status_hud.add_child(coin_label)
 	clear_label = Label.new()
 	clear_label.text = "STAGE CLEAR"
 	clear_label.add_theme_font_size_override("font_size", 40)
-	clear_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	clear_label.add_theme_color_override("font_color", Color("21384f"))
 	clear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(clear_label)
 	clear_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -643,19 +726,19 @@ func _apply_objectives() -> void:
 		area.set_deferred("monitoring", monitoring)
 	status_hud.visible = playing
 	clear_label.visible = playing and transport.coop_clear
-	coin_label.text = "Coin %d / %d" % [transport.collected_coins.size(), coins.size()]
+	coin_label.text = "TEAM COIN %d / %d" % [transport.collected_coins.size(), coins.size()]
 	for slot: int in [1, 2]:
 		var completed: bool = transport.exited[slot]
-		status_labels[slot].text = "%s%s%s" % ["✓ " if completed else "", display_names.get(slot, ""), "\n  탈출 완료" if completed else ""]
+		status_labels[slot].text = "P%d · %s%s\n%s" % [slot, "✓ " if completed else "", display_names.get(slot, ""), "탈출 완료" if completed else "플레이 중"]
 		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color(PALETTE.WORLD, 0.94)
+		style.bg_color = Color("fff3df")
 		style.border_color = Color("55AD70") if completed else PALETTE.owner_color(slot)
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(6)
 		style.content_margin_left = 10
 		style.content_margin_right = 10
 		style.content_margin_top = 5
-		style.content_margin_bottom = 5
+		style.content_margin_bottom = 9 # Space for future MP9C request status, no inactive action shown.
 		status_rows[slot].add_theme_stylebox_override("panel", style)
 		if completed and players.has(slot):
 			players[slot].call("finish_exit")

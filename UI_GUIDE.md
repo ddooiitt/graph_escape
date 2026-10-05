@@ -64,3 +64,15 @@
 
 - **MP9B 최신 PLAY Camera 정책**: Host P1/Client P2 자기 실제 body만 Camera2D follow, smoothing speed12.0. 기존 균일 fit zoom은 창 resize에만 적용한다. limit은 StageData grid bounds World `(120,110)~(1520,610)`이며 물리 벽/Player 제한이 아니다. viewport 높이가 bounds 높이와 같아 표시 중심 Y는360으로 clamp되며 수평 follow는 중앙을 넘어 이어진다. 자기 Exit 후 마지막 유효 화면 중심으로 정지, spectator 없음. Respawn은 Camera target을 Spawn에 즉시 정렬/reset_smoothing 후 follow 재개. EDIT/준비는 기존 영역 Camera다. 위 MP8B1.5/MP9A의 고정 PLAY Camera는 당시 이력이다.
 - MP9B Stage 1에는 공통 Exit가 `(820,310)`에 정확히 하나다. 두 slot 실제 Area 접촉을 독립 확정하며 두 번째에서 Joint Clear 한 번. 개인 낙사는 즉시 자기 Spawn 복귀만 표시하고 Coin/HUD/한글 이름/ownership을 유지한다. Death UI/새 아트/R 아이콘은 추가하지 않는다. 1280×720·1900×960 자동 렌더와 bounds/World transform 검사를 수행하며 실사용 체감은 직접 확인한다.
+
+
+## 2026-10-06 현재 Home / Multiplayer Warm UI
+
+이 절은 위 Home/Co-op의 Dark Navy 메뉴·두 placeholder Carousel·EDIT 고정 view에 대한 최신 변경이며 SP Stage/PLAY/Pause/Audio의 기존 정책은 유지한다.
+
+- Home·Online Co-op 메뉴는 Warm Cream/Soft Beige 배경과 Navy text/얇은 border, Coral 시작/Confirm/Host PLAY, Mint Online Co-op/Ready, 기존 Kenney texture를 사용한다. Home theme는 전용, Co-op은 themes/coop_ui_theme.tres 공용이며 SP prototype_ui_theme은 보존한다. 참고 이미지의 맵/장식/추가 Slot/Stage는 복제하지 않는다.
+- Lobby는 연결 입력 왼쪽/정확히2인 이름·Ready text 오른쪽이다. 기존 양쪽 Ready 자동 Fade/Stage Select 흐름을 보존하고 독립 START를 추가하지 않는다. Ready 색만으로 상태를 전달하지 않는다.
+- Stage Select에는 실제 Stage1만 표시하며 detached 실제 Scene의 Coin/Exit 위치 Preview를 재사용한다. Graph/Spawn은 수식 확정 전 미정이므로 가짜 발판/Player를 그리지 않는다. Host의 진입 action은 EDIT를 명시하고 Client 대기/Back은 연결을 유지한다.
+- EDIT는 Viewport의 화면 크기/Camera 표시 zoom만 조정해 Preview와 하단 입력 영역을 분리한다. World/Graph 좌표·고정 Domain·Collision은 유지한다. 직접 타이핑/Confirm/Ready/Host PLAY는 작동하며 Composer 후보 버튼은 ‘준비 중’으로 명시한 disabled UI다. 기능이 존재하는 것처럼 표시하지 않는다.
+- PLAY는 기존 Ivory 전체 World/MP9B Follow Camera와 소형 좌측 HUD를 유지한다. P1/P2 marker+실제 이름+플레이 중/탈출 완료 text, TEAM COIN, 완료 시 ✓·초록 border. MP9C용 R 표시는 구현할 때 추가하며 현재는 이름 아래 status 행/여백만 준비한다. 우측 대형 패널 없음.
+- 1280×720/1900×960 실제 PNG/rect 확인은 STATUS에 기록하며 LAN/OS IME/실사용 가독성·조작감은 별도 직접 확인한다.

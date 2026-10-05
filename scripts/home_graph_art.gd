@@ -1,8 +1,8 @@
 extends Control
 ## Home-only illustration. No gameplay nodes, physics, or input.
 
-const MINT: Color = Color("#73e0cc")
-const MUTED: Color = Color("#8fa9bc")
+const MINT: Color = Color("#ef8774")
+const MUTED: Color = Color("#21384f")
 
 
 func _ready() -> void:
@@ -14,13 +14,13 @@ func _draw() -> void:
 	var factor: float = minf(size.x / 640.0, size.y / 420.0)
 	var origin: Vector2 = (size - Vector2(640.0, 420.0) * factor) * 0.5
 	draw_set_transform(origin, 0.0, Vector2.ONE * factor)
-	var grid_color: Color = Color("#203448")
+	var grid_color: Color = Color("#ead9bf")
 	for x: int in range(40, 621, 40):
 		draw_line(Vector2(x, 20), Vector2(x, 380), grid_color, 1.0)
 	for y: int in range(20, 381, 40):
 		draw_line(Vector2(40, y), Vector2(620, y), grid_color, 1.0)
-	draw_line(Vector2(40, 340), Vector2(620, 340), Color("#456075"), 2.0)
-	draw_line(Vector2(120, 380), Vector2(120, 20), Color("#456075"), 2.0)
+	draw_line(Vector2(40, 340), Vector2(620, 340), Color("#21384f"), 2.0)
+	draw_line(Vector2(120, 380), Vector2(120, 20), Color("#21384f"), 2.0)
 	var curve: PackedVector2Array = PackedVector2Array()
 	for step: int in range(101):
 		var x: float = 52.0 + float(step) * 5.4
@@ -30,7 +30,8 @@ func _draw() -> void:
 	# A simple square echoes the actual player silhouette.
 	var player_point: Vector2 = curve[29]
 	draw_set_transform(origin + (player_point + Vector2(0, -19)) * factor, -0.21, Vector2.ONE * factor)
-	draw_rect(Rect2(-15, -15, 30, 30), Color("#edf5f7"))
+	draw_rect(Rect2(-15, -15, 30, 30), Color("#fff6e4"))
+	draw_rect(Rect2(-15, -15, 30, 30), Color("#21384f"), false, 2.0)
 	draw_set_transform(origin, 0.0, Vector2.ONE * factor)
 	for index: int in [47, 65, 82]:
 		var coin_point: Vector2 = curve[index] + Vector2(0, -38)

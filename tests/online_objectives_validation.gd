@@ -114,7 +114,7 @@ func _hud_checks() -> void:
 		_check(marker.get_theme_color("font_color") == preload("res://scripts/coop_palette.gd").owner_color(slot), "Persistent ownership marker color")
 		if transport.exited[slot]:
 			_check((labels[slot] as Label).text.contains("✓") and (labels[slot] as Label).text.contains("탈출 완료") and (panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color == Color("55AD70"), "Exit checkmark/text/green border")
-	_check((_stage().get("coin_label") as Label).text == "Coin %d / 3" % transport.collected_coins.size(), "HUD Team Coin from Host state")
+	_check((_stage().get("coin_label") as Label).text == "TEAM COIN %d / 3" % transport.collected_coins.size(), "HUD Team Coin from Host state")
 	for coin_id: String in _stage().get("coins"):
 		_check((_stage().get("coins")[coin_id] as Area2D).visible == not transport.collected_coins.has(coin_id), "Coin visual matches stable-ID snapshot on each peer")
 	_check(not (_stage().get("header") as Control).visible and not (_stage().get("editor_panel") as Control).visible, "Ivory full-world presentation retained")

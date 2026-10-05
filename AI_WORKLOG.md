@@ -455,3 +455,29 @@
 - Repairs: 2/2회 종료. 1차 JSON float Array zero 비교→값 검증/remote buffer tick 검사. 2차 inherited async Exit check await 누락→hidden-body fixture 경쟁 제거 및 실제 held input만 release latch. 이후 핵심 PASS. 남은 오래된 prediction 검사 기대는 추가 수정하지 않음.
 - Human Verification: MP8B2 실제 LAN 정상 사용자 보고 보존, 이번 MP9B LAN/인터넷·OS IME/직접 조작감·Camera/보간·장시간 loss 미확인. simulation은 실제 인터넷 증거 아님. 환경/editor/SP 종료·기존 추가 창 cleanup 경고 유지. 전체 SP1~16 full clear는 요청대로 반복하지 않음.
 - Notes: STATUS는 완료 사실/실패 구분, CURRENT는 직접 확인·낡은 prediction 검사 기대 정리·다음 MP9C R Toggle/양쪽 EDIT·후속 Composer 방향만 유지. Hazard/공동 R/Pause/Score/Item/Stage2/새아트/EDIT redesign·commit/push·다음 Batch 자동 진행 없음.
+
+## 2026-10-05 — MP9B 후속 / MP8B2 regression 낙사 기대 수정
+
+- Tool: Codex / Godot4.7.2 CLI. Scope: prediction 테스트와 부모 Physics 테스트의 Host 낙사 hook 추출, STATUS/AI_WORKLOG/CURRENT 문서2개. production Gameplay·UI_GUIDE·MP9C 변경 없음.
+- Start Git: working tree clean, MP9B `de2ecc3` commit, read-only remote main 해시도 동일하여 push 확인. 원격 조회의 sandbox 연결 제한은 읽기 전용 확대 실행으로 확인, 저장소 변경 없음.
+- Change: 기존 prediction/history/replay/correction/interpolation/jump·authority/barrier/cleanup assertion 유지. 실제 Graph-end 낙하 관측 후 해당 slot generation+1·원래 Spawn/zero velocity/airborne reset·실제 Graph 재착지 기대로 변경. 부모 원본 낙사 assertion은 hook 안에 그대로 보존, 자식만 override.
+- Validation: 정상 localhost/RTT100+jitter/reorder/duplicate jump prediction pair 양쪽exit0, 부모 Physics pair 양쪽exit0, 8geometry replay/입력 계약exit0. 지연 pair max history26/replay16/correction0·interpolation187frame/stale45, Host jump 소비1회. 실제 실행 parse/diff/check/문서 링크 PASS. 상세 로그와 재현은 STATUS 최신 절.
+- Repairs: 최초 수정 PASS, 추가 자동 수정/재검증0회(한도2). 범위 내 남은 실패 없음. root certificate/기존 환경·cleanup 제한 및 LAN/인터넷 직접 확인은 유지. 이번 commit/push·다음 Batch·UI 개편 없음.
+
+## 2026-10-06 — Multiplayer Warm UI
+
+- Tool: Codex desktop / shell·Godot CLI·이미지 직접 확인. Model: 런타임 정확한 model ID 미확인.
+- Role/Scope: 사용자 지정 Home·MP EDIT/PLAY·Hosting/Join/Lobby·MP Stage Select의 시각/배치 개선만 구현. 기존 미커밋 문서/테스트 변경 보존, commit/push 없음.
+- Main Changes: 따뜻한 참고 이미지 7개를 확인하고 Cream/Beige/Navy/Coral/Mint·기존 Kenney texture 적용, 2인 Lobby 좌우 구조, 작은 이름/상태 HUD, 비활성 Composer 준비 UI, 실제 Stage1만/실제 Scene snapshot Preview. 맵/네트워크/Physics/Respawn/공동 R/Parser/Item/Pause 확장 없음.
+- Validation: native logical 두 해상도 10 PNG/rect PASS, 기존 canvas_items 표시 PASS; 실제 localhost presentation 8 PNG·이동/Collision/barrier PASS, Home/단일 Stage 선택 pair PASS, 비-headless MP9B 두 프로세스 전체 PASS, diff-check PASS. 최신 STATUS 절에 파일/로그 근거 기록.
+- Repairs: 최대2회 중2회. EDIT 최소 높이 잘림 보완1회, headless fresh EDIT 시점 검사 실패 뒤 비-headless 재확인1회(전체 PASS). headless 실패·환경 certificate/editor settings·기존 Home 종료 경고는 해결된 것으로 기록하지 않는다.
+- Human Verification: LAN/인터넷, OS IME/긴 이름, 실제 조작·UI 가독성·Camera 체감은 남는다. MP9C와 실제 Composer 입력 동작은 후속 지정 범위다.
+
+## 2026-10-06 — Co-op UI Repair / Windows 한글 IME 진단 (부분 완료)
+
+- Tool: Codex desktop / Godot4.7.2 CLI / computer-use 스킬의 Windows 키 입력·스크린샷. Role: 지정 최신 문서·참고 이미지 방향/현행 UI 확인, 작은 presentation 수리 및 실제 조합 경로 진단.
+- Scope: home/coop_stage_select/coop_stage/online_transport_screen 4 script, presentation 검사 수정, 신규 online_name_input_validation·UID. 결과 STATUS/AI_WORKLOG만 갱신, 기존 미커밋 파일 보존, Scene/Theme/Transport/Player/Physics/Respawn/Prediction/MP9C 변경·commit/push 없음.
+- UI: Home CRLF 추가 빈 줄 제거, Stage1 title/PLAY·실제 Preview 확대/설명 축약, EDIT 정확한 P1x14~28/P2x0~14·넓은 Preview/작은 이름/Graph/Ready Panel/Formula Workspace. 기존 따뜻한 palette/Kenney 스타일 유지, Composer 비활성/기본 직접 입력·Confirm→Ready→HostPLAY 유지. EDIT 축별 표시 zoom의 가로 늘어남은 직접 확인 잔여로 명시했다.
+- IME: 이름 Focus 상위 입력 비개입·기본 LineEdit edit()/Enter 유지 보완. Windows Game View 재현 및 사용자 독립창 김남형→형 확인. 임시 읽기 전용 trace에서 김/남은 IME preview만, 확정 text 빈 상태/selection 없음, Enter 때 형(unicode54805)만 gui_input 도착. 앱의 문자 덮어쓰기 없이 앞 음절 확정 이벤트 누락까지 좁혔으나 Windows/엔진 내부 원인은 미확정. **실제 IME 버그 미해결**, 직접 조합/엔진 우회 구현 없음. 임시 로그 코드 제거·에디터 임베딩 선택 복원.
+- Validation: 두 native logical 해상도 UI10PNG/rect PASS, 비-headless localhost exact domain/presentation8PNG·실제 Collision/barrier/중앙 교차/cleanup 양쪽exit0, canvas_items presentation 양쪽exit0, Stage Select pair/포함 SP keyboard·movement PASS, Home exit0/PASS, 이름 확정 Unicode/Backspace/Enter/Focus/Host trim 회귀 exit0/PASS. OS IME PASS로 확대하지 않았다. parse/import/diff 종료 결과는 STATUS에 기록.
+- Repairs: 2/2회(제목 빈 줄, EDIT 상태 정렬·크기/native logical 검사). 이후 추가 자동 수정 없음. 남은 실제 IME 해결/IME 혼합·Backspace·Focus, EDIT Preview/긴 이름 가독성·LAN/인터넷 직접 확인과 기존 환경/Home 종료 경고를 기록하고 이 Batch 종료.

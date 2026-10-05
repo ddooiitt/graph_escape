@@ -65,6 +65,23 @@ func _host() -> void:
 	await super._host()
 	_check(transport.host_jump_steps == 1, "Host consumes each P2 jump sequence once despite duplicate delivery")
 
+func _respawn_checks(slot: int, generation: int) -> void:
+	var spawn: Vector2 = _stage().get("spawn_positions")[slot]
+	var state: Dictionary = transport.respawn_states[slot]["state"]
+	_check(transport.respawn_generations[slot] == generation + 1 and int(_body(slot).get("respawn_generation")) == generation + 1, "Exactly one personal Respawn generation for slot " + str(slot))
+	_check(Vector2(state["position"][0], state["position"][1]).is_equal_approx(spawn) and Vector2(state["velocity"][0], state["velocity"][1]).is_zero_approx() and not state["grounded"], "Host Respawn resets original Spawn/velocity/support for slot " + str(slot))
+	_check(absf(_body(slot).position.x - spawn.x) < 1 and _body(slot).velocity.is_zero_approx() and _grounded(slot), "Respawn lands on actual Graph without replaying old direction for slot " + str(slot))
+
+func _host_fall_checks() -> void:
+	var generations: Dictionary = transport.respawn_generations.duplicate()
+	_hold(KEY_A, true)
+	await _wait(func() -> bool: return _body(1).position.x < 120 and _body(1).position.y > 460 and _body(1).velocity.y > 0 and not _grounded(1), "P1 actually falls past real Graph end before Death")
+	await _wait(func() -> bool: return transport.respawn_generations[1] == generations[1] + 1, "Host P1 bounds Death returns to original Spawn")
+	_hold(KEY_A, false)
+	await _wait(func() -> bool: return _marked("physics-client-fell") and transport.respawn_generations[2] == generations[2] + 1 and _grounded(1) and _grounded(2), "Both personal Respawns land before disconnect")
+	for slot: int in [1, 2]:
+		_respawn_checks(slot, int(generations[slot]))
+
 func _client() -> void:
 	screen.set("play_behavior", "hold")
 	transport.join_session("127.0.0.1", "PhysicsGuest")
@@ -137,11 +154,13 @@ func _client() -> void:
 	_check(transport.player_tick == tick and transport.publish_players([]) == ERR_UNAUTHORIZED, "Stale snapshot session and Client authority rejected")
 	_mark("physics-bad-sent")
 	await _wait(func() -> bool: return _marked("physics-fall-now"), "Both Graph-end falls")
+	var generation: int = transport.respawn_generations[2]
 	_hold(KEY_RIGHT, true)
-	await _ticks(110)
+	await _wait(func() -> bool: return _body(2).position.x > 1520 and _body(2).position.y > 460 and _body(2).velocity.y > 0 and not _grounded(2), "P2 actually falls past real Graph end before Death")
+	await _wait(func() -> bool: return transport.respawn_generations[2] == generation + 1 and int(_body(2).get("respawn_generation")) == generation + 1, "Client applies Host personal P2 Spawn Respawn")
 	_hold(KEY_RIGHT, false)
-	await _ticks(5)
-	_check(_body(2).position.x > 1520 and _body(2).position.y > 460 and _body(2).velocity.y > 0 and not _grounded(2), "P2 falls at actual Graph end; replica shows Host fall")
+	await _wait(func() -> bool: return _grounded(2) and transport.player_states.size() == 2 and transport.player_states[2]["grounded"], "Client and Host agree on real post-Respawn landing")
+	_respawn_checks(2, generation)
 	_snapshot_checks()
 	_mark("physics-client-fell")
 	await _wait(func() -> bool: return _marked("physics-disconnect"), "Host inspected actual fall")
