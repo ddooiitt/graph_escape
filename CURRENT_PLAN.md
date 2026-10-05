@@ -1,6 +1,6 @@
-# Current Plan — Multiplayer Cycle / MP6 완료·MP7 잔여
+# Current Plan — Multiplayer Cycle / MP7 완료·후속 Batch 승인 대기
 
-기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 다음 실행 후보는 MP7이며 자동 진행하지 않는다. 상세는 STATUS 최신 기록을 따른다.
+기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 최신 사용자 요청의 MP7 수정과 실제 GUI 키 이벤트/신호 기반 localhost 검증을 완료했다. DRAFT·CONFIRMED·READY 분리와 Stage 1 고정 World 범위가 현재 기준이다. 후속 PLAY/Player Batch는 미착수이며 별도 요청 전 진행하지 않는다. 상세는 STATUS 최신 기록을 따른다.
 
 ## MP3 확인 사실과 적용 범위
 
@@ -41,8 +41,8 @@
 | 항목 | 남은 후보 / 판단할 내용 |
 | --- | --- |
 | Stage 구성 | 별도 Co-op 맵부터 개발하는 기존 후보 유지. 첫 Stage 이후 개수, Stage Select 선택 권한은 MP5 Host 전용으로 확정. MP6 테스트 Stage 1 로드·실패 시 Stage Select 복귀만 구현. 실제 콘텐츠 목록/잠금/해금·PLAY START UX는 미확정. MP5 Client 퇴장 시 Host는 Lobby 복귀/Ready 해제·Stage 선택 초기화, 재입장은 Not Ready부터 다시 시작.  STAGE 1/2 표기는 2개 맵 제작 승인 아님 |
-| Spawn·영역·물리 | 각 Player Spawn 위치/영역 경계·상대 영역 이동 가능 여부·Graph Domain과 영역 제한·Player 상호 Collision 후보 재검토. PDF의 점선은 물리 벽 명세가 아님 |
-| Graph 권한·완료 | 생성자 소유/자기 Graph 수정·상대 Graph 열람 후보 유지. 정확한 소유/삭제·재확정 흐름, 유효성 정의, 수정 시 완료 상태 해제, 두 Graph 완료 후 자동 PLAY 또는 Host/공동 버튼 UX 미확정. 둘 다 유효 확정은 필수 조건이지 자동 시작 승인 아님 |
+| Spawn·영역·물리 | 각 Player Spawn 위치/물리 영역 경계·상대 영역 이동 가능 여부·Player 상호 Collision 후보 재검토. Stage 1 EDIT의 고정 Graph X 범위는 아래 MP7 확정 정책이며 PLAY 물리 벽/Spawn 명세를 대신하지 않는다. PDF의 점선은 물리 벽 명세가 아님 |
+| Graph 권한·완료 | MP7 완료: P1/P2 slot별 Graph 1개·자기 수식만 편집/Confirm, Stage 1 Domain 자동 고정. DRAFT/CONFIRMED/READY 분리, 새 변경본 Confirm 성공 시에만 해당 READY OFF, 두 confirmed/READY 시 PLAY_CAPABLE만 확정. 삭제 기능은 없음. 세부 정책/증거는 아래 MP7 절. 후속 PLAY 확정 UX·물리 맵 영역은 별도 결정 |
 | Coin·Exit·Clear | 공유 Coin/Host 중복 수집 방지 후보 유지. 두 사람의 Exit 도달 요구, 같은 Exit/각 영역 Exit, 도달 이력/동시 점유·부분 Coin Clear는 영역 구조에 맞게 승인 필요 |
 | Death·R 후 정리 | 공동 Respawn/PLAY 유지 후보와 개인 Respawn 비교 필요. 양쪽 R 확정 후 수식 복원·Coin/Item/중력 등 reset 범위, R 상태 초기화/Death·Clear·이탈·동시 사건의 우선순위는 미확정. Single Player의 기존 reset 의미는 그대로 보존 |
 | Item·Pause | 개인 소유·자기 Graph 미분/적분·중력 사용자 본인·공동 선택 정지/공동 Pause는 기존 미승인 후보. 교차 설계에서 Graph 변형이 상대에게 미치는 영향과 선택 중 R 처리 검토 필요. R 요청 하나로 Pause/Item 취소를 확정하지 않음 |
@@ -88,19 +88,42 @@
 - MP5.1 Carousel/MP5 이름·Ready/Fade·2인 제한·퇴장/재입장·Ping, MP1 세 session/역할 교환, MP2 Ready/Not Ready 요청→Host 확정 별도 pair PASS. SP Home/UI(마우스/Stage/Gameplay)/fix 및 메뉴·실제 Player A/D, parse/Scene 로딩 PASS. 기존 MP5/5.1 검사에서 STAGE 2 ENTER가 이제 차단되는 기대값만 갱신; 기존 추가 창 cleanup 검사/오류는 수정하지 않았다.
 - Player/Graph/Coin/Death/Exit/Item/Physics 네트워크화, Spawn/맵 영역 확정, PLAY/좌표 숨김은 미구현. LAN/인터넷 MP6 및 실제 파일 손상·10초 timeout·장시간 검사는 미실행. 기존 인증서/editor settings 환경 오류·SP 테스트 종료 리소스 경고와 자동 추가 창 cleanup 제한 유지.
 
-## MP7 이후 — 구현 순서 후보 (미착수)
+## MP7 — 교차 Graph EDIT 수정/완료 (localhost PASS)
+
+| 상태 | 사용자 확정 / 구현 정책 |
+| --- | --- |
+| DRAFT | 로컬 수식 타이핑·Preview만 갱신. 문자열 전송·revision 변경·READY 해제 없음. snapshot 적용은 입력란을 덮어쓰지 않음 |
+| CONFIRMED | Enter/GRAPH CONFIRM으로 Host에 제출. session/load/transition·sender→slot·owner·expected Graph revision·기존 MathFormula/Domain 검증 후 변경된 유효 확정본만 Graph revision 증가. 잘못된 수식/범위는 거부하고 기존 정상 Graph/READY 보존. 동일 수식 재확정은 Graph revision/READY 유지 |
+| READY | 별도 READY 버튼 Toggle(READY 상태에서 버튼은 NOT READY). Enter는 기본 Confirm이며 READY에 Focus를 둔 GUI 입력만 별도 READY 동작. 새 변경본 Confirm 성공 때 해당 slot만 자동 OFF. typing/Preview·상대/동일 snapshot·Ready Toggle은 Graph revision을 바꾸지 않음 |
+| PLAY_CAPABLE | 두 slot confirmed Graph 존재 + 양쪽 READY일 때 Host만 true 확정. `play_available`로 표시하며 phase는 EDIT 유지. PLAY 버튼·Player·Coin/Exit/Death/R/Item 없음 |
+
+- 각 slot Graph 정확히 1개. peer ID는 전송 참가자를 slot에 대응시키는 데만 사용. P1 Graph는 P2용 **x=14~28**, P2 Graph는 P1용 **x=0~14**. Stage 1 X RANGE UI 숨김/비활성, Host도 이 범위만 수용한다. 전체 World x=0~28, 공통 origin=(120,560)/unit=50이며 양쪽 Graph transform/sample/Domain 동일. SubViewport의 Camera만 상대 플레이 영역을 중심으로 보고 Graph 위치/scale을 바꾸지 않는다. 상대 확정 Graph 역시 같은 World에 존재하며 화면 밖 상태는 수식/범위 표시로 확인한다. Graph Collision은 EDIT에서 OFF.
+- Graph별 `revision`은 확정 내용의 버전이다. 전체 `graph_revision`은 reliable snapshot 순서 번호로, READY 변경/동일 내용 응답에도 증가할 수 있다. 중복/오래된 snapshot 및 낮은 Graph revision은 적용하지 않는다. Client 요청은 로컬 확정 상태가 아니다.
+- 실제 기존 실패 재현 trace: Host 4128ms Confirm/READY=true/rev1 → 4140ms 같은 `2x`의 지연된 native `text_changed` → 4144ms 강제 READY 해제 → 4145ms unready/rev2. snapshot의 programmatic text 대입이나 Enter 중복을 원인으로 추측하지 않는다. 새 구현은 text_changed/Preview/snapshot에서 READY 요청을 보내지 않는다. `--graph-trace`로 text/Preview/request/Host validation/confirmed revision/snapshot/READY/play-capable/OFF 원인을 기록한다.
+- 이전 빈 Dictionary 오류는 검사 timeout 후에도 coroutine이 계속되고 Host 종료가 정상적으로 상태를 비운 뒤 `[1]`을 읽었던 오류다. 실패 검사는 quit 후 frame 경계에서 중단. reset/Client 첫 snapshot 대기에는 안전하게 잠그고, Host의 활성 EDIT slot 초기화 누락은 오류/Stage Select 정리로 처리한다. 새 EDIT는 두 initial slot/rev0/NOT READY, 이탈은 PLAY_CAPABLE false/Graph 상태 제거.
+- 최종 비-headless localhost 두 프로세스 **native GUI 키/마우스 이벤트 주입**과 별도 신호 기반 검사 모두 exit 0/PASS. 두 플레이어 typing/Preview/Enter·버튼 Confirm, READY Toggle/유지·해제 정책, 고정 영역 samples/World 좌표, invalid/owner/stale revision/snapshot 거부, Disconnect/Rejoin clean reset, Ping/EDIT 유지 통과. OS 물리 키보드를 사람이 조작한 확인은 별도이며 단순 API/신호 검사를 실제 키 검사로 대체하지 않았다.
+- MP6 load barrier/재시도·MP5.1 Carousel·MP5 이름/Lobby/3번째 거부·MP1 Transport, SP Home/Editor/Parser/Domain/fix/current_fix(phase 6), parse/Scene 로딩 회귀 PASS. 이번 요청 보완/재검증 **2/2회**: 1차 TypedArray Focus 비교와 검사 fractional revision 전달 수정, 2차 Dark Navy 투명 World 배경/실제 Confirm 마우스·역행 snapshot 검사 보완. 이전 실패/보완 이력은 STATUS/AI_WORKLOG에 보존.
+- 기존 추가 창 cleanup 오류는 이번 pair에서 미재현이지만 미해결 제한 유지. 인증서/editor settings/일부 log 경로 권한 및 SP 종료 ObjectDB/resource 경고는 기능 결과와 분리. MP7 LAN/인터넷·80~100ms·손실·장시간은 이번 미실행. 실제 UI/Focus 가독성은 사용자 직접 확인 필요.
+
+### 후속 UX 방향 (문서만, 구현 없음)
+
+- Stage 2부터 수동 X Range를 사용자가 지정하는 설계 방향. Stage 2는 현재 placeholder이며 이번에 기능/맵 콘텐츠를 만들지 않는다.
+- 직접 수식 입력을 유지하고 버튼식 Formula Composer를 후속 추가할 예정. 방향키로 버튼 이동/Enter 삽입 방향만 기록하며 기존 Composer 버튼 UI를 재설계하지 않는다.
+- Item은 숫자키 slot 방식, Co-op Stage 3부터 도입하는 방향. Item 구현/맵 개수 확정은 이번 범위 밖이다.
+
+## MP7 완료 후 — PLAY/Player 분리 후보 (미착수)
 
 | Batch 후보 | 남은 범위 / 착수 전 조건 |
 | --- | --- |
-| MP7 | 각자 1개 교차 Graph·기존 Editor UI/EDIT view 재사용·양쪽 유효 확정 대기·공동 PLAY 조건. 권한/Domain/유효성 및 PLAY UX 승인 필요 |
-| MP8 | R 요청 Toggle·P1/P2 상태 표시·한 명 요청 시 계속 플레이·양쪽 요청 시 Host 공동 EDIT. Coin/Death/Exit/Clear/점수는 정책 승인 후 별도 작은 Batch로 나눔 |
-| MP9 이후 | 승인된 Item 정책·맵 완성·전체 loop/지연/LAN/인터넷/SP 회귀·실제 두 사람 사용 후 UI 개선. 맵 Preview/난이도/기믹 표시는 후속 개선이며 지금 구현하지 않음 |
+| MP8 후보 | 두 확정 Graph revision/READY를 전제로 Host 공동 PLAY phase·입력 잠금·화면/좌표 배경 처리·전환 완료 barrier만 구현. Player 이동은 포함하지 않으며 전환 UX/복귀 정책 승인 후 별도 요청 |
+| MP9 후보 | Spawn/영역·실제 Player Physics·Host 권위 이동과 Client 예측/보정·상대 보간을 별도 Batch로 구현/지연 검증. 기존 CharacterBody2D/실제 Graph Collision 보존 |
+| 후속 | Coin/Exit/Death/R/Item/점수·reset 규칙, 실제 맵/장시간/LAN/인터넷/SP 회귀는 각각 승인된 작은 Batch. 이번에 구현하지 않음 |
 
-## 다음 실행 전 남은 검증 / MP7 결정
+## 현재 남은 검증 / 후속 결정
 
 1. MP5 실제 GUI는 사용자 확인 완료. 기존 자동 추가 창 Scene 교체/cleanup 오류는 미해결 제한으로 유지하며 별도 요청 전 수정하지 않는다. MP5.1 Carousel 조작감/가독성은 사용자 직접 확인 대상이다.
-2. MP6 Fade/Editor 가독성·로컬 draft 입력·ESC/재입장 사용자 직접 확인. 실제 맵 콘텐츠/Spawn/Player 이동은 별도 후속 범위이며 이번 Stage 1 Grid는 영역 설계 명세가 아님.
-3. 첫 Stage 영역·Spawn·Graph 적용 범위, 두 Graph 유효 확정 기준/변경 처리와 PLAY 확정 UX.
+2. MP7의 실제 사용자 두 창 입력/Confirm·READY Focus/가독성과 최신 Graph 동기화의 LAN/인터넷·지연 검증. 자동 localhost PASS를 원격/사람의 UI 확인으로 확대하지 않는다. MP6 Fade/ESC/재입장은 보존한다.
+3. 공동 PLAY 확정 UX·전환 barrier/좌표 배경 처리 범위를 승인하고 Player 동기화는 다음 별도 Batch로 분리. 실제 맵/물리 영역/Spawn은 후속 결정이며 Stage 1 EDIT Graph X 범위/Confirm·READY 정책은 위 사용자 확정 사항이다.
 4. 이후 Batch에 남길 Death/Exit/Coin/Item·점수/reset·R 사건 경계와 카메라/UI 상세를 구분하고 구현 순서를 승인.
 
-**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP6 승인은 Stage 로드/공동 EDIT UI 기반에만 적용한다. MP7 범위 승인 및 실행 요청 전 Graph/Player/Gameplay 네트워크화는 시작하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.
+**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP7 EDIT Graph 범위는 구현/localhost 검증 완료다. 후속 UX 방향은 문서에만 기록한다. PLAY/Player 범위는 별도 요청 전 구현하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.

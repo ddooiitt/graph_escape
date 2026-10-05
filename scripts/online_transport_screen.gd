@@ -262,6 +262,7 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	coop_stage.ping_requested.connect(transport.send_ping)
 	coop_stage.disconnect_requested.connect(transport.close_session)
 	coop_stage.call("set_participants", transport.player_names.get(1, ""), transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), ""))
+	coop_stage.call("bind_transport", transport)
 	await get_tree().process_frame
 	if is_instance_valid(coop_stage) and coop_stage.is_node_ready():
 		transport.report_stage_loaded(session, attempt, token, true)

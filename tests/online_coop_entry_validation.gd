@@ -46,6 +46,9 @@ func _wait(predicate: Callable, text: String, timeout: int = 15000) -> void:
 		for failure: String in failures:
 			push_error(failure)
 		quit(1)
+		# Stop the failed coroutine at the frame boundary; never continue after
+		# quit into snapshots that a disconnect has correctly cleared.
+		await process_frame
 
 func _id() -> int:
 	return transport.api.get_unique_id() if transport.api != null else 0

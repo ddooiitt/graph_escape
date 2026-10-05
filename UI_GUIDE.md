@@ -48,4 +48,6 @@
 
 - MP5.1 Co-op Stage Select: 중앙 선택 카드가 가장 큰 가로 Carousel, 좌우 인접 카드 일부 표시/0.24초 이동·중앙 스냅. Host Left/Right, Enter/Space 선택 신호, Client는 확정 index의 애니메이션만 표시한다. A/D/키 반복은 메뉴 선택에서 제외하며 ESC는 Host 확정 공동 Lobby 복귀/Ready 해제(연결 유지). SP Stage Select도 방향키 탐색을 유지하고 Gameplay A/D는 그대로 보존한다. STAGE 1/2는 UI 검증 항목이며 실제 맵 수 승인 아님.
 
-- MP6: Co-op Stage 1은 Grid/축/눈금과 기존 Graph Editor 입력 패널 생성 함수를 재사용한다. 양쪽 loaded/Fade In 완료 후에만 로컬 수식/Domain draft 입력을 허용하며 Graph 확정/PLAY 버튼은 활성화하지 않는다. EDIT/로드 중 ESC는 공동 Lobby 복귀 요청, EDIT의 LOBBY/PING/연결 종료는 기존 Transport에 연결한다. STAGE 2는 placeholder/ENTER 잠금. 새 Co-op Editor 디자인·PLAY 화면/좌표 제거는 후속 범위다.
+- MP6 당시 범위: Co-op Stage 1은 Grid/축/눈금과 기존 Graph Editor 입력 패널 생성 함수를 재사용한다. 양쪽 loaded/Fade In 완료 후에만 로컬 수식/Domain draft 입력을 허용하며 Graph 확정/PLAY 버튼은 활성화하지 않는다. EDIT/로드 중 ESC는 공동 Lobby 복귀 요청, EDIT의 LOBBY/PING/연결 종료는 기존 Transport에 연결한다. STAGE 2는 placeholder/ENTER 잠금. 새 Co-op Editor 디자인·PLAY 화면/좌표 제거는 후속 범위다.
+
+- MP7: 기존 Editor 패널을 재사용하고 **GRAPH CONFIRM / READY**를 분리한다. 기본 Enter는 Confirm, READY Focus의 Enter/Space 또는 버튼은 별도 Toggle. 타이핑/Preview는 READY를 해제하지 않으며 새 변경본 Confirm 성공만 해당 slot READY OFF. Stage 1 X RANGE는 숨김/잠금(P1 Graph 14~28, P2 Graph 0~14). 양쪽 동일 World/확정 Graph, Camera만 상대 플레이 영역을 본다. 두 slot CONFIRMED/READY/revision·PLAY_CAPABLE을 표시하고 Graph Collision/PLAY/Player는 OFF/미구현. localhost 입력/동기화 검증 PASS이며 실제 가독성/Focus는 사용자 확인 필요. Stage 2 수동 X Range, 버튼식 Formula Composer(방향키 이동/Enter 삽입), 숫자키 Item slot/Stage 3 Item은 후속 방향만 기록하고 이번에 구현하지 않는다.

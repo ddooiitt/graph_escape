@@ -2,6 +2,58 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP7 수정/완료: DRAFT·CONFIRMED·READY / Stage 1 World 범위
+
+**MP7 구현·필수 localhost 자동 GUI 입력 검증 완료. PLAY/Player와 다음 Batch는 미착수. 아래 MP7 FAIL은 이전 요청의 이력이며 삭제하지 않는다.**
+
+- 확인된 원인: 기존 두 창 GUI 키 입력 재현 로그에서 Host 4128ms Confirm 성공/READY=true/rev1 → 4140ms 동일 `2x`의 지연 native text_changed → 4144ms `changed=true` 경로가 READY OFF 요청 → 4145ms unready/rev2. programmatic snapshot text 갱신이나 Enter 중복을 근거 없이 원인으로 선언하지 않는다. 새 snapshot UI는 formula text를 대입하지 않으며 기본 Enter는 한 번 소비해 Confirm만 처리한다.
+- 구조: DRAFT=로컬 수식/Preview(전송/READY 변경 없음), CONFIRMED=Host session/load/transition·slot/expected revision·MathFormula/Domain 검증 후 변경된 정상 확정본만 revision+1, READY=별도 Toggle. READY OFF 원인은 명시 Toggle 또는 새 변경본 Confirm 성공. invalid/동일 Confirm·타이핑·Preview·상대/동일 snapshot은 정상 확정본과 READY 보존. snapshot 순서용 `graph_revision`은 Graph별 confirmed `revision`과 별도다. 두 valid/READY 시 Host가 PLAY_CAPABLE(`play_available`)만 true, EDIT/Collision OFF 유지.
+- Stage 1: 기존 grid World x=0~28/origin=(120,560)/unit=50에 맞춰 P1 Graph→P2 영역 x=14~28, P2 Graph→P1 영역 x=0~14를 자동 고정. X RANGE UI 숨김/잠금, Host가 다른 Domain 거부. 양쪽 확정 Graph는 같은 World transform/sample이며 Camera만 상대 영역 view를 선택한다. 별도 로컬 좌표/상대 Graph 축소 배치 제거. 실제 Spawn/물리 벽/PLAY 콘텐츠는 없음.
+- 빈 Dictionary: 과거 timeout 후 검사가 계속되고 Host 종료가 정상 정리한 Graph 상태를 test lambda `[1]`이 읽던 오류. 실패 검사는 quit 후 frame 경계에서 중단한다. 정상 disconnect/reset/Client 첫 snapshot 대기만 안전하게 잠금 처리, 활성 Host EDIT 초기화 누락은 명시 오류/Stage Select 복귀. 새 session/load는 rev0/NOT READY, 이탈 시 Graph 제거/PLAY_CAPABLE false.
+- 이번 수정 파일: [Graph 정책](scripts/coop_graph_rules.gd), [Transport](scripts/online_transport.gd), [Co-op EDIT](scripts/coop_stage.gd), [Stage 1 Scene](scenes/coop_stage_1.tscn), [MP7 검사](tests/online_graph_edit_validation.gd), [공통 검사 실패 중단](tests/online_coop_entry_validation.gd), [MP6 회귀 기대값](tests/online_stage_load_validation.gd), CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE/STATUS/AI_WORKLOG. 기존 online_transport_screen bind 변경/UID 등 사용자 작업은 보존했고 이번에 추가 수정하지 않았다. SP Stage 1~16·Save/Physics·GraphPlatform/Parser/Editor·Item·InputMap·Theme 변경 없음.
+
+| 실제 Godot 4.7.2 실행 | 결과 / 증거 범위 |
+| --- | --- |
+| 수정 전 원인 추적 native GUI key pair | 양쪽 exit 1 / 기존 READY 대기 실패 재현. `.godot/mp7-fix/baseline-*` trace로 위 이벤트 순서 확인 |
+| 최초 새 정책 검사 | 양쪽 exit 1. 새 Enter Focus 판단의 TypedArray에 LineEdit 비교 ERROR, fractional revision 검사의 int 인자가 1.5를 1로 바꿔 정상 요청으로 처리된 검사 오류 확인 |
+| 1차 보완 | Button 타입 확인 후 Focus 비교, 검사 revision을 float로 전달. 실제 비-headless key pair 양쪽 exit 0/PASS |
+| 2차 보완/최종 native GUI pair | 투명 World 배경으로 Dark Navy 유지, 실제 GRAPH CONFIRM 마우스 입력/역행 snapshot 검사 보완. 양쪽 exit 0/**MP7 VALIDATION PASSED**. typed keys/Preview·P1/P2 Enter Confirm·READY Focus Enter/Toggle·draft READY 유지·changed Confirm만 OFF·invalid/owner/range/stale request/duplicate snapshot·fixed-half samples/World 좌표·재입장 초기화·Host 종료/Ping 통과 |
+| 최종 별도 GUI signal pair | 양쪽 exit 0/PASS. 같은 정책 전체 경로를 신호 기반으로도 검증 (`--signal`), native 검사 대체 아님 |
+| MP6 native pair | 양쪽 exit 0/PASS. 한쪽 loaded만으로 EDIT 불가, 로딩 중 이탈/Host·Client 실패 주입/재시도·stale load/phase 거부·Fade/Editor/mouse Focus·ESC/Lobby/Host 종료 |
+| MP5.1 Carousel / MP5 Lobby native pairs | 모두 exit 0/PASS. arrows/echo/A·D 메뉴 제외/Host 선택·Client 동기화, 이름/Ready/Fade·퇴장/재입장·3번째 거부(`third.json passed=true`) |
+| MP1 Transport headless pair | 양쪽 exit 0/PASS. 3 session·역할 교환/양방향 Ping/Pong·재사용/종료 |
+| SP Home / UI / fix / current_fix phase 6 | 모두 exit 0/PASS. 기존 Editor/Parser/Domain/기본 Gameplay·변형/저장 fixture 영향 범위 회귀. 전체 Stage 1~16 물리 Clear/체감 보증은 아님 |
+| MP7 Parser/Domain smoke·MP6 독립 Scene 검사·online_transport/coop_stage_select/coop_stage_1 CLI 로딩·editor parse | exit 0/PASS, parse/Scene 오류 없음 |
+| git diff / diff --check / 문서 링크·용어·기존 파일 비교 | PASS. 허용 Co-op Scene 외 기존 보존 파일 동일, Stage 1~16/Root project·Theme/Save/Physics/Graph/Item diff 없음 |
+
+- 검증 방식/로그: 127.0.0.1:7777의 별도 두 비-headless 프로세스에 `Viewport.push_input`으로 실제 LineEdit/Button 키/마우스 경로를 주입했다. 사람이 OS 물리 키보드를 직접 눌렀다는 의미가 아니다. 실행 Script: `godot --path . --script res://tests/online_graph_edit_validation.gd -- --host --graph-trace --render` / `--client`, 신호 검사는 `--signal` 추가. 시작 전 `.godot/mp6/`의 확장자 없는 검사 marker를 정리한다. ignored 로그 `.godot/mp7-fix/repair2-host/client.out/.err`, `signal-final-*`, `mp6-*`, `carousel-*`, `lobby-*`, `transport-*`, SP/Scene/parse 로그와 `graphs-host/client.png` 보존. `--graph-trace`는 요청한 이벤트 순서/OFF 원인 진단용이며 일반 실행에서는 출력하지 않는다.
+- 보완 한도: 이번 새 요청에서 자동 보완/재검증 **2/2회** 사용하고 종료. 기존 추가 창 null/freed-screen cleanup 오류는 최종 pair에서 미재현이며 미해결 제한 유지. 빈 Graph 접근/기능 assertion/parse/새 TypedArray 오류는 최종 미재현. 인증서 store/editor settings 쓰기와 일부 기본/상대 log 경로 권한 ERROR, SP 종료 ObjectDB/resource 경고는 별도 환경/기존 잔여다.
+- 미검증/직접 확인: MP7 LAN/인터넷·약 80~100ms·손실/장시간, 사용자 물리 키보드·IME/Focus/창 크기별 Graph/상태 가독성. localhost PASS를 이 환경들로 확대하지 않는다. 실제 두 창에서 서로 수식 입력/Enter Confirm → 각각 READY → draft만 수정/새 Confirm·invalid Confirm·Toggle → 퇴장/재입장을 직접 확인할 수 있다.
+- 후속: 사용자 요청/승인 후 공동 PLAY phase·barrier·좌표 배경 처리만 별도 Batch, 다음에 Spawn/Host 실제 Physics·Client 예측/보정/상대 보간을 별도 Batch로 검증. Stage 2 수동 X Range, Formula Composer/방향키·Enter 삽입, 숫자키 Item slot/Stage 3 도입은 문서 방향만 기록. PLAY/Player/Coin/Exit/Death/R/Item/Composer/Pause·commit/push·다음 Batch 자동 실행 없음.
+
+## 2026-10-05 — MP7 교차 Graph EDIT 부분 구현 / 최종 실제 입력 검사 FAIL
+
+**MP7 미완료. 구현은 보존하지만 최종 실제 키 입력 검사 실패로 다음 Batch를 시작하지 않는다. 자동 보완 2/2회 소진.**
+
+- 수정: `scripts/coop_stage.gd`, `scripts/online_transport.gd`, `scripts/online_transport_screen.gd`, `tests/online_stage_load_validation.gd`, CURRENT_GOAL/CURRENT_PLAN/PLAN/STATUS/UI_GUIDE/AI_WORKLOG. 신규: `scripts/coop_graph_rules.gd`/UID, `tests/online_graph_edit_validation.gd`. SP Parser/GraphPlatform/Physics/Save/Item 및 모든 기존 Scene/Resource/Stage 1~16/InputMap hash 동일.
+- P1/P2 slot별 Graph 1개 확정 상태, 생성자 owner와 `target area=3-slot`. peer ID는 참가자→slot 검증만 사용. 임시 local Preview는 소유 Graph 개수에 추가되는 확정 Graph가 아니다. 기존 Editor 생성/MathFormula Parser/GraphPlatform Domain·Line/실제 Segment 구조 재사용, Collision은 계속 OFF.
+- Host 검증: session/load/transition/EDIT phase·owner·expected per-Graph revision·수식/Domain. 확정/READY 해제 시 per-Graph revision 증가, 전체 snapshot revision으로 Client 구버전 무시. confirmed formula/domain/valid/READY + `play_available` reliable snapshot; draft는 문자 단위 전송 없음. 둘 다 valid/READY여도 EDIT 유지, PLAY 버튼/Player 없음. 상대 영역 Grid view·상대 확정 축소 참고 표시.
+
+| 검증 | 사실 / 제한 |
+| --- | --- |
+| 최초 MP7 두 비-headless 프로세스 | 양쪽 exit 1. `.text` 직접 대입이 입력 변경 signal을 발생시키지 않아 Preview/확정 및 두 READY 대기 실패 |
+| 1차 보완 후 GUI signal 기반 pair | 양쪽 exit 0/PASS. 소유권·수식/Domain/READY/revision·상대 확정 표시·한/두 READY PLAY 가능·수정 READY OFF·잘못된 owner/revision/수식 거부·퇴장/재입장 빈 상태·새 peer slot 2·Host 종료 확인. 로그 `host-r1.log`, `client-r1.log`, 당시 PNG |
+| 2차 보완 후 실제 Viewport 키 타이핑 pair (최종) | **양쪽 exit 1/FAIL.** Host `Both READY enables availability only`, Client `Both READY synchronized` 대기 실패. 초기 타이핑→즉시 CONFIRM 후 READY 유지/해제 이벤트 순서 문제 가능성, 원인 미확정. 최종 MP7 전체 PASS 아님 |
+| 실패 후 검사 오류 | Host 종료 후 비워진 `Dictionary[int, Dictionary]`에 lambda가 `[1]` 접근, `Invalid access ...` Script Error. 실패 시 SceneTree.quit 요청 뒤 검사 진행/빈 상태 보호가 잔여. 기존 null/freed-screen cleanup 오류와 구분 |
+| MP6 load barrier/실패·이탈/재시도 pair, MP5.1 Carousel, MP5 이름/Ready/2인 제한/퇴장·재입장, MP1 Transport pair | 모두 양쪽 exit 0/PASS. 마지막 참고 표시/타이핑 검사 보완 전 실행한 결과. MP2 Lobby 기반은 MP5 이름/Ready/퇴장 회귀로 확인; 옛 둘 다 Ready 후 Lobby 유지 검사는 실행하지 않음 |
+| MP7 Parser/Domain smoke, SP Home/UI/fix/current_fix | exit 0/PASS. UI/fix 검사에는 SP Editor/Parser/Domain·Stage/Gameplay 확인 포함. 기존 SP 종료 ObjectDB/resource 경고 유지 |
+| Godot editor parse/관련 Scene 로딩 | initial parse exit 0, 실제 두 창에서 공동 EDIT/Graph Scene 로드. 마지막 검사 실패는 runtime READY/Dictionary 오류이며 최종 parse-only 추가 반복은 하지 않음 |
+
+- 로그 `.godot/mp7/host*.log`, `client*.log`; 검사 checkpoint는 기존 harness에 따라 `.godot/mp6/`. 재현: `online_graph_edit_validation.gd -- --host --render`와 `--client --render`를 별도 프로세스로 실행(기존 checkpoint 8개 삭제 후). 실제 Viewport 문자 키 이벤트로 입력하고 같은 test turn에서 CONFIRM 후 양쪽 READY/PLAY 가능을 기다린다. 확인할 부분은 `coop_stage._draft_changed/_invalidate_ready`와 확정/입력 신호 순서, 실패 후 `_wait`/lambda 상태 보호다.
+- 마지막 참고 legend/키 타이핑 보완 후 새 PNG 생성까지 도달하지 못해 기존 PNG는 1차 PASS 때 이미지다. 최종 UI 가독성/직접 두 사람 조작은 미검증, LAN/인터넷/지연/장시간도 미실행.
+- git diff/check·신규 파일 내용/문서 링크/hash 검사. 기존 자동 추가 창 null/freed-screen 종료 오류 자체는 이번에 미재현/미수정이며 해결 완료가 아니다. 신규 Dictionary 오류를 숨기지 않고 별도 기록. 인증서/editor settings 환경 오류 유지.
+- 다음 작업은 MP7 잔여 오류 확인/수정 요청 후 재검증. 이후 공동 PLAY phase/전환 완료 barrier와 실제 Player Spawn/Host Physics·Client 예측/보정 Batch를 분리한다. Coin/Exit/Death/R/Item 없음, 다음 Batch·commit/push 미실행.
+
 ## 2026-10-05 — MP6 Co-op Stage 로드 / 공동 EDIT 기반
 
 **MP6 구현·localhost 검증 완료. MP7 미착수. 아래 MP5/MP5.1의 Stage/EDIT 미구현 문구는 당시 이력이다.**

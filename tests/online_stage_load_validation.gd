@@ -22,7 +22,8 @@ func _run() -> void:
 	await process_frame
 	for failure: String in failures:
 		push_error(failure)
-	print("MP6 VALIDATION " + ("PASSED" if failures.is_empty() else "FAILED"))
+	var batch: String = "MP7" if get_script().resource_path.ends_with("online_graph_edit_validation.gd") else "MP6"
+	print(batch + " VALIDATION " + ("PASSED" if failures.is_empty() else "FAILED"))
 	quit(0 if failures.is_empty() else 1)
 
 func _mark(name: String) -> void:
@@ -53,7 +54,7 @@ func _editor() -> void:
 	_check((stage.get("editor_panel") as Control).is_visible_in_tree(), "Existing Editor panel visible")
 	_check(screen.get_global_rect().encloses((stage.get("editor_panel") as Control).get_global_rect()), "Editor panel fits viewport")
 	_check((stage.get("formula_input") as LineEdit).editable, "Draft enabled only in EDIT")
-	_check(stage.has_node("CoordinateGrid") and not stage.has_node("Player"), "Grid displayed without Player")
+	_check(stage.has_node("WorldView/Viewport/World/CoordinateGrid") and not stage.has_node("Player"), "Grid displayed without Player")
 	_check((screen.get("fade") as ColorRect).color.a == 0.0, "Fade In finished")
 	_check((screen.get("fade") as ColorRect).mouse_filter == Control.MOUSE_FILTER_IGNORE, "Finished Fade does not block EDIT mouse input")
 	(stage.get("formula_input") as LineEdit).release_focus()
@@ -66,7 +67,7 @@ func _editor() -> void:
 	root.push_input(click, true)
 	_check((stage.get("formula_input") as Control).has_focus(), "Editor mouse focus works after Fade")
 	(stage.get("formula_input") as LineEdit).text = "x^2"
-	_check(stage.get_node("FormulaEditorBar").find_children("*", "Button", true, false).all(func(button: Node) -> bool: return (button as Button).disabled), "Graph commit unavailable in MP6")
+	_check((stage.get("domain_toggle") as CheckBox).disabled and stage.get_node_or_null("Player") == null, "EDIT Graph UI enabled without Player/PLAY")
 	if "--render" in OS.get_cmdline_user_args():
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://.godot/mp6/edit-%s.png" % transport.role)

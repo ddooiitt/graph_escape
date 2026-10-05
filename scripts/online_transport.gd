@@ -4,6 +4,11 @@ signal changed
 signal message(text: String)
 signal pong_received(peer_id: int, sequence: int, elapsed_ms: int)
 signal stage_enter_requested(stage: int)
+signal graphs_changed
+const GRAPH_RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
+var graph_states: Dictionary[int, Dictionary] = {}
+var graph_revision: int = 0
+var play_available: bool = false
 
 const MP5_MAGIC: int = 0x47453535
 const COOP_STAGE_PATH: String = "res://scenes/coop_stage_1.tscn"
@@ -173,6 +178,7 @@ func _peer_disconnected(id: int) -> void:
 		lobby.erase(id)
 		player_names.erase(id)
 		if phase != "lobby":
+			_reset_graphs()
 			load_id += 1
 			loaded.clear()
 			phase = "lobby"
@@ -348,6 +354,7 @@ static func valid_name(value: String) -> bool:
 
 
 func _reset_selection() -> void:
+	_reset_graphs()
 	session_id = ""
 	load_id = 0
 	loaded.clear()
@@ -390,6 +397,8 @@ func _set_phase(value: String) -> void:
 	_barrier.clear()
 	_transition_deadline = 0 if phase in ["stage_select", "edit"] else Time.get_ticks_msec() + 10000
 	_confirm_mp()
+	if value == "edit":
+		_confirm_graphs()
 
 
 func acknowledge_phase(value: String, token: int) -> void:
@@ -425,6 +434,8 @@ func request_stage_enter() -> Error:
 		message.emit("STAGE 2는 미구현 placeholder입니다.")
 		return ERR_UNAVAILABLE
 	enter_count += 1
+	_reset_graphs()
+	graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
 	load_id += 1
 	transition_id += 1
 	loaded.clear()
@@ -441,6 +452,7 @@ func request_lobby_return() -> Error:
 		_send_mp({"kind": "lobby_return", "transition": transition_id})
 		return OK
 	phase = "lobby"
+	_reset_graphs()
 	load_id += 1
 	loaded.clear()
 	load_error = ""
@@ -473,6 +485,7 @@ func _accept_loaded(id: int, success: bool) -> void:
 
 
 func _abort_stage(reason: String) -> void:
+	_reset_graphs()
 	load_id += 1 # Invalidate in-flight load completion callbacks/packets.
 	transition_id += 1
 	loaded.clear()
@@ -482,12 +495,17 @@ func _abort_stage(reason: String) -> void:
 
 
 func _receive_mp(id: int, bytes: PackedByteArray) -> void:
-	if bytes.size() > 1024:
+	if bytes.size() > 32768:
 		return
 	var parsed: Variant = JSON.parse_string(bytes.slice(4).get_string_from_utf8())
 	if not parsed is Dictionary:
 		return
 	var data: Dictionary = parsed
+	if data.get("kind") in ["graph_request", "graphs"]:
+		_receive_graphs(id, data)
+		return
+	if bytes.size() > 1024:
+		return
 	if role == "host":
 		if data.get("kind") != "name" and data.get("session") != session_id:
 			return
@@ -532,6 +550,8 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not client_name.is_empty() and not valid_name(client_name):
 		return
 	_mp_revision = revision
+	if load_id != int(data["load"]) or new_phase == "lobby":
+		_reset_graphs()
 	session_id = session
 	load_id = int(data["load"])
 	load_error = data["error"]
@@ -543,3 +563,115 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	selected_stage = int(data["stage"])
 	enter_count = int(data["enter"])
 	changed.emit()
+
+
+func local_slot() -> int:
+	return 1 if role == "host" else (2 if role == "client" else 0)
+
+
+func graph_trace(event: String, details: Dictionary = {}) -> void:
+	if "--graph-trace" in OS.get_cmdline_user_args():
+		print("GRAPH_TRACE " + JSON.stringify({"ms": Time.get_ticks_msec(), "role": role, "load": load_id, "event": event, "details": details}))
+
+
+func _reset_graphs() -> void:
+	graph_states.clear()
+	graph_revision = 0
+	play_available = false
+
+
+func request_graph(action: String, owner: int, revision: int, formula: String = "", domain: bool = false, minimum: float = 0.0, maximum: float = 28.0, ready: bool = false) -> Error:
+	graph_trace("confirm_request" if action == "confirm" else "ready_request", {"action": action, "owner": owner, "revision": revision, "ready": ready})
+	if phase != "edit" or owner != local_slot() or _closing or not graph_states.has(owner) or revision != int(graph_states[owner]["revision"]) or action not in ["confirm", "ready"]:
+		return ERR_UNAUTHORIZED
+	if action == "confirm" and not GRAPH_RULES.validate_stage1(owner, formula, domain, minimum, maximum).is_empty():
+		graph_trace("request_rejected", {"reason": "formula_or_fixed_range"})
+		return ERR_INVALID_PARAMETER
+	if action == "ready" and not graph_states[owner]["valid"]:
+		return ERR_UNCONFIGURED
+	var data: Dictionary = {"kind": "graph_request", "load": load_id, "transition": transition_id, "action": action, "owner": owner, "revision": revision, "formula": formula.strip_edges(), "domain": domain, "min": minimum, "max": maximum, "ready": ready}
+	if role == "host":
+		_accept_graph(1, data)
+	else:
+		_send_mp(data)
+	return OK
+
+
+func _accept_graph(slot: int, data: Dictionary) -> void:
+	graph_trace("host_validation", {"slot": slot, "request": data, "before": graph_states.get(slot, {}).duplicate()})
+	for field: String in ["owner", "revision"]:
+		if not data.get(field) is int and not data.get(field) is float:
+			return
+	if not graph_states.has(slot) or data.get("owner") != slot or data.get("revision") != graph_states[slot]["revision"]:
+		graph_trace("request_rejected", {"reason": "owner_or_stale_revision"})
+		return
+	var state: Dictionary = graph_states[slot]
+	if data.get("action") == "ready":
+		if not data.get("ready") is bool or not state["valid"]:
+			return
+		# Explicit desired state makes duplicate reliable requests idempotent.
+		if state["ready"] and not data["ready"]:
+			graph_trace("ready_off_reason", {"slot": slot, "reason": "ready_toggle"})
+		state["ready"] = data["ready"]
+		graph_trace("ready_confirmed", state.duplicate())
+	elif data.get("action") == "confirm":
+		if not data.get("formula") is String or not data.get("domain") is bool or not data.get("min") is float and not data.get("min") is int or not data.get("max") is float and not data.get("max") is int:
+			return
+		var minimum: float = float(data["min"])
+		var maximum: float = float(data["max"])
+		if not is_finite(minimum) or not is_finite(maximum) or not GRAPH_RULES.validate_stage1(slot, data["formula"], data["domain"], minimum, maximum).is_empty():
+			graph_trace("request_rejected", {"reason": "formula_or_fixed_range"})
+			return
+		var formula: String = data["formula"].strip_edges()
+		if not state["valid"] or state["formula"] != formula:
+			if state["ready"]:
+				graph_trace("ready_off_reason", {"slot": slot, "reason": "changed_confirm"})
+			state["formula"] = formula
+			state["valid"] = true
+			state["ready"] = false
+			state["revision"] = int(state["revision"]) + 1
+		graph_trace("confirmed_revision", state.duplicate())
+	else:
+		return
+	_confirm_graphs()
+
+
+func _confirm_graphs() -> void:
+	if role != "host" or phase != "edit":
+		return
+	# Host always initializes both slots before entering EDIT. An empty EDIT state
+	# on Host is an invariant failure, never a successful empty snapshot.
+	if graph_states.size() != 2:
+		push_error("Co-op EDIT requires two initialized Graph slots")
+		_abort_stage("Graph state initialization failed")
+		return
+	graph_revision += 1 # Snapshot ordering; distinct from confirmed Graph revisions.
+	play_available = graph_states[1]["valid"] and graph_states[1]["ready"] and graph_states[2]["valid"] and graph_states[2]["ready"]
+	graph_trace("play_capable", {"available": play_available, "snapshot": graph_revision})
+	_send_mp({"kind": "graphs", "load": load_id, "transition": transition_id, "revision": graph_revision, "p1": graph_states[1], "p2": graph_states[2], "play_available": play_available})
+	graphs_changed.emit()
+
+
+func _receive_graphs(id: int, data: Dictionary) -> void:
+	if phase != "edit" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		graph_trace("packet_ignored", {"reason": "session_load_phase"})
+		return
+	if role == "host" and id == remote_id and data.get("kind") == "graph_request":
+		_accept_graph(2, data)
+	elif role == "client" and id == 1 and data.get("kind") == "graphs":
+		if not data.get("revision") is float and not data.get("revision") is int or not data.get("p1") is Dictionary or not data.get("p2") is Dictionary or not data.get("play_available") is bool:
+			return
+		if float(data["revision"]) != floorf(float(data["revision"])) or int(data["revision"]) <= graph_revision or not GRAPH_RULES.valid_state(data["p1"], 1) or not GRAPH_RULES.valid_state(data["p2"], 2):
+			graph_trace("packet_ignored", {"reason": "stale_or_invalid_snapshot", "snapshot": data.get("revision")})
+			return
+		for slot: int in [1, 2]:
+			if graph_states.has(slot) and int(data["p%d" % slot]["revision"]) < int(graph_states[slot]["revision"]):
+				return
+		var available: bool = data["p1"]["valid"] and data["p1"]["ready"] and data["p2"]["valid"] and data["p2"]["ready"]
+		if data["play_available"] != available:
+			return
+		graph_revision = int(data["revision"])
+		graph_states = {1: data["p1"], 2: data["p2"]}
+		graph_trace("snapshot_apply", {"snapshot": graph_revision, "p1": data["p1"], "p2": data["p2"]})
+		play_available = available
+		graphs_changed.emit()

@@ -376,3 +376,23 @@
 - Validation: 실제 localhost 비-headless 두 프로세스 세 차례 exit 0/PASS, 지연/실패 fixture·오래된 메시지·로딩 중 Client 해제/재입장·공동 EDIT/ESC/Ping/종료. 작은 창 Editor 하단 잘림 1차, EDIT 완료 Fade의 mouse filter 차단 2차 보완 후 rect/렌더·실제 마우스 Focus PASS. MP5/5.1/MP1 pair·MP2 Ready 별도 pair·SP Home/UI/fix/메뉴·실제 A/D·parse/Scene 및 diff/링크/hash 확인. 상세는 [STATUS.md](STATUS.md).
 - Human Verification: 실제 두 창 Fade/가독성·draft·ESC/재시도 확인 필요. LAN/인터넷·장시간·실제 파일 손상/10초 timeout 미실행. fixture 실패를 실제 환경 실패로 기록하지 않음.
 - Notes: 기존 추가 창 cleanup 오류는 이번 검사에서 미재현하나 미해결 제한 유지. 환경 인증서/editor 설정 접근 오류 및 SP 종료 리소스 경고 유지. SP 1~16/Save/Physics/Graph/Item/InputMap 보존. 자동 보완 2/2회, MP7·commit/push 없음.
+
+## 2026-10-05 — MP7 교차 Graph EDIT 부분 구현 / 최종 입력 검사 실패
+
+- Tool: Codex / Godot 4.7.2 Stable CLI. Model: Unknown. Role: 구현·검증·문서 정리. Scope: MP7 EDIT Graph만, 최신 8개 문서/MP6 및 기존 Parser/Domain/UI 확인.
+- Main Changes: P1/P2 owner slot, Host session/load/phase·revision 검증, 확정 수식/Domain/READY/PLAY 가능 snapshot, local Preview/수정 READY 해제, 상대 확정 참고 표시. 기존 Editor/GraphPlatform/Parser 재사용·Collision OFF. 새 helper/두 프로세스 검사, MP6 검사 기대만 변경. SP 및 Scene/Resource/Stage/Save/Physics/Item 보존.
+- Validation: 최초 `.text` 대입 검사 FAIL → 1차 signal 입력 보완/자료형 검증 후 두 창 exit 0/PASS → 2차 실제 Viewport 키 타이핑/참고 legend 보완 후 양쪽 exit 1/두 READY 유지 대기 FAIL. 실패 후 빈 Graph Dictionary `[1]` 접근 오류도 발생. 원인 미확정, 자동 보완 2/2회 사용으로 추가 수정 없음. 최종 MP7 미완료, 이전 PASS만으로 과장하지 않음.
+- Regression: MP6/MP5.1/MP5/MP1 pair·SP Home/UI/fix/current_fix·Parser/Domain smoke PASS(마지막 검사 보완 전). parse/EDIT Scene 초기 로딩 확인. git diff/check/문서 링크/원본 hash 확인. 상세 결과와 재현은 [STATUS.md](STATUS.md).
+- Human Verification: 마지막 검사 실패 먼저 해결 필요. 직접 GUI 입력/가독성·LAN/인터넷/지연 미검증. 오래된 PNG는 1차 PASS 시점이다.
+- Notes: 기존 null/freed-screen cleanup 미재현/미해결과 신규 Dictionary 검사 오류를 구분. 환경 인증서/editor 설정 오류 및 SP 종료 리소스 경고 유지. MP7 잔여 수정 전 PLAY/Player 다음 Batch 미착수, commit/push 없음.
+
+## 2026-10-05 — MP7 수정/완료: DRAFT / CONFIRMED / READY 분리
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role: 최신 8개 문서/기존 MP7 실패 코드·로그 확인, native GUI 이벤트 원인 추적, 승인된 상태 정책/Stage 1 World 범위 수정, 두 프로세스/회귀 검증 및 사실 기록.
+- Scope: 기존 Co-op Graph 규칙/Transport/EDIT Script·Stage 1 Scene, MP7/MP6/공통 검사 3개, CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE/STATUS/AI_WORKLOG. 기존 screen bind/UID 변경 보존. Single Player 1~16/Save/Physics/GraphPlatform/Parser/Editor/Item/InputMap/Theme 변경 없음.
+- Main Changes: 수정 전 Host Confirm(4128ms) 뒤 같은 수식의 지연 text_changed(4140ms)가 강제 unready(4144ms)/revision+1을 보내는 실제 순서 확인. local DRAFT와 Host CONFIRMED/별도 READY Toggle 분리, typing/invalid/동일 Confirm은 READY 유지·새 변경본 Confirm만 해당 OFF. Stage 1 P1-owned x14~28/P2-owned x0~14 고정·X RANGE 숨김, 같은 World Graph 좌표와 Camera view 분리. 실패 후 coroutine 지속으로 정상 disconnect의 빈 Graph를 읽던 검사는 frame 경계에서 중단, 정상 reset/첫 snapshot 대기와 활성 EDIT 초기화 오류를 구분.
+- Validation: 최초 새 정책 pair의 TypedArray Focus 오류/검사 fractional revision int 변환 확인 후 1차 보완(native pair PASS), 2차 투명 World 배경/실제 Confirm 마우스·역행 snapshot 검사 보완 후 native key/mouse localhost 두 창 양쪽 exit0/PASS. 최종 signal pair도 exit0/PASS. 수식/Domain/revision/READY·world samples/교차 slot·stale/invalid/owner 거부·재입장/Ping/EDIT 유지 검증. MP6 loaded/Fade/실패 재시도·MP5.1 Carousel·MP5 Lobby/이름/3번째 거부·MP1 Transport pair, SP Home/UI/fix/current_fix6·Parser/Domain smoke·parse/3 Scene·git diff/check·문서 링크/보존 파일 비교 PASS. 자동 보완 2/2회 종료. 상세 로그/결과는 [STATUS.md](STATUS.md).
+- Human Verification: OS 물리 키보드 직접 조작/IME·창 크기별 가독성/Focus, 최신 Graph LAN/인터넷·80~100ms/손실/장시간은 미확인. GUI 자동 key/mouse 이벤트 주입과 사람의 실제 사용을 구분한다.
+- Notes: 최종 pair에서 빈 Dictionary/새 TypedArray 및 기존 추가 창 cleanup 오류 미재현, 기존 cleanup 제한은 해결 완료로 바꾸지 않음. 인증서/editor settings·일부 log 권한 및 SP 종료 잔여 경고 유지. PLAY/Player/Coin/Exit/Death/R/Item/Composer/Pause/Stage 2 기능 없음. Stage 2 X Range/Composer/숫자키 Item·Stage 3 방향은 문서만, 공동 PLAY phase와 Player 동기화는 별도 승인/요청 대기. commit/push·다음 Batch 실행 없음.
