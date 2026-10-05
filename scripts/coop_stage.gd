@@ -38,6 +38,14 @@ var domain_max_input: LineEdit
 var title: Label
 var _participant_names: String = ""
 var actions: Array[Button] = []
+var coins: Dictionary[String, Area2D] = {}
+var exits: Array[Area2D] = []
+var status_hud: VBoxContainer
+var status_rows: Dictionary[int, PanelContainer] = {}
+var status_labels: Dictionary[int, Label] = {}
+var coin_label: Label
+var clear_label: Label
+var display_names: Dictionary[int, String] = {}
 
 func _ready() -> void:
 	# Reuse the existing panel builder without running SP lifecycle or Graph handlers.
@@ -101,9 +109,11 @@ func _ready() -> void:
 	resized.connect(_layout_world)
 	(get_node("WorldBackground") as ColorRect).color = PALETTE.WORLD
 	set_edit_enabled(false)
+	_build_status_hud()
 
 
 func set_participants(host_name: String, client_name: String) -> void:
+	display_names = {1: host_name, 2: client_name}
 	_participant_names = "P1 %s · P2 %s" % [host_name, client_name]
 	title.text = "CO-OP STAGE 1 / EDIT · " + _participant_names
 
@@ -140,6 +150,18 @@ func bind_transport(value: Node) -> void:
 	add_child(reference_label)
 	transport.graphs_changed.connect(_refresh_graphs)
 	transport.players_changed.connect(_apply_players)
+	transport.objectives_changed.connect(_apply_objectives)
+	for child: Node in world.get_children():
+		if child is Area2D and child.has_method("present_collected"):
+			var coin_id: String = child.get("coin_id")
+			assert(coin_id in transport.COOP_COIN_IDS and not coins.has(coin_id), "Co-op Coin ID must be unique and stable")
+			coins[coin_id] = child as Area2D
+			child.set("stage", self)
+		elif child is Area2D and child.get_script() == preload("res://scripts/coop_exit.gd"):
+			exits.append(child as Area2D)
+			child.set("stage", self)
+	assert(coins.size() == transport.COOP_COIN_IDS.size())
+	_apply_objectives()
 	_refresh_graphs()
 
 
@@ -329,6 +351,7 @@ func present_phase(value: String) -> void:
 		_spawn_players()
 	else:
 		_clear_players()
+	_apply_objectives()
 
 
 func _layout_world() -> void:
@@ -397,6 +420,8 @@ func _spawn_players() -> void:
 		player.position = spawn_positions[slot]
 		world.add_child(player)
 		players[slot] = player
+		player.call("set_display_name", display_names.get(slot, ""))
+	transport.begin_objectives()
 	transport.physics_trace("spawn", {"positions": [str(spawn_positions[1]), str(spawn_positions[2])]})
 	if not transport.player_states.is_empty():
 		_apply_players()
@@ -425,9 +450,13 @@ func _apply_players() -> void:
 func _physics_process(delta: float) -> void:
 	if transport == null or transport.phase != "play" or transport.get("_closing") or transport.remote_id == 0 or players.size() != 2:
 		return
+	if transport.coop_clear:
+		return
 	var axis: float = Input.get_axis("move_left", "move_right")
 	var jump: bool = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_up")
 	if transport.role == "client":
+		if transport.exited[2]:
+			return
 		players[2].call("reconcile", transport)
 		if transport.get("_input_sequence") % 30 == 0:
 			transport.physics_trace("remote_interpolation", {"remote_interp_from_tick": players[1].get("remote_interp_from_tick"), "remote_interp_to_tick": players[1].get("remote_interp_to_tick")})
@@ -438,3 +467,91 @@ func _physics_process(delta: float) -> void:
 	players[1].call("simulate", delta, axis, jump)
 	players[2].call("simulate", delta, intent["axis"], intent["jump"])
 	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+
+
+func objective_contact(area: Area2D, body: Node2D, coin_id: String) -> void:
+	if transport == null or transport.role != "host" or transport.phase != "play" or transport.coop_clear:
+		return
+	if not area.has_overlapping_bodies() or not area.overlaps_body(body):
+		return
+	var slot: int = 0
+	for candidate: int in players:
+		if players[candidate] == body:
+			slot = candidate
+	if slot == 0 or transport.exited[slot] or not body.get("stage_active"):
+		return
+	if (coin_id.is_empty() and area not in exits) or (not coin_id.is_empty() and coins.get(coin_id) != area):
+		return
+	transport.accept_objective_contact(coin_id, slot)
+
+
+func _build_status_hud() -> void:
+	status_hud = VBoxContainer.new()
+	status_hud.position = Vector2(20, 20)
+	status_hud.add_theme_constant_override("separation", 6)
+	status_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(status_hud) # Above the WorldView; screen-space, independent of camera.
+	for slot: int in [1, 2]:
+		var panel: PanelContainer = PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		status_hud.add_child(panel)
+		status_rows[slot] = panel
+		var row: HBoxContainer = HBoxContainer.new()
+		panel.add_child(row)
+		var marker: Label = Label.new()
+		marker.text = "●"
+		marker.add_theme_color_override("font_color", PALETTE.owner_color(slot))
+		marker.add_theme_font_size_override("font_size", 20)
+		row.add_child(marker)
+		var label: Label = Label.new()
+		label.add_theme_font_size_override("font_size", 20)
+		label.add_theme_color_override("font_color", PALETTE.TEXT)
+		row.add_child(label)
+		status_labels[slot] = label
+	coin_label = Label.new()
+	coin_label.add_theme_font_size_override("font_size", 20)
+	coin_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	status_hud.add_child(coin_label)
+	clear_label = Label.new()
+	clear_label.text = "STAGE CLEAR"
+	clear_label.add_theme_font_size_override("font_size", 40)
+	clear_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	clear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(clear_label)
+	clear_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	clear_label.offset_top = 32
+	clear_label.offset_bottom = 90
+	status_hud.hide()
+	clear_label.hide()
+
+
+func _apply_objectives() -> void:
+	if transport == null:
+		return
+	var playing: bool = transport.phase == "play"
+	var monitoring: bool = playing and transport.role == "host" and not transport.coop_clear
+	for coin_id: String in coins:
+		coins[coin_id].call("present_collected", transport.collected_coins.has(coin_id), monitoring)
+	for area: Area2D in exits:
+		area.set_deferred("monitoring", monitoring)
+	status_hud.visible = playing
+	clear_label.visible = playing and transport.coop_clear
+	coin_label.text = "Coin %d / %d" % [transport.collected_coins.size(), coins.size()]
+	for slot: int in [1, 2]:
+		var completed: bool = transport.exited[slot]
+		status_labels[slot].text = "%s%s%s" % ["✓ " if completed else "", display_names.get(slot, ""), "\n  탈출 완료" if completed else ""]
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		style.bg_color = Color(PALETTE.WORLD, 0.94)
+		style.border_color = Color("55AD70") if completed else PALETTE.owner_color(slot)
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(6)
+		style.content_margin_left = 10
+		style.content_margin_right = 10
+		style.content_margin_top = 5
+		style.content_margin_bottom = 5
+		status_rows[slot].add_theme_stylebox_override("panel", style)
+		if completed and players.has(slot):
+			players[slot].call("finish_exit")
+	if transport.coop_clear:
+		for graph: GraphPlatform in confirmed_graphs.values():
+			graph.deactivate_collision()

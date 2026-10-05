@@ -6,6 +6,13 @@ signal pong_received(peer_id: int, sequence: int, elapsed_ms: int)
 signal stage_enter_requested(stage: int)
 signal graphs_changed
 signal players_changed
+signal objectives_changed
+const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"]
+var collected_coins: Dictionary[String, int] = {}
+var exited: Dictionary[int, bool] = {1: false, 2: false}
+var coop_clear: bool = false
+var gameplay_revision: int = 0
+var coin_revision: int = 0
 var player_states: Dictionary[int, Dictionary] = {}
 var player_tick: int = 0
 var last_input_sequence: int = 0
@@ -378,6 +385,7 @@ func _exit_tree() -> void:
 
 
 static func valid_name(value: String) -> bool:
+	# String.length counts Unicode characters, including Korean, not UTF-8 bytes.
 	return value.length() >= 1 and value.length() <= 12 and value == value.strip_edges()
 
 
@@ -530,6 +538,9 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not parsed is Dictionary:
 		return
 	var data: Dictionary = parsed
+	if data.get("kind") == "objectives":
+		_receive_objectives(id, data)
+		return
 	if data.get("kind") in ["player_input", "players"]:
 		if bytes.size() <= 2048:
 			_receive_players(id, data)
@@ -848,6 +859,12 @@ func physics_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_players() -> void:
+	collected_coins.clear()
+	exited = {1: false, 2: false}
+	coop_clear = false
+	gameplay_revision = 0
+	coin_revision = 0
+	objectives_changed.emit()
 	player_states.clear()
 	player_tick = 0
 	last_input_sequence = 0
@@ -861,8 +878,87 @@ func _reset_players() -> void:
 	players_changed.emit()
 
 
+# Full reliable state on control channel 0; movement remains 20Hz/channel 2.
+func objective_snapshot() -> Dictionary:
+	return {"kind": "objectives", "session": session_id, "load": load_id, "transition": transition_id, "phase": phase,
+		"revision": gameplay_revision, "coin_revision": coin_revision, "coins": collected_coins.duplicate(),
+		"team_coin_count": collected_coins.size(), "p1_exited": exited[1], "p2_exited": exited[2], "clear": coop_clear}
+
+
+func begin_objectives() -> void:
+	if role != "host" or phase != "play" or gameplay_revision != 0:
+		return
+	_commit_objectives("begin")
+
+
+func _commit_objectives(event: String, details: Dictionary = {}) -> void:
+	gameplay_revision += 1
+	_send_mp(objective_snapshot())
+	objective_trace(event, details)
+	objectives_changed.emit()
+
+
+# The Stage submits only contacts from its authoritative real Area2D overlap.
+# There is deliberately no Client collection/exit request protocol.
+func accept_objective_contact(coin_id: String, slot: int) -> bool:
+	if role != "host" or phase != "play" or _closing or remote_id == 0 or gameplay_revision == 0 or slot not in [1, 2] or exited[slot] or coop_clear:
+		return false
+	if coin_id.is_empty():
+		exited[slot] = true
+		if slot == 2:
+			_host_inputs.clear()
+			_input_axis = 0.0
+		coop_clear = exited[1] and exited[2]
+		_commit_objectives("exit", {"exit_slot": slot})
+	else:
+		if coin_id not in COOP_COIN_IDS or collected_coins.has(coin_id):
+			return false
+		collected_coins[coin_id] = slot # Set before emitting/sending; same-frame race is idempotent.
+		coin_revision += 1
+		_commit_objectives("coin", {"coin_id": coin_id, "coin_collected_by_slot": slot})
+	return true
+
+
+func _receive_objectives(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or data.get("phase") != phase or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if not _whole_number(data.get("revision")) or data["revision"] <= gameplay_revision or not _whole_number(data.get("coin_revision")) or data["coin_revision"] < coin_revision or not data.get("coins") is Dictionary or not data.get("p1_exited") is bool or not data.get("p2_exited") is bool or not data.get("clear") is bool:
+		return
+	var coins: Dictionary = data["coins"]
+	if coins.size() > COOP_COIN_IDS.size() or data.get("team_coin_count") != coins.size() or data["coin_revision"] != coins.size() or data["clear"] != (data["p1_exited"] and data["p2_exited"]) or data["revision"] != 1 + coins.size() + int(data["p1_exited"]) + int(data["p2_exited"]):
+		return
+	for coin_id: Variant in coins:
+		if coin_id not in COOP_COIN_IDS or not _whole_number(coins[coin_id]) or int(coins[coin_id]) not in [1, 2]:
+			return
+	for coin_id: String in collected_coins:
+		if coins.get(coin_id) != collected_coins[coin_id]:
+			return # Even a newer malformed snapshot cannot undo collection/ownership.
+	if (exited[1] and not data["p1_exited"]) or (exited[2] and not data["p2_exited"]):
+		return
+	collected_coins.clear()
+	for coin_id: String in coins:
+		collected_coins[coin_id] = int(coins[coin_id])
+	exited = {1: data["p1_exited"], 2: data["p2_exited"]}
+	coop_clear = data["clear"]
+	coin_revision = int(data["coin_revision"])
+	gameplay_revision = int(data["revision"])
+	if exited[2]:
+		input_history.clear()
+	objective_trace("snapshot")
+	objectives_changed.emit()
+
+
+func objective_trace(event: String, details: Dictionary = {}) -> void:
+	if "--objective-trace" in OS.get_cmdline_user_args():
+		var state: Dictionary = objective_snapshot()
+		state["event"] = event
+		state["details"] = details
+		state["player_active"] = [not exited[1] and not coop_clear, not exited[2] and not coop_clear]
+		print("OBJECTIVE_TRACE " + JSON.stringify(state))
+
+
 func submit_player_input(axis: float, jump: bool) -> Error:
-	if role != "client" or phase != "play" or _closing or remote_id != 1:
+	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear:
 		return ERR_UNAUTHORIZED
 	if not is_finite(axis) or absf(axis) > 1.0:
 		return ERR_INVALID_PARAMETER
@@ -890,6 +986,8 @@ func acknowledge_inputs(sequence: int) -> void:
 
 
 func take_client_input() -> Dictionary:
+	if exited[2] or coop_clear:
+		return {"axis": 0.0, "jump": false}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
 		# Preserve each reliable edge for recovery, but do not run queued movement
@@ -934,6 +1032,8 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		return
 	if role == "host":
 		# Clients submit only P2 input intents, never authoritative transforms.
+		if exited[2] or coop_clear:
+			return
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return

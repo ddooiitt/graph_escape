@@ -2,6 +2,33 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP9A Shared Coin / Individual Exit / Joint Clear / Status HUD
+
+**MP9A 구현·localhost 두 비-headless 프로세스/관련 회귀 완료. MP9B 미착수·commit/push 없음.** 시작 working tree clean/MP8B2 commit baseline. 사용자 보고 **MP8B2 실제 두 PC LAN Gameplay 정상**을 반영한다. 아래 이전 LAN 미검증·Coin/Exit 미구현은 당시 이력이며, 이 보고를 MP9A LAN/인터넷 PASS로 확대하지 않는다.
+
+- 수정: [Stage Scene](scenes/coop_stage_1.tscn), [Stage/HUD](scripts/coop_stage.gd), [Player wrapper](scripts/coop_player.gd), [Transport](scripts/online_transport.gd). 신규: [Coin wrapper](scripts/coop_coin.gd), [Exit wrapper](scripts/coop_exit.gd), [MP9A 검사](tests/online_objectives_validation.gd), [pair runner](tests/run_online_objectives.ps1) 및 GDScript UID. CURRENT/GOAL/PLAN/UI_GUIDE/STATUS/AI_WORKLOG 사실 갱신. SP Coin/Exit/Player/Graph/Parser/Editor·Stage 1~16·Save·palette/InputMap 변경 없음.
+- Coin은 Scene export 문자열 **stage1/coin/left, stage1/coin/center, stage1/coin/right**를 stable ID로 사용한다. instance ID는 사용하지 않는다. Host collected ID→획득 slot dictionary의 크기가 Team Coin이며, 첫 valid contact에서 dictionary에 먼저 기록한 뒤 revision/send/signal을 처리한다. 동일 ID의 후속 접촉은 무시한다. Client collection/exit 확정 요청 메시지는 없다.
+- Host World의 실제 Area2D body_entered/overlaps_body·등록된 두 CharacterBody2D identity·Stage 소유 Area/ID·active slot을 확인한다. 기존 SP coin/exit Scene의 Shape/그리기를 상속하되 Co-op wrapper는 SP group/coin_count/reach_exit/GraphEditor lifecycle을 호출하지 않는다. Client Area monitoring은 OFF이며 Host snapshot만 visual/HUD에 적용한다.
+- reliable control channel0의 전체 objective snapshot: collected IDs/획득 slot, Team Coin, coin_revision, p1/p2_exited, clear, gameplay revision과 session/load/transition/phase. Host PLAY 초기 revision1→Coin/Exit마다+1. Client Host sender/context·증가 revision/coin revision·ID/count/clear 정합성 및 기존 수집/Exit의 rollback 금지 검사. 기존 입력 reliable channel1·이동 unreliable_ordered channel2/20Hz는 유지한다.
+- Exit는 어느 Exit Area든 실제 접촉 slot만 확정한다. slot/player identity·연결은 유지, finish_exit로 gameplay OFF/velocity0/Collision layer·mask0/shape deferred disable·hide·pending snapshot/replay/contact/remote buffer 정리. P2 Host input queue/axis와 Client history도 비우고 추가 input/예측/old snapshot 적용을 막는다. 남은 Player는 계속 움직인다. 두 exited=true에서만 clear=true, 각 attempt 1회. phase는 play를 유지하며 Stage simulation/input·Coin/Exit monitoring·Graph Collision을 잠그고 **STAGE CLEAR**만 표시한다. Score/Retry/Next/Stage Select 없음.
+- 테스트 배치 World 좌표: Coin **(570,430)/(820,430)/(1070,430)**, Exit **(360,310)/(1280,310)**. 기존 origin(120,560)/50px-unit·y=2 Graph 위에서 이동/점프로 접근하는 최소 콘텐츠다. Spawn/Camera/World/Graph Transform·상호 비충돌은 그대로. 완성형 퍼즐/모든 허용 수식의 접근성을 보증하지 않는다.
+- HUD는 screen-space VBox **(20,20)**, P1 실제 이름/상태→P2→Coin n/3. 기존 Cyan/Mint·Coral/Orange marker는 탈출 후에도 유지, ✓+탈출 완료+초록 테두리. 일반 PLAY에 P1/P2 내부 label 대신 Lobby 이름을 표시한다. Ivory/전체 창/Grid·Editor·상단 Lobby/Ping/Disconnect 숨김·고정 Camera 유지.
+
+| 실행 검증 | 결과 |
+| --- | --- |
+| localhost UDP7777 실제 Host/Client 두 비-headless 프로세스 | **양쪽 exit0/PASS**. P1/P2 실제 입력 이동/Graph 접촉 수집, count/visual 동일, Client forged objective packet·stale/duplicate/context 거부, near-simultaneous center Coin +1 |
+| 실제 Area 경쟁/Exit fixture | isolated fresh load에서 두 실제 body를 동일 Coin Area로 옮겨 실제 physics-frame body_entered **slots=[1,2], count=1**, coin revision1 확인. 동일 Exit Area 동시 접촉도 Clear 한 번. 이 fixture 위치 주입은 일반 gameplay 입력 경로 증거와 구분 |
+| 일반/Reverse Exit | 실제 입력 이동/점프로 P1→P2 **3 Coin Clear**, P2→P1 **0 Coin Clear** PASS. 첫 Exit body 숨김/physics·collision 정지, 남은 Player 이동/예측 지속·Clear 아님, 두 번째 뒤 양쪽 Clear. 총 세 attempt 각각 Clear 한 번 |
+| cleanup | Client disconnect/Host close/fresh transport session/같은 session fresh Stage load: ID/count/Exit/Clear/revision/history/HUD stale 없음. fresh spawn/Graph contact 확인 |
+| Korean display name | 실제 LineEdit Unicode committed key path: 한글1자·한글12자·한글+숫자·영문+한글·trim PASS. blank/공백/한글13자 실제 Host handler 거부, 동일 한글 이름 두 peer 허용/HUD PASS. String.length 문자 기준 정책은 기존부터 정상이라 byte validation 교체 없이 보존. **OS IME 조합 자동화는 하지 않음** |
+| MP8B2 | prediction pair SIMULATED RTT100ms+jitter/reorder/duplicate jump 양쪽 exit0. max history16/replay10, 이동 visual correction0px, intermediate P1 render654frame/stale snapshot35개, jump sequence 소비1회. 8geometry physics replay error0·ACK/expiry 계약 PASS |
+| MP/SP 회귀 | MP8B1 physics, MP8B1.5 1280×720/1900×960 렌더/중앙 통과, MP8A barrier, MP7 native/signal, MP6 load, Carousel, Lobby/third peer, Transport/Ping 모든 pair 양쪽 exit0. SP Home/UI/fix/current FIX6·wedged32 PASS; Coin/Exit/Clear/Physics/Parser/Domain/Editor 경계 보존. Stage 1~16 full clear는 재실행하지 않음 |
+
+- 실제 화면: MP9A 1280×720 8 PNG 생성, 대표 p1-exited-client/clear-1-host 시각 확인(한글/✓·색/세로 배치/간단 Clear). presentation 회귀 2해상도 8 PNG도 생성. 사람의 실사용 가독성·OS IME·장시간/인터넷은 직접 확인 잔여다.
+- 보완 **2/2회**, 모두 검사 대기 수정: initial은 deferred close 이전 cleanup/assert와 즉시 rehost; 1차 보완 뒤 Client fresh landing 이전 Host fixture 진행; 2차는 양쪽 landing marker barrier. Production Coin/Exit/Clear는 첫 구현에서 통과, 추가 우회 없음. 최초 MP8B2 회귀 pair를 MP9A pair와 동시에 띄워 UDP7777 점유로 ENet 생성 실패한 실행은 환경 경합이며, MP9A 종료 뒤 모든 회귀 pair를 순차 실행/PASS했다. 초기 실패 로그도 유지한다.
+- 근거: ignored `.godot/mp9a/{initial,repair1,repair2}-{host,client}.{out,err,engine.log}`, PNG 및 SP 로그, `.godot/mp8b2/mp9a-*` 회귀 로그. 재현 `tests/run_online_objectives.ps1`(기본 실제 렌더), `-Headless` 가능. 최종 Godot 4.7.2 editor/import exit0·parse 오류 없음; coop_stage_1/coop_player/online_transport/coop_stage_select/coin/exit/main **7 Scene 모두 exit0**. git diff/check·untracked Script/UID/runner·문서 링크 PASS. SP UI/replay 초기 명령의 상대 log-file 경로는 user:// 권한 오류로 파일 로그가 남지 않았으나 tool output exit0/PASS를 확인했다. 이후 명령은 workspace 절대 log-file 경로로 저장했다.
+- 남은 제한: root certificate/editor settings 권한·일부 SP 종료 ObjectDB/resource 경고와 이전 자동 추가 창 cleanup 제한 유지. MP9A 기능 assertion/parse 오류는 최종 없음. 개인 낙사/Respawn+Follow Camera는 **MP9B**, 공동 R Toggle는 MP9C, Formula Composer/EDIT redesign은 후속 UX 방향만 문서 유지. Hazard/Item/Pause/Score 확장/Stage 2/ownership redesign 미착수.
+
 ## 2026-10-05 — MP8B2 Client Prediction / Host Reconciliation / Remote Interpolation
 
 **사용자 지정 MP8B2 구현·localhost/SIMULATED LATENCY·영향 범위 회귀 완료. 실제 두 PC 인터넷 Gameplay/직접 조작감은 미검증. commit/push·다음 Batch 진행 없음.** 작업 시작 working tree는 clean이며 MP8B1.5까지 commit된 baseline을 확인했다. 아래 이전 Batch의 미착수/예측 없음은 당시 이력이다.

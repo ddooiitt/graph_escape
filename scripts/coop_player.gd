@@ -11,6 +11,7 @@ const MAX_REMOTE_SNAPSHOTS: int = 8
 var slot: int = 0
 var authoritative: bool = false
 var predicted: bool = false
+var stage_active: bool = true
 var snapshot_grounded: bool = false
 var correction_offset: Vector2 = Vector2.ZERO
 var correction_rotation: float = 0.0
@@ -65,7 +66,7 @@ func physical_state(sequence: int) -> Dictionary:
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y]}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
-	if authoritative or tick <= last_host_tick:
+	if not stage_active or authoritative or tick <= last_host_tick:
 		return
 	last_host_tick = tick
 	if predicted:
@@ -84,7 +85,7 @@ func queue_snapshot(state: Dictionary, tick: int) -> void:
 		_render_tick = float(tick) - REMOTE_DELAY_TICKS
 
 func reconcile(transport: Node) -> void:
-	if not predicted or _pending_snapshot.is_empty():
+	if not stage_active or not predicted or _pending_snapshot.is_empty():
 		return
 	var state: Dictionary = _pending_snapshot
 	_pending_snapshot = {}
@@ -131,6 +132,8 @@ func _restore_physics(state: Dictionary) -> void:
 	_restored_contact = true
 
 func _process(delta: float) -> void:
+	if not stage_active:
+		return
 	if predicted:
 		var weight: float = exp(-delta * 4.0 / VISUAL_SETTLE_SECONDS)
 		correction_offset *= weight
@@ -186,3 +189,21 @@ func reset_prediction() -> void:
 	_replaying = false
 	_reset_movement_state()
 	_display_visual()
+
+
+func finish_exit() -> void:
+	if not stage_active:
+		return
+	stage_active = false
+	gameplay_enabled = false
+	reset_prediction()
+	velocity = Vector2.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	player_shape.set_deferred("disabled", true)
+	set_physics_process(false)
+	hide()
+
+
+func set_display_name(value: String) -> void:
+	_label.text = value

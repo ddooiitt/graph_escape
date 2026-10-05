@@ -1,17 +1,18 @@
-# Current Goal — Multiplayer Cycle / MP8B2 완료·직접 확인 잔여
+# Current Goal — Multiplayer Cycle / MP9A 완료·직접 확인 잔여
 
-기준: **2026-10-05**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 확정 규칙/남은 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 구현·실행 근거는 [STATUS.md](STATUS.md)를 따른다.
+기준: **2026-10-05**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 다음 남은 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 구현·실행 근거는 [STATUS.md](STATUS.md)를 따른다.
 
 ## 현재 남은 목표
 
-MP8B2의 Client P2 실제 물리 예측·Host ACK/reconciliation/replay·Client P1 시각 보간을 실제 두 PC에서 확인한다. localhost와 **SIMULATED LATENCY** RTT80/100ms·jitter/순서 역전 자동 검증은 실제 인터넷 Gameplay 검증을 대신하지 않는다. MP8B1.5 Ivory/ownership 색·PLAY presentation과 조작감의 사용자 확인도 남는다.
+MP9A Shared Coin / Individual Exit / Joint Clear / Status HUD는 구현과 localhost 두 프로세스 검증을 완료했다. 사용자 보고의 **MP8B2 실제 두 PC LAN Gameplay 정상**은 반영하며, MP9A의 LAN/인터넷 검증 결과로 확대하지 않는다.
 
-- 실제 두 PC LAN/인터넷에서 A/D·방향키·Space/Up, 양쪽 Graph 착지/경사·중앙 통과, 작은 보정의 화면 체감/P1 보간·입력 끊김 후 Host 정지, disconnect/Host 종료·새 session을 확인한다.
-- 연속 입력은 reliable channel1이므로 장시간 손실 시 backlog 가능성이 있다. Host 250ms expiry와 Client 120-step history 한도/명시적 session 종료를 확인하며 제한 환경 우회를 목표로 삼지 않는다.
-- 실제 장치 Audio 청취·전체 SP Regression/직접 Stage 1~16 플레이·Polish/Build의 이전 잔여를 유지한다. 이미 실행한 영향 범위 회귀를 전체 Stage Clear로 확대하지 않는다.
+- 실제 두 PC에서 팀 Coin 동기화·두 탈출 순서·탈출한 Player 숨김·남은 Player 조작·공동 Clear와 HUD 한글/ownership 표시를 직접 확인한다. OS 한글 IME 조합·12자 이름의 실사용 가독성도 직접 확인 대상이다.
+- 인터넷 Gameplay·장시간 손실/backlog·예측 보정/보간 체감 검증은 남는다. SIMULATED RTT80/100ms 자동 PASS는 실제 인터넷 Gameplay PASS가 아니다.
+- 후속 MP9B의 지정 방향은 **개인 낙사/Spawn Respawn + Follow Camera**다. 구현은 이번 범위 밖이며 별도 실행 요청을 기다린다. MP9C 공동 R Toggle/양쪽 요청 시 EDIT, Formula Composer/EDIT UX도 후속 범위다.
+- 이전 SP 전체 Regression/Stage 1~16 직접 플레이·Audio 청취·Polish/Build 잔여는 유지한다.
 
-## 보존할 기반과 범위 경계
+## 보존할 기반
 
-Host=P1 listen server가 두 CharacterBody2D의 최종 권한을 갖는다. Client는 P2 input intent만 제출하고 동일 공통 Physics로 예측한다. Graph는 실제 StaticBody2D/SegmentShape2D, SP 45도/급경사/끼임·Save/Stage 1~16을 보존한다. MP3의 인터넷 Ping 약 82ms는 Transport/Lobby 사용자 보고이며 최신 Gameplay 직접 검증 결과가 아니다.
+Host=P1은 두 실제 CharacterBody2D와 Coin/Exit/Clear의 최종 authority다. Client P2는 기존 공통 Physics 예측/ACK replay, P1은 시각 보간을 사용한다. Graph는 실제 StaticBody2D/SegmentShape2D이며 SP Stage 1~16·Save·45도/급경사·Parser/Editor를 보존한다. PLAY는 Ivory/고정 자기 영역 Camera/전체 창, 최소 상태 HUD만 표시한다.
 
-이번 구현 범위는 MP8B2까지다. EDIT UI redesign/Formula Composer/Stage 2/Coin/Exit/Clear/Death/Respawn/R/Item/Co-op Pause/상호 Collision/Camera follow/새 맵은 시작하지 않는다. 후속 규칙·Batch는 별도 요청을 따른다. commit/push·다음 Batch 자동 진행 없음.
+**MP9B 자동 진행 및 commit/push 없음.** Death/Hazard/R/Pause/Score/Item/Stage 2/Composer/EDIT redesign은 미구현이다.

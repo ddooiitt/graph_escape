@@ -433,3 +433,14 @@
 - Repairs: 2/2회 사용. 1차 80ms Client 예측 착지/Host 착지 시간차로 기존 위조 검사 기준점이 낙하 중 → Host settled 대기. 2차 MP8A fixture의 중간 phase 관측 marker / Lobby 이전 third.json 제거. Production Gameplay 핵심은 첫 구현으로 통과했으며 추가 우회 코드 없음.
 - Human Verification: 자동 GUI/InputMap 이벤트 주입 결과다. 사람의 OS 키보드/실제 두 PC 인터넷 Gameplay/장시간 loss·보정/보간 체감/Audio 청취는 남는다. OS 네트워크 설정 변경 없음. SIMULATED LATENCY를 실제 인터넷 결과로 기록하지 않는다.
 - Notes: reliable 입력 backlog/120 step 한도 종료·remote extrapolation 없음, 기존 cleanup/환경/일부 SP 종료 경고 유지. EDIT 리디자인·Composer/Stage 2/Coin/Exit/Death/R/Item/Pause/상호 Collision/추적/새 콘텐츠·commit/push·다음 Batch 자동 진행 없음.
+
+## 2026-10-05 — MP9A Shared Coin / Individual Exit / Joint Clear / Status HUD
+
+- Tool: Codex / Godot 4.7.2 Stable CLI. Role: 사용자 첨부 MP9A 요청·최신 문서/실제 Co-op Physics/Area 구조 확인, 승인 범위 구현·두 프로세스 검증·문서 정리. 과거 전체 Batch 이력은 작업 지침으로 사용하지 않음.
+- Scope: coop_stage_1/coop_stage/coop_player/online_transport 수정, SP Scene/그리기를 상속한 coop_coin/coop_exit wrapper·UID, online_objectives_validation/UID·pair PowerShell runner 신규. SP Stage 1~16/Save/Player/Graph/Parser/Editor/coin/exit/palette/InputMap 보존.
+- Main Changes: Scene 고정 문자열 coin ID→획득 slot dictionary, Host 실제 Area overlap 최종 판정/첫 contact 기록 후 중복 거부, reliable channel0 전체 monotonic objective state/context 검증. 개인 Exit hide/Collision·Physics·prediction 정리/slot 유지, 둘 다 Exit면 단일 Clear/gameplay lock. 좌측상단 이름/ownership/✓·초록/Team Coin HUD, STAGE CLEAR만 표시. 기존 String.length의 한글 문자 validation 정상 확인.
+- Validation: localhost UDP7777 **비-headless pair 양쪽 exit0**, 실제 InputMap 이동/Graph contact Coin·P1→P2 3Coin Clear/P2→P1 0Coin Clear. isolated actual Area same-frame fixture 두 slot contact count1/동시 Exit 단일 Clear. forged/stale/duplicate/context·disconnect/Host close/new session/new load 정리 PASS. Unicode LineEdit 한글1/12·mixed/trim/blank/13자/중복 PASS, OS IME 조합 미자동화. 8 PNG·대표 HUD/Clear 시각 확인.
+- Regression: MP8B2 simulated RTT100+jitter/reorder/duplicate jump pair/history16/replay10·P1보간·8geometry replay error0 PASS. MP8B1/1.5 두해상도/중앙통과·MP8A·MP7 native+signal·MP6·Carousel·Lobby third·Transport Ping pair 전부 exit0. SP Home/UI/fix/current FIX6/wedged32 PASS. parse/Scene/diff/check·문서/신규 파일 확인은 STATUS에 결과 기록.
+- Repairs: 검사 대기 **2/2회**(deferred close 완료 전 재Host/cleanup, fresh load Client landing 이전 동시 fixture 시작). Production authority는 첫 구현으로 통과·추가 우회 없음. MP9A와 MP8B2 pair 동시 launch의 UDP7777 점유 실패를 보존하고 순차 원본 포트 회귀 PASS. 초기/최종 로그 위치는 STATUS 참조.
+- Human Verification: 사용자 보고 MP8B2 실제 두 PC LAN Gameplay 정상 반영. MP9A LAN/인터넷/사람의 조작·IME/12자 HUD 체감은 미검증, simulated latency는 인터넷 증거 아님. 기존 SP 종료/환경/추가창 cleanup 제한 유지.
+- Notes: CURRENT 문서에는 직접 확인/후속 실제 남은 범위만 유지, 완료 이력은 STATUS/WORKLOG. MP9B 개인 낙사/Spawn Respawn+Follow Camera, MP9C 공동 R Toggle, 후속 Composer/EDIT UX 방향만 유지. Death/Hazard/R/Item/Pause/Score/Retry/Stage2·commit/push·다음 Batch 자동 진행 없음.
