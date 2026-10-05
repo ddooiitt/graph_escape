@@ -40,7 +40,7 @@
 
 - 예정 흐름은 **ONLINE CO-OP → HOST/JOIN → LOBBY**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. Ready 완료에 따른 PLAY/게임 시작은 없다. Home 메뉴 연결은 현재 미구현이다.
 - 기존 Dark Navy/Mint, Theme·패널·버튼·Focus와 키보드/마우스 입력 규칙을 재사용한다. HOST/JOIN의 IP 입력·연결 상태와 LOBBY의 Host/Client·Ready 상태를 명확히 구분한다.
-- 멀티 전용 Gameplay HUD는 아직 설계하지 않는다. 게임 규칙 승인 후 필요한 범위만 결정한다.
+- MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 실제 Gameplay HUD/START/PLAY는 미구현이며 규칙 승인 후 필요한 범위만 구현한다.
 
 ## 수정 시 확인
 

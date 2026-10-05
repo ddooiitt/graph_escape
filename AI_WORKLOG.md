@@ -315,6 +315,7 @@
 - Human Verification: 두 창 실제 입력·역할/Ready 가독성·Focus·퇴장/재입장 경험, OS 강제 종료는 직접 확인 필요. LAN/인터넷 미실행.
 - Notes: 최초 검증 PASS, 자동 보완 0회. 기존 인증서/editor_settings 권한·회귀 종료 잔여 로그 구분. MP2 완료, 다음 Batch는 MP3이며 MP3/MP4·commit/push 자동 진행 없음. 사용자 기존 변경 보존.
 
+
 ## 2026-10-05 — MP3 로컬 검증 / LAN·인터넷 미실행 기록
 
 - Tool: OpenAI Codex
@@ -325,6 +326,26 @@
 - Validation: localhost MP1/MP2 Host/Client 별도 프로세스 모두 exit 0, MP2 third PASSED 확인. Ping-Pong·Ready/authority·퇴장/재입장·Host 종료·parse/Scene·Home/UI/fix 회귀 PASS. Host 0.0.0.0:7777 및 netsh 기본 방화벽 정책 관측. MP3 baseline 7개 및 기존 Single Player baseline 3183개 SHA-256 동일, 문서 링크/용어·git diff / git diff --check PASS. 상세 로그·제한은 [STATUS.md](STATUS.md)의 최신 MP3 기록.
 - Human Verification: 두 번째 PC·공유기/WAN 환경 미확보로 LAN/인터넷/가상 LAN 모두 미실행. 같은 LAN부터 실제 두 PC 체크리스트 수행, 가능하면 다른 네트워크 직접 IP 검증. 각 환경을 독립 기록하며 localhost 성공을 원격 성공으로 대체하지 않음.
 - Notes: 자동 코드 보완 0회. CIM Access denied·기존 인증서/editor_settings 권한·headless 종료 잔여 로그 구분. 방화벽/공유기/OS 설정 변경 없음. 원격 연결 실패를 관측하지 않아 게임 또는 NAT/방화벽 원인 확정 없음. MP3 미완료 유지, MP4 자동 진행·commit/push 없음. 기존 변경 보존.
+
+## 2026-10-05 — MP3 사용자 결과 반영 / MP4 Co-op 규칙 설계
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: 최신 8개 문서/관련 SP·MP1/MP2 구현 대조, 기존 문서 7개에 MP3 사용자 보고와 미승인 MP4 후보/장단점/구현 순서 기록.
+- Main Changes: MP3 LAN 역할 교환/Ping/Lobby/Ready 및 다른 네트워크 UDP 7777 포워딩/공인 IP Join/약 82ms/Ready 성공을 사용자 보고 근거로 반영. 일반 공유기 Host 기준·핫스팟 Host 공식 지원 제외. MP4 별도 작은 맵·개인 Graph/공유 지형·공동 EDIT/PLAY·팀 Coin/점수/Exit/reset·개인 Item·Host 물리/Client 예측 후보와 MP5~MP10 순서 제안.
+- Validation: 코드의 실제 물리·Death/R·Item·70/30 점수/Save 근거와 설계 구분, 문서 링크/용어·git diff / git diff --check 및 시작 코드/Scene/Resource baseline 동일 확인. 문서 전용이라 parse/Scene/Gameplay·새 LAN/인터넷 실행은 미실행. 상세 사실/제한은 [STATUS.md](STATUS.md)의 최신 MP3/MP4 기록.
+- Human Verification: 기본 규칙/카메라/권한/reset/Item/점수/예측·구현 순서 승인 필요. 원격 종료/장시간/손실과 80~100ms Gameplay 조작감은 추가 PASS로 추정하지 않음.
+- Notes: MP3 기반 검증 완료, MP4 초안 작성/승인 대기. Gameplay 구현·Player/Graph/Stage 네트워크화·Stage 1~16/Save 수정 없음. MP5 자동 진행·commit/push 없음. 기존 변경 보존.
+
+## 2026-10-05 — MP4 사용자 스케치/결정 문서 반영
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: 최신 8개 문서 대조·PDF 3쪽 시각 확인, CURRENT_PLAN 및 CURRENT_GOAL/PLAN/STATUS/AI_WORKLOG 5개 문서만 정리.
+- Main Changes: 이름/slot 분리·Lobby Ready→Fade/텍스트 Stage Select·각자 1개 교차 Graph/양쪽 유효 확정·영역별 EDIT/PLAY view·PLAY 지속 중 R Toggle/양쪽 요청 시 Host EDIT 확정. 기존 2/4 Graph·EDIT 직행·한 명 R reset·전체 view 후보 폐기. PDF는 참고, 사용자 확정 텍스트/나머지 후보/MP5 전 결정 분리.
+- Validation: PDF 렌더 3쪽 확인(텍스트 추출 없음), 문서 링크/경로·용어/충돌·git diff / git diff --check 및 시작 코드/Scene/Resource/테스트/Theme/PDF 해시 동일 확인. 문서 전용이라 Godot parse/Scene·Gameplay/네트워크 신규 실행 미실행. 상세는 [STATUS.md](STATUS.md)의 최신 MP4 기록.
+- Human Verification: Stage 선택 권한/START·PLAY UX·영역/Spawn·Graph 유효성·Death/Exit/Item/점수/reset·이름/UI 세부 및 MP5 범위 결정 필요. 확정된 규칙은 재승인 요구 없음.
+- Notes: 기존 online_transport.tscn 및 문서/PDF 사용자 변경 보존. SP 1~16/Save/Physics/Graph Collision/Item·PDF 변경 없음. MP5 미착수, commit/push 없음.
 
 ## 다음 기록 형식
 

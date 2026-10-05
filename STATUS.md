@@ -2,6 +2,38 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP4 사용자 결정 반영 / 설계 문서 정리
+
+**이번 사용자 결정만 확정, 나머지 설계와 MP5 범위는 결정 대기. 구현 미착수.** 아래 이전 MP4 추천안은 당시 후보 이력이며 충돌 시 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 사용자 확정 절을 우선한다.
+
+- 확정: Co-op 진입 전 세션 표시 이름(slot/peer ID와 분리), 둘 다 Lobby Ready → Fade Out/Co-op Stage Select, 좌우 스크롤·큼직한 텍스트 Stage UI/Preview 이미지 없음. Fade 확정 범위는 Lobby → Stage Select이며 EDIT↔PLAY Fade/선택 권한/START UX는 미확정.
+- 첫 Stage: 각 Player 정확히 Graph 1개. P1은 P2 영역, P2는 P1 영역을 설계. 양쪽 Graph 유효 확정 전 PLAY 불가. EDIT는 상대 영역/기존 Editor UI와 좌표 정보 활용, PLAY는 자기 영역/좌표 배경 숨김·확정 Graph 실제 지형 유지 방향. 상세 배치/색/카메라 동작은 미확정.
+- R: PLAY 중 자기 요청 Toggle/재입력 취소. 한 명 요청 중 양쪽 Gameplay 정상 지속, 양쪽 요청이 모두 켜질 때 Host 공동 EDIT 확정. 각 화면 작은 P1/P2 아이콘/요청 상태 표시, 좌측 상단은 후보일 뿐 위치/스타일 미확정.
+- 폐기/대체: 개인 최대 2개/팀 최대 4개·Lobby에서 Host START 후 EDIT 직행·한 명 R 즉시 reset·전체 맵 고정 view/임의 지역 생성 후보. Spawn/영역 이동·Exit·Death·Item·점수/reset 경계는 별도 승인 필요하며 PDF로 결정하지 않음.
+- 참고자료: [mp4_coop_concept_sketch_v1.pdf](docs/multiplayer/mp4_coop_concept_sketch_v1.pdf) 존재 및 3쪽 렌더 시각 확인. 텍스트 추출은 비어 있음. 전체 영역/EDIT 상대 영역/PLAY 자기 영역 의도를 확인했으며 곡선/색/물체/좌표/배치를 명세로 확장하지 않았다. PDF 자체 수정 없음.
+- 변경/보존: CURRENT_PLAN/CURRENT_GOAL/PLAN/STATUS/AI_WORKLOG 5개 문서만 이번에 수정. 작업 시작 시 기존 문서 7개 및 online_transport.tscn 변경·untracked PDF 폴더가 있었으며 그대로 보존. 게임 코드/Scene/Resource·Single Player 1~16/Save/Physics/Graph Collision/Item 시스템 변경 없음. MP5 구현·commit/push 없음.
+- 검증: 문서 로컬 링크/경로·확정/후보 및 R/Ready 용어·git diff / git diff --check 확인, 작업 시작 코드/Scene/Resource/테스트/Theme/PDF 해시 동일 확인. 문서 전용으로 Godot parse/Scene/게임/네트워크 실행은 이번 미실행. GOAL의 전체 규칙 미승인 표현은 전체 승인 대기로 해석하며 UI_GUIDE의 이전 미승인 전체 view 후보는 최신 CURRENT_PLAN의 영역 view로 대체한다. 기존 문서의 후보를 새 확정으로 취급하지 않는다.
+- 다음 결정: 이름 최소 정책·Stage 선택/START·첫 Stage 영역/Graph 유효성/PLAY UX·R 후 reset 경계 및 나머지 Gameplay 후보·MP5 정확한 범위/실행 요청. 확정된 12개 사용자 지시를 다시 승인받는 단계가 아니다.
+
+## 2026-10-05 — MP3 사용자 직접 검증 완료 / MP4 설계 초안 승인 대기
+
+**MP3 네트워크 기반 검증 완료(사용자 직접 보고), MP4 설계 초안 작성 완료 / 승인 대기.** 아래 MP3 미완료·LAN/인터넷 미실행은 Codex 로컬 검증 당시 이력이며 최신 사용자 보고로 갱신한다. MP4 승인 조건은 아직 충족하지 않았고 MP5는 미착수다.
+
+| 환경 / 사실 | 근거와 한계 |
+| --- | --- |
+| localhost | 사용자 PASS 보고 + 아래 기존 Codex MP1/MP2 실제 pair 증거 |
+| 같은 LAN 두 PC | 사용자 직접 Host/Client 역할 교환·Ping-Pong·Lobby/Ready PASS 보고 |
+| 실제 서로 다른 네트워크 | 사용자 직접 공유기 UDP 7777 포트포워딩 + Host 공인 IP Direct Join 성공 보고. 인터넷 Ping 약 82ms, Ready 동기화 정상 |
+| 지원 기준 | 일반 공유기 Host + Direct IP 유지. 휴대폰 핫스팟 Host는 공식 지원 대상에서 제외 |
+| 추가 검증 한계 | Codex 원격 재실행/원본 로그 검토 없음. 사용자 보고에 없는 원격 퇴장/재입장·Host 종료/강제 종료·장시간/손실·가상 LAN/모든 NAT 환경을 PASS로 확대하지 않음. 82ms는 이번 연결 관측이며 Gameplay 조작감/안정성 보증이 아님 |
+
+MP4 제안은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 기존 문서로 작성했다. 기본 후보: 별도 소형 Stage 1개·좌우 Spawn/공유 이동 영역·개인 소유 Graph(상대 지역 생성 가능)/공유 Collision·공동 EDIT/PLAY·둘 다 Ready 후 Host START/PLAY·고정 전체 view·공유 Coin/팀 점수·두 사람 동시 Exit·공동 Death Respawn(PLAY 유지)/R(EDIT 복귀)·개인 Item/자기 Graph 변형·중력은 사용자 본인·공동 Item 선택 정지. 후보별 장단점·수 제한/점수·이탈/Save 분리·Host 확정/로컬 예측·80~100ms 검증 원칙·MP5~MP10 순서를 기록했으며 **사용자 승인된 규칙이 아니다**.
+
+- 구현 근거 대조: Player CharacterBody2D/45도 경사·실제 Graph StaticBody2D/Segment Collision, GraphEditor의 attempt 시작 수식 복원·Death PLAY/R EDIT·공동 초기화 대상, Item 기존 선택/Preview/Apply 정지, StageData 70/30 점수와 StageProgress 16개 저장을 확인했다. 멀티 사망/권한/점수 차이는 제안으로 분리하며 SP는 유지한다.
+- 이번 변경: GOAL/PLAN/STATUS/CURRENT_GOAL/CURRENT_PLAN/UI_GUIDE/AI_WORKLOG 문서 7개만 수정. 코드·Scene·Resource·테스트·Single Player Stage 1~16·Save/MP1/MP2 변경 없음. 설계 전용으로 Godot parse/Scene·게임/네트워크 테스트를 새로 실행하지 않았다. MP3 기존 실행 증거와 사용자 보고를 별도로 유지한다.
+- 검증: 문서 링크/경로·용어/상태·git diff 및 git diff --check 확인. 시작 baseline의 scripts/scenes/stages/tests/themes·project.godot/Bus SHA-256 동일 확인. 상세 실행 검사는 아래 이전 Batch 기록을 따른다. 자동 코드 보완·MP5 실행·commit/push 없음.
+- 다음 행동: CURRENT_PLAN의 7개 결정 묶음을 사용자에게 승인받는다. 승인 전 MP5의 Stage 진입 기반부터도 구현하지 않는다. 이후에도 지정 Batch 하나씩 수행한다.
+
 ## 2026-10-05 — MP3 로컬 회귀 / 실제 두 PC 네트워크 검증 대기
 
 **MP3 미완료.** 제어 가능한 환경은 한 PC뿐이다. 실제 두 PC LAN·서로 다른 네트워크 인터넷·가상 LAN은 미실행이며 PASS/FAIL로 판정하지 않았다. 다음 실행 범위는 MP3 잔여 검증이며 MP4 설계로 진행하지 않는다. 기존 MP1/MP2 구현을 그대로 사용했고 이번에는 코드/Scene/Resource/테스트/Single Player/Save를 수정하지 않았다. 아래 MP2의 다음 Batch 표현과 MP1/MP0 기록은 당시 이력이다.

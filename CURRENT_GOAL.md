@@ -1,27 +1,22 @@
-# Current Goal — Multiplayer Cycle / Transport & Lobby
+# Current Goal — Multiplayer Cycle / MP4 Gameplay 규칙 승인
 
-전환일: **2026-10-05**. 사용자 승인으로 다음 개발 사이클을 온라인 2인 멀티플레이 기반 구축으로 전환한다. 기존 Stage 14~16 및 Audio 구현·검증 이력은 [STATUS.md](STATUS.md)에 보존한다. 이전 사이클의 전체 Regression·사용자 직접 플레이/청취·최종 Polish/Build 잔여는 [PLAN.md](PLAN.md)에 유지하며 완료로 선언하지 않는다.
+기준: **2026-10-05**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 확인 이력은 [STATUS.md](STATUS.md)를 따른다. 이전 Stage 14~16/Audio·전체 Regression·직접 플레이/청취·Polish/Build 잔여는 그대로 보존한다.
 
-## 당장 목표
+## 현재 목표
 
-**두 사람이 방을 만들고 참가하고 Ready 상태까지 안정적으로 도달하는 것.** 먼저 최소 ENet 통신과 2인 Lobby를 구축하고 실제 네트워크에서 검증한다. Gameplay 상태 동기화 완료는 현재 사이클의 완료 목표가 아니다.
+**검증된 2인 Transport/Lobby 위에 구현할 작은 Online Co-op Gameplay 규칙을 비교하고 사용자 승인을 받는 것.** MP4 사용자 결정은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 텍스트로 확정했고 나머지 규칙/MP5 범위는 결정 대기다. PDF는 참고자료이며 최종 명세가 아니다. Gameplay 구현 완료나 기존 Player/Graph/Stage 네트워크화가 이번 목표가 아니다.
 
-## 기본 방향
+## 확인된 기반 / 보존할 원칙
 
-- 기존 Single Player Stage 1~16과 저장/게임플레이를 보존한다. Online Co-op은 별도 모드다.
-- Godot **4.7.2 Stable**의 ENet 기반 Host/Join, **2인 Listen Server**를 사용한다. Host PC가 서버이자 Player 1, Client가 Player 2다.
-- 공유 상태는 **Host authoritative** 원칙으로 처리하고 Client 요청과 Host 확정 상태를 구분한다.
-- MP1 기본 포트는 **UDP 7777**이며 Join은 **IP 직접 입력**으로 시작한다. localhost / LAN / 공인 IP / 가상 LAN IP를 동일 Join 구조로 취급한다.
-- Hamachi/Tailscale 전용 코드는 만들지 않는다. 전용 서버, Relay, Matchmaking, Room Code 서버, NAT Punch-through는 현재 범위 밖이다. 모든 네트워크 제한을 게임이 우회하는 것은 목표가 아니다.
-- 멀티 전용 규칙/맵·Graph 공유 방식·EDIT/PLAY 정책은 미확정이다. MP4 설계와 사용자 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
-- 기존 실제 Player Physics/Graph Collision, Single Player EDIT/PLAY·Death/R·Item·Save/Progress·Clear/Pause 규칙을 보존한다. UI는 [UI_GUIDE.md](UI_GUIDE.md)를 따른다.
+- MP1/MP2 localhost 구현/회귀 PASS. 사용자 직접 보고로 MP3 localhost·같은 LAN 두 PC 역할 교환/Ping-Pong/Lobby/Ready·서로 다른 네트워크 공인 IP Direct Join/Ready PASS, 인터넷 Ping 약 82ms 확인. **MP3 네트워크 기반 검증 완료**, Gameplay 지연/물리 검증 완료는 아님.
+- 일반 공유기 Host + UDP 7777 포트포워딩/Direct IP를 현재 기준으로 유지한다. 휴대폰 핫스팟 Host는 공식 지원 대상에서 제외한다. 모든 방화벽/NAT 환경 성공을 보장하지 않으며 가상 LAN/원격 종료·장시간 검사 결과를 추가 추정하지 않는다.
+- Godot 4.7.2 Stable ENet 2인 Listen Server(Host = 서버 + P1), Host authority, Client 요청/확정 상태 구분을 유지한다. Relay·Matchmaking·Steam·NAT Punch-through·전용 서버·Hamachi/Tailscale 전용 코드 제외.
+- 기존 Single Player Stage 1~16·Save·실제 CharacterBody2D/45도 경사·Graph Collision·EDIT/PLAY·Death/R·Item 규칙을 보존한다. Online Co-op은 별도 모드이며 차이는 승인할 설계로만 명시한다.
 
-## 현재 사이클 완료 기준
+## MP4 완료 조건
 
-1. Host 생성, Join, 연결·해제와 Ping-Pong을 localhost `127.0.0.1` 두 프로세스로 검증한다.
-2. Host와 Player 2가 같은 Lobby에서 Host/Client 표시와 양쪽 Ready 상태를 일관되게 확인한다. Ready는 Lobby 준비 상태이며 Gameplay 시작 규칙은 아직 정하지 않는다.
-3. 방 전체 종료는 Host만 수행한다. Client 퇴장, Host 종료 및 예기치 않은 연결 해제를 안전하게 처리하고 남은 연결/Ready 상태를 정리한다.
-4. 같은 LAN에서 검증하고 가능하면 서로 다른 네트워크에서 직접 IP 연결을 확인한다. localhost/LAN/인터넷 결과, 게임 로직 오류, 방화벽/NAT·환경 제한과 미실행 범위를 구분해 기록한다.
-5. 변경 영향 범위의 Single Player 회귀를 확인하고 기존 저장을 보호한다. 두 PC의 실제 화면/Ready/연결 해제 경험은 자동 검증과 구분한다.
+1. Stage/Spawn·Graph 권한·공동 phase/Ready·카메라·Coin/Exit·Death/R·Item·Graph 수/점수 후보와 장단점을 비교한다.
+2. Host 확정 상태와 로컬 UI/이동 예측을 구분하고 약 80~100ms 지연 대응의 검증 범위를 정한다.
+3. MP5 이후를 작은 Batch로 나누고 **사용자가 기본 규칙과 구현 순서를 승인한다**.
 
-MP1 Transport와 MP2 2인 Lobby/Ready 구현·localhost 두 프로세스 검증을 완료했다. 방 생성·참가·양쪽 Ready 변경·퇴장/재입장·Host 종료 및 3번째 접속 거부를 확인했다. **MP3 로컬 회귀/환경 조사 완료, LAN/인터넷/가상 LAN 검증은 미실행으로 MP3는 미완료**다. 두 PC LAN 및 가능하면 다른 네트워크 직접 IP 검증이 남았다. 실행은 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 MP3부터 한 Batch씩 별도 요청으로 수행한다. 실제 결과·실행 방법·localhost 한계는 [STATUS.md](STATUS.md)의 MP1/MP2 및 최신 MP3 기록을 따른다. MP4와 MP5 이후는 기반 검증 뒤의 후속 단계이며 현재 완료 목표에 포함하지 않는다. 큰 Roadmap은 [PLAN.md](PLAN.md), 최종 목표는 [GOAL.md](GOAL.md)를 따른다.
+표시 이름·양쪽 Lobby Ready 후 Fade/Co-op Stage Select·첫 Stage 각자 1개 교차 Graph/양쪽 유효 확정 필수·EDIT 상대 영역/PLAY 자기 영역·PLAY 중 R 요청 Toggle/양쪽 요청 시 Host 공동 EDIT는 사용자 확정이다. 한 명 R 요청 동안 둘 다 정상 Gameplay를 계속한다. 이전 Graph 2/4개·Lobby에서 EDIT 직행·한 명 R 즉시 reset·전체 맵 고정 view 후보는 대체했다. **전체 설계와 MP5 범위 승인은 미충족**이다. Stage 선택 권한/START·PLAY 확정 UX·영역/Spawn·reset/점수/Item/UI 상세 결정이 남았으며 MP5 실행 없음. UI는 [UI_GUIDE.md](UI_GUIDE.md)의 기존 스타일을 따른다.
