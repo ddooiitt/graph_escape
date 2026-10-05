@@ -84,7 +84,7 @@ func _input_contract() -> void:
 	receiver.phase = "play"
 	receiver.session_id = "contract"
 	for sequence: int in range(1, 5):
-		var packet: Dictionary = {"kind": "player_input", "session": "contract", "load": 0, "transition": 0, "phase": "play", "slot": 2, "sequence": sequence, "axis": 1.0, "jump": sequence == 2 or sequence == 4}
+		var packet: Dictionary = {"kind": "player_input", "session": "contract", "load": 0, "transition": 0, "phase": "play", "slot": 2, "generation": 0, "sequence": sequence, "axis": 1.0, "jump": sequence == 2 or sequence == 4}
 		receiver.call("_receive_players", 42, packet)
 		receiver.call("_receive_players", 42, packet) # Duplicate/retransmission.
 	_check(receiver.last_input_sequence == 0 and receiver.get("_host_inputs").size() == 4, "Received sequence never ACKed before simulation; duplicates rejected")
@@ -95,7 +95,7 @@ func _input_contract() -> void:
 	_check(jumps == 2 and receiver.last_input_sequence == 4 and not receiver.take_client_input()["jump"], "Burst preserves two different jump sequences and consumes each once")
 	receiver.set("_input_received_ms", Time.get_ticks_msec() - 251)
 	_check(receiver.take_client_input() == {"axis": 0.0, "jump": false}, "250ms silence expires axis and jump")
-	var bad: Dictionary = {"kind": "player_input", "session": "contract", "load": 0, "transition": 0, "phase": "play", "slot": 2, "sequence": 5, "axis": 1.0, "jump": true, "grounded": true}
+	var bad: Dictionary = {"kind": "player_input", "session": "contract", "load": 0, "transition": 0, "phase": "play", "slot": 2, "generation": 0, "sequence": 5, "axis": 1.0, "jump": true, "grounded": true}
 	receiver.call("_receive_players", 42, bad)
 	_check(receiver.get("_received_input_sequence") == 4, "Client grounded forgery rejected")
 	receiver.call("_reset_players")

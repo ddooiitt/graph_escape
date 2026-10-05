@@ -28,7 +28,7 @@ Home → Stage Select → 지형·Coin·Exit 관찰 → EDIT에서 함수 입력
 
 ## Online Co-op 확장 목표
 
-2026-10-05 사용자 승인으로 온라인 2인 멀티플레이를 작품 범위에 추가한다. 기존 Single Player Stage 1~16과 저장/게임플레이를 보존하고 **Online Co-op을 별도 모드**로 개발한다. 멀티 규칙/구현 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 사용자 지정 Batch별로 확정한다. MP8B2 Host 실제 Physics·Client 예측/보정·상대 보간과 MP9A 공유 Coin/개별 Exit/공동 Clear/이름 Status HUD까지 구현·localhost 검증했다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A 원격 검증은 아직 없다. 이후 개인 낙사/Respawn·Follow Camera(MP9B), 공동 R(MP9C), 실제 맵/UX는 별도 지정 범위만 구현한다.
+2026-10-05 사용자 승인으로 온라인 2인 멀티플레이를 작품 범위에 추가한다. 기존 Single Player Stage 1~16과 저장/게임플레이를 보존하고 **Online Co-op을 별도 모드**로 개발한다. 멀티 규칙/구현 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 사용자 지정 Batch별로 확정한다. MP8B2 Host 실제 Physics·Client 예측/보정·상대 보간과 MP9A 공유 Coin/개별 Exit/공동 Clear/이름 Status HUD, MP9B 공통 Exit 1개·개인 낙사/Spawn Respawn·로컬 Follow Camera까지 구현·localhost 검증했다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A/MP9B 원격 검증은 아직 없다. 이후 공동 R(MP9C), 실제 맵/UX는 별도 지정 범위만 구현한다.
 
 - 먼저 네트워크와 Lobby 기반을 구축한다. 두 사람이 방을 만들고 참가해 Ready 상태까지 안정적으로 도달하는 기반은 MP1~MP3에서 검증했다. 승인한 범위만 단계적으로 확장하며 전체 Co-op Gameplay 완료를 선언하지 않는다. 실제 검증 환경/제한은 STATUS를 따른다.
 - Godot **4.7.2 Stable**의 ENet 기반 Host/Join, **2인 Listen Server**를 사용한다. Host PC가 서버이자 Player 1이며 Client는 Player 2다. 공유 상태는 **Host authoritative** 원칙을 따른다.

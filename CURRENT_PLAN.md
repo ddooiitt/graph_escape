@@ -1,20 +1,14 @@
-# Current Plan — Multiplayer Cycle / MP9A 이후 남은 범위
+# Current Plan — Multiplayer Cycle / MP9B 이후 남은 범위
 
-기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. 완료된 MP1~MP9A의 상세 이력·검증은 STATUS/AI_WORKLOG에 보존하고, 이 문서는 다음 실제 남은 범위만 관리한다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A 원격 검증은 아직 없다.
+기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. 완료된 MP1~MP9B의 상세 이력·검증은 STATUS/AI_WORKLOG에 보존하고, 이 문서는 다음 실제 남은 범위만 관리한다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A/MP9B 원격 검증은 아직 없다.
 
 ## 직접 확인 잔여
 
-1. MP9A 실제 두 PC Coin(P1/P2·같은 Coin 경쟁)/양쪽 개별 탈출·남은 Player 이동/공동 Clear·disconnect/Host 종료·fresh session/load. HUD 한글 이름/소유 색/✓·탈출 완료·초록 테두리/Team Coin을 확인한다. localhost GUI/InputMap 이벤트 검사는 사람의 OS 키보드·IME 조합과 구분한다.
+1. MP9B 실제 두 PC Coin(P1/P2·같은 Coin 경쟁)/하나의 공유 Exit 정순·역순·동시/남은 Player 이동/단일 Clear. 개인·동시 낙사와 Coin 유지, P2 history/ACK 초기화 후 새 입력·점프, P1 Spawn 표시, 로컬 Camera follow/bounds/Exit 정지/Respawn 정렬, disconnect/Host 종료/fresh session/load를 확인한다. HUD 한글 이름/소유 색/✓·탈출 완료·초록 테두리/Team Coin을 유지한다. localhost GUI/InputMap 이벤트 검사는 사람의 OS 키보드·IME 조합과 구분한다.
 2. 실제 인터넷 Gameplay·장시간 packet loss/backlog·250ms 입력 expiry·120 unacked history 한도·예측 correction/P1 interpolation 체감. 이전 MP3 인터넷 Ping 약82ms는 Transport/Lobby 증거이며 Gameplay 증거가 아니다.
-3. MP8B1.5/MP9A 실사용 창의 Ivory/ownership 대비·12자 이름/HUD 가독성. 기존 자동 추가 창 cleanup 제한과 certificate/editor settings·일부 SP 종료 경고를 해결된 것으로 처리하지 않는다.
+3. MP9B 실사용 창의 Ivory/ownership 대비·12자 이름/HUD·서로 만났을 때 이름표 겹침·Camera smoothing 체감. 기존 자동 추가 창 cleanup 제한과 certificate/editor settings·일부 SP 종료 경고를 해결된 것으로 처리하지 않는다.
 4. 이전 SP 전체 Regression/Stage 1~16 직접 플레이·Audio 청취·Polish/Build는 [PLAN.md](PLAN.md)에 유지한다.
-
-## 후속 MP9B — 별도 실행 요청 전 미착수
-
-- P1 낙사 → P1 Spawn Respawn, P2 gameplay 지속. P2도 같은 개인 규칙.
-- Player 이동 Follow Camera를 Death/Respawn과 함께 구현한다.
-- 이미 MP9A에서 수집한 Team Coin/개인 Exit/Clear와 Respawn의 정리 정책·경합 우선순위는 다음 지정 작업에서 명확히 한다. 이번에는 기존 out-of-bounds를 새 Death/Hazard 시스템으로 확장하지 않았다.
-- 실제 Player Physics/Graph Collision·Host authority·P2 prediction/P1 interpolation·slot/session/load/transition 검증을 보존한다. 한 Batch만 수행하며 다음 범위를 자동 진행하지 않는다.
+5. 기존 `online_prediction_validation.gd`의 Graph-end 낙하 후에도 Respawn 없이 계속 낙하해야 한다는 말단 기대값 정리. MP9B 지연 pair는 PASS지만 기존 pair는 양쪽 exit1이다. 자동 보완 2/2회를 이미 사용했으므로 이번에 추가 수정/재실행하지 않는다.
 
 ## 후속 MP9C / UX 방향 — 미구현
 
@@ -28,8 +22,9 @@
 - 별도 Online Co-op, ENet UDP7777/IP 직접 Join, 2인 Listen Server. 일반 공유기 Host+Direct IP 기준; 휴대폰 핫스팟 Host·모든 NAT/방화벽 우회는 목표 밖이다.
 - Lobby 이름 trim 후 Unicode 문자 1~12자/blank 금지/중복 허용/저장 없음. identity는 이름이 아닌 slot/peer/session.
 - 이름/Lobby Ready → 양쪽 Fade barrier → Host Carousel Stage 선택 → 양쪽 load/Fade barrier → EDIT. Stage 2는 placeholder. Stage 1은 각자 1개 교차 Graph(P1-owned x14~28, P2-owned x0~14), DRAFT/CONFIRMED/READY 분리·양쪽 확정/READY 후 Host PLAY/barrier.
-- MP9A Coin stable ID/Host 실제 Area 접촉/공유 count, 개별 Exit 유지·body hide/Collision/prediction 정리, 둘 다 exited 시 Host Joint Clear. 일부 Coin만 모아도 둘 다 Exit면 Clear다. 이번 attempt에서 탈출 취소/재등장 없음.
+- Coin stable ID/Host 실제 Area 접촉/공유 count, **공유 Exit 정확히 1개**의 개별 exited·body hide/Collision/prediction 정리, 둘 다 exited 시 Host Joint Clear. 일부 Coin만 모아도 둘 다 Exit면 Clear다. 이번 attempt에서 탈출 취소/재등장 없음. 이미 exited인 slot은 개인 Death 대상에서 제외한다.
+- 개인 낙사는 Host 실제 body의 기존 StageData play bounds + shape/margin으로 판정한다. 해당 slot만 원래 Spawn 복귀, Coin/Graph/상대/Exit 유지. reliable channel0 Respawn의 slot generation/session/load/transition/tick, 입력/이동 generation 검증, P2 queue/history/ACK reset 및 P1 remote buffer reset을 보존한다.
 - Coin/Exit/Clear reliable channel0 monotonic gameplay revision. 입력 reliable channel1 / movement snapshot unreliable_ordered channel2 20Hz, ACK/120 history/250ms expiry 유지. 오래된 session/load/transition·revision은 무시한다.
-- PLAY Ivory/전체 창/Grid·Editor·상단 네트워크 UI 숨김, P1 Cyan/Mint·P2 Coral/Orange, 고정 Camera를 유지한다. HUD는 좌측 상단 P1 이름/상태 → P2 이름/상태 → Team Coin, Clear는 STAGE CLEAR만 표시한다.
+- PLAY Ivory/전체 창/Grid·Editor·상단 네트워크 UI 숨김, P1 Cyan/Mint·P2 Coral/Orange. 각 peer의 자기 Player Camera follow·Stage grid limit·가벼운 smoothing, Exit 후 마지막 유효 화면 정지·Respawn 즉시 정렬을 유지한다. Camera가 World/Player/Graph 물리를 변경하지 않는다. HUD는 좌측 상단 P1 이름/상태 → P2 이름/상태 → Team Coin, Clear는 STAGE CLEAR만 표시한다.
 
-**완료된 Batch의 실행 근거는 STATUS/AI_WORKLOG를 우선한다. MP9B 자동 진행·commit/push 없음.**
+**완료된 Batch의 실행 근거는 STATUS/AI_WORKLOG를 우선한다. MP9C 자동 진행·commit/push 없음.**

@@ -71,7 +71,7 @@ func _play_checks() -> void:
 		_check(body.collision_mask == (1 if transport.role == "host" or slot == 2 else 0), "Real Graph mask on Host bodies and local P2 prediction; remote P1 nonphysical")
 		_check((_stage().get("confirmed_graphs")[slot] as GraphPlatform).collision_active, "Both Graph collision ON")
 	_check(not (_stage().get("confirm_button") as Button).is_visible_in_tree() and not (_stage().get("ready_button") as Button).is_visible_in_tree() and not _play_button().is_visible_in_tree(), "PLAY hides all three editor actions")
-	_check((_stage().get("camera") as Camera2D).position == Vector2(470 if transport.local_slot() == 1 else 1170, 360), "Area camera unchanged")
+	_check(_stage().get("camera_target_slot") == transport.local_slot() and (_stage().get("camera") as Camera2D).position_smoothing_enabled, "PLAY Camera follows local slot independently of authority")
 
 func _edit_collision_off() -> void:
 	var probe: CharacterBody2D = (load("res://scenes/coop_player.tscn") as PackedScene).instantiate() as CharacterBody2D

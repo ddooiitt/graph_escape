@@ -12,6 +12,7 @@ var slot: int = 0
 var authoritative: bool = false
 var predicted: bool = false
 var stage_active: bool = true
+var respawn_generation: int = 0
 var snapshot_grounded: bool = false
 var correction_offset: Vector2 = Vector2.ZERO
 var correction_rotation: float = 0.0
@@ -62,11 +63,11 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 		_display_visual()
 
 func physical_state(sequence: int) -> Dictionary:
-	return {"slot": slot, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
+	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y]}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
-	if not stage_active or authoritative or tick <= last_host_tick:
+	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
 		return
 	last_host_tick = tick
 	if predicted:
@@ -207,3 +208,19 @@ func finish_exit() -> void:
 
 func set_display_name(value: String) -> void:
 	_label.text = value
+
+
+func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:
+	# Stage invokes this in its physics callback, never from an RPC. Clear only
+	# this body's real contact cache and presentation; do not run SP lifecycle.
+	reset_prediction()
+	respawn_generation = generation
+	position = spawn
+	velocity = Vector2.ZERO
+	move_and_slide()
+	position = spawn
+	velocity = Vector2.ZERO
+	snapshot_grounded = false
+	_restored_contact = true
+	last_host_tick = tick
+	_display_visual()

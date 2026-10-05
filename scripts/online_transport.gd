@@ -7,6 +7,9 @@ signal stage_enter_requested(stage: int)
 signal graphs_changed
 signal players_changed
 signal objectives_changed
+signal respawns_changed
+var respawn_generations: Dictionary[int, int] = {1: 0, 2: 0}
+var respawn_states: Dictionary[int, Dictionary] = {}
 const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"]
 var collected_coins: Dictionary[String, int] = {}
 var exited: Dictionary[int, bool] = {1: false, 2: false}
@@ -538,6 +541,9 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not parsed is Dictionary:
 		return
 	var data: Dictionary = parsed
+	if data.get("kind") == "respawn":
+		_receive_respawn(id, data)
+		return
 	if data.get("kind") == "objectives":
 		_receive_objectives(id, data)
 		return
@@ -859,6 +865,9 @@ func physics_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_players() -> void:
+	respawn_generations = {1: 0, 2: 0}
+	respawn_states.clear()
+	respawns_changed.emit()
 	collected_coins.clear()
 	exited = {1: false, 2: false}
 	coop_clear = false
@@ -973,7 +982,7 @@ func submit_player_input(axis: float, jump: bool) -> Error:
 		return ERR_OUT_OF_MEMORY
 	_input_sequence += 1
 	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump})
-	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "sequence": _input_sequence, "axis": axis, "jump": jump}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 	if jump or _input_sequence % 30 == 0:
 		physics_trace("input_sent", {"input_seq": _input_sequence, "axis": axis, "jump": jump, "unacked_count": input_history.size()})
 	return OK
@@ -1034,6 +1043,8 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		# Clients submit only P2 input intents, never authoritative transforms.
 		if exited[2] or coop_clear:
 			return
+		if data.get("generation") != respawn_generations[2]:
+			return
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return
@@ -1060,6 +1071,8 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if not state.get("wedged") is bool or not state.get("steep") is bool or not _finite_pair(state.get("steep_normal")) or not _finite_pair(state.get("steep_direction")):
 			return
 		var slot: int = int(state["slot"])
+		if state.get("generation") != respawn_generations[slot] or (respawn_states.has(slot) and int(data["tick"]) < int(respawn_states[slot]["tick"])):
+			return
 		if slot == 2 and (int(state["input_sequence"]) < last_ack or int(state["input_sequence"]) > _input_sequence):
 			return
 		if incoming.has(slot):
@@ -1069,3 +1082,52 @@ func _receive_players(id: int, data: Dictionary) -> void:
 	player_states = incoming
 	physics_trace("snapshot_applied", {"states": data["states"]})
 	players_changed.emit()
+
+
+func _reset_p2_inputs() -> void:
+	input_history.clear()
+	_host_inputs.clear()
+	_input_axis = 0.0
+	_input_sequence = 0
+	_received_input_sequence = 0
+	last_input_sequence = 0
+	last_ack = 0
+	_input_received_ms = 0
+
+
+func publish_respawn(slot: int, state: Dictionary) -> Error:
+	if role != "host" or phase != "play" or _closing or remote_id == 0 or slot not in [1, 2] or exited[slot] or coop_clear:
+		return ERR_UNAUTHORIZED
+	if state.get("slot") != slot or state.get("generation") != respawn_generations[slot] + 1:
+		return ERR_INVALID_PARAMETER
+	respawn_generations[slot] += 1
+	if slot == 2:
+		_reset_p2_inputs()
+	var packet: Dictionary = {"kind": "respawn", "load": load_id, "transition": transition_id, "phase": phase,
+		"slot": slot, "generation": respawn_generations[slot], "tick": player_tick + 1, "state": state.duplicate(true)}
+	respawn_states[slot] = packet
+	_send_mp(packet) # Reliable channel0; movement remains 20Hz/channel2.
+	return OK
+
+
+func _receive_respawn(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or data.get("phase") != phase or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id or coop_clear:
+		return
+	if not _whole_number(data.get("slot")) or int(data["slot"]) not in [1, 2] or not _whole_number(data.get("generation")) or not _whole_number(data.get("tick")) or not data.get("state") is Dictionary:
+		return
+	var slot: int = int(data["slot"])
+	var state: Dictionary = data["state"]
+	if exited[slot] or data["generation"] <= respawn_generations[slot] or state.get("slot") != slot or state.get("generation") != data["generation"] or not _finite_pair(state.get("position")) or not _finite_pair(state.get("velocity")) or state.get("grounded") != false or (slot == 2 and state.get("input_sequence") != 0):
+		return
+	# JSON decodes numbers as floats; validate values rather than Array types.
+	if float(state["velocity"][0]) != 0.0 or float(state["velocity"][1]) != 0.0:
+		return
+	if respawn_states.has(slot) and data["tick"] <= respawn_states[slot]["tick"]:
+		return
+	respawn_generations[slot] = int(data["generation"])
+	respawn_states[slot] = data.duplicate(true)
+	if slot == 2:
+		_reset_p2_inputs()
+	# Drop the old slot's transport state without disrupting the other player.
+	player_states.erase(slot)
+	respawns_changed.emit()

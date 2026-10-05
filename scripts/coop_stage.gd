@@ -46,6 +46,10 @@ var status_labels: Dictionary[int, Label] = {}
 var coin_label: Label
 var clear_label: Label
 var display_names: Dictionary[int, String] = {}
+var camera_target_slot: int = 0
+var camera_bounds: Rect2
+var _pending_respawns: Dictionary[int, Dictionary] = {}
+var _local_wait_release: bool = false
 
 func _ready() -> void:
 	# Reuse the existing panel builder without running SP lifecycle or Graph handlers.
@@ -151,6 +155,9 @@ func bind_transport(value: Node) -> void:
 	transport.graphs_changed.connect(_refresh_graphs)
 	transport.players_changed.connect(_apply_players)
 	transport.objectives_changed.connect(_apply_objectives)
+	transport.respawns_changed.connect(_queue_respawns)
+	var data: StageData = (world.get_node("CoordinateGrid") as Node2D).get("data") as StageData
+	camera_bounds = data.get_grid_bounds()
 	for child: Node in world.get_children():
 		if child is Area2D and child.has_method("present_collected"):
 			var coin_id: String = child.get("coin_id")
@@ -161,6 +168,7 @@ func bind_transport(value: Node) -> void:
 			exits.append(child as Area2D)
 			child.set("stage", self)
 	assert(coins.size() == transport.COOP_COIN_IDS.size())
+	assert(exits.size() == 1, "Co-op Stage 1 has exactly one shared Exit")
 	_apply_objectives()
 	_refresh_graphs()
 
@@ -349,6 +357,7 @@ func present_phase(value: String) -> void:
 		_refresh_graphs()
 	if value == "play":
 		_spawn_players()
+		_start_follow_camera()
 	else:
 		_clear_players()
 	_apply_objectives()
@@ -367,6 +376,8 @@ func _layout_world() -> void:
 		# Zoom affects rendering only, including when the window is resized.
 		var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y) if _full_world else 1.0
 		camera.zoom = Vector2.ONE * zoom_factor
+		if camera_target_slot != 0:
+			_align_camera()
 
 
 func prepare_play() -> bool:
@@ -417,6 +428,9 @@ func _spawn_players() -> void:
 		player.set("slot", slot)
 		player.set("authoritative", transport.role == "host")
 		player.set("predicted", transport.role == "client" and slot == 2)
+		var data: StageData = world.get_node("CoordinateGrid").get("data") as StageData
+		player.set("play_bounds", data.get_play_bounds())
+		player.set("death_margin_pixels", data.death_margin_units * data.pixels_per_unit)
 		player.position = spawn_positions[slot]
 		world.add_child(player)
 		players[slot] = player
@@ -428,6 +442,15 @@ func _spawn_players() -> void:
 
 
 func _clear_players() -> void:
+	_pending_respawns.clear()
+	_local_wait_release = false
+	camera_target_slot = 0
+	if camera != null:
+		camera.position_smoothing_enabled = false
+		camera.limit_left = -10000000
+		camera.limit_top = -10000000
+		camera.limit_right = 10000000
+		camera.limit_bottom = 10000000
 	for player: CharacterBody2D in players.values():
 		player.call("reset_prediction")
 		player.set_physics_process(false)
@@ -444,7 +467,8 @@ func _apply_players() -> void:
 		return
 	if transport.role == "client" and transport.phase == "play":
 		for slot: int in players:
-			players[slot].call("queue_snapshot", transport.player_states[slot], transport.player_tick)
+			if transport.player_states.has(slot):
+				players[slot].call("queue_snapshot", transport.player_states[slot], transport.player_tick)
 
 
 func _physics_process(delta: float) -> void:
@@ -452,8 +476,14 @@ func _physics_process(delta: float) -> void:
 		return
 	if transport.coop_clear:
 		return
+	_apply_respawns()
 	var axis: float = Input.get_axis("move_left", "move_right")
 	var jump: bool = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_up")
+	if _local_wait_release:
+		if is_zero_approx(axis) and not Input.is_action_pressed("jump") and not Input.is_action_pressed("ui_up"):
+			_local_wait_release = false
+		axis = 0.0
+		jump = false
 	if transport.role == "client":
 		if transport.exited[2]:
 			return
@@ -466,7 +496,84 @@ func _physics_process(delta: float) -> void:
 	var intent: Dictionary = transport.take_client_input()
 	players[1].call("simulate", delta, axis, jump)
 	players[2].call("simulate", delta, intent["axis"], intent["jump"])
+	for slot: int in [1, 2]:
+		if not transport.exited[slot] and not (players[slot].call("_expanded_play_bounds") as Rect2).has_point(players[slot].position):
+			_respawn_slot(slot)
 	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+
+
+func _respawn_slot(slot: int) -> void:
+	var generation: int = transport.respawn_generations[slot] + 1
+	players[slot].call("reset_for_respawn", spawn_positions[slot], generation, transport.player_tick + 1)
+	var state: Dictionary = players[slot].call("physical_state", 0 if slot == 2 else transport.player_tick + 1)
+	# The reset is airborne, regardless of the old CharacterBody floor cache.
+	state["grounded"] = false
+	transport.publish_respawn(slot, state)
+	if slot == owner_slot:
+		_local_wait_release = _held_movement_input()
+		_align_camera()
+	_respawn_trace("host_respawn", slot)
+
+
+func _queue_respawns() -> void:
+	if transport.respawn_states.is_empty():
+		_pending_respawns.clear()
+		return
+	if transport.role != "client":
+		return
+	for slot: int in transport.respawn_states:
+		if players.has(slot) and int(players[slot].get("respawn_generation")) < transport.respawn_generations[slot]:
+			_pending_respawns[slot] = transport.respawn_states[slot].duplicate(true)
+
+
+func _apply_respawns() -> void:
+	for slot: int in _pending_respawns:
+		if transport.exited[slot] or not players.has(slot):
+			continue
+		var packet: Dictionary = _pending_respawns[slot]
+		var state: Dictionary = packet["state"]
+		var spawn: Vector2 = Vector2(state["position"][0], state["position"][1])
+		players[slot].call("reset_for_respawn", spawn, int(packet["generation"]), int(packet["tick"]))
+		if slot == owner_slot:
+			_local_wait_release = _held_movement_input()
+			_align_camera()
+		_respawn_trace("client_respawn", slot)
+	_pending_respawns.clear()
+
+
+func _held_movement_input() -> bool:
+	return not is_zero_approx(Input.get_axis("move_left", "move_right")) or Input.is_action_pressed("jump") or Input.is_action_pressed("ui_up")
+
+
+func _start_follow_camera() -> void:
+	camera_target_slot = owner_slot
+	camera.limit_left = roundi(camera_bounds.position.x)
+	camera.limit_top = roundi(camera_bounds.position.y)
+	camera.limit_right = roundi(camera_bounds.end.x)
+	camera.limit_bottom = roundi(camera_bounds.end.y)
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 12.0
+	_align_camera()
+
+
+func _align_camera() -> void:
+	if camera_target_slot == 0 or not players.has(camera_target_slot) or transport.exited[camera_target_slot]:
+		return
+	camera.position = players[camera_target_slot].position
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+
+
+func _process(_delta: float) -> void:
+	if camera_target_slot == 0 or transport == null or transport.phase != "play" or transport.coop_clear or transport.exited[camera_target_slot] or not players.has(camera_target_slot):
+		return
+	# Presentation only: never writes body/Graph/World position or velocity.
+	camera.position = players[camera_target_slot].position
+
+
+func _respawn_trace(event: String, slot: int) -> void:
+	if "--respawn-trace" in OS.get_cmdline_user_args():
+		print("RESPAWN_TRACE " + JSON.stringify({"event": event, "slot": slot, "death_reason": "stage_bounds", "respawn_generation": transport.respawn_generations[slot], "spawn_position": str(spawn_positions[slot]), "authoritative_position": str(players[slot].position), "input_sequence": transport.last_input_sequence if transport.role == "host" else transport.get("_input_sequence"), "unacked_history_count": transport.input_history.size(), "camera_target_slot": camera_target_slot, "camera_position": str(camera.position), "exited_state": transport.exited, "team_coin_count": transport.collected_coins.size(), "gameplay_revision": transport.gameplay_revision, "session": transport.session_id, "load": transport.load_id, "transition": transport.transition_id, "tick": transport.player_tick}))
 
 
 func objective_contact(area: Area2D, body: Node2D, coin_id: String) -> void:
@@ -552,6 +659,17 @@ func _apply_objectives() -> void:
 		status_rows[slot].add_theme_stylebox_override("panel", style)
 		if completed and players.has(slot):
 			players[slot].call("finish_exit")
+			if slot == camera_target_slot:
+				_freeze_camera()
 	if transport.coop_clear:
+		_freeze_camera()
 		for graph: GraphPlatform in confirmed_graphs.values():
 			graph.deactivate_collision()
+
+
+func _freeze_camera() -> void:
+	if camera != null and camera.position_smoothing_enabled:
+		camera.position = camera.get_screen_center_position()
+		camera.position_smoothing_enabled = false
+		camera.reset_smoothing()
+		camera.force_update_scroll()

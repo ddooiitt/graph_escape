@@ -74,12 +74,7 @@ monitoring = false
 script = ExtResource("6")
 coin_id = "stage1/coin/right"
 
-[node name="ExitLeft" parent="WorldView/Viewport/World" instance=ExtResource("5")]
-position = Vector2(360, 310)
-monitoring = false
-script = ExtResource("7")
-
-[node name="ExitRight" parent="WorldView/Viewport/World" instance=ExtResource("5")]
-position = Vector2(1280, 310)
+[node name="SharedExit" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(820, 310)
 monitoring = false
 script = ExtResource("7")

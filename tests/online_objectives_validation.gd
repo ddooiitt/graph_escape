@@ -79,13 +79,13 @@ func _move_to(target: float) -> void:
 	await _ticks(12)
 
 func _jump_exit(slot: int) -> void:
-	await _move_to(360 if slot == 1 else 1280)
+	await _move_to(820) # Both slots use the same shared Exit.
 	_hold(KEY_SPACE, true)
 	await _ticks(1)
 	_hold(KEY_SPACE, false)
 	await _wait(func() -> bool: return transport.exited[slot], "Host actual Area2D Exit contact slot " + str(slot))
 	await _ticks(3)
-	_exit_checks(slot)
+	await _exit_checks(slot)
 
 func _exit_checks(slot: int) -> void:
 	_check(not _body(slot).visible and not _body(slot).get("stage_active") and not _body(slot).get("gameplay_enabled"), "Exited body hidden and simulation disabled")
@@ -196,7 +196,7 @@ func _host_objectives() -> void:
 	await _move_to(x + 35)
 	_check(_body(1).position.x > x + 25, "P1 actual movement continues after P2 Exit")
 	await _jump_exit(1)
-	await _clear_checks(0)
+	await _clear_checks(3)
 	_check(clear_commits == 2, "Reverse order single Clear")
 	await _wait(func() -> bool: return _marked("reverse-client-clear"), "Client sees reverse Clear")
 	transport.request_lobby_return()
@@ -279,7 +279,7 @@ func _client_objectives() -> void:
 	_mark("reverse-first")
 	await _render("p2-exited")
 	await _wait(func() -> bool: return transport.coop_clear, "Reverse order joint Clear")
-	await _clear_checks(0)
+	await _clear_checks(3)
 	_mark("reverse-client-clear")
 	await _wait(func() -> bool: return transport.phase == "lobby" and _marked("reload-now"), "Fresh stage reload same session")
 	_cleanup_checks()

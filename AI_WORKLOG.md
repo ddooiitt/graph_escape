@@ -444,3 +444,14 @@
 - Repairs: 검사 대기 **2/2회**(deferred close 완료 전 재Host/cleanup, fresh load Client landing 이전 동시 fixture 시작). Production authority는 첫 구현으로 통과·추가 우회 없음. MP9A와 MP8B2 pair 동시 launch의 UDP7777 점유 실패를 보존하고 순차 원본 포트 회귀 PASS. 초기/최종 로그 위치는 STATUS 참조.
 - Human Verification: 사용자 보고 MP8B2 실제 두 PC LAN Gameplay 정상 반영. MP9A LAN/인터넷/사람의 조작·IME/12자 HUD 체감은 미검증, simulated latency는 인터넷 증거 아님. 기존 SP 종료/환경/추가창 cleanup 제한 유지.
 - Notes: CURRENT 문서에는 직접 확인/후속 실제 남은 범위만 유지, 완료 이력은 STATUS/WORKLOG. MP9B 개인 낙사/Spawn Respawn+Follow Camera, MP9C 공동 R Toggle, 후속 Composer/EDIT UX 방향만 유지. Death/Hazard/R/Item/Pause/Score/Retry/Stage2·commit/push·다음 Batch 자동 진행 없음.
+
+## 2026-10-05 — MP9B 공통 Exit / 개인 Spawn Respawn / Follow Camera
+
+- Tool: Codex / Godot4.7.2 Stable CLI. Role: 최신 문서·첨부 MP9B 요청/기존 Stage·Physics·Area 구조 확인, 지정 범위 구현·실제 pair/회귀 검증·사실 기록.
+- Scope: coop_stage_1/coop_stage/coop_player/online_transport, 기존 objectives/play_phase/player_physics/prediction_replay/presentation 검사5개, 신규 respawn_camera 검사/UID·pair runner, 문서7개. SP Stage1~16/Save/Player/Graph/Parser/Editor/coin/exit/InputMap/palette 보존.
+- Main Changes: 중앙 (820,310) 공통 Exit 정확히1개/Host 실제 Area/기존 개별 Exit·단일 Joint Clear. Host 실제 body 기존 Stage bounds 개인 낙사→원래 Spawn; slot generation/reliable reset와 input/snapshot life 검증, P2 queue/history/seq/ACK·P1 remote buffer 초기화. Coin/상대/Graph/Exit 유지. Local Camera2D HostP1/ClientP2 follow/speed12·grid limit·Exit freeze·Respawn immediate align, World 물리 변경 없음.
+- Validation: UDP7777 비-headless localhost repair2 및 SIMULATED RTT100+jitter/reorder MP9B pair 모두 양쪽exit0. 개인/동시 실제 Graph-end 낙사·원래 Spawn/상대 불변/Coin3 유지·fresh P2 입력/점프·remote reset/stale·forged/context 거부·정순/역순/동시 shared Exit Clear각1회·cleanup PASS. 양쪽1280/1900 Camera bounds/transform·10PNG, 대표 화면 시각 확인.
+- Regression: MP9A 최신 shared Exit/한글/HUD/Coin race, physics/presentation/PLAY barrier, MP7 native+signal/MP6/Carousel/Lobby third/Transport Ping pair 모두exit0. 8geometry replay/입력 계약과 SP Home/UI/fix/current6/wedged32 exit0. 최종 import/7Scene exit0. **기존 MP8B2 RTT100 회귀는 양쪽exit1**: correction/jump/interpolation 구간 오류 없으나 말단의 Respawn 없는 낙하 기대가 새 Spawn과 충돌, Client 대기 연쇄 실패. 전체 회귀 PASS로 처리하지 않음. 상세 로그/수치/재현은 STATUS.
+- Repairs: 2/2회 종료. 1차 JSON float Array zero 비교→값 검증/remote buffer tick 검사. 2차 inherited async Exit check await 누락→hidden-body fixture 경쟁 제거 및 실제 held input만 release latch. 이후 핵심 PASS. 남은 오래된 prediction 검사 기대는 추가 수정하지 않음.
+- Human Verification: MP8B2 실제 LAN 정상 사용자 보고 보존, 이번 MP9B LAN/인터넷·OS IME/직접 조작감·Camera/보간·장시간 loss 미확인. simulation은 실제 인터넷 증거 아님. 환경/editor/SP 종료·기존 추가 창 cleanup 경고 유지. 전체 SP1~16 full clear는 요청대로 반복하지 않음.
+- Notes: STATUS는 완료 사실/실패 구분, CURRENT는 직접 확인·낡은 prediction 검사 기대 정리·다음 MP9C R Toggle/양쪽 EDIT·후속 Composer 방향만 유지. Hazard/공동 R/Pause/Score/Item/Stage2/새아트/EDIT redesign·commit/push·다음 Batch 자동 진행 없음.

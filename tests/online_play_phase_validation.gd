@@ -56,7 +56,10 @@ func _presentation(play: bool) -> void:
 	_check(not (_stage().get("editor_panel") as Control).is_visible_in_tree(), "PLAY editor/formula/Domain hidden")
 	_check(not (_stage().get_node("WorldView/Viewport/World/CoordinateGrid") as Node2D).is_visible_in_tree(), "Grid/axes/ticks/numbers hidden together")
 	_check(not (_stage().get("preview") as GraphPlatform).visible and not (_stage().get("reference_label") as Control).visible, "Draft Preview and formula reference hidden")
-	_check((_stage().get("camera") as Camera2D).position == Vector2(470 if transport.local_slot() == 1 else 1170, 360), "PLAY camera looks at own fixed World area")
+	if play:
+		_check(_stage().get("camera_target_slot") == transport.local_slot(), "PLAY Camera follows local body")
+	else:
+		_check((_stage().get("camera") as Camera2D).position == Vector2(470 if transport.local_slot() == 1 else 1170, 360), "Preparation preserves area view until body exists")
 	for slot: int in [1, 2]:
 		var graph: GraphPlatform = _stage().get("confirmed_graphs")[slot]
 		_check(graph.confirmed and graph.visible and graph.global_position == Vector2(120, 560) and graph.scale == Vector2.ONE and graph.formula == _state(slot)["formula"], "Two confirmed Graphs retained in identical World")

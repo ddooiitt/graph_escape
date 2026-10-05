@@ -33,7 +33,7 @@ func _palette_checks(editing: bool) -> void:
 		_check(view.position == Vector2.ZERO and view.size.is_equal_approx(stage.size), "PLAY World fills complete available window, no panel margins")
 		_check(not (stage.get("preview") as GraphPlatform).visible and not (stage.get("reference_label") as Control).visible, "No draft or formula reference in PLAY")
 		_check(stage.get("spawn_positions")[1] == Vector2(470, 355) and stage.get("spawn_positions")[2] == Vector2(1170, 355), "Camera resize never changes Spawn")
-		_check((stage.get("camera") as Camera2D).position == Vector2(470 if transport.local_slot() == 1 else 1170, 360), "Own-area fixed Camera center retained")
+		_check(stage.get("camera_target_slot") == transport.local_slot() and (stage.get("camera") as Camera2D).position.distance_to(_body(transport.local_slot()).position) < 8, "Local follow Camera retains World/body transforms")
 		var expected_zoom: float = minf(stage.size.x / 700.0, stage.size.y / 500.0)
 		_check((stage.get("camera") as Camera2D).zoom.is_equal_approx(Vector2.ONE * expected_zoom), "Fit entire original area height with canvas-only zoom")
 

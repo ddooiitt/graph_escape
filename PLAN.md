@@ -2,7 +2,7 @@
 
 기준: **2026-10-05 현재 Repository**. DONE은 해당 기반 구현이 있음을 뜻하며 모든 직접 플레이 검증이 끝났다는 뜻은 아니다. 세부 실행은 [CURRENT_PLAN.md](CURRENT_PLAN.md), 증거와 제한은 [STATUS.md](STATUS.md)를 따른다.
 
-최신 범위는 **MP9A 공유 Coin/개별 Exit/공동 Clear/이름 Status HUD 구현·localhost 두 프로세스 및 영향 범위 회귀 완료**다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고로 추가 확인했다. 아래 이전 Batch 요약은 이력이며, 다음 실제 남은 범위는 CURRENT 문서만 따른다. MP9A 원격/직접 확인·인터넷/장시간 손실·기존 SP/Audio/Build 잔여 유지. MP9B 개인 낙사/Respawn+Follow Camera는 미착수이며 자동 진행·commit/push 없음.
+최신 범위는 **MP9B 공통 Exit 1개/개인 낙사·Spawn Respawn/로컬 Follow Camera 구현·localhost 두 프로세스 완료**다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고로 추가 확인했다. 아래 이전 Batch 요약은 이력이며, 다음 실제 남은 범위는 CURRENT 문서만 따른다. MP9A/MP9B 원격/직접 확인·인터넷/장시간 손실·기존 SP/Audio/Build 잔여 유지. MP9C 공동 R Toggle는 미착수이며 자동 진행·commit/push 없음.
 
 | Phase | 상태 | 도달점 / 남은 범위 |
 | --- | --- | --- |
