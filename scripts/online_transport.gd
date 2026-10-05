@@ -9,6 +9,12 @@ const GRAPH_RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 var graph_states: Dictionary[int, Dictionary] = {}
 var graph_revision: int = 0
 var play_available: bool = false
+var play_snapshot: int = 0
+var play_revisions: Array[int] = []
+var _play_graphs: Dictionary = {}
+var _play_session: String = ""
+var _play_load: int = 0
+var _play_local_ready: bool = false
 
 const MP5_MAGIC: int = 0x47453535
 const COOP_STAGE_PATH: String = "res://scenes/coop_stage_1.tscn"
@@ -51,8 +57,17 @@ func _process(_delta: float) -> void:
 	if error != OK:
 		_end_later("Transport poll 실패: " + error_string(error))
 		return
+	if role == "host" and phase == "play_preparing" and not play_state_matches():
+		if _play_session != session_id:
+			close_session()
+		else:
+			_cancel_play("PLAY 준비 중 Graph/session 상태 변경")
+		return
 	var now: int = Time.get_ticks_msec()
 	if role == "host" and _transition_deadline > 0 and now >= _transition_deadline:
+		if phase == "play_preparing":
+			_cancel_play("PLAY 준비 ACK 시간 초과")
+			return
 		if phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
 			_abort_stage("Co-op 로드/전환 확인 시간 초과")
 			return
@@ -388,6 +403,7 @@ func _confirm_mp() -> void:
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
 		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
+		"play_snapshot": play_snapshot, "play_revisions": play_revisions,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
 
@@ -395,7 +411,7 @@ func _confirm_mp() -> void:
 func _set_phase(value: String) -> void:
 	phase = value
 	_barrier.clear()
-	_transition_deadline = 0 if phase in ["stage_select", "edit"] else Time.get_ticks_msec() + 10000
+	_transition_deadline = 0 if phase in ["stage_select", "edit", "play"] else Time.get_ticks_msec() + 10000
 	_confirm_mp()
 	if value == "edit":
 		_confirm_graphs()
@@ -446,7 +462,7 @@ func request_stage_enter() -> Error:
 
 
 func request_lobby_return() -> Error:
-	if phase not in ["stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit"] or role not in ["host", "client"] or _closing:
+	if phase not in ["stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"] or role not in ["host", "client"] or _closing:
 		return ERR_UNAUTHORIZED
 	if role == "client":
 		_send_mp({"kind": "lobby_return", "transition": transition_id})
@@ -508,6 +524,14 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		return
 	if role == "host":
 		if data.get("kind") != "name" and data.get("session") != session_id:
+			if data.get("kind") == "play_ready":
+				play_trace("ack_ignored", {"reason": "session"})
+			return
+		if data.get("kind") == "play_ready":
+			if id == remote_id and data.get("load") == load_id and data.get("transition") == transition_id and data.get("graph_snapshot") == play_snapshot and _play_revisions_match(data.get("graph_revisions")) and data.get("ok") is bool:
+				_accept_play_ready(id, data["ok"])
+			else:
+				play_trace("ack_ignored", {"reason": "load_transition_revision", "packet": data})
 			return
 		if data.get("kind") == "loaded":
 			if id == remote_id and phase == "stage_loading" and data.get("load") == load_id and data.get("transition") == transition_id and data.get("stage") == selected_stage and data.get("ok") is bool:
@@ -523,7 +547,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 				_confirm_lobby()
 			else:
 				peer.disconnect_peer(id)
-		elif data.get("kind") == "ack" and data.get("phase") == phase and data.get("transition") == transition_id:
+		elif data.get("kind") == "ack" and phase in ["fade_out", "select_loading", "fade_in", "stage_fade_out", "edit_fade_in"] and data.get("phase") == phase and data.get("transition") == transition_id:
 			_barrier[id] = true
 			_advance_barrier()
 		return
@@ -539,16 +563,41 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	var new_phase: Variant = data.get("phase")
 	var host_name: Variant = data.get("host_name")
 	var client_name: Variant = data.get("client_name")
-	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit"]:
+	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
 		return
 	if int(data["stage"]) not in [1, 2] or int(data["transition"]) < 0 or int(data["enter"]) < 0:
 		return
-	if int(data["load"]) < load_id or (new_phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit"] and int(data["stage"]) != 1) or not data.get("error") is String:
+	if int(data["load"]) < load_id or (new_phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"] and int(data["stage"]) != 1) or not data.get("error") is String:
 		return
 	if not host_name is String or not valid_name(host_name) or not client_name is String:
 		return
 	if not client_name.is_empty() and not valid_name(client_name):
 		return
+	if not data.get("play_snapshot") is float and not data.get("play_snapshot") is int or not data.get("play_revisions") is Array:
+		return
+	var incoming_play_snapshot: int = int(data["play_snapshot"])
+	var incoming_play_revisions: Array[int] = []
+	for value: Variant in data["play_revisions"]:
+		if not value is int and not value is float:
+			return
+		if float(value) != floorf(float(value)) or value <= 0:
+			return
+		incoming_play_revisions.append(int(value))
+	if new_phase in ["play_preparing", "play"] and (incoming_play_snapshot <= 0 or incoming_play_revisions.size() != 2):
+		return
+	if new_phase == "play" and (phase not in ["play_preparing", "play"] or int(data["transition"]) != transition_id or incoming_play_snapshot != play_snapshot or incoming_play_revisions != play_revisions or not _play_local_ready or not play_state_matches()):
+		play_trace("play_commit_rejected", {"reason": "unprepared_or_changed_state"})
+		close_session()
+		return
+	if new_phase == "play_preparing" and (phase != "play_preparing" or int(data["transition"]) != transition_id):
+		_reset_play()
+		_play_graphs = graph_states.duplicate(true)
+		_play_session = session
+		_play_load = int(data["load"])
+	play_snapshot = incoming_play_snapshot
+	play_revisions = incoming_play_revisions
+	if new_phase not in ["play_preparing", "play"]:
+		_reset_play()
 	_mp_revision = revision
 	if load_id != int(data["load"]) or new_phase == "lobby":
 		_reset_graphs()
@@ -562,6 +611,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	transition_id = int(data["transition"])
 	selected_stage = int(data["stage"])
 	enter_count = int(data["enter"])
+	play_trace("phase_received", {"phase": phase})
 	changed.emit()
 
 
@@ -575,6 +625,7 @@ func graph_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_graphs() -> void:
+	_reset_play()
 	graph_states.clear()
 	graph_revision = 0
 	play_available = false
@@ -598,6 +649,8 @@ func request_graph(action: String, owner: int, revision: int, formula: String = 
 
 
 func _accept_graph(slot: int, data: Dictionary) -> void:
+	if phase != "edit" or role != "host" or _closing:
+		return
 	graph_trace("host_validation", {"slot": slot, "request": data, "before": graph_states.get(slot, {}).duplicate()})
 	for field: String in ["owner", "revision"]:
 		if not data.get(field) is int and not data.get(field) is float:
@@ -675,3 +728,97 @@ func _receive_graphs(id: int, data: Dictionary) -> void:
 		graph_trace("snapshot_apply", {"snapshot": graph_revision, "p1": data["p1"], "p2": data["p2"]})
 		play_available = available
 		graphs_changed.emit()
+
+
+func play_trace(event: String, details: Dictionary = {}) -> void:
+	if "--play-trace" in OS.get_cmdline_user_args():
+		print("PLAY_TRACE " + JSON.stringify({"ms": Time.get_ticks_msec(), "role": role, "session": session_id, "load": load_id, "transition": transition_id, "phase": phase, "state_revision": _mp_revision, "graph_snapshot": play_snapshot, "graph_revisions": play_revisions, "acks": _barrier, "event": event, "details": details}))
+
+
+func _reset_play() -> void:
+	play_snapshot = 0
+	play_revisions.clear()
+	_play_graphs.clear()
+	_play_session = ""
+	_play_load = 0
+	_play_local_ready = false
+
+
+func _play_revisions_match(value: Variant) -> bool:
+	# JSON numbers become floats; compare validated integer values, not Array
+	# element types. Fractional revisions and wrong-length ACKs remain invalid.
+	if not value is Array or value.size() != 2 or play_revisions.size() != 2:
+		return false
+	for index: int in range(2):
+		if not value[index] is int and not value[index] is float:
+			return false
+		if not is_finite(float(value[index])) or value[index] != play_revisions[index]:
+			return false
+	return true
+
+
+func _graphs_play_valid() -> bool:
+	if _closing or remote_id == 0 or peer == null or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED or player_names.size() != 2 or graph_states.size() != 2:
+		return false
+	for slot: int in [1, 2]:
+		if not graph_states.has(slot) or not GRAPH_RULES.valid_state(graph_states[slot], slot) or not graph_states[slot]["valid"] or not graph_states[slot]["ready"]:
+			return false
+	return true
+
+
+func can_start_play() -> bool:
+	return role == "host" and phase == "edit" and _graphs_play_valid()
+
+
+func play_state_matches() -> bool:
+	return _graphs_play_valid() and _play_session == session_id and _play_load == load_id and play_snapshot == graph_revision and play_revisions.size() == 2 and graph_states == _play_graphs and play_revisions == [int(graph_states[1]["revision"]), int(graph_states[2]["revision"])]
+
+
+func request_play() -> Error:
+	play_trace("play_request")
+	# Revalidate current authoritative data rather than trusting the enabled UI.
+	if not can_start_play():
+		return ERR_UNAUTHORIZED
+	_reset_play()
+	play_snapshot = graph_revision
+	play_revisions.assign([int(graph_states[1]["revision"]), int(graph_states[2]["revision"])])
+	_play_graphs = graph_states.duplicate(true)
+	_play_session = session_id
+	_play_load = load_id
+	transition_id += 1
+	play_trace("transition_start")
+	_set_phase("play_preparing")
+	return OK
+
+
+func report_play_prepared(session: String, attempt: int, token: int, snapshot: int, revisions: Array[int], success: bool) -> void:
+	if phase != "play_preparing" or session != session_id or attempt != load_id or token != transition_id or snapshot != play_snapshot or revisions != play_revisions or _closing:
+		play_trace("local_ack_ignored", {"reason": "stale_context"})
+		return
+	_play_local_ready = success and play_state_matches()
+	play_trace("local_prepared", {"ok": _play_local_ready})
+	if role == "client":
+		_send_mp({"kind": "play_ready", "load": attempt, "transition": token, "graph_snapshot": snapshot, "graph_revisions": revisions, "ok": _play_local_ready})
+	elif role == "host":
+		_accept_play_ready(1, _play_local_ready)
+
+
+func _accept_play_ready(id: int, success: bool) -> void:
+	if role != "host" or phase != "play_preparing" or id not in [1, remote_id] or _closing:
+		return
+	if not success or not play_state_matches():
+		_cancel_play("PLAY 화면 준비 실패 또는 확정 상태 변경")
+		return
+	_barrier[id] = true
+	play_trace("ack_accepted", {"peer": id})
+	if _barrier.get(1, false) and _barrier.get(remote_id, false):
+		play_trace("play_commit")
+		_set_phase("play")
+
+
+func _cancel_play(reason: String) -> void:
+	play_trace("transition_cancelled", {"reason": reason})
+	_reset_play()
+	transition_id += 1 # Old ACKs cannot complete a later retry.
+	message.emit(reason + " / EDIT 유지")
+	_set_phase("edit")

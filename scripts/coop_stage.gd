@@ -19,6 +19,7 @@ var error_label: Label
 var ready_label: Label
 var reference_label: Label
 var _active: bool = false
+var play_button: Button
 var ready_button: Button
 var world: Node2D
 var camera: Camera2D
@@ -27,6 +28,7 @@ var formula_input: LineEdit
 var domain_min_input: LineEdit
 var domain_max_input: LineEdit
 var title: Label
+var _participant_names: String = ""
 var actions: Array[Button] = []
 
 func _ready() -> void:
@@ -67,6 +69,14 @@ func _ready() -> void:
 		button.custom_minimum_size = Vector2(140, 48)
 		header.add_child(button)
 		actions.append(button)
+	play_button = Button.new()
+	play_button.text = "PLAY"
+	play_button.custom_minimum_size = Vector2(140, 48)
+	header.add_child(play_button)
+	play_button.pressed.connect(func() -> void:
+		if transport != null:
+			transport.request_play()
+	)
 	actions[0].pressed.connect(func() -> void: lobby_requested.emit())
 	actions[1].pressed.connect(func() -> void: ping_requested.emit())
 	actions[2].pressed.connect(func() -> void: disconnect_requested.emit())
@@ -81,7 +91,8 @@ func _ready() -> void:
 
 
 func set_participants(host_name: String, client_name: String) -> void:
-	title.text = "CO-OP STAGE 1 / EDIT · P1 %s · P2 %s" % [host_name, client_name]
+	_participant_names = "P1 %s · P2 %s" % [host_name, client_name]
+	title.text = "CO-OP STAGE 1 / EDIT · " + _participant_names
 
 
 func set_edit_enabled(enabled: bool) -> void:
@@ -128,7 +139,7 @@ func _input(event: InputEvent) -> void:
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	# Focused Ready/header buttons keep their own GUI activation; all other
 	# Enter events are consumed once before LineEdit's text_submitted handler.
-	if focused == ready_button or (focused is Button and focused in actions):
+	if focused == ready_button or focused == play_button or (focused is Button and focused in actions):
 		return
 	get_viewport().set_input_as_handled()
 	if not key.echo:
@@ -173,7 +184,12 @@ func _draft_changed() -> void:
 func _update_preview() -> void:
 	confirm_button.disabled = true
 	ready_button.disabled = true
+	play_button.disabled = transport == null or not transport.can_start_play()
+	play_button.text = "HOST PLAY" if transport != null and transport.role == "client" else "PLAY"
 	if preview == null:
+		return
+	if not _active:
+		preview.hide()
 		return
 	if transport != null:
 		transport.graph_trace("preview_update", {"text": formula_input.text})
@@ -244,5 +260,52 @@ func _refresh_graphs() -> void:
 		graph.deactivate_collision()
 		graph.show()
 	reference_label.text = "공유 World 확정 Graph\n" + "\n".join(references) + "\n상대 영역을 보는 Camera · Graph 좌표는 양쪽 동일"
-	ready_label.text = "EDIT: P%d 영역 · " % view_area + " / ".join(states) + (" · PLAY_CAPABLE ON (전환 없음)" if transport.play_available else " · PLAY_CAPABLE OFF")
+	ready_label.text = "EDIT: P%d 영역 · " % view_area + " / ".join(states) + (" · PLAY_CAPABLE ON · Host PLAY" if transport.play_available else " · PLAY_CAPABLE OFF")
 	_update_preview()
+
+
+func present_phase(value: String) -> void:
+	var editing: bool = value == "edit"
+	title.text = "CO-OP STAGE 1 / %s · %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper(), _participant_names]
+	set_edit_enabled(editing)
+	editor_panel.visible = editing
+	var grid: Node2D = get_node("WorldView/Viewport/World/CoordinateGrid") as Node2D
+	grid.visible = editing
+	if reference_label != null:
+		reference_label.visible = editing
+	if not editing and preview != null:
+		preview.hide()
+		if formula_input.has_focus():
+			formula_input.release_focus()
+	for button: Button in actions:
+		button.disabled = value not in ["edit", "play_preparing", "play"]
+	if transport == null or camera == null:
+		return
+	view_area = 3 - owner_slot if editing else owner_slot
+	var graph_slot: int = 3 - view_area
+	camera.position = Vector2(120 + (RULES.minimum(graph_slot) + RULES.maximum(graph_slot)) * 25, 360)
+	for slot: int in confirmed_graphs:
+		var graph: GraphPlatform = confirmed_graphs[slot]
+		graph.graph_label.visible = editing
+		if value == "play" and graph.confirmed:
+			graph.activate_collision()
+		else:
+			graph.deactivate_collision()
+	if value in ["play_preparing", "play"]:
+		ready_label.text = "%s · P%d 영역 · P1/P2 CONFIRMED Graph 유지" % ["PLAY 준비 / 양쪽 ACK 대기" if value == "play_preparing" else "PLAY", view_area]
+	else:
+		_refresh_graphs()
+
+
+func prepare_play() -> bool:
+	if transport == null or not transport.play_state_matches():
+		return false
+	for slot: int in [1, 2]:
+		if not confirmed_graphs.has(slot):
+			return false
+		var graph: GraphPlatform = confirmed_graphs[slot]
+		var state: Dictionary = transport.graph_states[slot]
+		if not graph.confirmed or graph.formula != state["formula"] or not graph.domain_enabled or graph.domain_min != state["min"] or graph.domain_max != state["max"] or graph.collision_body.get_child_count() == 0:
+			return false
+	present_phase("play_preparing")
+	return true

@@ -2,6 +2,34 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP8A 공동 PLAY phase / 준비 barrier 완료
+
+**MP8A 구현·필수 localhost 자동 검증 완료. MP8B Player Spawn/Physics/동기화 미착수. 과거 MP7/MP6 기록은 당시 이력으로 보존한다.**
+
+- 수정: [Transport](scripts/online_transport.gd), [Co-op EDIT/presentation](scripts/coop_stage.gd), [기존 Online 화면](scripts/online_transport_screen.gd). 신규: [MP8A 검사](tests/online_play_phase_validation.gd), [준비 지연/실패 fixture](tests/online_play_phase_fixture.gd)와 UID 2개. CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE/STATUS/AI_WORKLOG 갱신. 기존 Single Player Stage 1~16/Save/Physics/GraphPlatform/Parser/Editor/Item/InputMap·Scene/Resource/Theme 변경 없음. Player/CharacterBody2D 생성/네트워크화 없음.
+- authority: Host만 현재 EDIT·2 peer 정상 연결·두 slot confirmed/valid/READY를 재검증하고 PLAY를 요청. Host 버튼은 조건 전 disabled, Client는 비활성 HOST PLAY 표시. 둘 다 READY여도 자동 전환 없음. graph/READY 요청은 preparing/PLAY에서 거부.
+- barrier: session/load + 새 transition ID + frozen Graph 내용·두 confirmed revision/전체 Graph snapshot 번호를 고정. `play_preparing` → 양쪽 presentation 준비 → 전용 `play_ready` ACK → Host 두 ACK/고정 상태 재검증 → `play`. 기존 phase revision/ACK Dictionary/Transport 수명 재사용. legacy Fade ACK/오래된 session/load/transition/snapshot·다른 Graph revisions는 통과하지 못함. 준비 실패/10초 timeout·revision/상태 변경 시 EDIT 복원/토큰 무효화, session 불일치는 방 종료. timeout은 최초 검사에서 실제 10초 복귀를 관측했으며 최종 전체 검사에서는 지연/실패/revision fixture를 사용했다.
+- presentation: Editor/수식/Domain/X RANGE·Preview·Grid/축/눈금/숫자·Graph formula/domain label/reference 숨김, confirmed Graph만 유지. 기존 header/phase/Ping/Lobby/종료 재사용, 새 PLAY HUD/EDIT↔PLAY Fade 없음. 준비 동안 Graph Collision OFF, 최종 PLAY에서 기존 실제 StaticBody2D/SegmentShape2D Collision ON. Player가 없으므로 이동/접촉/경사 검증은 아님.
+- Camera: EDIT 상대 영역, 준비/PLAY 자기 영역. P1 x0~14/centre(470,360), P2 x14~28/centre(1170,360). Graph owner/domain(P1-owned 14~28, P2-owned 0~14)/origin(120,560)/unit50/World transform 그대로. 두 peer 모두 두 confirmed Graph를 가지며 Camera 밖 Graph도 동일 World에 존재. 추적/줌/이동 애니메이션 없음.
+- 정리: 전환/PLAY Peer 이탈은 기존 Co-op Lobby/session 정리로 Graph/READY/PLAY context/barrier 제거, 이어하기 없음. 새 transport session/새 EDIT는 clean state. 기존 ESC/Lobby/연결 종료 수명 유지, R/Pause 추가 없음.
+
+| Godot 4.7.2 실제 실행 | 결과 / 한계 |
+| --- | --- |
+| 최초 MP8A 비-headless 127.0.0.1 두 프로세스 | 양쪽 exit1. JSON의 `[1.0,1.0]`과 typed integer revision Array 직접 비교로 정상 Client ACK가 거부돼 timeout/EDIT 복귀. trace로 원인 확인 |
+| 1차 보완 후 pair | JSON 숫자별 revision 검증/비교로 두 ACK/PLAY/presentation/Collision 통과. 최종 새 session 검사 이름 `PlayClientNew`가 13자여서 기존 1~12자 검증에 거부되고 전체 pair exit1. 기능과 검사 데이터 오류 구분 |
+| 2차 보완 / 최종 MP8A native GUI key/mouse pair | 허용 이름/PLAY 제목 표시 수정 후 **양쪽 exit0 / MP8A VALIDATION PASSED**. missing Graph/one READY disabled, both READY Host button/Client 거부, 클릭 재검증·한 ACK 대기·두 ACK PLAY, preparing/PLAY 입력 잠금, 실제 presentation/Camera/두 Segment Collision, stale/legacy ACK 무시, 준비 실패/revision 변경 EDIT 복원, 전환/PLAY 이탈, 새 session clean state·Ping |
+| MP7 native pair / 별도 signal pair | 모두 양쪽 exit0/PASS. DRAFT local·Confirm/READY 분리·changed Confirm만 OFF·invalid/동일/snapshot 보존·Stage 1 fixed World range·owner/stale 거부·재입장 |
+| MP6 / MP5.1 Carousel / MP5 Lobby pairs | 모두 양쪽 exit0/PASS. loaded barrier/실패·이탈·재시도/Fade·Editor focus, Host 선택/Client 표시·arrows/A·D·echo·ESC, 이름/Ready/2인 제한/재입장. `third.json passed=true` |
+| MP1 Transport headless pair | 양쪽 exit0/PASS, 역할 교환·3 session·Ping/Pong·종료/재사용 |
+| SP Home / UI / fix / current_fix6 + MP7 rules/MP8A idle smoke | 모두 exit0/PASS. Editor/Parser/Domain/기본 Gameplay·fixture 저장 영향 범위 회귀이며 전체 Stage 1~16 Clear/체감 검증은 아님 |
+| online_transport / coop_stage_select / coop_stage_1 Scene 로딩·editor parse | 모두 exit0, parse/Scene 오류 없음 |
+| diff/check·문서 링크/용어·baseline | PASS. 승인 코드/문서 외 기존 파일 동일, 새 검사/UID 내용 확인 |
+
+- 최종 barrier trace: Host transition10/snapshot7/revisions[2,1]에서 Host ACK 6428ms → 이전 transition8 ACK 6491ms 무시 → Client ACK 6617ms → 두 ACK 뒤 PLAY commit 6618ms. Client는 자신의 local ready ACK 후 같은 transition10의 Host PLAY snapshot을 적용. 네트워크 전달이 같은 프레임에 일어난다고 보증하지 않으며 두 준비 ACK 전 PLAY/Collision ON 없음, Player/Gameplay 조작은 이번에 없음.
+- 증거/재현: `.godot/mp8a/initial-*`, `repair1-*`, **`repair2-host/client.out/.err`**, `mp7-*`, `mp7-signal-*`, `mp6-*`, `carousel-*`, `lobby-*`, `transport-*`, SP/Scene/parse 로그와 `play-host.png`/`play-client.png`(Git 제외). `godot --path . --script res://tests/online_play_phase_validation.gd -- --host --play-trace --graph-trace --render` / `--client`를 별도 실행, 이전 `.godot/mp6/` 확장자 없는 marker 정리. Viewport 실제 GUI 키/마우스 이벤트 주입이며 사람이 OS 물리 키보드를 직접 조작한 증거는 아님. 지연/실패/강제 revision 변경은 fixture 주입이다.
+- 한도/남은 문제: 자동 보완/재검증 **2/2회** 후 종료. 최종 pair에서 기존 추가 창 cleanup/빈 Graph 오류·신규 script 오류 미재현, 기존 cleanup 자체는 해결 완료로 바꾸지 않음. 인증서 store/editor settings 쓰기 ERROR와 SP fix 종료 ObjectDB/resource 경고 유지. MP8A LAN/인터넷·지연/손실/장시간·사람의 화면/키보드/IME 체감은 미검증. 최종 timeout/강제 session 손상은 별도 반복하지 않음.
+- 다음 MP8B 후보: Spawn 위치/영역·Player 상호 Collision, Host 실제 CharacterBody2D/입력/Physics와 Client 반응/보정·상대 표시 범위를 사용자 결정 후 별도 Batch. 이번 실제 Collision ON 기반과 PLAY 확인/이탈 수명 연결을 검증해야 하며 Coin/Exit/Death/R/Item/Pause/Composer는 별도 후속. MP8B 자동 실행·commit/push 없음.
+
 ## 2026-10-05 — MP7 수정/완료: DRAFT·CONFIRMED·READY / Stage 1 World 범위
 
 **MP7 구현·필수 localhost 자동 GUI 입력 검증 완료. PLAY/Player와 다음 Batch는 미착수. 아래 MP7 FAIL은 이전 요청의 이력이며 삭제하지 않는다.**

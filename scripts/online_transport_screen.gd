@@ -148,7 +148,7 @@ func _refresh() -> void:
 	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
 	_update_phase()
 	if is_instance_valid(coop_stage):
-		coop_stage.call("set_edit_enabled", transport.phase == "edit")
+		coop_stage.call("present_phase", transport.phase)
 	# Move focus off disabled Host/Join and the hidden Ready button on transition.
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused == host_button or focused == join_button:
@@ -178,7 +178,7 @@ func _input(event: InputEvent) -> void:
 		if transport.phase == "stage_select":
 			return # Stage Select requests a shared Lobby return without disconnecting.
 		get_viewport().set_input_as_handled()
-		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit"]:
+		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
 			transport.request_lobby_return()
 			return
 		if transport.phase == "lobby":
@@ -199,7 +199,7 @@ func _update_phase() -> void:
 	_transition_seen = token
 	if _tween != null:
 		_tween.kill()
-	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select", "edit"] else Control.MOUSE_FILTER_IGNORE
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select", "edit", "play_preparing", "play"] else Control.MOUSE_FILTER_IGNORE
 	if value == "lobby":
 		_clear_coop_stage()
 		fade.color.a = 0.0
@@ -231,6 +231,11 @@ func _update_phase() -> void:
 		fade.color.a = 1.0
 		stage_select_screen.hide()
 		_load_coop_stage.call_deferred(transport.session_id, transport.load_id, token)
+	elif value == "play_preparing":
+		fade.color.a = 0.0 # No EDIT/PLAY tween; preparation stays input-locked.
+		_prepare_play.call_deferred(transport.session_id, transport.load_id, token, transport.play_snapshot, transport.play_revisions.duplicate())
+	elif value == "play":
+		fade.color.a = 0.0
 	elif value == "edit":
 		fade.color.a = 0.0
 		if is_instance_valid(coop_stage):
@@ -266,3 +271,11 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	await get_tree().process_frame
 	if is_instance_valid(coop_stage) and coop_stage.is_node_ready():
 		transport.report_stage_loaded(session, attempt, token, true)
+
+
+func _prepare_play(session: String, attempt: int, token: int, snapshot: int, revisions: Array[int]) -> void:
+	if transport.session_id != session or transport.load_id != attempt or transport.transition_id != token or transport.phase != "play_preparing":
+		return
+	var success: bool = is_instance_valid(coop_stage) and coop_stage.call("prepare_play")
+	await get_tree().process_frame
+	transport.report_play_prepared(session, attempt, token, snapshot, revisions, success)
