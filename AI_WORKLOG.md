@@ -347,6 +347,23 @@
 - Human Verification: Stage 선택 권한/START·PLAY UX·영역/Spawn·Graph 유효성·Death/Exit/Item/점수/reset·이름/UI 세부 및 MP5 범위 결정 필요. 확정된 규칙은 재승인 요구 없음.
 - Notes: 기존 online_transport.tscn 및 문서/PDF 사용자 변경 보존. SP 1~16/Save/Physics/Graph Collision/Item·PDF 변경 없음. MP5 미착수, commit/push 없음.
 
+## 2026-10-05 — MP5 세션 이름 / 공동 Fade / Host Stage 선택
+
+- Tool: OpenAI Codex
+- Model: GPT-6 (세부 식별자 미기록)
+- Role/Scope: 기존 Transport/화면 최소 확장, 새 Co-op Stage Select Script/Scene 및 pair 검사/UID 2개. CURRENT_PLAN/CURRENT_GOAL/PLAN/STATUS/AI_WORKLOG/UI_GUIDE 구현 사실 반영. SP Stage 1~16/Save/Physics/Graph/Item 변경 없음.
+- Main Changes: trim 1~12자/빈 이름 금지·중복 허용·세션 이름 표시, Host 확정 phase/양쪽 ack와 입력 잠금/Fade 0.25초, 텍스트 Stage 1/2 Host 선택/Client 동기화·ENTER 기록/신호만. 연결/재입장·이름/Ready/선택 정리 및 MP1 Ping 보존. 실제 Stage/EDIT/Gameplay 로드 없음.
+- Validation: 별도 localhost MP5 pair/third·좌우 버튼 pair·최종 headless 화면·MP1 pair/실패 경로·Home/UI/fix·parse/두 Scene 로딩 PASS. 1280 Stage Select 렌더 확인. 비headless render 검사 마지막 Home 교체 대기/cleanup은 FAIL로 유지. baseline 154개 중 의도한 2 Script 외 152개 동일, 신규 파일/문서 링크/diff 검사. 상세는 [STATUS.md](STATUS.md) 최신 MP5 기록.
+- Human Verification: 두 창 입력/Fade/선택 UX, MP5 LAN/인터넷 회귀 및 추가 창 테스트 잔여 확인 필요. 이전 MP3 인터넷 결과를 이번 변경 PASS로 추정하지 않음.
+- Notes: headless 검사 freed Transport 접근의 1차 치환 미적용/2차 is_instance_valid 보완 후 PASS, 자동 보완 2회 사용. 이후 발견한 창 Scene 교체 대기 오류는 한도에 따라 미수정. 기존 MP2 둘 다 Ready Lobby 유지 기대는 새 MP5와 충돌하므로 기존 검사 파일 보존/MP5 검사로 해당 회귀 확인. MP6·commit/push 자동 진행 없음.
+
 ## 다음 기록 형식
 
 `YYYY-MM-DD — 작업 제목` 아래 Tool, Model, Role, Scope, Main Changes, Validation, Human Verification, Notes를 적는다. 모델을 모르면 Unknown, 테스트를 실행하지 않았으면 미실행이라고 명시한다. 상세 현재 상태를 반복 복사하지 말고 STATUS를 연결한다.
+
+## 2026-10-05 — MP5.1 Stage Select Carousel / 입력 정리
+
+- 최신 8개 문서와 MP5 코드·Co-op/SP 메뉴 입력 확인. 사용자 MP5 실제 GUI 정상/종료 메모리 오류 미재현을 사용자 근거로 기록하고 기존 자동 추가 창 cleanup 제한은 보존.
+- 기존 Co-op Scene/Transport 수명을 재사용해 텍스트 2개 카드 Carousel/Host 방향키/Client 동일 이동/Enter·Space·echo 차단, Host 확정 ESC Lobby 복귀를 최소 추가. SP 메뉴는 이미 방향키 전용이라 변경하지 않고 실제 Player A/D와 InputMap 보존.
+- 새 `online_carousel_validation.gd`로 실제 별도 localhost 비-headless 두 프로세스 입력/전환/권한/종료 및 SP 메뉴·실제 Player 이동 확인. 초기 카드 중앙 배치 오류 자동 보완 1회 후 양쪽 종료 0. 기존 MP5 pair(3번째/퇴장·재입장/Ping 포함), Home/UI/fix 및 parse/Scene 로딩 PASS. 렌더 이미지로 중앙/인접 카드 표시 확인. 기존 추가 창 cleanup 오류는 이번 새 검사에서 미재현이나 원래 검사 미수정/미해결.
+- git diff/내용·링크/변경 전 파일 hash 대조 및 diff --check 확인. MP6/Stage/EDIT/Gameplay 네트워크화·맵 콘텐츠 추가 없음, commit/push 없음. 환경 인증서/editor 설정 접근 오류와 SP 테스트 종료 리소스 경고·사용자 Carousel 직접 확인은 잔여로 기록.

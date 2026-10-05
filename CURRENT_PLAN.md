@@ -1,6 +1,6 @@
 # Current Plan — Multiplayer Cycle / MP4 사용자 결정 반영
 
-기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 **일부 규칙 사용자 확정 / 나머지 결정 대기**다. 이번 작업은 문서 정리이며 MP5 구현 승인 또는 착수가 아니다.
+기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6는 미착수이며 자동 진행하지 않는다. 상세는 STATUS 최신 기록을 따른다.
 
 ## MP3 확인 사실과 적용 범위
 
@@ -17,9 +17,9 @@
 
 | 항목 | 확정 내용 |
 | --- | --- |
-| 표시 이름 | Online Co-op 진입 전에 각 Player가 표시 이름 입력. 세션 표시용이며 P1/P2 slot·peer ID와 분리. 길이·중복·빈 이름·변경 정책은 미확정 |
+| 표시 이름 | Online Co-op 진입 전에 각 Player가 표시 이름 입력. 세션 표시용이며 P1/P2 slot·peer ID와 분리. MP5에서 trim 후 1~12자·빈 이름 금지·중복 허용·영구 저장 없음 구현. 연결 중 이름 입력은 잠금 |
 | Lobby 이후 흐름 | 둘 다 Ready → Fade Out → Co-op Stage Select. EDIT/PLAY로 바로 이동하지 않는다. Fade In/Out의 확정 범위는 Lobby → Stage Select 전환뿐이며 EDIT↔PLAY Fade는 미확정 |
-| Co-op Stage Select | 초기 버전은 좌우 스크롤의 큼직한 Stage 선택 UI. STAGE 1 / STAGE 2 같은 텍스트 중심, 맵 Preview 이미지 없음. Preview·난이도·기믹 표시는 후속 개선. Stage 선택 권한/START UX와 실제 Stage 개수는 미확정 |
+| Co-op Stage Select | 초기 버전은 좌우 스크롤의 큼직한 Stage 선택 UI. STAGE 1 / STAGE 2 같은 텍스트 중심, 맵 Preview 이미지 없음. Preview·난이도·기믹 표시는 후속 개선. MP5에서 Host만 좌우 선택 변경, Client는 확정 선택 표시. STAGE 1/2는 선택 UI 번호이며 실제 맵 없음. ENTER는 Host 입력 기록/신호만 제공, 실제 START/Stage 로드/EDIT UX는 후속 미확정 |
 | 첫 Stage Graph 수 | **Player당 정확히 1개**, 두 Player의 Graph가 모두 유효하게 확정되기 전 PLAY 불가. 한 명만 완료하면 상대 완료를 기다린다. 이 대기는 EDIT의 대기이며 아래 PLAY 중 R 요청과 구분 |
 | 교차 설계 | P1은 P2가 플레이할 영역의 Graph 1개, P2는 P1이 플레이할 영역의 Graph 1개를 만든다. EDIT에서는 상대 플레이 영역을 보며 길을 설계한다. 임의 영역 자유 생성 후보를 이 기본안으로 대체 |
 | EDIT UI | 첫 구현은 기존 Graph Editor UI 최대한 재사용. 실제 두 사람 사용 후 Co-op 전용 UI 개선. EDIT에서 Grid/축/눈금/좌표 정보 활용, PLAY에서는 좌표 배경을 숨기고 확정 Graph를 실제 지형으로 남기는 방향. 구체 배치·애니메이션·색상 미확정 |
@@ -40,14 +40,14 @@
 
 | 항목 | 남은 후보 / 판단할 내용 |
 | --- | --- |
-| Stage 구성 | 별도 Co-op 맵부터 개발하는 기존 후보 유지. 첫 Stage 이후 개수, Stage Select 목록/잠금/해금·선택 권한·동시 선택 충돌·START UX/Stage 로딩 실패·이탈 복귀 정책 미확정. STAGE 1/2 표기는 2개 맵 제작 승인 아님 |
+| Stage 구성 | 별도 Co-op 맵부터 개발하는 기존 후보 유지. 첫 Stage 이후 개수, Stage Select 선택 권한은 MP5 Host 전용으로 확정. 실제 목록/잠금/해금·START UX/Stage 로딩 실패 정책은 미확정. MP5 Client 퇴장 시 Host는 Lobby 복귀/Ready 해제·Stage 선택 초기화, 재입장은 Not Ready부터 다시 시작.  STAGE 1/2 표기는 2개 맵 제작 승인 아님 |
 | Spawn·영역·물리 | 각 Player Spawn 위치/영역 경계·상대 영역 이동 가능 여부·Graph Domain과 영역 제한·Player 상호 Collision 후보 재검토. PDF의 점선은 물리 벽 명세가 아님 |
 | Graph 권한·완료 | 생성자 소유/자기 Graph 수정·상대 Graph 열람 후보 유지. 정확한 소유/삭제·재확정 흐름, 유효성 정의, 수정 시 완료 상태 해제, 두 Graph 완료 후 자동 PLAY 또는 Host/공동 버튼 UX 미확정. 둘 다 유효 확정은 필수 조건이지 자동 시작 승인 아님 |
 | Coin·Exit·Clear | 공유 Coin/Host 중복 수집 방지 후보 유지. 두 사람의 Exit 도달 요구, 같은 Exit/각 영역 Exit, 도달 이력/동시 점유·부분 Coin Clear는 영역 구조에 맞게 승인 필요 |
 | Death·R 후 정리 | 공동 Respawn/PLAY 유지 후보와 개인 Respawn 비교 필요. 양쪽 R 확정 후 수식 복원·Coin/Item/중력 등 reset 범위, R 상태 초기화/Death·Clear·이탈·동시 사건의 우선순위는 미확정. Single Player의 기존 reset 의미는 그대로 보존 |
 | Item·Pause | 개인 소유·자기 Graph 미분/적분·중력 사용자 본인·공동 선택 정지/공동 Pause는 기존 미승인 후보. 교차 설계에서 Graph 변형이 상대에게 미치는 영향과 선택 중 R 처리 검토 필요. R 요청 하나로 Pause/Item 취소를 확정하지 않음 |
 | 점수·Save | 팀 점수/기존 70:30 식은 후보. 첫 Stage Graph 수가 팀 2개로 고정되므로 Graph 효율을 그대로 쓰면 차별성이 줄어듦. Coin 중심/기존 식 유지/점수 후속 도입 비교 필요. SP 저장 분리 후보 유지, 영구 Co-op 저장은 미확정 |
-| UI·동기화 | 이름 입력 세부 정책, 화면별 view/좌표 배경 처리·R 아이콘 배치/스타일, Host 물리+Client 예측/보정/상대 보간·지연 검증은 미승인 상세. 기존 Dark Navy/Mint는 재사용하며 새 세부 색을 결정하지 않음 |
+| UI·동기화 | MP5 이름 정책은 구현 완료. 화면별 view/좌표 배경 처리·R 아이콘 배치/스타일, Host 물리+Client 예측/보정/상대 보간·지연 검증은 미승인 상세. 기존 Dark Navy/Mint는 재사용하며 새 세부 색을 결정하지 않음 |
 
 ## Host authority와 약 80~100ms 지연 대응 (설계 후보)
 
@@ -62,21 +62,36 @@
 - Graph/phase/Item/Reset/Clear 같은 필수 사건은 reliable, 연속 이동은 별도 채널의 unreliable ordered 후보로 분리해 오래된 위치 재전송을 기다리지 않는다. 메시지에 session/attempt ID·revision·sequence를 붙여 이전 attempt의 입력/수집/snapshot을 폐기한다. 정지/재시작/중력·Graph 변경 후에는 예측 buffer를 정리하고 양쪽 확정 revision 준비 후 simulation을 재개한다. 전송 모드/채널 기능 근거는 [Godot 4.7 공식 문서](https://docs.godotengine.org/en/4.7/tutorials/networking/high_level_multiplayer.html)이며 위 동기화 정책은 프로젝트 설계 제안이다.
 - 첫 맵은 작은 정적 지형/Graph로 범위를 줄이고 80/100ms RTT 및 jitter/손실 조건에서 Client 이동·점프·45도 경사/미끄러짐·착지·보정·수집 중복·Reset 후 오래된 packet 무시를 따로 검증한다. 합격 기준은 조작감 직접 확인까지 포함하며 아직 실행/보증하지 않았다. 지원하지 않는 수식은 기존처럼 명확히 실패한다.
 
-## MP5 이후 — 구현 순서 후보 재정리 (전부 미착수)
+## MP5 구현 결과 / 잔여 검증
+
+- 이름 입력 trim/1~12자/빈 이름 금지/중복 허용, 세션 참가 이름의 Host 검증/양쪽 표시. P1/P2·peer ID 기반 식별은 유지하고 파일 저장 없음.
+- 양쪽 Ready 시 Host가 `fade_out → select_loading → fade_in → stage_select` 확정. 각 단계 양쪽 완료 ack 및 transition ID로 barrier를 진행, 두 화면 Fade Out 완료 전 선택 UI 공개 없음·둘 다 Fade In 완료 전 선택 입력 잠금. 전환 중단/Client 퇴장은 Lobby 정리, 단계 ack 10초 timeout 시 방 종료. 네트워크 전달 시점의 완전 동시성을 보장한다는 뜻은 아님.
+- 새 coop_stage_select Scene를 기존 Transport 화면의 자식으로 재사용해 ENet/SceneMultiplayer 연결 수명을 유지. 0.25초 Fade Out/In, 텍스트 STAGE 1/2와 Host 좌우 선택/ENTER 입력 신호만 제공. Player/Stage/EDIT 로딩 없음.
+- 실제 두 localhost 프로세스 이름/Ready/공동 전환/선택 동기화/Client 권한 거부·3번째 거부·퇴장/재입장·Host 종료 PASS. MP1 pair/실패 경로, Home/UI/fix 회귀·parse/두 Scene 로딩 PASS.
+- 추가 `online_coop_entry_validation.gd -- --render`는 이미지 생성 후 Home Scene 교체를 한 프레임만 기다려 null 접근/해제된 screen 정리 오류로 종료 실패. headless 무인자는 PASS, 창 실행 검사 전체 PASS가 아님. 자동 보완 2회 소진으로 재수정하지 않음. 이후 사용자 직접 확인으로 MP5 두 창 이름/Host/Join·Ready/Fade·Stage Select·Host 선택 동기화 정상, 실제 조작에서 이전 종료 메모리 오류 미재현. 자동 추가 창 cleanup 오류의 해결 증거는 아니며 LAN/인터넷 MP5 변경 회귀도 추가 PASS로 추정하지 않는다.
+
+## MP5.1 — Carousel / 메뉴 입력 정리 완료
+
+- Co-op Stage Select는 텍스트 STAGE 1/2의 가로 Carousel: 중앙 선택 카드 강조/확대, 인접 카드 일부 표시, 0.24초 가로 이동·중앙 스냅. Preview/난이도/기믹/실제 맵 개수는 확정하지 않았다.
+- Host Left/Right만 선택 변경, Client는 Host 확정 index로 같은 이동 애니메이션. Enter/Space는 Host 선택 신호/입력 횟수 기록만 제공한다. A/D와 key echo는 선택/확인 입력에서 제외한다.
+- ESC는 양쪽 모두 요청 가능하며 Host가 연결·이름을 유지한 공동 Lobby 복귀/양쪽 Not Ready·선택/ENTER 초기화를 확정한다. Lobby의 기존 ESC Home 복귀/연결 종료는 유지한다. 복귀 Fade와 Stage/EDIT 로드는 구현하지 않는다.
+- Single Player Stage Select는 원래 방향키 전용이라 수정 없음. A/D 탐색 없음·방향키/Enter/Space·기존 마우스 검증 PASS, 실제 Player A/D 이동 PASS. InputMap/Player/Save/Graph/Physics/Item 및 Stage 1~16 변경 없음.
+- Godot 4.7.2 별도 localhost 두 창 입력/선택/Ready/Fade/ESC/Host 종료 PASS; 기존 MP5 별도 프로세스 퇴장/재입장·2인 제한·양방향 Ping/Pong PASS. parse/Scene 로딩·Home/UI/fix 회귀 PASS. 초기 카드 배치 실패를 자동 보완 1회 후 통과. 이번 두 창 종료에서는 cleanup 오류 미재현이나 기존 추가 창 검사 한계는 그대로 남긴다.
+
+## MP6 이후 — 구현 순서 후보 (미착수)
 
 | Batch 후보 | 남은 범위 / 착수 전 조건 |
 | --- | --- |
-| MP5 | 표시 이름의 최소 정책·Lobby 양쪽 Ready → Fade/Co-op Stage Select·좌우 텍스트 선택 화면 기반을 작은 Batch로 구체화할 후보. Stage 선택 권한/START UX가 미확정이므로 Stage 로드/EDIT 직행을 완료 기준에 넣지 않음. 사용자 결정과 MP5 범위/실행 요청 전 착수 금지 |
-| MP6 | Stage 선택/START·로드 확인·두 영역/Spawn·Player 실제 물리/Client 예측·PLAY view 후보. Stage Select에서 EDIT 진입 및 첫 Stage 범위 승인 후 작은 Batch로 재분할 |
+| MP6 | ENTER 입력 신호에서 실제 Co-op Stage 로드/양쪽 로딩 확인/공동 EDIT 진입을 이어갈 후보. 첫 Stage 영역/Spawn·완료 기준 승인 후 별도 요청으로 수행. Player 이동/Client 예측·PLAY view는 한 Batch에 자동 포함하지 않고 재분할 |
 | MP7 | 각자 1개 교차 Graph·기존 Editor UI/EDIT view 재사용·양쪽 유효 확정 대기·공동 PLAY 조건. 권한/Domain/유효성 및 PLAY UX 승인 필요 |
 | MP8 | R 요청 Toggle·P1/P2 상태 표시·한 명 요청 시 계속 플레이·양쪽 요청 시 Host 공동 EDIT. Coin/Death/Exit/Clear/점수는 정책 승인 후 별도 작은 Batch로 나눔 |
 | MP9 이후 | 승인된 Item 정책·맵 완성·전체 loop/지연/LAN/인터넷/SP 회귀·실제 두 사람 사용 후 UI 개선. 맵 Preview/난이도/기믹 표시는 후속 개선이며 지금 구현하지 않음 |
 
-## MP5 시작 전 남은 결정
+## 다음 실행 전 남은 검증 / MP6 결정
 
-1. 표시 이름의 최소 입력/검증·중복/빈 이름 정책과 MP5에서 다룰 정확한 진입 범위.
-2. Co-op Stage Select의 Stage 목록/선택 권한/START UX, 선택 → Stage 로드 → EDIT 진입의 확정 흐름.
+1. MP5 실제 GUI는 사용자 확인 완료. 기존 자동 추가 창 Scene 교체/cleanup 오류는 미해결 제한으로 유지하며 별도 요청 전 수정하지 않는다. MP5.1 Carousel 조작감/가독성은 사용자 직접 확인 대상이다.
+2. MP6의 실제 Stage 목록/START·로딩 확인/실패 흐름과 공동 EDIT 진입 범위. Host 선택 권한은 MP5에서 확정/구현했으며 재승인 대상 아님.
 3. 첫 Stage 영역·Spawn·Graph 적용 범위, 두 Graph 유효 확정 기준/변경 처리와 PLAY 확정 UX.
 4. 이후 Batch에 남길 Death/Exit/Coin/Item·점수/reset·R 사건 경계와 카메라/UI 상세를 구분하고 구현 순서를 승인.
 
-**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP4 전체 설계/MP5 범위 승인 및 실행 요청 전 Gameplay 코드·Scene·Resource 구현과 기존 Player/Graph/Stage 네트워크화는 시작하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.
+**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP5 승인은 이번 범위에만 적용한다. MP6 이후 범위 승인 및 실행 요청 전 Gameplay 구현과 기존 Player/Graph/Stage 네트워크화는 시작하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.

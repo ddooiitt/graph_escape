@@ -38,10 +38,12 @@
 
 ## Online Co-op 최소 UI 원칙
 
-- 예정 흐름은 **ONLINE CO-OP → HOST/JOIN → LOBBY**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. Ready 완료에 따른 PLAY/게임 시작은 없다. Home 메뉴 연결은 현재 미구현이다.
+- 현재 독립 Scene 흐름은 **Player Name → HOST/JOIN → LOBBY → Fade → Co-op Stage Select**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. MP5에서 세션 이름(trim/1~12자/빈 이름 금지/중복 허용)을 역할/Ready와 함께 표시한다. 둘 다 Ready이면 입력 잠금과 Host 확정/양쪽 완료 확인으로 Fade Out/In 후 [Co-op Stage Select](scenes/coop_stage_select.tscn)를 표시한다. 텍스트 STAGE 1/2·Host 좌우 선택과 ENTER 입력 기록만 제공하고 맵 Preview·실제 Stage/EDIT 로드는 없다. Ready 완료에 따른 PLAY/게임 시작도 없다. Home 메뉴 연결은 현재 미구현이다.
 - 기존 Dark Navy/Mint, Theme·패널·버튼·Focus와 키보드/마우스 입력 규칙을 재사용한다. HOST/JOIN의 IP 입력·연결 상태와 LOBBY의 Host/Client·Ready 상태를 명확히 구분한다.
-- MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 실제 Gameplay HUD/START/PLAY는 미구현이며 규칙 승인 후 필요한 범위만 구현한다.
+- MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 실제 Gameplay HUD/Stage 로드/PLAY는 미구현이며 규칙 승인 후 필요한 범위만 구현한다.
 
 ## 수정 시 확인
 
 공통 Script/Theme를 우선 재사용하고 Stage마다 별도 디자인 규칙을 늘리지 않는다. 기존 NodePath·Signal·상태 전환을 보존한다. 프로젝트 기준 viewport는 1900×960, `canvas_items/expand`이며 1280×720과 실제 사용 화면에서도 겹침·잘림·Focus·마우스 조작을 확인한다. Headless rect 검사만으로 시각 품질을 확정하지 않는다.
+
+- MP5.1 Co-op Stage Select: 중앙 선택 카드가 가장 큰 가로 Carousel, 좌우 인접 카드 일부 표시/0.24초 이동·중앙 스냅. Host Left/Right, Enter/Space 선택 신호, Client는 확정 index의 애니메이션만 표시한다. A/D/키 반복은 메뉴 선택에서 제외하며 ESC는 Host 확정 공동 Lobby 복귀/Ready 해제(연결 유지). SP Stage Select도 방향키 탐색을 유지하고 Gameplay A/D는 그대로 보존한다. STAGE 1/2는 UI 검증 항목이며 실제 맵 수 승인 아님.

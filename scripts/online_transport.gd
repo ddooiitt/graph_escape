@@ -3,6 +3,18 @@ extends Node
 signal changed
 signal message(text: String)
 signal pong_received(peer_id: int, sequence: int, elapsed_ms: int)
+signal stage_enter_requested(stage: int)
+
+const MP5_MAGIC: int = 0x47453535
+var player_names: Dictionary[int, String] = {}
+var local_name: String = ""
+var phase: String = "lobby"
+var selected_stage: int = 1
+var enter_count: int = 0
+var transition_id: int = 0
+var _mp_revision: int = 0
+var _barrier: Dictionary[int, bool] = {}
+var _transition_deadline: int = 0
 
 const PORT: int = 7777
 const CONNECT_TIMEOUT_MS: int = 5000
@@ -30,6 +42,10 @@ func _process(_delta: float) -> void:
 		_end_later("Transport poll 실패: " + error_string(error))
 		return
 	var now: int = Time.get_ticks_msec()
+	if role == "host" and _transition_deadline > 0 and now >= _transition_deadline:
+		message.emit("화면 전환 확인 시간 초과 / 방 종료")
+		close_session()
+		return
 	if role == "connecting" and now >= _deadline:
 		_end_later("연결 실패: 시간 초과")
 	for sequence: int in _pending.keys():
@@ -39,9 +55,13 @@ func _process(_delta: float) -> void:
 			changed.emit()
 
 
-func host_session() -> Error:
+func host_session(display_name: String = "Player 1") -> Error:
 	if role != "idle":
 		return ERR_ALREADY_IN_USE
+	local_name = display_name.strip_edges()
+	if not valid_name(local_name):
+		message.emit("Player Name은 공백 제외 1~12자입니다.")
+		return ERR_INVALID_PARAMETER
 	var candidate: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 	var error: Error = candidate.create_server(PORT, 1)
 	if error != OK:
@@ -49,15 +69,20 @@ func host_session() -> Error:
 	_attach(candidate)
 	role = "host"
 	lobby[1] = false
+	player_names[1] = local_name
 	_confirm_lobby()
 	message.emit("HOST: UDP %d / Player 1 / 참가 대기" % PORT)
 	changed.emit()
 	return OK
 
 
-func join_session(address: String) -> Error:
+func join_session(address: String, display_name: String = "Player 2") -> Error:
 	if role != "idle":
 		return ERR_ALREADY_IN_USE
+	local_name = display_name.strip_edges()
+	if not valid_name(local_name):
+		message.emit("Player Name은 공백 제외 1~12자입니다.")
+		return ERR_INVALID_PARAMETER
 	address = address.strip_edges()
 	if not address.is_valid_ip_address():
 		last_error = ERR_INVALID_PARAMETER
@@ -103,6 +128,7 @@ func _attach(candidate: ENetMultiplayerPeer) -> void:
 	_closing = false
 	lobby.clear()
 	lobby_revision = 0
+	_reset_selection()
 
 
 func _peer_connected(id: int) -> void:
@@ -122,6 +148,7 @@ func _peer_connected(id: int) -> void:
 func _connected() -> void:
 	role = "client"
 	remote_id = 1
+	_send_mp({"kind": "name", "name": local_name})
 	message.emit("Host 연결 성공 / Player 2")
 	changed.emit()
 
@@ -135,6 +162,14 @@ func _peer_disconnected(id: int) -> void:
 	pong_count = 0
 	if role == "host":
 		lobby.erase(id)
+		player_names.erase(id)
+		if phase != "lobby":
+			phase = "lobby"
+			selected_stage = 1
+			enter_count = 0
+			lobby[1] = false
+			_barrier.clear()
+			_transition_deadline = 0
 		_confirm_lobby()
 		message.emit("Client 연결 해제 / 참가 대기")
 		changed.emit()
@@ -181,6 +216,7 @@ func _finish_close(reason: String) -> void:
 	_closing = false
 	lobby.clear()
 	lobby_revision = 0
+	_reset_selection()
 	message.emit(reason)
 	changed.emit()
 
@@ -211,6 +247,9 @@ func _send(kind: int, sequence: int) -> Error:
 func _packet(id: int, bytes: PackedByteArray) -> void:
 	if _closing or id != remote_id:
 		return
+	if bytes.size() >= 4 and bytes.decode_u32(0) == MP5_MAGIC:
+		_receive_mp(id, bytes)
+		return
 	if bytes.size() == 13:
 		_receive_lobby(id, bytes)
 		return
@@ -221,7 +260,7 @@ func _packet(id: int, bytes: PackedByteArray) -> void:
 	var sequence: int = bytes.decode_u32(5)
 	if bytes[4] == 3:
 		# Only the connected Client may request its own Ready, never Host's.
-		if role == "host" and lobby.has(id) and sequence <= 1:
+		if role == "host" and phase == "lobby" and player_names.has(id) and lobby.has(id) and sequence <= 1:
 			lobby[id] = sequence == 1
 			_confirm_lobby()
 	elif bytes[4] == 1:
@@ -241,6 +280,8 @@ func _packet(id: int, bytes: PackedByteArray) -> void:
 func set_ready(value: bool) -> Error:
 	if _closing or role not in ["host", "client"]:
 		return ERR_UNCONFIGURED
+	if phase != "lobby":
+		return ERR_BUSY
 	var local_id: int = api.get_unique_id()
 	if not lobby.has(local_id):
 		return ERR_UNCONFIGURED
@@ -262,6 +303,11 @@ func _confirm_lobby() -> void:
 		bytes.encode_u32(8, remote_id)
 		bytes[12] = (1 if lobby[1] else 0) | (2 if lobby.get(remote_id, false) else 0)
 		api.send_bytes(bytes, remote_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+	if phase == "lobby" and lobby.size() == 2 and player_names.size() == 2 and lobby[1] and lobby.get(remote_id, false):
+		transition_id += 1
+		_set_phase("fade_out")
+	else:
+		_confirm_mp()
 	changed.emit()
 
 
@@ -284,3 +330,147 @@ func _exit_tree() -> void:
 			peer.disconnect_peer(remote_id)
 			peer.get_host().flush()
 		peer.close()
+
+
+static func valid_name(value: String) -> bool:
+	return value.length() >= 1 and value.length() <= 12 and value == value.strip_edges()
+
+
+func _reset_selection() -> void:
+	player_names.clear()
+	phase = "lobby"
+	selected_stage = 1
+	enter_count = 0
+	transition_id = 0
+	_mp_revision = 0
+	_barrier.clear()
+	_transition_deadline = 0
+
+
+func _send_mp(data: Dictionary) -> void:
+	if remote_id == 0 or api == null or _closing:
+		return
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(4)
+	bytes.encode_u32(0, MP5_MAGIC)
+	bytes.append_array(JSON.stringify(data).to_utf8_buffer())
+	api.send_bytes(bytes, remote_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+
+
+func _confirm_mp() -> void:
+	if role != "host":
+		return
+	_mp_revision += 1
+	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
+		"phase": phase, "stage": selected_stage, "enter": enter_count,
+		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
+	changed.emit()
+
+
+func _set_phase(value: String) -> void:
+	phase = value
+	_barrier.clear()
+	_transition_deadline = 0 if phase == "stage_select" else Time.get_ticks_msec() + 10000
+	_confirm_mp()
+
+
+func acknowledge_phase(value: String, token: int) -> void:
+	if value != phase or token != transition_id or phase not in ["fade_out", "select_loading", "fade_in"]:
+		return
+	if role == "client":
+		_send_mp({"kind": "ack", "phase": phase, "transition": token})
+	elif role == "host":
+		_barrier[1] = true
+		_advance_barrier()
+
+
+func _advance_barrier() -> void:
+	if not _barrier.get(1, false) or not _barrier.get(remote_id, false):
+		return
+	var next: String = {"fade_out": "select_loading", "select_loading": "fade_in", "fade_in": "stage_select"}.get(phase, "")
+	if not next.is_empty():
+		_set_phase(next)
+
+
+func select_stage(value: int) -> Error:
+	if role != "host" or phase != "stage_select" or value not in [1, 2] or _closing:
+		return ERR_UNAUTHORIZED
+	selected_stage = value
+	_confirm_mp()
+	return OK
+
+
+func request_stage_enter() -> Error:
+	if role != "host" or phase != "stage_select" or _closing:
+		return ERR_UNAUTHORIZED
+	enter_count += 1
+	_confirm_mp()
+	stage_enter_requested.emit(selected_stage) # MP5 only: no Stage/EDIT loading.
+	return OK
+
+
+func request_lobby_return() -> Error:
+	if phase != "stage_select" or role not in ["host", "client"] or _closing:
+		return ERR_UNAUTHORIZED
+	if role == "client":
+		_send_mp({"kind": "lobby_return", "transition": transition_id})
+		return OK
+	phase = "lobby"
+	selected_stage = 1
+	enter_count = 0
+	_barrier.clear()
+	_transition_deadline = 0
+	for id: int in lobby:
+		lobby[id] = false
+	_confirm_lobby()
+	return OK
+
+
+func _receive_mp(id: int, bytes: PackedByteArray) -> void:
+	if bytes.size() > 1024:
+		return
+	var parsed: Variant = JSON.parse_string(bytes.slice(4).get_string_from_utf8())
+	if not parsed is Dictionary:
+		return
+	var data: Dictionary = parsed
+	if role == "host":
+		if data.get("kind") == "lobby_return" and id == remote_id and data.get("transition") == transition_id:
+			request_lobby_return()
+			return
+		if data.get("kind") == "name" and phase == "lobby" and not player_names.has(id):
+			var value: Variant = data.get("name")
+			if value is String and valid_name(value):
+				player_names[id] = value
+				_confirm_lobby()
+			else:
+				peer.disconnect_peer(id)
+		elif data.get("kind") == "ack" and data.get("phase") == phase and data.get("transition") == transition_id:
+			_barrier[id] = true
+			_advance_barrier()
+		return
+	if role != "client" or id != 1 or data.get("kind") != "state":
+		return
+	for field: String in ["revision", "transition", "stage", "enter"]:
+		if not data.get(field) is float and not data.get(field) is int:
+			return
+	var revision: int = int(data["revision"])
+	var new_phase: Variant = data.get("phase")
+	var host_name: Variant = data.get("host_name")
+	var client_name: Variant = data.get("client_name")
+	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select"]:
+		return
+	if int(data["stage"]) not in [1, 2] or int(data["transition"]) < 0 or int(data["enter"]) < 0:
+		return
+	if not host_name is String or not valid_name(host_name) or not client_name is String:
+		return
+	if not client_name.is_empty() and not valid_name(client_name):
+		return
+	_mp_revision = revision
+	player_names[1] = host_name
+	if not client_name.is_empty():
+		player_names[api.get_unique_id()] = client_name
+	phase = new_phase
+	transition_id = int(data["transition"])
+	selected_stage = int(data["stage"])
+	enter_count = int(data["enter"])
+	changed.emit()

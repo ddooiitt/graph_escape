@@ -2,6 +2,32 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP5 이름 / Host 확정 Fade / Co-op Stage Select 기반
+
+**MP5 기능 구현·필수 localhost 검증 완료. 추가 창 렌더 검사의 Home 복귀 테스트 종료 오류는 잔여이며 전체 창 검사 PASS로 기록하지 않는다. MP6는 미착수.** 아래 MP4의 MP5 미착수/선택 권한 미확정은 당시 이력이다.
+
+- 구현 파일: [Transport](scripts/online_transport.gd), [기존 화면](scripts/online_transport_screen.gd), 신규 [Stage Select Script](scripts/coop_stage_select.gd)/[Scene](scenes/coop_stage_select.tscn), [MP5 검사](tests/online_coop_entry_validation.gd)와 신규 Script UID 2개. 기존 online_transport Scene/Single Player 코드·Scene·Resource·Stage 1~16·Save·Physics/Graph/Item·project.godot/Autoload/Theme 변경 없음. 별도 Home 진입 버튼은 기존처럼 없으며 독립 online_transport Scene F6/CLI로 실행한다.
+- 이름: UI에서 trim 후 1~12자, 빈/공백 이름 거부, 중복 허용. Host 자신의 이름과 Client 이름 요청을 검증해 세션 참가 정보에 반영, 양쪽 P1/P2 slot·Host/Client·이름·Ready 표시. 내부 식별은 peer ID/slot, 이름 파일 저장 없음. 기존 Transport 무인자 검사 호환용 API 기본 이름은 남기되 실제 화면은 빈 이름으로 Host/Join 불가. 입력란은 연결 중 잠금.
+- 전환: 두 참가자 이름 확인/양쪽 Ready 후 Host가 fade_out → select_loading → fade_in → stage_select를 확정. 각 단계 두 peer 완료 ack·transition ID/revision으로 진행. 두 화면 Fade Out 완료 후 어두운 화면 아래 Stage Select 준비, 양쪽 준비 후 0.25초 Fade In, 양쪽 Fade In 완료 후 선택 입력 활성. 전달 시점의 완전 동시성 보장은 아니며 먼저 조작 가능한 상태를 방지한다. 기존 SceneMultiplayer root/Transport 수명을 유지하기 위해 새 Scene을 기존 화면의 자식으로 인스턴스화한다. 단계 ack 10초 timeout은 방 종료 경로이며 timeout/전환 도중 강제 종료는 별도 실행하지 않았다.
+- 선택/종료: 중앙 텍스트 STAGE 1/2·좌우 선택, Host만 상태 변경/ENTER 입력 가능·Client는 Host 확정 snapshot만 표시. 잘못된 Stage/Client 변경/phase spoof 무시. ENTER는 선택 번호·입력 횟수 동기화와 stage_enter_requested 신호만 제공, Co-op Stage/Player/EDIT 로드 없음. Preview/난이도/기믹 없음. Client 퇴장 시 Host Lobby/Not Ready·선택 1/ENTER 0 복귀와 참가 이름 제거, 재입장 Not Ready부터 재전환. Host 종료 시 양쪽 이름/Ready/전환/선택 정리. Ping/2인 제한 유지.
+
+| Godot 4.7.2.stable.official.ed1daf0bf 실제 실행 | 결과 |
+| --- | --- |
+| MP5 --host / --client 별도 127.0.0.1 프로세스 | 모두 exit 0 / PASSED. 다른 이름/trim·양쪽 이름 표시·중복 이름 재입장·한쪽 Ready일 때 Lobby 유지·양쪽 Ready 확정/Stage Select·Host 선택/ENTER/Client 권한 거부·불법 Ready/phase spoof 거부·퇴장/재입장/Host 종료·기본 SP API offline |
+| MP5 자동 생성 --third 별도 프로세스 | PASSED 결과/로그. 가득 찬 방에서 5초 timeout·기존 Lobby 유지 |
+| 임시 arrow-validation.gd --host / --client pair | 둘 다 exit 0 / PASS. 실제 Host 오른쪽 버튼 STAGE 2 → 왼쪽 버튼 STAGE 1, Client 양쪽 선택 동기화 확인 |
+| MP5 무인자 headless 화면 검사 최종 | exit 0 / PASSED. 빈/공백/13자 거부·1/12자 허용, 1280×720/1900×960 Lobby rect·1280 Stage 텍스트 rect, 기존 Home 복귀 |
+| 기존 MP1 pair 및 무인자 실패 경로 | 각각 exit 0 / PASS. 세 session Ping/Pong·퇴장/재입장·Host 종료·역할 교환, 잘못된 IP/timeout/포트 충돌/취소·재사용 |
+| editor import/parse 및 online_transport/coop_stage_select Scene CLI 로딩 | 각각 exit 0, parse 오류 없음 |
+| home_validation / ui_validation / fix_validation | 각각 exit 0 / PASS. Home/Focus/Stage Select·공통 UI/Domain/EDIT/PLAY/Death/R·Parser/변형/Graph/Progress fixture 회귀. 전체 Stage 1~16 물리 Clear 재검증 아님 |
+| 비headless --render 추가 검사 | [1280 Stage Select 렌더](.godot/mp5/stage-select.png) 생성/시각 확인. 이후 Home 교체를 한 프레임만 기다린 테스트가 current_scene null/해제된 screen을 참조해 종료 실패. 창 검사 전체 PASS 아님, 해당 테스트 프로세스만 종료 |
+
+- 보완/남은 오류: 최초 headless 화면 검사에서 Home 교체 후 해제된 Transport 호출로 엔진 signal 11. 1차 보완 문자열 치환이 줄바꿈 불일치로 적용되지 않았고 같은 오류 재현, 2차 보완에서 is_instance_valid 검사로 최종 headless PASS. 자동 보완 2회 소진 후 발견한 추가 창 검사 대기/cleanup 오류는 수정하지 않았다. 재현: godot --path . --script res://tests/online_coop_entry_validation.gd -- --render. 기능 pair/parse 실패 없음. 기존 인증서 저장소/editor_settings 권한 ERROR와 headless ObjectDB/resource 종료 잔여 로그는 남으며 결과와 구분한다.
+- 검사 경계: 기존 online_lobby_validation의 '둘 다 Ready여도 Lobby 유지' 기대는 새 MP5 전환과 충돌하므로 이번 pair를 실행하지 않았다. 기존 파일은 그대로 보존, MP5 pair에서 이름/Ready/불법 요청/3번째 거부/해제 회귀를 새 흐름으로 검증했다. 옛 검사 기대값 갱신은 후속 요청에서 처리할 수 있다.
+- 로그/재현: .godot/mp5/host.log·client.log·third.log/third.json·screen-round2.log·arrow-host/client.log·mp1-host/client/failures.log·parse.log·두 Scene log·Home/UI/fix log·render.log 및 stdout/stderr 보존(Git 제외). pair 시작 전 .godot/mp5/third.json만 제거하고 위 Script에 -- --host / -- --client를 각각 동시에 실행한다. PowerShell Start-Process -WindowStyle Hidden, 절대 log 경로 사용.
+- 보존/종료: 시작 baseline 154개 중 기존 online_transport/화면 Script 2개만 의도한 변경, 나머지 152개 동일. 신규 5개(Scene/Script/test/UID 2) 내용·경로 확인, git diff 및 git diff --check·문서 링크/용어 대조. 사용자 기존 변경 보존, commit/push 없음.
+- 직접 확인/다음: 두 창 이름 입력/Ready·Fade 잠금/키보드·선택/가독성/종료 UX와 MP5 변경 LAN/인터넷 회귀는 미확인. MP3의 과거 약 82ms 사용자 보고를 이번 MP5 원격 PASS로 확대하지 않는다. MP5 추가 창 검증 잔여를 먼저 확인하고 MP6는 ENTER 신호에서 실제 Co-op Stage 로드/양쪽 준비 확인/공동 EDIT로 연결할 후보이며 범위 승인/별도 요청 전 진행하지 않는다.
+
 ## 2026-10-05 — MP4 사용자 결정 반영 / 설계 문서 정리
 
 **이번 사용자 결정만 확정, 나머지 설계와 MP5 범위는 결정 대기. 구현 미착수.** 아래 이전 MP4 추천안은 당시 후보 이력이며 충돌 시 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 사용자 확정 절을 우선한다.
@@ -660,3 +686,12 @@ Godot 4.7.2 headless (`--path .`, 테스트는 `--fixed-fps 60`):
 **보완/제한:** 초기 standalone `--script`의 GameAudio 전역 식별자 compile 문제는 `/root/GameAudio` 접근으로 1차 보완했다. 기존 Pause 3버튼 기대값만 4버튼/Settings 탐색으로 2차 보완하고 관련 검사 PASS. 사전 Asset metadata probe의 지원하지 않는 sampling-rate 조회는 제거해 길이/디코딩을 확인했다. 인증서/editor settings 쓰기 환경 ERROR는 유지된다. **Headless 종료 시 OGG Playback/PacketSequence/Stream 잔여 경고/ERROR도 남는다**(단순 Home verbose에서는 메뉴 BGM의 4 instance/2 resource). 창 렌더 전체 검사에는 종료 잔여 로그가 없었으며 정상 장치/Build 종료 영향은 미확정이다. 기능 PASS와 구분하고 F/H에서 확인한다. 추가 자동 보완은 하지 않았다.
 
 **보존/직접 확인:** 작업 시작 시 사용자 변경 Stage 3/6/7/8/12/13 데이터와 모든 Stage/GraphPlatform/Orbit/Blink/Preview 해시 동일. 소리는 기존 시각 HUD/Item/경고/결과에 추가되며 음소거 물리 Clear도 PASS. 실제 장치의 음악 적합성·loop 경계·BGM/SFX 균형·각 SFX 식별/과도한 반복·Death→Respawn 간격·Clear 길이·Mute/볼륨 및 다른 창 크기의 Focus/가독성은 **사용자 직접 청취/플레이 미완료**다. F 전체 Regression/다음 Batch·commit/push 없음.
+
+## 2026-10-05 — MP5 사용자 GUI 확인 / MP5.1 Carousel·입력 정리
+
+- **USER REPORT:** MP5 실제 두 창 이름 입력/Host/Join, Ready → Fade → Co-op Stage Select, Host 선택 동기화 정상. 실제 조작에서 이전 테스트 종료 메모리 오류 미재현. 자동 추가 창 `--render` Home 교체/cleanup 오류는 미해결 제한이며 해결 완료로 처리하지 않는다.
+- **IMPLEMENTED:** Co-op 텍스트 STAGE 1/2 가로 Carousel, 중앙 카드 확대/강조·인접 카드 일부 표시·0.24초 이동/스냅. Host Left/Right, Client 확정 index 애니메이션, Enter/Space 선택 신호만 유지. A/D·echo 무시. ESC는 Host 검증/확정으로 양쪽 Lobby 복귀·Not Ready/선택 초기화, 연결/이름 유지.
+- **LOCALHOST PASS:** Godot 4.7.2 별도 비-headless Host/Client 두 프로세스 `online_carousel_validation.gd -- --host/--client --render` 종료 코드 양쪽 0. Host 좌우/Client 동기화·중앙 배치/크기·Client 입력 거부·A/D/echo 무시·Enter/Space·양쪽 ESC·재Ready/Fade·Ping/Host 종료 확인. 초기 배치 오류 자동 보완 1회 후 통과. 새 검사 종료에서 이전 null/freed-screen cleanup 오류 미재현, 기존 검사 자체를 수정하거나 해결 검증한 것은 아님.
+- **MP5 REGRESSION PASS:** 기존 `online_coop_entry_validation.gd` localhost 별도 headless pair 양쪽 0, 이름/Ready/Fade·양방향 Ping/Pong·3번째 거부·Client 퇴장/재입장·Host 종료. LAN/인터넷 MP5.1 재검증은 미실행.
+- **SP / PARSE PASS:** 신규 메뉴 검사에서 SP A/D 탐색 없음·방향키/Enter/Space 및 실제 main Scene Player A/D 이동 확인. 기존 Home/UI(마우스 포함)/fix 회귀, parse·온라인/Co-op/SP Scene 로딩 PASS. SP Stage Select는 원래 방향키 전용이라 수정 없음. Stage 1~16/Save/Player/Graph/Physics/Item/InputMap과 모든 Scene/Resource는 이번 Batch 변경 없음.
+- **환경/직접 확인:** root certificate store/editor settings 쓰기 제한과 기존 SP 테스트 종료 ObjectDB/resource 경고는 남는다. Carousel 가독성/부드러움은 사용자 직접 확인 필요. 실제 Co-op Stage/EDIT 로드·Preview·맵 수 확정은 미구현. MP6는 별도 범위 결정/실행 요청 전 미착수.

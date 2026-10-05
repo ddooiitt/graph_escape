@@ -1,6 +1,15 @@
 extends Control
 
 @onready var transport: Node = $Transport
+const STAGE_SELECT: PackedScene = preload("res://scenes/coop_stage_select.tscn")
+var player_name: LineEdit
+var stage_select_screen: Control
+var lobby_panel: Control
+var fade: ColorRect
+var _tween: Tween
+var _phase_seen: String = "lobby"
+var _transition_seen: int = -1
+var back_button: Button
 var address: LineEdit
 var status: Label
 var log_label: Label
@@ -20,6 +29,7 @@ func _ready() -> void:
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
+	lobby_panel = center
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(660, 580)
 	center.add_child(panel)
@@ -37,6 +47,10 @@ func _ready() -> void:
 	var hint: Label = Label.new()
 	hint.text = "IP 직접 입력 · UDP 7777"
 	box.add_child(hint)
+	player_name = LineEdit.new()
+	player_name.placeholder_text = "Player Name (1~12자)"
+	player_name.custom_minimum_size.y = 44
+	box.add_child(player_name)
 	address = LineEdit.new()
 	address.text = "127.0.0.1"
 	address.placeholder_text = "Host IP"
@@ -58,24 +72,37 @@ func _ready() -> void:
 	lobby_box.add_child(client_label)
 	ready_button = _button(lobby_box, "READY", _ready_pressed)
 	var note: Label = Label.new()
-	note.text = "Ready는 준비 상태입니다. 게임을 시작하지 않습니다."
+	note.text = "둘 다 Ready → Co-op Stage Select. Gameplay는 시작하지 않습니다."
 	lobby_box.add_child(note)
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 100
 	box.add_child(log_label)
-	var back: Button = _button(box, "BACK", _back)
-	var controls: Array[Control] = [address, host_button, join_button, ping_button, close_button, ready_button, back]
+	back_button = _button(box, "BACK", _back)
+	var controls: Array[Control] = [player_name, address, host_button, join_button, ping_button, close_button, ready_button, back_button]
 	for index: int in range(controls.size()):
 		var control: Control = controls[index]
 		control.focus_next = control.get_path_to(controls[(index + 1) % controls.size()])
 		control.focus_previous = control.get_path_to(controls[posmod(index - 1, controls.size())])
 		control.focus_neighbor_bottom = control.focus_next
 		control.focus_neighbor_top = control.focus_previous
+	stage_select_screen = STAGE_SELECT.instantiate() as Control
+	add_child(stage_select_screen)
+	stage_select_screen.hide()
+	stage_select_screen.selection_requested.connect(func(stage: int) -> void: transport.select_stage(stage))
+	stage_select_screen.enter_requested.connect(func() -> void: transport.request_stage_enter())
+	stage_select_screen.disconnect_requested.connect(transport.close_session)
+	stage_select_screen.ping_requested.connect(transport.send_ping)
+	stage_select_screen.lobby_requested.connect(transport.request_lobby_return)
+	fade = ColorRect.new()
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.color = Color(0.018, 0.043, 0.058, 0)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fade)
 	transport.changed.connect(_refresh)
 	transport.message.connect(_message)
 	address.text_submitted.connect(func(_text: String) -> void: _join())
 	_refresh()
-	address.grab_focus()
+	player_name.grab_focus()
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
@@ -88,11 +115,11 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 
 func _host() -> void:
-	transport.host_session()
+	transport.host_session(player_name.text)
 
 
 func _join() -> void:
-	transport.join_session(address.text)
+	transport.join_session(address.text, player_name.text)
 
 
 func _ping() -> void:
@@ -101,26 +128,31 @@ func _ping() -> void:
 
 func _refresh() -> void:
 	var idle: bool = transport.role == "idle"
+	var locked: bool = transport.phase not in ["lobby", "stage_select"]
+	player_name.editable = idle
+	back_button.disabled = locked
 	host_button.disabled = not idle
 	join_button.disabled = not idle
 	address.editable = idle
-	close_button.disabled = idle
-	ping_button.disabled = transport.remote_id == 0
+	close_button.disabled = idle or locked
+	ping_button.disabled = transport.remote_id == 0 or locked
 	status.text = "상태: %s / 상대: %d" % [transport.role.to_upper(), transport.remote_id]
 	lobby_box.visible = transport.role in ["host", "client"]
 	title.text = "ONLINE CO-OP / LOBBY" if lobby_box.visible else "ONLINE CO-OP / TRANSPORT"
 	close_button.text = "방 종료" if transport.role == "host" else "연결 해제"
-	host_label.text = "Player 1 / HOST: " + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
-	client_label.text = "Player 2 / CLIENT: " + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
-	ready_button.disabled = not transport.lobby.has(_local_id())
+	host_label.text = "P1 · %s / HOST: " % transport.player_names.get(1, "참가 대기") + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
+	client_label.text = "P2 · %s / CLIENT: " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
+	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
+	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count)
+	_update_phase()
 	# Move focus off disabled Host/Join and the hidden Ready button on transition.
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused == host_button or focused == join_button:
 		if not idle:
 			(close_button if ready_button.disabled else ready_button).grab_focus()
 	elif focused == ready_button and not lobby_box.visible:
-		address.grab_focus()
+		player_name.grab_focus()
 
 
 func _local_id() -> int:
@@ -140,10 +172,48 @@ func _message(text: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if transport.phase == "stage_select":
+			return # Stage Select requests a shared Lobby return without disconnecting.
 		get_viewport().set_input_as_handled()
-		_back()
+		if transport.phase == "lobby":
+			_back()
 
 
 func _back() -> void:
 	transport.close_session()
 	get_tree().change_scene_to_file("res://scenes/home.tscn")
+
+
+func _update_phase() -> void:
+	var value: String = transport.phase
+	var token: int = transport.transition_id
+	if value == _phase_seen and token == _transition_seen:
+		return
+	_phase_seen = value
+	_transition_seen = token
+	if _tween != null:
+		_tween.kill()
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select"] else Control.MOUSE_FILTER_IGNORE
+	if value == "lobby":
+		fade.color.a = 0.0
+		stage_select_screen.hide()
+		lobby_panel.show()
+	elif value == "fade_out":
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused != null:
+			focused.release_focus()
+		_tween = create_tween()
+		_tween.tween_property(fade, "color:a", 1.0, 0.25)
+		_tween.tween_callback(func() -> void: transport.acknowledge_phase(value, token))
+	elif value == "select_loading":
+		fade.color.a = 1.0
+		lobby_panel.hide()
+		stage_select_screen.show()
+		transport.acknowledge_phase.call_deferred(value, token)
+	elif value == "fade_in":
+		_tween = create_tween()
+		_tween.tween_property(fade, "color:a", 0.0, 0.25)
+		_tween.tween_callback(func() -> void: transport.acknowledge_phase(value, token))
+	elif value == "stage_select":
+		fade.color.a = 0.0
+		(stage_select_screen.get("enter_button") if transport.role == "host" else stage_select_screen.get("close_button")).grab_focus()

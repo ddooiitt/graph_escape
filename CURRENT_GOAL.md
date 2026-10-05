@@ -1,10 +1,10 @@
-# Current Goal — Multiplayer Cycle / MP4 Gameplay 규칙 승인
+# Current Goal — Multiplayer Cycle / MP5.1 입력 정리 완료·후속 범위
 
 기준: **2026-10-05**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 확인 이력은 [STATUS.md](STATUS.md)를 따른다. 이전 Stage 14~16/Audio·전체 Regression·직접 플레이/청취·Polish/Build 잔여는 그대로 보존한다.
 
 ## 현재 목표
 
-**검증된 2인 Transport/Lobby 위에 구현할 작은 Online Co-op Gameplay 규칙을 비교하고 사용자 승인을 받는 것.** MP4 사용자 결정은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 텍스트로 확정했고 나머지 규칙/MP5 범위는 결정 대기다. PDF는 참고자료이며 최종 명세가 아니다. Gameplay 구현 완료나 기존 Player/Graph/Stage 네트워크화가 이번 목표가 아니다.
+**검증된 2인 Transport/Lobby 위에 구현할 작은 Online Co-op Gameplay 규칙을 비교하고 사용자 승인을 받는 것.** MP4 사용자 결정은 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 텍스트로 확정했고 MP5 이름/Host 선택·Lobby Fade 전환 범위는 사용자 승인으로 구현했다. 나머지 Gameplay 규칙과 MP6 범위는 결정 대기다. PDF는 참고자료이며 최종 명세가 아니다. Gameplay 구현 완료나 기존 Player/Graph/Stage 네트워크화가 이번 목표가 아니다.
 
 ## 확인된 기반 / 보존할 원칙
 
@@ -19,4 +19,4 @@
 2. Host 확정 상태와 로컬 UI/이동 예측을 구분하고 약 80~100ms 지연 대응의 검증 범위를 정한다.
 3. MP5 이후를 작은 Batch로 나누고 **사용자가 기본 규칙과 구현 순서를 승인한다**.
 
-표시 이름·양쪽 Lobby Ready 후 Fade/Co-op Stage Select·첫 Stage 각자 1개 교차 Graph/양쪽 유효 확정 필수·EDIT 상대 영역/PLAY 자기 영역·PLAY 중 R 요청 Toggle/양쪽 요청 시 Host 공동 EDIT는 사용자 확정이다. 한 명 R 요청 동안 둘 다 정상 Gameplay를 계속한다. 이전 Graph 2/4개·Lobby에서 EDIT 직행·한 명 R 즉시 reset·전체 맵 고정 view 후보는 대체했다. **전체 설계와 MP5 범위 승인은 미충족**이다. Stage 선택 권한/START·PLAY 확정 UX·영역/Spawn·reset/점수/Item/UI 상세 결정이 남았으며 MP5 실행 없음. UI는 [UI_GUIDE.md](UI_GUIDE.md)의 기존 스타일을 따른다.
+MP5 이름(trim/1~12자/빈 이름 금지/중복 허용·세션용)·양쪽 Ready/Fade Stage Select·Host 선택/Client 동기화·ENTER 입력 기록만 구현했다. 필수 localhost pair/기존 영향 범위 회귀/parse/Scene 검증 PASS. 추가 창 렌더 검사의 Home 복귀 테스트 종료 오류는 남아 있으며 MP5 실제 두 창 GUI/Fade/입력 정상과 종료 메모리 오류 미재현은 사용자 직접 보고로 확인했다. 자동 추가 창 cleanup 오류는 해결 완료가 아니다. MP5.1 Carousel/입력·localhost 회귀 완료, 새 Carousel 조작감/가독성은 직접 확인 대상이다. **MP5 자동 보완 2회 / MP5.1 1회 사용, MP6 미착수**다. 다음 후보는 실제 Co-op Stage 로딩 확인/공동 EDIT 진입이며 영역/Spawn·Graph 유효성/PLAY UX·reset/점수/Item/UI 상세는 별도 승인/작은 Batch가 필요하다. SP 1~16/Save/Physics/Graph/Item은 그대로 보존한다.
