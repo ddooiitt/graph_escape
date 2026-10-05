@@ -1,43 +1,188 @@
 extends "res://scripts/player.gd"
 
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+# Body is 30px wide; at 250px/s, 30px is ~120ms of travel. Corrections up
+# to one body width use a short visual offset; larger errors snap immediately.
+const LARGE_CORRECTION_PX: float = 30.0
+const VISUAL_SETTLE_SECONDS: float = 0.10
+const REMOTE_DELAY_TICKS: float = 6.0 # 100ms / two 20Hz snapshot intervals.
+const MAX_REMOTE_SNAPSHOTS: int = 8
 
 var slot: int = 0
 var authoritative: bool = false
+var predicted: bool = false
 var snapshot_grounded: bool = false
+var correction_offset: Vector2 = Vector2.ZERO
+var correction_rotation: float = 0.0
+var simulation_rotation: float = 0.0
+var last_host_tick: int = 0
+var last_reconcile: Dictionary = {}
+var remote_interp_from_tick: int = 0
+var remote_interp_to_tick: int = 0
+var _pending_snapshot: Dictionary = {}
+var _remote_buffer: Array[Dictionary] = []
+var _render_tick: float = -1.0
+var _label: Label
+var _restored_contact: bool = false
+var _replaying: bool = false
 
 func _ready() -> void:
 	super._ready()
-	remove_from_group("player") # SP Coin/Item/Exit callbacks do not own Co-op bodies.
+	remove_from_group("player")
 	add_to_group("coop_players")
 	visual.color = PALETTE.owner_color(slot)
-	var label: Label = Label.new()
-	label.text = "P%d" % slot
-	label.position = Vector2(-13, -39)
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", PALETTE.TEXT)
-	add_child(label)
-	# Same rectangle and Graph mask; bodies do not obstruct each other in this
-	# baseline. Player-to-Player collision policy remains a later stage decision.
-	gameplay_enabled = authoritative
-	player_shape.set_deferred("disabled", not authoritative)
-	set_deferred("collision_layer", 2 if authoritative else 0)
-	set_deferred("collision_mask", 1 if authoritative else 0)
+	_label = Label.new()
+	_label.text = "P%d" % slot
+	_label.position = Vector2(-13, -39)
+	_label.add_theme_font_size_override("font_size", 18)
+	_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	add_child(_label)
+	gameplay_enabled = authoritative or predicted
+	player_shape.set_deferred("disabled", not gameplay_enabled)
+	set_deferred("collision_layer", 2 if gameplay_enabled else 0)
+	set_deferred("collision_mask", 1 if gameplay_enabled else 0)
 
 func _physics_process(_delta: float) -> void:
-	pass # Only the Co-op Stage on Host calls simulate(), exactly once per tick.
+	pass # Stage owns the fixed physics steps on both peers; no SP lifecycle.
+
+func _movement_grounded() -> bool:
+	return snapshot_grounded if _restored_contact else super._movement_grounded()
+
+func _play_jump_sound() -> void:
+	if not _replaying:
+		super._play_jump_sound()
 
 func simulate(delta: float, axis: float, jump_requested: bool) -> void:
-	if authoritative and gameplay_enabled:
+	if gameplay_enabled:
+		visual.rotation = simulation_rotation
 		_step_movement(delta, axis, jump_requested)
+		simulation_rotation = visual.rotation
+		_restored_contact = false # All subsequent contacts come from real physics.
+		_display_visual()
 
-func apply_snapshot(state: Dictionary) -> void:
-	if authoritative:
+func physical_state(sequence: int) -> Dictionary:
+	return {"slot": slot, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
+		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y]}
+
+func queue_snapshot(state: Dictionary, tick: int) -> void:
+	if authoritative or tick <= last_host_tick:
 		return
+	last_host_tick = tick
+	if predicted:
+		_pending_snapshot = state.duplicate(true)
+		return
+	# Remote P1 body has no Client collision/physics. Host position is applied
+	# immediately; only Polygon/slot label are displayed at a buffered past tick.
 	position = Vector2(state["position"][0], state["position"][1])
 	velocity = Vector2(state["velocity"][0], state["velocity"][1])
 	snapshot_grounded = state["grounded"]
-	visual.rotation = state["rotation"]
+	simulation_rotation = float(state["rotation"])
+	_remote_buffer.append({"tick": tick, "position": position, "rotation": simulation_rotation})
+	if _remote_buffer.size() > MAX_REMOTE_SNAPSHOTS:
+		_remote_buffer.pop_front()
+	if _render_tick < 0:
+		_render_tick = float(tick) - REMOTE_DELAY_TICKS
 
-func physical_state(sequence: int) -> Dictionary:
-	return {"slot": slot, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": visual.rotation, "input_sequence": sequence}
+func reconcile(transport: Node) -> void:
+	if not predicted or _pending_snapshot.is_empty():
+		return
+	var state: Dictionary = _pending_snapshot
+	_pending_snapshot = {}
+	var before: Vector2 = position
+	var displayed: Vector2 = position + correction_offset
+	var displayed_rotation: float = simulation_rotation + correction_rotation
+	var authoritative_position: Vector2 = Vector2(state["position"][0], state["position"][1])
+	var position_error: float = before.distance_to(authoritative_position)
+	transport.acknowledge_inputs(int(state["input_sequence"]))
+	_restore_physics(state)
+	_replaying = true
+	var replay_count: int = 0
+	for input: Dictionary in transport.input_history:
+		# move_and_slide uses the engine physics delta. Run replay here, inside
+		# the same fixed 60Hz callback as prediction, never in an RPC/_process.
+		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]))
+		replay_count += 1
+	_replaying = false
+	var correction: Vector2 = displayed - position
+	var large: bool = correction.length() > LARGE_CORRECTION_PX
+	correction_offset = Vector2.ZERO if large else correction
+	correction_rotation = 0.0 if large else angle_difference(simulation_rotation, displayed_rotation)
+	_display_visual()
+	last_reconcile = {"input_seq": transport.get("_input_sequence"), "host_applied_seq": state["input_sequence"], "host_tick": last_host_tick, "predicted_position": str(before), "authoritative_position": str(authoritative_position), "position_error": position_error, "correction_error": correction.length(), "unacked_count": transport.input_history.size(), "replay_count": replay_count, "correction_mode": "snap" if large else "smooth"}
+	transport.physics_trace("reconciliation", last_reconcile)
+
+func _restore_physics(state: Dictionary) -> void:
+	position = Vector2(state["position"][0], state["position"][1])
+	# CharacterBody2D contact cache is private. Clear the previous location's
+	# contacts with a zero-motion real collision query, then restore Host flags
+	# for the first shared step; that step rebuilds floor/wedge/steep contacts.
+	velocity = Vector2.ZERO
+	move_and_slide()
+	if state["grounded"]:
+		apply_floor_snap()
+	position = Vector2(state["position"][0], state["position"][1])
+	velocity = Vector2(state["velocity"][0], state["velocity"][1])
+	snapshot_grounded = state["grounded"]
+	wedged_support = state["wedged"]
+	steep_sliding = state["steep"]
+	steep_surface_normal = Vector2(state["steep_normal"][0], state["steep_normal"][1])
+	steep_slide_direction = Vector2(state["steep_direction"][0], state["steep_direction"][1])
+	simulation_rotation = float(state["rotation"])
+	_restored_contact = true
+
+func _process(delta: float) -> void:
+	if predicted:
+		var weight: float = exp(-delta * 4.0 / VISUAL_SETTLE_SECONDS)
+		correction_offset *= weight
+		correction_rotation *= weight
+		_display_visual()
+	elif not authoritative and not _remote_buffer.is_empty():
+		_interpolate_remote(delta)
+
+func _interpolate_remote(delta: float) -> void:
+	var newest: float = float(_remote_buffer.back()["tick"])
+	_render_tick = minf(_render_tick + delta * float(Engine.physics_ticks_per_second), newest)
+	# Catch up to the intended delay after a stall, never move the clock backward
+	# when jitter delivers closely spaced packets. No remote extrapolation.
+	_render_tick = maxf(_render_tick, newest - REMOTE_DELAY_TICKS)
+	while _remote_buffer.size() > 2 and float(_remote_buffer[1]["tick"]) <= _render_tick:
+		_remote_buffer.pop_front()
+	var first: Dictionary = _remote_buffer[0]
+	var target: Dictionary = first
+	for sample: Dictionary in _remote_buffer:
+		if float(sample["tick"]) >= _render_tick:
+			target = sample
+			break
+		first = sample
+		target = sample
+	var span: float = float(target["tick"]) - float(first["tick"])
+	var weight: float = clampf((_render_tick - float(first["tick"])) / span, 0.0, 1.0) if span > 0 else 0.0
+	var rendered_position: Vector2 = (first["position"] as Vector2).lerp(target["position"], weight)
+	correction_offset = rendered_position - position
+	var rendered_rotation: float = lerp_angle(float(first["rotation"]), float(target["rotation"]), weight)
+	correction_rotation = angle_difference(simulation_rotation, rendered_rotation)
+	remote_interp_from_tick = int(first["tick"])
+	remote_interp_to_tick = int(target["tick"])
+	_display_visual()
+
+func _display_visual() -> void:
+	visual.position = correction_offset
+	visual.rotation = simulation_rotation + correction_rotation
+	_label.position = Vector2(-13, -39) + correction_offset
+
+func reset_prediction() -> void:
+	_pending_snapshot.clear()
+	_remote_buffer.clear()
+	_render_tick = -1.0
+	last_host_tick = 0
+	last_reconcile.clear()
+	remote_interp_from_tick = 0
+	remote_interp_to_tick = 0
+	correction_offset = Vector2.ZERO
+	correction_rotation = 0.0
+	simulation_rotation = 0.0
+	snapshot_grounded = false
+	_restored_contact = false
+	_replaying = false
+	_reset_movement_state()
+	_display_visual()

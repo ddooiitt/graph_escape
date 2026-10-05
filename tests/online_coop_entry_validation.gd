@@ -98,6 +98,9 @@ func _client() -> void:
 	await _probe()
 	_check(transport.phase == "lobby" and transport.lobby[1] and not transport.lobby[_id()], "One Ready cannot enter Stage Select")
 	_check(transport.select_stage(2) == ERR_UNAUTHORIZED, "Client cannot choose")
+	# A previous run result must not complete this new third-peer check early.
+	if FileAccess.file_exists("res://.godot/mp5/third.json"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("res://.godot/mp5/third.json"))
 	var child: int = OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", ProjectSettings.globalize_path("res://.godot/mp5/third.log"), "--script", "res://tests/online_coop_entry_validation.gd", "--", "--third"])
 	_check(child > 0, "Third process launched")
 	await _wait(func() -> bool: return FileAccess.file_exists("res://.godot/mp5/third.json"), "Third rejected", 10000)

@@ -99,7 +99,7 @@ func _physics_process(delta: float) -> void:
 # Shared physical step only. SP retains its R/death/input lifecycle above;
 # Co-op supplies Host-validated intents without running that lifecycle.
 func _step_movement(delta: float, direction: float, jump_requested: bool) -> void:
-	if not is_on_floor():
+	if not _movement_grounded():
 		velocity += gravity_direction * gravity_strength * delta
 
 	_apply_horizontal_movement(
@@ -110,22 +110,32 @@ func _step_movement(delta: float, direction: float, jump_requested: bool) -> voi
 	# 점프
 	if (
 		jump_requested
-		and (is_on_floor() or wedged_support)
+		and (_movement_grounded() or wedged_support)
 	):
-		if wedged_support and not is_on_floor():
+		if wedged_support and not _movement_grounded():
 			# A blocked body can retain accumulated fall/slide velocity despite no motion.
 			# Rescue must launch at the existing jump speed, not merely subtract from it.
 			velocity = up_direction * JUMP_SPEED
 		else:
 			velocity += up_direction * JUMP_SPEED
 		wedged_support = false
-		get_node("/root/GameAudio").play_sound(&"jump")
+		_play_jump_sound()
 
 	move_and_slide()
 	wedged_support = _has_wedged_support()
 
 	detect_steep_surface()
 	update_visual_rotation(delta)
+
+
+# Co-op may restore the Host contact flag for the first replay step. SP always
+# reads the actual CharacterBody2D contact; subsequent replay contacts do too.
+func _movement_grounded() -> bool:
+	return is_on_floor()
+
+
+func _play_jump_sound() -> void:
+	get_node("/root/GameAudio").play_sound(&"jump")
 
 
 # ==========================================

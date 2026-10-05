@@ -393,6 +393,7 @@ func _spawn_players() -> void:
 		player.name = "P%d" % slot
 		player.set("slot", slot)
 		player.set("authoritative", transport.role == "host")
+		player.set("predicted", transport.role == "client" and slot == 2)
 		player.position = spawn_positions[slot]
 		world.add_child(player)
 		players[slot] = player
@@ -403,6 +404,7 @@ func _spawn_players() -> void:
 
 func _clear_players() -> void:
 	for player: CharacterBody2D in players.values():
+		player.call("reset_prediction")
 		player.set_physics_process(false)
 		player.collision_layer = 0
 		player.collision_mask = 0
@@ -417,7 +419,7 @@ func _apply_players() -> void:
 		return
 	if transport.role == "client" and transport.phase == "play":
 		for slot: int in players:
-			players[slot].call("apply_snapshot", transport.player_states[slot])
+			players[slot].call("queue_snapshot", transport.player_states[slot], transport.player_tick)
 
 
 func _physics_process(delta: float) -> void:
@@ -426,7 +428,11 @@ func _physics_process(delta: float) -> void:
 	var axis: float = Input.get_axis("move_left", "move_right")
 	var jump: bool = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_up")
 	if transport.role == "client":
-		transport.submit_player_input(axis, jump)
+		players[2].call("reconcile", transport)
+		if transport.get("_input_sequence") % 30 == 0:
+			transport.physics_trace("remote_interpolation", {"remote_interp_from_tick": players[1].get("remote_interp_from_tick"), "remote_interp_to_tick": players[1].get("remote_interp_to_tick")})
+		if transport.submit_player_input(axis, jump) == OK:
+			players[2].call("simulate", delta, axis, jump)
 		return
 	var intent: Dictionary = transport.take_client_input()
 	players[1].call("simulate", delta, axis, jump)

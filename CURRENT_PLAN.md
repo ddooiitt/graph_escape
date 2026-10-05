@@ -1,6 +1,6 @@
-# Current Plan — Multiplayer Cycle / MP8B1.5 Presentation 정리 완료·MP8B2 미착수
+# Current Plan — Multiplayer Cycle / MP8B2 완료·직접 검증 잔여
 
-기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 최신 사용자 요청의 MP7 수정과 실제 GUI 키 이벤트/신호 기반 localhost 검증을 완료했다. DRAFT·CONFIRMED·READY 분리와 Stage 1 고정 World 범위가 현재 기준이다. 사용자 확정 MP8A Host 공동 PLAY/barrier·표시/Camera·실제 Graph Collision 전환도 구현/localhost 검증 완료했다. 사용자 지정 MP8B1 Player Spawn/Host-authoritative Physics baseline은 구현·localhost(기본 UDP 7777/격리 테스트 17777) 검증 완료다. 초기 기본 포트 점유는 사용자 게임 창 종료 보고 뒤 원본 코드 pair로 재검증/PASS했다. MP8B1.5 EDIT/PLAY 표시·Ivory/ownership 색 정리와 두 해상도/localhost 회귀도 완료했다. MP8B2 prediction/reconciliation/interpolation은 미착수다. 상세는 STATUS 최신 기록을 따른다.
+기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 최신 사용자 요청의 MP7 수정과 실제 GUI 키 이벤트/신호 기반 localhost 검증을 완료했다. DRAFT·CONFIRMED·READY 분리와 Stage 1 고정 World 범위가 현재 기준이다. 사용자 확정 MP8A Host 공동 PLAY/barrier·표시/Camera·실제 Graph Collision 전환도 구현/localhost 검증 완료했다. 사용자 지정 MP8B1 Player Spawn/Host-authoritative Physics baseline은 구현·localhost(기본 UDP 7777/격리 테스트 17777) 검증 완료다. 초기 기본 포트 점유는 사용자 게임 창 종료 보고 뒤 원본 코드 pair로 재검증/PASS했다. MP8B1.5 EDIT/PLAY 표시·Ivory/ownership 색 정리와 두 해상도/localhost 회귀도 완료했다. 최신 사용자 승인 MP8B2 prediction/reconciliation/interpolation은 구현·localhost/SIMULATED LATENCY RTT80/100ms·jitter/순서 역전 자동 검증을 완료했다. 과거 Batch 절은 baseline 이력이며 현재 남은 범위는 마지막 절, 상세 근거는 STATUS 최신 기록을 따른다.
 
 ## MP3 확인 사실과 적용 범위
 
@@ -47,9 +47,9 @@
 | Death·R 후 정리 | 공동 Respawn/PLAY 유지 후보와 개인 Respawn 비교 필요. 양쪽 R 확정 후 수식 복원·Coin/Item/중력 등 reset 범위, R 상태 초기화/Death·Clear·이탈·동시 사건의 우선순위는 미확정. Single Player의 기존 reset 의미는 그대로 보존 |
 | Item·Pause | 개인 소유·자기 Graph 미분/적분·중력 사용자 본인·공동 선택 정지/공동 Pause는 기존 미승인 후보. 교차 설계에서 Graph 변형이 상대에게 미치는 영향과 선택 중 R 처리 검토 필요. R 요청 하나로 Pause/Item 취소를 확정하지 않음 |
 | 점수·Save | 팀 점수/기존 70:30 식은 후보. 첫 Stage Graph 수가 팀 2개로 고정되므로 Graph 효율을 그대로 쓰면 차별성이 줄어듦. Coin 중심/기존 식 유지/점수 후속 도입 비교 필요. SP 저장 분리 후보 유지, 영구 Co-op 저장은 미확정 |
-| UI·동기화 | MP5 이름 정책·MP8A 영역 view/좌표 배경 처리·공동 PLAY barrier 구현 완료. R 아이콘 배치/스타일, Host 물리+Client 예측/보정/상대 보간·지연 검증은 미승인 상세. 기존 Dark Navy/Mint는 재사용하며 새 세부 색을 결정하지 않음 |
+| UI·동기화 | MP5 이름 정책·MP8A 영역 view/좌표 배경 처리·공동 PLAY barrier 구현 완료. R 아이콘 배치/스타일, Host 물리+Client 예측/보정/상대 보간은 MP8B2로 승인·구현했고 실제 원격 Gameplay/체감 검증은 남는다. 기존 Dark Navy/Mint는 재사용하며 새 세부 색을 결정하지 않음 |
 
-## Host authority와 약 80~100ms 지연 대응 (설계 후보)
+## Host authority와 약 80~100ms 지연 대응 (초기 설계·현재 MP8B2는 STATUS 참조)
 
 | Host가 확정할 상태 | 각 PC가 즉시 처리할 수 있는 상태 |
 | --- | --- |
@@ -143,18 +143,14 @@
 - 원본 UDP7777/127.0.0.1 두 비-headless 프로세스: 양쪽 EDIT/PLAY·두 해상도 총8 PNG 렌더/rect·동일 World/owner color·Spawn 불변 PASS. 실제 InputMap 이벤트로 두 Player의 x14 경계 통과/Graph 지지 확인. MP8B1 착지/이동/점프/중력/끝 낙하·authority/stale 입력/snapshot·이탈/새 session, MP8A/MP7 native+signal/MP6/Carousel/Lobby·3번째/Transport/Ping, SP Home/Editor/Parser/Domain/Player/경사·Graph 영향 범위 회귀 PASS. 색 취향과 실제 사용자 키보드 체감은 자동 PASS 범위 밖이다.
 - 자동 표시 보완1/2회: Preview 이중 alpha와 가장자리 좌표 숫자 배치/크기. 최종 parse/7 Scene 로딩·git diff/check·변경 전 파일 hash/물리 함수 대조 PASS. 기존 자동 추가 창 cleanup 오류 이번 pair 미재현/해결 선언 없음; 환경 certificate/editor settings·SP 종료 잔여 경고 유지. LAN/인터넷·80~100ms/손실/장시간은 이번 미실행. MP8B2·다른 Gameplay 없음.
 
-## 다음 Batch 후보 — MP8B2 (미착수)
+## MP8B2 완료 기준 / 현재 남은 검증
 
-| 범위 | 착수 전 필요한 결정 / 검증 |
-| --- | --- |
-| Client prediction / reconciliation / 상대 interpolation | Host authority/slot/session/tick/현재 물리 step 보존. Client 자기 입력 sequence별 history → 같은 실제 Physics로 임시 예측 → Host가 적용한 input ACK/transform으로 보정·미확정 입력 재적용을 작은 범위로 결정. 상대는 Host snapshot buffer를 통한 시각 보간만 사용하고 실제 물리/접촉 판정을 화면 보간으로 대체하지 않음. 전송 방식/주기·80~100ms/손실 검사도 별도 범위 확정 후 구현 |
-| 이후 별도 Batch | Coin/Exit/Death/R/Item/점수·reset/Pause·실제 맵·지연/LAN/인터넷/SP 회귀. Stage 2 X Range/Formula Composer는 기존 후속 방향이며 이번에 구현 없음 |
+사용자 요청 MP8B2 구현·자동 검증 사실은 [STATUS.md](STATUS.md), AI 작업 기록은 [AI_WORKLOG.md](AI_WORKLOG.md)를 따른다. P2 input당 sequence/fixed-step/axis/jump history(최대120), Host 실제 소비 ACK → 상태 복원/미확인 입력 replay, 30px 기준/100ms visual correction, P1 6tick/100ms buffer(최대8) 보간을 적용했다. input reliable channel1 / snapshot unreliable_ordered channel2, 기존 control reliable channel0과250ms expiry를 유지한다. 새 ACK RPC/Manager/Stage/Scene Tree 변경 없음.
 
-## 현재 남은 검증 / 후속 결정
+1. 실제 두 PC LAN/인터넷 Gameplay: 이동·즉시 점프·상대 Graph 착지/끝 낙하·45도/급경사·중앙 통과, 반복 correction/P1 시각 보간 체감과 장시간 packet loss/backlog·250ms expiry·120-step 제한을 확인한다. SIMULATED LATENCY 자동 PASS를 인터넷 PASS로 표현하지 않는다.
+2. MP8B1.5 Ivory/ownership 색·Preview/좌표·두 해상도의 직접 가독성과 MP8B2 입력 체감은 사용자 확인 대상이다. EDIT 리디자인은 후속 Polish에 둔다.
+3. disconnect/Lobby/Host 종료·새 session/load/spawn 정리는 자동 검사 PASS이며 실제 원격 이탈·재입장도 확인한다. 기존 자동 추가 창 cleanup 오류와 환경/일부 SP 종료 경고는 해결 선언하지 않는다.
+4. 이후 Coin/Exit/Death/R/Item/Pause/점수/Save/실제 Co-op 맵 규칙과 Batch를 별도 지정한다. Stage2 수동 Domain·Formula Composer·숫자키 Item은 문서 방향만 유지한다. 요청 전 구현하지 않는다.
+5. 이전 SP 전체 Regression/Stage1~16 직접 플레이·Audio 청취·Polish/Build 잔여는 [PLAN.md](PLAN.md)에 보존한다.
 
-1. MP5 실제 GUI는 사용자 확인 완료. 기존 자동 추가 창 Scene 교체/cleanup 오류는 미해결 제한으로 유지하며 별도 요청 전 수정하지 않는다. MP5.1 Carousel 조작감/가독성은 사용자 직접 확인 대상이다.
-2. MP7의 실제 사용자 두 창 입력/Confirm·READY Focus/가독성과 최신 Graph 동기화의 LAN/인터넷·지연 검증. 자동 localhost PASS를 원격/사람의 UI 확인으로 확대하지 않는다. MP6 Fade/ESC/재입장은 보존한다.
-3. MP8B1 baseline과 MP8B1.5 presentation의 기본 UDP7777 localhost 회귀 PASS. 최신 두 해상도에서 Ivory/ownership 색·Preview 대비/좌표·전체 창 PLAY와 직접 조작감 확인은 남는다. MP8B2 예측/보정/보간은 별도 요청 대기이며 기존 승인 규칙은 재승인 대상이 아니다.
-4. 이후 Batch에 남길 Death/Exit/Coin/Item·점수/reset·R 사건 경계와 카메라/UI 상세를 구분하고 구현 순서를 승인.
-
-**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP7 EDIT Graph 범위는 구현/localhost 검증 완료다. 후속 UX 방향은 문서에만 기록한다. MP8B1과 MP8B1.5는 구현/기본 포트 localhost·두 해상도 검증 완료, 직접 확인 잔여를 구분한다. MP8B2는 별도 요청 전 구현하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.
+**MP8B2 이후 기능·다음 Batch 자동 진행 및 commit/push 없음.** 이미 승인된 규칙은 재승인을 요구하지 않는다.

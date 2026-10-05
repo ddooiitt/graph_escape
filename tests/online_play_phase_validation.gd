@@ -119,6 +119,7 @@ func _host() -> void:
 	_mark("invalidate-retry")
 	_click_play()
 	await _wait(func() -> bool: return transport.phase == "play_preparing" and transport.get("_barrier").get(1, false), "Held graph invalidation attempt")
+	await _wait(func() -> bool: return _marked("client-saw-held-retry"), "Client observes held retry before fixture invalidates revision")
 	_state(1)["revision"] = int(_state(1)["revision"]) + 1
 	await _wait(func() -> bool: return transport.phase == "edit", "Revision change while preparing cancels PLAY")
 	_mark("revision-cancelled")
@@ -177,6 +178,7 @@ func _client() -> void:
 	_mark("client-saw-failure")
 	await _wait(func() -> bool: return _marked("invalidate-retry") and transport.phase == "play_preparing", "Held second preparation")
 	var old_token: int = transport.transition_id
+	_mark("client-saw-held-retry")
 	await _wait(func() -> bool: return _marked("revision-cancelled") and transport.phase == "edit" and _state(1).get("revision", 0) == 2, "Changed revision cancels both presentations")
 	_check((_stage().get("editor_panel") as Control).visible and (_stage().get("camera") as Camera2D).position == Vector2(470, 360), "EDIT cross-area camera restored for P2")
 	_mark("client-ready-final")

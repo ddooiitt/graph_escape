@@ -43,7 +43,7 @@ func _ticks(count: int) -> void:
 		await process_frame
 
 func _grounded(slot: int) -> bool:
-	return _body(slot).is_on_floor() if transport.role == "host" else bool(_body(slot).get("snapshot_grounded"))
+	return _body(slot).is_on_floor() if transport.role == "host" else (_body(slot).is_on_floor() if slot == 2 else bool(_body(slot).get("snapshot_grounded")))
 
 func _flat_edit() -> void:
 	await _enter_clean()
@@ -68,7 +68,7 @@ func _play_checks() -> void:
 		var body: CharacterBody2D = _body(slot)
 		_check(body.get("slot") == slot and body.get("authoritative") == (transport.role == "host"), "Only Host simulates both slot bodies")
 		_check(body.get("start_global_position") == Vector2(470 if slot == 1 else 1170, 355), "Spawn 105px above opposite owner's flat y2 terrain")
-		_check(body.collision_mask == (1 if transport.role == "host" else 0), "Real Graph mask on authoritative bodies; replicas nonphysical")
+		_check(body.collision_mask == (1 if transport.role == "host" or slot == 2 else 0), "Real Graph mask on Host bodies and local P2 prediction; remote P1 nonphysical")
 		_check((_stage().get("confirmed_graphs")[slot] as GraphPlatform).collision_active, "Both Graph collision ON")
 	_check(not (_stage().get("confirm_button") as Button).is_visible_in_tree() and not (_stage().get("ready_button") as Button).is_visible_in_tree() and not _play_button().is_visible_in_tree(), "PLAY hides all three editor actions")
 	_check((_stage().get("camera") as Camera2D).position == Vector2(470 if transport.local_slot() == 1 else 1170, 360), "Area camera unchanged")
@@ -90,9 +90,9 @@ func _edit_collision_off() -> void:
 	await process_frame
 
 func _snapshot_checks() -> void:
-	for slot: int in [1, 2]:
-		var state: Dictionary = transport.player_states[slot]
-		_check(_body(slot).position == Vector2(state["position"][0], state["position"][1]) and _body(slot).velocity == Vector2(state["velocity"][0], state["velocity"][1]), "Client body exactly displays Host snapshot, without prediction/interpolation")
+	var state: Dictionary = transport.player_states[1]
+	_check(_body(1).position == Vector2(state["position"][0], state["position"][1]), "Remote P1 body displays latest Host state; visual separately interpolates")
+	_check(_body(2).get("predicted") and transport.last_ack <= transport.get("_input_sequence") and transport.input_history.size() <= transport.MAX_INPUT_HISTORY, "Local P2 prediction retains bounded unacked history")
 
 func _bytes(data: Dictionary) -> PackedByteArray:
 	var packet: PackedByteArray = PackedByteArray()
@@ -149,6 +149,7 @@ func _host() -> void:
 	_mark("physics-host-moved")
 	await _wait(func() -> bool: return _marked("physics-client-moved"), "Client movement/jump complete")
 	_check(absf(_body(1).position.x - start) < 20 and transport.last_input_sequence > 0, "Client inputs never move P1; Host accepts P2 intents")
+	await _wait(func() -> bool: return _grounded(2) and _body(2).velocity.is_zero_approx(), "Host P2 settled before forged-state comparison")
 	var before_bad: Vector2 = _body(2).position
 	var before_sequence: int = transport.last_input_sequence
 	_mark("physics-bad-now")
