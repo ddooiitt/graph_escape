@@ -1,6 +1,6 @@
-# Current Plan — Multiplayer Cycle / MP8A 완료·MP8B 범위 결정 대기
+# Current Plan — Multiplayer Cycle / MP8B1.5 Presentation 정리 완료·MP8B2 미착수
 
-기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 최신 사용자 요청의 MP7 수정과 실제 GUI 키 이벤트/신호 기반 localhost 검증을 완료했다. DRAFT·CONFIRMED·READY 분리와 Stage 1 고정 World 범위가 현재 기준이다. 사용자 확정 MP8A Host 공동 PLAY/barrier·표시/Camera·실제 Graph Collision 전환도 구현/localhost 검증 완료했다. MP8B Player Spawn/Physics/동기화는 미착수이며 별도 요청 전 진행하지 않는다. 상세는 STATUS 최신 기록을 따른다.
+기준: **2026-10-05**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. MP3 기반 검증 완료. MP4는 일부 규칙 확정/나머지 결정 대기다. 사용자 지정 **MP5 이름/Lobby 전환/Stage Select 기반 구현 및 필수 localhost 검증 완료**, MP5 실제 두 창 GUI 정상은 사용자 직접 확인으로 기록했다. MP5.1 Carousel/입력 정리와 localhost 검증 완료. 기존 자동 추가 창 cleanup 오류는 별도 제한으로 유지한다. MP6 Co-op 테스트 Stage 로드/공동 EDIT 기반과 localhost 검증 완료. 최신 사용자 요청의 MP7 수정과 실제 GUI 키 이벤트/신호 기반 localhost 검증을 완료했다. DRAFT·CONFIRMED·READY 분리와 Stage 1 고정 World 범위가 현재 기준이다. 사용자 확정 MP8A Host 공동 PLAY/barrier·표시/Camera·실제 Graph Collision 전환도 구현/localhost 검증 완료했다. 사용자 지정 MP8B1 Player Spawn/Host-authoritative Physics baseline은 구현·localhost(기본 UDP 7777/격리 테스트 17777) 검증 완료다. 초기 기본 포트 점유는 사용자 게임 창 종료 보고 뒤 원본 코드 pair로 재검증/PASS했다. MP8B1.5 EDIT/PLAY 표시·Ivory/ownership 색 정리와 두 해상도/localhost 회귀도 완료했다. MP8B2 prediction/reconciliation/interpolation은 미착수다. 상세는 STATUS 최신 기록을 따른다.
 
 ## MP3 확인 사실과 적용 범위
 
@@ -22,8 +22,8 @@
 | Co-op Stage Select | 초기 버전은 좌우 스크롤의 큼직한 Stage 선택 UI. STAGE 1 / STAGE 2 같은 텍스트 중심, 맵 Preview 이미지 없음. Preview·난이도·기믹 표시는 후속 개선. MP5에서 Host만 좌우 선택 변경, Client는 확정 선택 표시. MP6 STAGE 1은 별도 최소 테스트 Scene/공동 EDIT UI 진입만 구현. STAGE 2는 미구현 placeholder/ENTER 잠금. MP8A Host PLAY/barrier는 아래 확정 정책이며 실제 맵 콘텐츠/개수·Player/HUD UX는 후속 미확정 |
 | 첫 Stage Graph 수 | **Player당 정확히 1개**, 두 Player의 Graph가 모두 유효하게 확정되기 전 PLAY 불가. 한 명만 완료하면 상대 완료를 기다린다. 이 대기는 EDIT의 대기이며 아래 PLAY 중 R 요청과 구분 |
 | 교차 설계 | P1은 P2가 플레이할 영역의 Graph 1개, P2는 P1이 플레이할 영역의 Graph 1개를 만든다. EDIT에서는 상대 플레이 영역을 보며 길을 설계한다. 임의 영역 자유 생성 후보를 이 기본안으로 대체 |
-| EDIT UI | 첫 구현은 기존 Graph Editor UI 최대한 재사용. 실제 두 사람 사용 후 Co-op 전용 UI 개선. EDIT에서 Grid/축/눈금/좌표 정보 활용, PLAY에서는 좌표 배경을 숨기고 확정 Graph를 실제 지형으로 남기는 방향. 구체 배치·애니메이션·색상 미확정 |
-| PLAY 화면 | MP8A Stage 1은 P1 x0~14/P2 x14~28의 자기 영역 view, Editor/Grid/좌표/Preview 숨김으로 확정/구현. 물리 경계·추적/줌·상대 위치 확인 상세는 미확정. PDF의 시각 배치를 그대로 구현 명세로 삼지 않음 |
+| EDIT UI | 첫 구현은 기존 Graph Editor UI 최대한 재사용. 실제 두 사람 사용 후 Co-op 전용 UI 개선. EDIT에서 Grid/축/눈금/좌표 정보 활용, PLAY에서는 좌표 배경을 숨기고 확정 Graph를 실제 지형으로 남기는 방향. Editor 재설계·애니메이션은 미확정, MP8B1.5의 World/ownership 색·PLAY 전체 창 표시는 아래 확정 정책 |
+| PLAY 화면 | MP8A Stage 1은 P1 x0~14/P2 x14~28의 자기 영역 view, Editor/Grid/좌표/Preview 숨김으로 확정/구현. MP8B1.5는 자기 영역 중심/전체 창 Viewport와 균일 fit zoom만 사용한다. 추적/줌 UX·상대 위치 HUD·실제 Stage 경계 정책은 미확정. PDF의 시각 배치를 그대로 구현 명세로 삼지 않음 |
 | PLAY 중 R | 자기 EDIT 복귀 요청 Toggle. R을 다시 누르면 자기 요청 취소. 한 명만 요청한 동안 **둘 다 이동/점프/Coin 수집 등 Gameplay 정상 지속**, 정지/reset/EDIT 전환 없음. 양쪽 요청이 모두 켜진 순간에만 Host가 공동 EDIT 전환 확정 |
 | R 표시 | 각 화면 구석의 작은 P1/P2 아이콘과 각 slot의 R 요청 상태. 예: `[P1 icon] : R`, `[P2 icon] :`. 좌측 상단은 우선 후보이며 위치·세부 스타일 미확정. 표시 이름과 slot 표시는 구분 |
 | 보존 범위 | 기존 Single Player Stage 1~16·Save·Physics·Graph Collision·Item 시스템 변경 없음. 위 R 정책은 별도 Online Co-op 설계이며 Single Player R 규칙을 바꾸지 않음. 실제 CharacterBody2D/45도 경사 및 Graph 물리 지형 원칙 유지 |
@@ -41,7 +41,7 @@
 | 항목 | 남은 후보 / 판단할 내용 |
 | --- | --- |
 | Stage 구성 | 별도 Co-op 맵부터 개발하는 기존 후보 유지. Stage Select 선택 권한은 MP5 Host 전용으로 확정. MP6 테스트 Stage 1 로드·실패 시 Stage Select 복귀, MP8A Host PLAY/barrier 구현. 첫 Stage 이후 개수·실제 콘텐츠 목록/잠금/해금은 미확정. MP5 Client 퇴장 시 Host는 Lobby 복귀/Ready 해제·Stage 선택 초기화, 재입장은 Not Ready부터 다시 시작. STAGE 1/2 표기는 2개 맵 제작 승인 아님 |
-| Spawn·영역·물리 | 각 Player Spawn 위치/물리 영역 경계·상대 영역 이동 가능 여부·Player 상호 Collision 후보 재검토. Stage 1 EDIT의 고정 Graph X 범위는 아래 MP7 확정 정책이며 PLAY 물리 벽/Spawn 명세를 대신하지 않는다. PDF의 점선은 물리 벽 명세가 아님 |
+| Spawn·영역·물리 | MP8B1 테스트 Spawn/상호 비충돌 baseline은 아래 구현 정책. 실제 Stage Spawn 위치/물리 영역 경계·상대 영역 이동 가능 여부·Player 상호 Collision 후보는 후속 결정. Stage 1 EDIT의 고정 Graph X 범위는 아래 MP7 확정 정책이며 PLAY 물리 벽/Spawn 명세를 대신하지 않는다. PDF의 점선은 물리 벽 명세가 아님 |
 | Graph 권한·완료 | MP7 완료: P1/P2 slot별 Graph 1개·자기 수식만 편집/Confirm, Stage 1 Domain 자동 고정. DRAFT/CONFIRMED/READY 분리, 새 변경본 Confirm 성공 시에만 해당 READY OFF, 두 confirmed/READY 시 PLAY_CAPABLE만 확정. 삭제 기능은 없음. 세부 정책/증거는 아래 MP7 절. MP8A Host PLAY/barrier는 구현 완료, 물리 맵 영역은 별도 결정 |
 | Coin·Exit·Clear | 공유 Coin/Host 중복 수집 방지 후보 유지. 두 사람의 Exit 도달 요구, 같은 Exit/각 영역 Exit, 도달 이력/동시 점유·부분 Coin Clear는 영역 구조에 맞게 승인 필요 |
 | Death·R 후 정리 | 공동 Respawn/PLAY 유지 후보와 개인 Respawn 비교 필요. 양쪽 R 확정 후 수식 복원·Coin/Item/중력 등 reset 범위, R 상태 초기화/Death·Clear·이탈·동시 사건의 우선순위는 미확정. Single Player의 기존 reset 의미는 그대로 보존 |
@@ -111,30 +111,50 @@
 - 직접 수식 입력을 유지하고 버튼식 Formula Composer를 후속 추가할 예정. 방향키로 버튼 이동/Enter 삽입 방향만 기록하며 기존 Composer 버튼 UI를 재설계하지 않는다.
 - Item은 숫자키 slot 방식, Co-op Stage 3부터 도입하는 방향. Item 구현/맵 개수 확정은 이번 범위 밖이다.
 
-## MP8A — 공동 PLAY phase / 전환 barrier (localhost PASS)
+## MP8A — 당시 공동 PLAY phase / 전환 barrier (localhost PASS)
 
 - Host PLAY 버튼 조건: EDIT + 정상 연결된 2 peer + P1/P2 confirmed/valid + 양쪽 Graph READY. 조건을 누르는 순간 다시 검증한다. 둘 다 READY여도 자동 PLAY하지 않는다. Client는 `HOST PLAY` 비활성 상태만 표시하며 시작 권한이 없다.
 - `request_play()`가 session/load·두 confirmed Graph 내용/revision·Graph snapshot 번호를 고정하고 새 transition ID로 `play_preparing`을 확정한다. 기존 Transport의 phase snapshot revision/ACK Dictionary를 재사용하며 새 Manager/Autoload 없음.
 - 양쪽 local presentation 준비 → session/load/transition + frozen Graph snapshot/revisions의 전용 `play_ready` ACK → Host 두 ACK 확인/상태 재검증 → 최종 `play` 확정. legacy Fade ACK로 이 barrier를 우회하지 못한다. JSON revision 배열은 숫자를 검증해 비교한다. 중복 PLAY 상태 snapshot은 현재 phase를 유지한다.
 - 준비 중 수식 입력/Confirm/READY/PLAY 버튼 잠금, network Graph 요청 거부. 준비 중에도 Graph Collision OFF. 최종 PLAY 수신 후 양쪽 기존 GraphPlatform `StaticBody2D/CollisionShape2D/SegmentShape2D` Collision ON. Player가 없으므로 실제 이동/접촉/경사는 이번에 검증하지 않는다.
-- 준비/PLAY presentation: 기존 Editor/수식/Domain/X RANGE·로컬 Preview·Grid/축/눈금/숫자와 Graph 수식/Domain label/reference 숨김, confirmed Graph만 유지. 기존 header/phase/종료/Ping/Lobby만 재사용하고 새 PLAY HUD 없음. **EDIT→PLAY Fade/Camera 추적/줌 애니메이션 없음**.
+- 준비/PLAY presentation: 기존 Editor/수식/Domain/X RANGE·로컬 Preview·Grid/축/눈금/숫자와 Graph 수식/Domain label/reference 숨김, confirmed Graph만 유지. 당시 header/phase/종료/Ping/Lobby만 재사용했고 새 PLAY HUD 없음(현재 header 표시 정책은 MP8B1.5 참조). **EDIT→PLAY Fade/Camera 추적/줌 애니메이션 없음**.
 - EDIT Camera는 교차 영역(MP7 그대로), 준비/PLAY Camera는 자기 영역: P1 x0~14(centre 470,360), P2 x14~28(centre 1170,360). Graph 소유/Domain/공통 World origin=(120,560)/unit50/transform은 그대로. 두 PC 모두 두 confirmed Graph를 갖고 자기 영역 밖 Graph도 같은 World에 존재한다.
 - 준비 실패/10초 ACK timeout·고정 상태와 revision 불일치는 transition 취소 후 EDIT/Camera/Grid/Editor/Collision OFF 복원, 이전 ACK 무효화. session 자체 불일치는 연결 종료. 전환/PLAY 중 Peer 이탈은 기존 Lobby/session 정리로 Graph/READY/PLAY context/ACK 제거. 재접속 Gameplay 이어하기 없음. R/Death/Exit/Coin/Item/Pause/Player 없음.
 - 최종 127.0.0.1 별도 두 비-headless 프로세스 GUI key/mouse 검사 **양쪽 exit0/PASS**: Host 조건/button/Client 권한·한 ACK 대기·두 ACK PLAY, 준비 실패/의도적 revision 변경 취소, stale session/transition/snapshot/legacy ACK 거부·Confirm/READY 잠금·presentation/Camera·두 실제 Segment Collision·전환/PLAY 이탈·새 session 초기화/Ping. 준비 실패/revision 변경은 test fixture 주입이며 실제 환경 실패로 확대하지 않는다. 네트워크 전달의 같은 프레임 완전 동시성을 보증하지 않지만 두 준비 ACK 전에 PLAY를 확정하지 않으며 Player/Gameplay 입력은 없다.
 - MP7 native/signal pair·MP6 load barrier·MP5.1 Carousel·MP5 Lobby/2인 제한·MP1 Transport·SP Home/Editor/Parser/Domain/basic Gameplay/fix/current_fix6·parse/3 Scene·git diff/check 및 문서 경로/보존 파일 검사 PASS. 자동 보완 **2/2회**: ACK JSON 숫자 배열 비교, 검사 이름 13자→허용 이름/PLAY 제목 표시 수정. 기존 cleanup 오류 최종 pair 미재현/미해결 제한 유지. LAN/인터넷·지연/손실/장시간과 사용자 물리 키보드/실제 화면 체감은 미확인. 상세는 STATUS.
 
-## 다음 Batch 후보 — MP8B (미착수)
+## MP8B1 — Player Spawn / Host-authoritative Physics baseline
+
+- 사용자 확정 범위 구현·localhost 두 비-headless 프로세스 GUI/Gameplay 키 이벤트 검증 PASS. **production UDP 7777 유지**. 기존 에디터 실행 Host(PID 41112)가 7777을 점유해 최초 Host 생성/Join 실패. 기존 창을 종료하지 않고 프로세스 안에서만 PORT=17777인 테스트 fixture로 검증했다. 이후 사용자 게임 창 종료 보고 뒤 fixture 없는 원본 코드/기본 UDP 7777도 양쪽 exit0/PASS. 초기 실패와 최종 성공 환경을 구분한다.
+- PLAY는 MP8A 두 준비 ACK/최종 Host phase 뒤에만 두 slot Player 생성. EDIT/preparing에는 없음. P1/P2는 같은 World의 두 body, 각 화면 Camera는 자기 영역 그대로. 상대 body가 Camera 밖이어도 World 위치/상태는 양쪽 동일하며 minimap/추적 HUD 없음.
+- `coop_player.tscn`은 기존 player Scene을 상속, wrapper는 기존 player.gd의 공통 물리 step/상수/45도 경사·실제 CharacterBody2D를 재사용한다. SP의 R/death/Input lifecycle은 유지, Co-op은 그 lifecycle을 실행하지 않는다. Host body layer2/mask1, Client replica layer/mask0/물리 비활성. Player 상호 충돌·영역 벽 없음(임시 baseline, 실제 Stage 경계 규칙 미확정).
+- P1 Spawn은 P2-owned Graph x0~14 중앙 x7, P2는 P1-owned x14~28 중앙 x21. 실제 SegmentShape2D에서 유효 segment를 찾고 그 위 105px에 배치한다. 중앙이 끊긴 Graph는 가장 가까운 실제 segment 사용, segment가 없으면 준비 실패/EDIT 복귀. y=2 검사 Graph에서 World P1=(470,355), P2=(1170,355); Y는 확정 Graph에 따라 바뀌며 착지는 수식/좌표 판정이 아닌 `move_and_slide` contact로만 확정.
+- Host는 local P1 input과 검증된 P2 intent로 60Hz 기존 Physics 실행. Client는 InputMap A/D·방향키/Space·기존 Up jump edge를 전송하고 자체 물리/예측을 하지 않는다. input은 session/load/transition/PLAY·slot2·증가 sequence·axis[-1,1]/jump bool 검증; position/velocity 제출·상대 slot·stale packet 거부. 최신 axis + 누적 jump edge 1회 소비, 250ms 입력 없으면 정지 intent.
+- snapshot은 Host authoritative tick + 두 slot position/velocity/grounded/visual rotation/적용 input sequence만 전송. 60Hz 기준 3 tick마다 20Hz, 기존 reliable control transport 재사용. Client는 Host-only/session/phase/load/transition·증가 tick·유한 숫자/두 slot을 검증해 즉시 표시. prediction/reconciliation/interpolation/lag compensation 없음; 인터넷 지연·reliable backlog/보이는 끊김은 이번 미검증/MP8B2 후속.
+- 당시 UI(현재 MP8B1.5 참조): PLAY를 header에서 제거하고 기존 하단 Graph Confirm/Ready 행에 배치. Client는 버튼 대신 `HOST가 시작합니다`, PLAY에서는 전체 Editor/세 조작부 숨김. 상단 Lobby/Ping/종료 유지. 기존 Dark Navy/Mint + P1 Mint/P2 청회색/작은 slot label, 이름표/HUD 재설계 없음.
+- 실제 검사: 양쪽 ACK 전 body 없음, Host/Client 입력 자기 slot만 이동, 두 실제 Graph contact 착지/좌우/점프/공중 중력/끝 낙하, EDIT Collision-OFF probe의 실제 통과, 양쪽 snapshot 동일·authority/slot/stale input/session/tick 거부, PLAY 이탈·새 session Spawn/tick/queue 초기화 PASS. Peer 이탈/Host 종료는 기존 Lobby/session 수명 사용; 이어하기/Death/Respawn 없음.
+- MP8A barrier·MP7 native/signal·MP6 load·Carousel·Lobby/3번째 제한·Transport/Ping pair, SP Home/Editor/Parser/Domain/fix/current_fix6·기존 wedged/slope/jump 32 fixtures, parse/관련 Scene PASS. 격리 wrapper 때문에 MP7 harness의 출력 label은 resource_path 분기에 따라 MP6이나 실행은 MP7 전체이다. 자동 보완 2/2회(테스트 포트 wrapper init, JSON slot 숫자 검증), 기능 최종 pair exit0. 기본 UDP 7777 pair도 동일 최종 코드로 PASS. 직접 GUI·LAN/인터넷·지연/손실/장시간·모든 Stage Clear는 미검증. cleanup/환경 종료 경고는 STATUS 참조.
+
+## MP8B1.5 — EDIT/PLAY Presentation·색 체계 정리 완료
+
+- 같은 Co-op Stage/World 인스턴스를 유지한다. EDIT는 기존 상대 영역 view/700×500 패널과 Editor·Confirm/Ready/Host PLAY 및 네트워크 header, 좌표 Grid/축/눈금을 표시한다. PLAY 준비/PLAY는 header/Ready debug text·Editor/수식/Domain/좌표/Preview/reference를 숨기고 confirmed Graph·두 Player를 표시한다. 새 HUD/Pause/EDIT↔PLAY Fade 없음. ESC의 기존 공동 Lobby 복귀 유지.
+- PLAY의 SubViewportContainer와 Ivory 배경은 창의 전체 사용 영역(position0/size=Stage size)이다. 기존 자기 영역 Camera 중심 P1=(470,360)/P2=(1170,360)은 그대로, zoom=min(width/700,height/500)로 기존 영역 높이를 보존한다. 1280×720은 canvas_items/expand 논리 크기1900×1068/zoom2.136, 1900×960은 zoom1.92. World/Graph/body transform·Spawn·이동 범위는 변경하지 않으며 추적 Camera/중앙 벽 없음.
+- Co-op 전용 palette: World #F4EFE3, Grid #DDD6C8, Axis #8C928F, Coordinate/slot text #4D5654. Menu Dark Navy·Single Player Theme 유지. P1 Player/소유 Graph #37CFC8, P2 #FF946B; P1 Graph는 P2 영역에서도 Cyan, P2 Graph는 P1 영역에서도 Coral. Draft는 같은 owner 색 alpha0.5, confirmed alpha1. 기존 GraphPlatform draft alpha0.35와 별도 modulate의 이중 감쇠 대신 Co-op 표시만 지정한다.
+- 원본 UDP7777/127.0.0.1 두 비-headless 프로세스: 양쪽 EDIT/PLAY·두 해상도 총8 PNG 렌더/rect·동일 World/owner color·Spawn 불변 PASS. 실제 InputMap 이벤트로 두 Player의 x14 경계 통과/Graph 지지 확인. MP8B1 착지/이동/점프/중력/끝 낙하·authority/stale 입력/snapshot·이탈/새 session, MP8A/MP7 native+signal/MP6/Carousel/Lobby·3번째/Transport/Ping, SP Home/Editor/Parser/Domain/Player/경사·Graph 영향 범위 회귀 PASS. 색 취향과 실제 사용자 키보드 체감은 자동 PASS 범위 밖이다.
+- 자동 표시 보완1/2회: Preview 이중 alpha와 가장자리 좌표 숫자 배치/크기. 최종 parse/7 Scene 로딩·git diff/check·변경 전 파일 hash/물리 함수 대조 PASS. 기존 자동 추가 창 cleanup 오류 이번 pair 미재현/해결 선언 없음; 환경 certificate/editor settings·SP 종료 잔여 경고 유지. LAN/인터넷·80~100ms/손실/장시간은 이번 미실행. MP8B2·다른 Gameplay 없음.
+
+## 다음 Batch 후보 — MP8B2 (미착수)
 
 | 범위 | 착수 전 필요한 결정 / 검증 |
 | --- | --- |
-| Player Spawn/Physics/동기화 | P1/P2 Spawn 위치·영역 경계/상대 영역 이동·Player 상호 Collision·Host 실제 Physics·Client 반응/보정/상대 표시 범위를 작은 Batch로 승인. 기존 CharacterBody2D/Graph 실제 Collision 보존. PLAY phase 확인 후에만 조작 허용하고 이탈/새 session 수명 정리 검증 |
+| Client prediction / reconciliation / 상대 interpolation | Host authority/slot/session/tick/현재 물리 step 보존. Client 자기 입력 sequence별 history → 같은 실제 Physics로 임시 예측 → Host가 적용한 input ACK/transform으로 보정·미확정 입력 재적용을 작은 범위로 결정. 상대는 Host snapshot buffer를 통한 시각 보간만 사용하고 실제 물리/접촉 판정을 화면 보간으로 대체하지 않음. 전송 방식/주기·80~100ms/손실 검사도 별도 범위 확정 후 구현 |
 | 이후 별도 Batch | Coin/Exit/Death/R/Item/점수·reset/Pause·실제 맵·지연/LAN/인터넷/SP 회귀. Stage 2 X Range/Formula Composer는 기존 후속 방향이며 이번에 구현 없음 |
 
 ## 현재 남은 검증 / 후속 결정
 
 1. MP5 실제 GUI는 사용자 확인 완료. 기존 자동 추가 창 Scene 교체/cleanup 오류는 미해결 제한으로 유지하며 별도 요청 전 수정하지 않는다. MP5.1 Carousel 조작감/가독성은 사용자 직접 확인 대상이다.
 2. MP7의 실제 사용자 두 창 입력/Confirm·READY Focus/가독성과 최신 Graph 동기화의 LAN/인터넷·지연 검증. 자동 localhost PASS를 원격/사람의 UI 확인으로 확대하지 않는다. MP6 Fade/ESC/재입장은 보존한다.
-3. MP8A 사용자 확정 범위는 완료. MP8B Spawn/물리 영역/Player 동기화·보정의 구체 범위를 정한 후 별도 요청. Stage 1 EDIT Graph X 범위/Confirm·READY와 Host PLAY/barrier는 재승인 대상이 아니다.
+3. MP8B1 baseline과 MP8B1.5 presentation의 기본 UDP7777 localhost 회귀 PASS. 최신 두 해상도에서 Ivory/ownership 색·Preview 대비/좌표·전체 창 PLAY와 직접 조작감 확인은 남는다. MP8B2 예측/보정/보간은 별도 요청 대기이며 기존 승인 규칙은 재승인 대상이 아니다.
 4. 이후 Batch에 남길 Death/Exit/Coin/Item·점수/reset·R 사건 경계와 카메라/UI 상세를 구분하고 구현 순서를 승인.
 
-**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP7 EDIT Graph 범위는 구현/localhost 검증 완료다. 후속 UX 방향은 문서에만 기록한다. MP8A는 구현/localhost 검증 완료이며 MP8B Player 범위는 별도 요청 전 구현하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.
+**이번에 명시된 규칙은 사용자 확정이며 재승인을 요구하지 않는다. 나머지는 후보/미확정으로 유지한다. MP7 EDIT Graph 범위는 구현/localhost 검증 완료다. 후속 UX 방향은 문서에만 기록한다. MP8B1과 MP8B1.5는 구현/기본 포트 localhost·두 해상도 검증 완료, 직접 확인 잔여를 구분한다. MP8B2는 별도 요청 전 구현하지 않는다.** 기록은 [STATUS.md](STATUS.md), [AI_WORKLOG.md](AI_WORKLOG.md)에 남긴다. commit/push 없음.

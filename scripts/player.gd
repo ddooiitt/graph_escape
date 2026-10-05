@@ -36,7 +36,7 @@ var death_margin_pixels: float = 150.0
 
 @onready var visual: Polygon2D = $Polygon2D
 @onready var player_shape: CollisionShape2D = $CollisionShape2D
-@onready var graph_editor: Node = get_node("../GraphEditor")
+@onready var graph_editor: Node = get_node_or_null("../GraphEditor")
 
 
 # ==========================================
@@ -86,10 +86,6 @@ func _physics_process(delta: float) -> void:
 		die()
 		return
 
-	# 중력
-	if not is_on_floor():
-		velocity += gravity_direction * gravity_strength * delta
-
 	var direction: float = Input.get_axis(
 		"move_left",
 		"move_right"
@@ -97,6 +93,14 @@ func _physics_process(delta: float) -> void:
 	if absf(gravity_direction.x) > 0.5:
 		# Sideways gravity: Up/Down follow the vertical floor; A/D stay available.
 		direction = clampf(Input.get_axis("ui_up", "ui_down") + Input.get_axis("move_left", "move_right"), -1.0, 1.0)
+	_step_movement(delta, direction, Input.is_action_just_pressed("jump") or (absf(gravity_direction.y) > 0.5 and Input.is_action_just_pressed("ui_up")))
+
+
+# Shared physical step only. SP retains its R/death/input lifecycle above;
+# Co-op supplies Host-validated intents without running that lifecycle.
+func _step_movement(delta: float, direction: float, jump_requested: bool) -> void:
+	if not is_on_floor():
+		velocity += gravity_direction * gravity_strength * delta
 
 	_apply_horizontal_movement(
 		direction,
@@ -105,7 +109,7 @@ func _physics_process(delta: float) -> void:
 
 	# 점프
 	if (
-		(Input.is_action_just_pressed("jump") or (absf(gravity_direction.y) > 0.5 and Input.is_action_just_pressed("ui_up")))
+		jump_requested
 		and (is_on_floor() or wedged_support)
 	):
 		if wedged_support and not is_on_floor():

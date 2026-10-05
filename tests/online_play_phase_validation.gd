@@ -65,7 +65,7 @@ func _presentation(play: bool) -> void:
 		_check(graph.collision_body.get_child_count() > 0, "Existing actual collision segments retained")
 		for shape: Node in graph.collision_body.get_children():
 			_check(shape is CollisionShape2D and (shape as CollisionShape2D).shape is SegmentShape2D, "Real StaticBody2D/SegmentShape2D")
-	_check(_stage().get_node_or_null("Player") == null and root.get_tree().get_nodes_in_group("players").is_empty(), "No Player spawned/networked")
+	_check(_stage().get("players").size() == (2 if play else 0), "MP8B1 Players spawn only after shared PLAY; none while preparing")
 	_check((screen.get("fade") as ColorRect).color.a == 0.0, "No EDIT/PLAY Fade added")
 	_locked()
 

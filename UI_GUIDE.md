@@ -40,7 +40,7 @@
 
 - 현재 독립 Scene 흐름은 **Player Name → HOST/JOIN → LOBBY → Fade → Co-op Stage Select**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. MP5에서 세션 이름(trim/1~12자/빈 이름 금지/중복 허용)을 역할/Ready와 함께 표시한다. 둘 다 Ready이면 입력 잠금과 Host 확정/양쪽 완료 확인으로 Fade Out/In 후 [Co-op Stage Select](scenes/coop_stage_select.tscn)를 표시한다. 텍스트 STAGE 1/2·Host 좌우 선택, Stage 1 ENTER/Space 로드와 Stage 2 placeholder 진입 잠금을 제공한다. 맵 Preview는 없다. MP6에서 테스트 Stage 1 로드/공동 EDIT UI까지 연결했다. Ready 완료에 따른 PLAY/게임 시작도 없다. Home 메뉴 연결은 현재 미구현이다.
 - 기존 Dark Navy/Mint, Theme·패널·버튼·Focus와 키보드/마우스 입력 규칙을 재사용한다. HOST/JOIN의 IP 입력·연결 상태와 LOBBY의 Host/Client·Ready 상태를 명확히 구분한다.
-- MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 실제 Gameplay HUD/PLAY는 미구현이며 규칙 승인 후 필요한 범위만 구현한다.
+- MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 완성형 Gameplay HUD는 미구현이며 PLAY는 MP8A/MP8B1의 승인 범위로만 구현했다. 나머지 규칙 승인 후 필요한 범위만 추가한다.
 
 ## 수정 시 확인
 
@@ -52,4 +52,10 @@
 
 - MP7 당시 범위: 기존 Editor 패널을 재사용하고 **GRAPH CONFIRM / READY**를 분리한다. 기본 Enter는 Confirm, READY Focus의 Enter/Space 또는 버튼은 별도 Toggle. 타이핑/Preview는 READY를 해제하지 않으며 새 변경본 Confirm 성공만 해당 slot READY OFF. Stage 1 X RANGE는 숨김/잠금(P1 Graph 14~28, P2 Graph 0~14). 양쪽 동일 World/확정 Graph, Camera만 상대 플레이 영역을 본다. 두 slot CONFIRMED/READY/revision·PLAY_CAPABLE을 표시하고 Graph Collision/PLAY/Player는 OFF/미구현. localhost 입력/동기화 검증 PASS이며 실제 가독성/Focus는 사용자 확인 필요. Stage 2 수동 X Range, 버튼식 Formula Composer(방향키 이동/Enter 삽입), 숫자키 Item slot/Stage 3 Item은 후속 방향만 기록하고 이번에 구현하지 않는다.
 
-- MP8A: 기존 Co-op EDIT header에 Host PLAY 버튼을 최소 추가한다. 두 confirmed/READY + EDIT/2 peer 연결 때만 활성, 누르는 순간 Host 재검증. Client는 HOST PLAY 비활성 표시. 준비 중 Editor/Confirm/READY 잠금, 양쪽 준비 ACK 뒤 PLAY 확정. Editor/수식/Domain/Preview·Grid/축/눈금/숫자·Graph 수식 label/reference 숨김, confirmed Graph만 유지. 기존 header의 phase/이름/Ping/Lobby/종료 재사용하며 새 PLAY HUD 없음. Camera는 EDIT 상대 영역/PLAY 자기 영역으로 최소 변경, World 좌표/Graph 위치는 동일. Collision은 준비 중 OFF/최종 PLAY ON. EDIT→PLAY Fade/추적/줌 애니메이션·Player UI는 추가하지 않는다. 이탈은 기존 Lobby/session 정리이며 R/Pause UI 없음.
+- MP8A 당시 범위: 기존 Co-op EDIT header에 Host PLAY 버튼을 최소 추가한다. 두 confirmed/READY + EDIT/2 peer 연결 때만 활성, 누르는 순간 Host 재검증. Client는 HOST PLAY 비활성 표시. 준비 중 Editor/Confirm/READY 잠금, 양쪽 준비 ACK 뒤 PLAY 확정. Editor/수식/Domain/Preview·Grid/축/눈금/숫자·Graph 수식 label/reference 숨김, confirmed Graph만 유지. 기존 header의 phase/이름/Ping/Lobby/종료 재사용하며 새 PLAY HUD 없음. Camera는 EDIT 상대 영역/PLAY 자기 영역으로 최소 변경, World 좌표/Graph 위치는 동일. Collision은 준비 중 OFF/최종 PLAY ON. EDIT→PLAY Fade/추적/줌 애니메이션·Player UI는 추가하지 않는다. 이탈은 기존 Lobby/session 정리이며 R/Pause UI 없음.
+
+- MP8B1 당시 UI(현재 정책은 아래 MP8B1.5): PLAY를 상단에서 제거하고 하단 GRAPH CONFIRM/READY 행의 READY 옆에 둔다. Host만 조건 만족 시 사용, Client는 비조작 `HOST가 시작합니다` 안내. 최종 PLAY에서 세 조작부/Editor 전체 숨김, 상단 LOBBY/PING/연결 종료 유지. P1 Mint/P2 청회색의 기존 사각 Player와 작은 P1/P2 label만 사용한다. 두 Player는 공통 World에 존재하고 Camera는 자기 영역 고정; 화면 밖 상대를 별도 HUD/추적으로 표시하지 않는다. 추적/줌/완성형 이름표·새 HUD 디자인 없음.
+
+- MP8B1.5 현재 Co-op presentation: 메뉴는 기존 Dark Navy/Mint, EDIT/PLAY World는 Ivory `#F4EFE3`. Grid `#DDD6C8`, Axis `#8C928F`, Coordinate/slot text `#4D5654`. P1 Player·P1-owned Graph `#37CFC8`, P2 `#FF946B`; 교차 담당 영역과 색 소유권을 혼동하지 않는다. Draft는 같은 owner 색 alpha0.5, confirmed alpha1. Co-op palette/grid script만 사용하며 SP Theme/World 표현은 변경하지 않는다.
+- EDIT는 기존 상대 영역 view와 수식/하단 Confirm·Ready·Host PLAY(Client 비조작 안내)·좌표/네트워크 header를 유지한다. PLAY 준비/PLAY는 Editor/Domain/Preview/reference/Grid/축/눈금/숫자·상단 LOBBY/PING/연결 종료/phase debug 표시를 완전히 숨긴다. 연결 기능과 기존 ESC/Lobby 흐름은 보존하며 새 HUD/Pause/Fade 없음.
+- PLAY World/배경은 같은 Scene에서 창 전체(position0/size=Stage size), 고정 자기 영역 Camera 중심과 700×500 원래 영역의 높이를 보존하는 균일 fit zoom만 사용한다. World/body transform·Physics는 변경하지 않으며 추적/경계 벽 없음. 1280×720·1900×960 양쪽 렌더/입력 rect 검사 PASS; 최종 색감·작은 좌표·반투명 Preview 대비는 사용자 화면 확인 대상이다.

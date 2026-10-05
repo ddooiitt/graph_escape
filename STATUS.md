@@ -2,6 +2,55 @@
 
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
+## 2026-10-05 — MP8B1.5 Co-op EDIT/PLAY Presentation·색 체계
+
+- **구현·localhost 및 영향 범위 회귀 완료**, MP8B2 미착수. MP8B1 완료 보고를 기반으로 현재 working tree를 보존했다. 이번 변경은 Co-op Stage presentation/Player 색·별도 palette/grid·검사와 문서뿐이다. 이전 Batch의 미commit 변경(player.gd/Transport 등)은 이번 변경으로 집계하지 않는다.
+- 같은 Stage/World/Graph/Player 인스턴스, EDIT 상대 영역/PLAY 자기 영역 Camera 중심 유지. EDIT는 기존 패널/네트워크 조작·좌표·Preview, PLAY 준비/PLAY는 Editor/수식/Domain/Preview/reference/Grid/축/눈금/좌표·header의 LOBBY/PING/연결 종료·debug text 숨김. World/배경 Viewport만 전체 창으로 확대, zoom=min(width/700,height/500)로 기존 영역 높이 보존. body·Graph transform/Spawn/Collision 조건/Host input·Physics/20Hz snapshot/ACK/session cleanup 불변, 새 HUD/Fade/Pause/추적/벽 없음.
+- 색값: World `#F4EFE3`, Grid `#DDD6C8`, Axis `#8C928F`, 좌표/slot text `#4D5654`. P1 Player/소유 Graph `#37CFC8`, P2 `#FF946B`. P1 Graph는 P2 영역에도 Cyan, P2 Graph는 P1 영역에도 Coral. Preview 같은 owner 색/alpha0.5, confirmed alpha1. Menu/SP palette 보존.
+
+| 실행 검증 | 확인 결과 / 제한 |
+| --- | --- |
+| 원본 UDP7777 / 127.0.0.1 별도 두 비-headless 프로세스 | `online_presentation_validation.gd` 양쪽 MP8B1.5 PRESENTATION/MP8B1 VALIDATION PASSED. 실제 GUI formula 키/Confirm/READY/PLAY mouse 및 InputMap A/D 주입. 같은 World/owner RGB/confirmed revision·READY/Collision, PLAY 전체 rect·숨김·Spawn 불변 확인. OS 물리 키보드/사람의 체감 검사는 아님 |
+| EDIT/PLAY·양쪽·1280×720/1900×960 | 총8 PNG 생성/크기 및 실제 렌더 시각 확인. EDIT 입력/버튼 패널 fits; PLAY에 큰 Panel/Margin/메뉴 UI 없음. 1280×720은 논리1900×1068/zoom2.136, 1900×960은 zoom1.92. 이미지/로그는 로컬 ignored `.godot/mp8b15/`에 있고 배포 Asset 아님 |
+| Player/Graph physics | 기존 MP8B1 검사 최종 양쪽 PASS: opposite actual Segment contact 착지, Host P1/Client P2 입력 격리·좌우/점프/중력/끝 낙하, EDIT Collision OFF probe/PLAY ON, authority/stale session/tick/input 거부, disconnect/new session Spawn 초기화. Presentation pair에서 두 Player가 x14(820px)를 실제 통과한 뒤 grounded, 최종 Host P1≈1303.333/P2≈332.499, y≈444.993(y=2 Graph). 새 벽/상호 Collision 없음 |
+| MP8A / MP7 native+signal / MP6 / MP5.1 / Lobby·3번째 / MP1 | 원본 UDP7777 localhost 모두 양쪽 PASS. PLAY 한 ACK/두 ACK·준비 실패/Graph 변경 취소/stale·전환 이탈, DRAFT/CONFIRMED/READY/changed Confirm만 OFF, Stage load barrier/ESC·재시도, Carousel, 이름/Ready/재입장/Host 종료·Ping/Pong, `third.json passed=true`. Carousel harness 출력은 기존 MP5 label |
+| Single Player 영향 범위 | Home/UI/fix/current_fix6/wedged jump 32 fixtures 모두 exit0/PASS. Player/Graph 실제 물리·경사/점프, Parser/Domain/Editor/basic Gameplay 검사. 기존 Stage1~16 파일·Save/Player/GraphPlatform/Parser/Item/InputMap/Theme는 Batch 시작 hash와 동일. 모든 Stage 사람의 Clear/체감 검증으로 확대하지 않음 |
+| parse / Scene / 변경 검사 | Godot4.7.2 editor import exit0, 신규 script/parse 오류 없음. Co-op Stage/Player/Select/Transport·SP Home/Stage Select/Main 7 Scene headless 로딩 exit0. git diff/diff --check·문서 경로/변경 전 hash·물리 함수 대조 통과 |
+
+- 자동 표시 보완 **1/2회** 사용: 처음 Preview가 GraphPlatform alpha0.35×modulate0.5로 흐려져 렌더에서 확인, Co-op 표시 alpha0.5 명시. 가장자리 좌표 숫자를 Grid 안쪽/16px로 소폭 보완. 최종 pair/parse/회귀 PASS.
+- 이번 native 두 창 종료에서 기존 자동 추가 창 cleanup 오류/빈 Graph 오류/신규 crash 미재현. 기존 오류를 해결 완료로 바꾸지 않는다. 환경 root certificate/editor settings 쓰기 경고·일부 SP 검사의 user://log 권한/ObjectDB·resources 종료 잔여는 그대로, 기능 PASS와 구분한다.
+- **사용자 확인 잔여:** 두 해상도/실사용 창에서 Ivory 온도·P1/P2 대비/반투명 Preview·작은 좌표와 Player 식별·입력 체감. 색 취향은 자동 PASS로 확정하지 않는다. 이번 LAN/인터넷·80~100ms/손실/장시간 검사는 미실행. MP8B2는 기존 authority/Physics를 보존하는 자기 예측/Host 보정·상대 시각 보간 범위를 별도 요청으로 결정하며 아직 구현하지 않았다. commit/push·다음 Batch 진행 없음.
+
+## 2026-10-05 — MP8B1 Player Spawn / Host-authoritative Physics baseline
+
+**구현·기본 UDP 7777/격리 테스트 17777 localhost 두 프로세스·영향 범위 회귀 PASS. 사용자 직접 조작/실제 네트워크 검증은 남음. MP8B2 미착수.** 이전 MP8A의 Player 없음/상단 PLAY는 당시 이력이다.
+
+- 수정: [Co-op Stage](scripts/coop_stage.gd), [Transport](scripts/online_transport.gd), [SP Player 공통 물리 step](scripts/player.gd), [MP8A 검사 기대값](tests/online_play_phase_validation.gd). 신규: [Co-op Player Scene](scenes/coop_player.tscn), [wrapper](scripts/coop_player.gd)/UID, [MP8B1 검사](tests/online_player_physics_validation.gd)/UID. GOAL/CURRENT_GOAL/CURRENT_PLAN/PLAN/UI_GUIDE/STATUS/AI_WORKLOG 최소 갱신. SP player Scene/Stage 1~16/Save/InputMap/GraphPlatform/Parser/Item/Resource/Theme 변경 없음.
+- UI: PLAY는 header에서 하단 Confirm/Ready 행으로 이동, Host만 조작/조건 전 disabled. Client는 비조작 `HOST가 시작합니다`. PLAY에서는 조작부/Editor 전체 숨김, 상단 Lobby/Ping/연결 종료 유지. P1 Mint/P2 청회색·작은 slot label, 완성형 HUD/이름표/Camera 추적/새 Fade 없음.
+- 구조: Co-op Scene은 기존 사각 Player Scene 상속. wrapper는 기존 player.gd의 상수/실제 CharacterBody2D/중력·점프·45도/급경사·wedged support/visual rotation 물리 step을 호출하며 SP R/death/Item lifecycle을 실행하지 않음. SP 변경은 물리 step 분리와 Co-op의 GraphEditor 없는 parent 지원을 위한 nullable lookup뿐. SP R/death/Input/Physics 순서·정책은 동일.
+- Spawn: MP8A 최종 PLAY 뒤 두 slot만 생성. P1은 P2 Graph x0~14의 중앙 x7, P2는 P1 Graph x14~28의 중앙 x21 가까운 **실제 Segment** 위 105px. 끊김은 가장 가까운 segment, 없으면 준비 실패. y=2 fixture는 P1=(470,355)/P2=(1170,355), 착지 y≈444.993. Y는 Graph에 따라 변하며 위치 계산은 Spawn에만 사용, 착지/지지는 실제 move_and_slide contact. 두 body는 양쪽 동일 World에 존재하고 Camera 밖 상대도 동일 좌표이며 별도 상대 HUD 없음. 영역 벽/Obstacle/맵 콘텐츠 추가 없음.
+- authority: Host가 두 body를 기존 60Hz Physics로 계산, layer2/mask1/실제 rectangle + Graph segment contact. 상호 Player Collision은 없는 baseline(후속 Stage 정책), Client replica는 물리/Collision OFF이고 위치·속도·접지는 Host snapshot 표시만. P1 입력은 Host 직접, P2 input은 Client→Host slot2/증가 sequence/session/load/transition/PLAY·axis[-1,1]/jump bool 검증. position/velocity 및 상대 slot/위조 snapshot/stale 입력 수용 안 함. 최신 axis + jump edge 1회 소비, 입력 250ms 중단 시 정지 intent.
+- snapshot: Host tick·두 slot position/velocity/grounded/visual rotation/적용 input sequence만 기존 reliable Transport로 3 physics tick마다(60Hz 기준 20Hz) 전송. Client Host-only·유한 숫자·slot1/2·현재 context·증가 tick 검증/atomic apply, preview/Graph state와 별도. prediction/reconciliation/interpolation/lag compensation 없음. 이탈/Host 종료/Lobby return에서 body/authority/snapshot/tick/sequence/intent 정리, 새 session clean Spawn. Death/Respawn/이어하기 없음.
+
+| 실제 Godot 4.7.2 실행 | 결과 / 증거 범위 |
+| --- | --- |
+| 기본 UDP 7777 최초 pair | Host ENet 생성 실패 + Client timeout, Player 검사 미도달. 읽기 확인으로 기존 에디터 실행 Host PID41112의 7777 점유 확인, 기존 Host/Client 창·에디터 종료하지 않음. 사용자 게임 창 종료 보고 전 마지막 확인에도 점유 유지. 이 최초 점유 환경의 연결은 PASS 아님 |
+| 테스트 포트 fixture 첫 실행 | 프로세스 내에서만 PORT=17777로 재컴파일(파일 원본 7777 유지). wrapper init이 부모의 deferred 검사 진입을 호출하지 않아 두 프로세스 timeout. 1차 보완으로 `_run.call_deferred()` 연결. production 오류로 기록하지 않음 |
+| 격리 최초 기능 pair | Host 실제 두 body Spawn/Graph 착지·P2 intent 수신, Client tick0/상태 수신 대기 실패. JSON slot=float(1.0)의 정수 Array membership이 false임을 별도 probe로 확인(`numeric_equal=true`). 2차 보완: 정수성 검증 뒤 int slot 비교 |
+| 최종 MP8B1 `repair1` pair, 127.0.0.1:17777 / 비-headless | **양쪽 exit0 / MP8B1 VALIDATION PASSED**. 실제 InputMap A/D·arrows/Space, P1/P2 입력 격리·Host physics·양쪽 snapshot, opposite Graph 실제 contact 착지/점프/중력/좌우/끝 낙하, EDIT Collision-OFF 통과 probe, preparing body 없음/두 ACK 뒤 생성, 위조 authority/slot/position/stale sequence·session/tick 거부, 이탈/새 session Spawn 초기화/Host 종료/영역 Camera/UI |
+| 최종 원본 코드 기본 UDP 7777 `native7777` pair | 사용자 게임 창 종료 보고 후 **양쪽 exit0 / MP8B1 VALIDATION PASSED**. 포트 fixture 없이 위 MP8B1 기능 검사 전체 실행. 두 session 생성/새 Spawn/Host 종료 포함, 원본 PORT=7777 유지 |
+| MP8A / MP7 native + signal / MP6 / MP5.1 pairs | 모두 양쪽 exit0/PASS. barrier/한 ACK·준비 실패·revision 변경·stale·전환 이탈, Graph DRAFT/CONFIRMED/READY·changed Confirm만 OFF/World range, load barrier/재시도, Carousel/메뉴 A·D 제외/Gameplay A·D 보존. 모두 테스트 포트 17777. MP7 harness 출력 label은 wrapper resource_path 분기로 MP6이지만 실제 MP7 전체 함수 실행/검사 |
+| MP5 Lobby / 3번째 / MP1 Transport pairs | 모두 exit0/PASS. 이름/Ready/퇴장/재입장/2인 제한, `third.json passed=true`; third도 17777 fixture로 검사. 3 session/역할 교환·Ping/Pong·생성/종료/재사용 |
+| SP Home/UI/fix/current_fix6 + wedged_jump / MP7 rules·MP8B1 idle | 모두 exit0/PASS. SP 이동/점프/경사/Graph 실제 Collision 및 Parser/Domain/Editor/기본 Gameplay·Save fixture 회귀. wedged 검사는 8 geometry×4 gravity=32 fixtures. 전체 Stage 1~16 Clear/체감 보증 아님 |
+| parse / coop_player·coop_stage_1·online_transport·player Scene | exit0, script/parse/Scene 오류 없음. Scene만 직접 로드한 검사와 실제 pair의 lifecycle/Physics 검사를 구분 |
+| diff/check·문서 링크/원본 비교·신규 파일 | PASS. 승인 파일 외 기존 3234개 파일 hash 동일, 210개 문서 경로 존재, 신규 Scene/Script/UID 내용·공백 확인 |
+
+- trace: 최종 첫 session Host 두 ACK→PLAY commit 5706ms→Spawn 5707ms/tick0. Host P1 move/jump 확인 tick193/input190, Client P2 확인 snapshot tick366. 새 session Host commit17838ms→fresh Spawn17839ms/tick0, Client snapshot tick1에서 position(470,355.272)/(1170,355.272), velocity(0,16.333)/grounded=false. 기본 7777 새 session도 Host commit17865ms→Spawn17867ms, Client tick1/3 초기 낙하 snapshot을 적용하고 정상 종료. 서로 다른 프로세스 ms를 같은 clock으로 비교하지 않음.
+- 증거/재현: `.godot/mp8b1/initial-*`(7777 환경 실패), `isolated-initial-*`(실행 fixture timeout), `isolated-functional-initial-*`(slot 실패), **`repair1-host/client.out/.err`**·**`native7777-host/client.out/.err`**·`number_probe.gd`·회귀/parse/Scene/SP 로그. `.godot/mp8b1/run_pair.ps1`은 in-memory 포트 fixture(원본 소스 수정 없음), `-NativePort -Label native7777`로 사용자 창 종료 후 실제 7777 검사를 완료했다. MP7/MP8A 회귀 렌더를 복사한 `edit-host/client.png`·`play-host/client.png`로 하단 UI/표시 확인. ignored 자료는 Git에 추가하지 않음. Gameplay는 Input.parse_input_event, GUI는 Viewport key/mouse 주입이며 사람의 OS 키보드 조작 확인과 구분.
+- 한도/제한: 자동 보완 **2/2회**(검사 wrapper init + JSON slot 검증), 이후 코드 추가 보완 없음. 최종 pair에서 기존 추가 창 cleanup/빈 Graph/신규 script 오류 미재현, 기존 cleanup 미해결 유지. root certificate/editor settings/user 로그 권한 및 SP UI/wedged 종료 ObjectDB/resource 경고 유지. 사람의 UI·조작감·최신 LAN/인터넷/80~100ms/손실/장시간·입력 250ms expiry의 별도 네트워크 손실 실험은 미검증. reliable 60Hz intent/20Hz snapshot의 지연/backlog·끊김은 MP8B2 검토 항목. Co-op Client 점프 SFX/Audio 정책은 별도 추가하지 않음(공통 step에서 Host SFX 실행).
+- 직접 확인: 기존 실행 게임 창 종료→최신 코드로 Host/Client 두 창 127.0.0.1/UDP7777→각자 y=2 Confirm/READY→하단 Host PLAY. 자신의 A/D/arrows/Space와 착지·점프, Editor 숨김/자기 Camera·P1/P2 색, Client 퇴장/재입장·Host 종료 확인. 기본 포트 실패는 점유/환경과 먼저 구분. 실제 다른 수식의 안전한 Spawn/경사 체감도 직접 확인 필요.
+- 다음 MP8B2: Host authority/실제 물리 유지, Client 자기 입력 history/적용 sequence ACK에 따른 예측·Host 보정·미확정 입력 재적용, 상대 snapshot의 **시각** 보간을 별도 범위로 확정. 전송 방식/주기·지연 검증 포함 여부 결정 후 구현. Coin/Exit/Death/R/Item/Pause/Composer/Stage2/새 Co-op 콘텐츠·MP8B2·commit/push 없음.
+
 ## 2026-10-05 — MP8A 공동 PLAY phase / 준비 barrier 완료
 
 **MP8A 구현·필수 localhost 자동 검증 완료. MP8B Player Spawn/Physics/동기화 미착수. 과거 MP7/MP6 기록은 당시 이력으로 보존한다.**

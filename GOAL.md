@@ -28,9 +28,9 @@ Home → Stage Select → 지형·Coin·Exit 관찰 → EDIT에서 함수 입력
 
 ## Online Co-op 확장 목표
 
-2026-10-05 사용자 승인으로 온라인 2인 멀티플레이를 작품 범위에 추가한다. 기존 Single Player Stage 1~16과 저장/게임플레이를 보존하고 **Online Co-op을 별도 모드**로 개발한다. 멀티 전용 게임 규칙과 맵은 아직 승인·확정하지 않았다. MP3 사용자 직접 네트워크 검증 후 [CURRENT_PLAN.md](CURRENT_PLAN.md)에 MP4 기본 규칙 후보를 작성했으며 사용자 승인 전 구현하지 않는다.
+2026-10-05 사용자 승인으로 온라인 2인 멀티플레이를 작품 범위에 추가한다. 기존 Single Player Stage 1~16과 저장/게임플레이를 보존하고 **Online Co-op을 별도 모드**로 개발한다. 멀티 규칙/구현 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md)의 사용자 승인 Batch별로 확정한다. MP5~MP8A 기반 위에 MP8B1의 별도 Co-op Player Spawn/Host-authoritative Physics baseline을 구현·localhost(기본 UDP 7777 + 격리 테스트 17777) 검증했다. 나머지 게임 규칙/실제 맵은 미확정이며 승인 전 구현하지 않는다.
 
-- 먼저 네트워크와 Lobby 기반을 구축한다. 두 사람이 방을 만들고 참가해 Ready 상태까지 안정적으로 도달하는 기반은 MP1~MP3에서 검증했다. 현재 MP4 목표는 작은 Co-op Gameplay 규칙의 사용자 승인이며 구현 완료를 선언하지 않는다.
+- 먼저 네트워크와 Lobby 기반을 구축한다. 두 사람이 방을 만들고 참가해 Ready 상태까지 안정적으로 도달하는 기반은 MP1~MP3에서 검증했다. 승인한 범위만 단계적으로 확장하며 전체 Co-op Gameplay 완료를 선언하지 않는다. 실제 검증 환경/제한은 STATUS를 따른다.
 - Godot **4.7.2 Stable**의 ENet 기반 Host/Join, **2인 Listen Server**를 사용한다. Host PC가 서버이자 Player 1이며 Client는 Player 2다. 공유 상태는 **Host authoritative** 원칙을 따른다.
 - 현재 기본 포트는 **UDP 7777**, Join은 IP 직접 입력으로 시작한다. localhost / LAN / 공인 IP / 가상 LAN IP를 동일 Join 구조로 취급하며 주소 종류가 연결 성공을 보장하지는 않는다.
 - Hamachi/Tailscale 전용 코드를 만들지 않는다. 실제 연결 가능성은 방화벽/NAT 등 환경과 게임 로직을 구분해 검증한다.

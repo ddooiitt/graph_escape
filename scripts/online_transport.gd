@@ -5,6 +5,14 @@ signal message(text: String)
 signal pong_received(peer_id: int, sequence: int, elapsed_ms: int)
 signal stage_enter_requested(stage: int)
 signal graphs_changed
+signal players_changed
+var player_states: Dictionary[int, Dictionary] = {}
+var player_tick: int = 0
+var last_input_sequence: int = 0
+var _input_sequence: int = 0
+var _input_axis: float = 0.0
+var _input_jump: bool = false
+var _input_received_ms: int = 0
 const GRAPH_RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 var graph_states: Dictionary[int, Dictionary] = {}
 var graph_revision: int = 0
@@ -517,6 +525,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not parsed is Dictionary:
 		return
 	var data: Dictionary = parsed
+	if data.get("kind") in ["player_input", "players"]:
+		if bytes.size() <= 2048:
+			_receive_players(id, data)
+		return
 	if data.get("kind") in ["graph_request", "graphs"]:
 		_receive_graphs(id, data)
 		return
@@ -736,6 +748,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_play() -> void:
+	_reset_players()
 	play_snapshot = 0
 	play_revisions.clear()
 	_play_graphs.clear()
@@ -822,3 +835,102 @@ func _cancel_play(reason: String) -> void:
 	transition_id += 1 # Old ACKs cannot complete a later retry.
 	message.emit(reason + " / EDIT 유지")
 	_set_phase("edit")
+
+
+func physics_trace(event: String, details: Dictionary = {}) -> void:
+	if "--physics-trace" in OS.get_cmdline_user_args():
+		print("PHYSICS_TRACE " + JSON.stringify({"ms": Time.get_ticks_msec(), "role": role, "session": session_id, "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "input_sequence": last_input_sequence, "event": event, "details": details}))
+
+
+func _reset_players() -> void:
+	player_states.clear()
+	player_tick = 0
+	last_input_sequence = 0
+	_input_sequence = 0
+	_input_axis = 0.0
+	_input_jump = false
+	_input_received_ms = 0
+	players_changed.emit()
+
+
+func submit_player_input(axis: float, jump: bool) -> Error:
+	if role != "client" or phase != "play" or _closing or remote_id != 1:
+		return ERR_UNAUTHORIZED
+	if not is_finite(axis) or absf(axis) > 1.0:
+		return ERR_INVALID_PARAMETER
+	_input_sequence += 1
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "sequence": _input_sequence, "axis": axis, "jump": jump})
+	if jump or _input_sequence % 30 == 0:
+		physics_trace("input_sent", {"sequence": _input_sequence, "axis": axis, "jump": jump})
+	return OK
+
+
+func take_client_input() -> Dictionary:
+	if Time.get_ticks_msec() - _input_received_ms > 250:
+		_input_axis = 0.0
+		_input_jump = false
+	var intent: Dictionary = {"axis": _input_axis, "jump": _input_jump}
+	_input_jump = false # A jump edge is consumed once, even if several packets arrived.
+	return intent
+
+
+func publish_players(states: Array) -> Error:
+	if role != "host" or phase != "play" or _closing or remote_id == 0 or states.size() != 2:
+		return ERR_UNAUTHORIZED
+	player_tick += 1
+	player_states = {1: states[0].duplicate(true), 2: states[1].duplicate(true)}
+	if player_tick == 1 or player_tick % 3 == 0: # 20Hz at the existing 60Hz physics rate.
+		_send_mp({"kind": "players", "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "states": states})
+		if player_tick % 30 == 0:
+			physics_trace("authoritative_step", {"states": states})
+	return OK
+
+
+func _whole_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and value >= 0 and value <= 2147483647 and float(value) == floorf(float(value))
+
+
+func _finite_pair(value: Variant) -> bool:
+	if not value is Array or value.size() != 2:
+		return false
+	for element: Variant in value:
+		if not element is int and not element is float or not is_finite(float(element)):
+			return false
+	return true
+
+
+func _receive_players(id: int, data: Dictionary) -> void:
+	if phase != "play" or _closing or data.get("phase") != "play" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		physics_trace("packet_ignored", {"reason": "session_phase_load_transition"})
+		return
+	if role == "host":
+		# Clients submit only P2 input intents, never authoritative transforms.
+		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or data["sequence"] <= last_input_sequence:
+			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
+			return
+		if data.has("position") or data.has("velocity") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool:
+			physics_trace("packet_ignored", {"reason": "input_shape"})
+			return
+		last_input_sequence = int(data["sequence"])
+		_input_axis = float(data["axis"])
+		_input_jump = _input_jump or data["jump"]
+		_input_received_ms = Time.get_ticks_msec()
+		if data["jump"] or last_input_sequence % 30 == 0:
+			physics_trace("input_accepted", {"axis": _input_axis, "jump": _input_jump})
+		return
+	if role != "client" or id != 1 or data.get("kind") != "players" or not _whole_number(data.get("tick")) or data["tick"] <= player_tick or not data.get("states") is Array or data["states"].size() != 2:
+		physics_trace("packet_ignored", {"reason": "snapshot_sender_tick_authority"})
+		return
+	var incoming: Dictionary[int, Dictionary] = {}
+	for state: Variant in data["states"]:
+		if not state is Dictionary or not _whole_number(state.get("slot")) or int(state["slot"]) not in [1, 2] or not _finite_pair(state.get("position")) or not _finite_pair(state.get("velocity")) or not state.get("grounded") is bool or not _whole_number(state.get("input_sequence")) or not state.get("rotation") is float and not state.get("rotation") is int or not is_finite(float(state["rotation"])):
+			physics_trace("packet_ignored", {"reason": "snapshot_shape", "state": state})
+			return
+		var slot: int = int(state["slot"])
+		if incoming.has(slot):
+			return
+		incoming[slot] = state.duplicate(true)
+	player_tick = int(data["tick"])
+	player_states = incoming
+	physics_trace("snapshot_applied", {"states": data["states"]})
+	players_changed.emit()

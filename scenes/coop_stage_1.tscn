@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/stage.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
 
 [sub_resource type="Resource" id="GridData"]
@@ -21,6 +21,14 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
+
+[node name="WorldBackground" type="ColorRect" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+color = Color(0.95686275, 0.9372549, 0.8901961, 1)
 
 [node name="WorldView" type="SubViewportContainer" parent="."]
 offset_left = 120.0

@@ -7,6 +7,14 @@ signal disconnect_requested
 const EDITOR: GDScript = preload("res://scripts/graph_editor.gd")
 const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
+const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
+const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+const EDIT_VIEW: Rect2 = Rect2(120, 110, 700, 500)
+var header: HBoxContainer
+var _full_world: bool = false
+var players: Dictionary[int, CharacterBody2D] = {}
+var spawn_positions: Dictionary[int, Vector2] = {}
+var host_start_label: Label
 var transport: Node
 var owner_slot: int = 0
 var view_area: int = 0
@@ -56,7 +64,7 @@ func _ready() -> void:
 	add_child(editor_panel)
 	builder.free() # Disconnect SP callbacks; no Player, Save or stage lifecycle is instantiated.
 	editor_panel.show()
-	var header: HBoxContainer = HBoxContainer.new()
+	header = HBoxContainer.new()
 	header.position = Vector2(24, 20)
 	header.size = Vector2(1500, 56)
 	add_child(header)
@@ -72,7 +80,10 @@ func _ready() -> void:
 	play_button = Button.new()
 	play_button.text = "PLAY"
 	play_button.custom_minimum_size = Vector2(140, 48)
-	header.add_child(play_button)
+	confirm_button.get_parent().add_child(play_button)
+	host_start_label = Label.new()
+	host_start_label.text = "HOST가 시작합니다"
+	confirm_button.get_parent().add_child(host_start_label)
 	play_button.pressed.connect(func() -> void:
 		if transport != null:
 			transport.request_play()
@@ -87,6 +98,8 @@ func _ready() -> void:
 	formula_input.text_changed.connect(func(_text: String) -> void: _draft_changed())
 	confirm_button.pressed.connect(_confirm)
 	ready_button.pressed.connect(_toggle_ready)
+	resized.connect(_layout_world)
+	(get_node("WorldBackground") as ColorRect).color = PALETTE.WORLD
 	set_edit_enabled(false)
 
 
@@ -118,19 +131,22 @@ func bind_transport(value: Node) -> void:
 	domain_min_input.text = str(RULES.minimum(owner_slot))
 	domain_max_input.text = str(RULES.maximum(owner_slot))
 	for slot: int in [1, 2]:
-		confirmed_graphs[slot] = _new_graph("P%d Graph → P%d 영역" % [slot, 3 - slot])
-	preview = _new_graph("P%d 로컬 DRAFT → P%d 영역" % [owner_slot, view_area])
-	preview.modulate.a = 0.5
+		confirmed_graphs[slot] = _new_graph("P%d Graph → P%d 영역" % [slot, 3 - slot], slot)
+	preview = _new_graph("P%d 로컬 DRAFT → P%d 영역" % [owner_slot, view_area], owner_slot)
 	reference_label = Label.new()
 	reference_label.position = Vector2(870, 150)
 	reference_label.size = Vector2(670, 190)
 	reference_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(reference_label)
 	transport.graphs_changed.connect(_refresh_graphs)
+	transport.players_changed.connect(_apply_players)
 	_refresh_graphs()
 
 
 func _input(event: InputEvent) -> void:
+	if transport != null and transport.phase == "play" and event is InputEventKey and (event.is_action("move_left") or event.is_action("move_right") or event.is_action("jump") or event.is_action("ui_up")):
+		get_viewport().set_input_as_handled() # Gameplay Space cannot activate a focused network button.
+		return
 	if not _active or not event is InputEventKey:
 		return
 	var key: InputEventKey = event as InputEventKey
@@ -146,13 +162,13 @@ func _input(event: InputEvent) -> void:
 		_confirm()
 
 
-func _new_graph(label: String) -> GraphPlatform:
+func _new_graph(label: String, slot: int) -> GraphPlatform:
 	var graph: GraphPlatform = GRAPH.instantiate() as GraphPlatform
 	graph.position = Vector2(120, 560)
 	graph.x_min = RULES.X_MIN
 	graph.x_max = RULES.X_MAX
 	graph.graph_name = label
-	graph.graph_color = Color("68dbc3")
+	graph.graph_color = PALETTE.owner_color(slot)
 	world.add_child(graph)
 	graph.deactivate_collision()
 	graph.hide()
@@ -185,7 +201,8 @@ func _update_preview() -> void:
 	confirm_button.disabled = true
 	ready_button.disabled = true
 	play_button.disabled = transport == null or not transport.can_start_play()
-	play_button.text = "HOST PLAY" if transport != null and transport.role == "client" else "PLAY"
+	play_button.visible = transport != null and transport.role == "host"
+	host_start_label.visible = transport != null and transport.role == "client"
 	if preview == null:
 		return
 	if not _active:
@@ -204,6 +221,14 @@ func _update_preview() -> void:
 	preview.try_set_formula(draft["formula"])
 	preview.set_domain(true, draft["min"], draft["max"])
 	preview.deactivate_collision()
+	# GraphPlatform already dims a draft to 0.35. Set the Co-op display alpha
+	# directly instead of multiplying another alpha and losing ownership color.
+	var draft_color: Color = PALETTE.owner_color(owner_slot)
+	draft_color.a = PALETTE.PREVIEW_ALPHA
+	preview.graph_line.default_color = draft_color
+	for line: Line2D in preview.extra_lines:
+		line.default_color = draft_color
+	preview.graph_label.modulate = draft_color
 	preview.visible = not _matches(state)
 	error_label.text = "로컬 DRAFT · P%d Graph → P%d 영역 · 고정 x ∈ [%s, %s] · Enter = GRAPH CONFIRM" % [owner_slot, view_area, draft["min"], draft["max"]]
 	confirm_button.disabled = not _active or state.is_empty()
@@ -269,6 +294,11 @@ func present_phase(value: String) -> void:
 	title.text = "CO-OP STAGE 1 / %s · %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper(), _participant_names]
 	set_edit_enabled(editing)
 	editor_panel.visible = editing
+	# Only canvas layout/visibility changes; World/body transforms never change.
+	_full_world = value in ["play_preparing", "play"]
+	header.visible = not _full_world
+	ready_label.visible = not _full_world
+	_layout_world()
 	var grid: Node2D = get_node("WorldView/Viewport/World/CoordinateGrid") as Node2D
 	grid.visible = editing
 	if reference_label != null:
@@ -295,6 +325,25 @@ func present_phase(value: String) -> void:
 		ready_label.text = "%s · P%d 영역 · P1/P2 CONFIRMED Graph 유지" % ["PLAY 준비 / 양쪽 ACK 대기" if value == "play_preparing" else "PLAY", view_area]
 	else:
 		_refresh_graphs()
+	if value == "play":
+		_spawn_players()
+	else:
+		_clear_players()
+
+
+func _layout_world() -> void:
+	var view: SubViewportContainer = get_node("WorldView") as SubViewportContainer
+	var background: ColorRect = get_node("WorldBackground") as ColorRect
+	var rectangle: Rect2 = Rect2(Vector2.ZERO, size) if _full_world else EDIT_VIEW
+	view.position = rectangle.position
+	view.size = rectangle.size
+	background.position = rectangle.position
+	background.size = rectangle.size
+	if camera != null:
+		# Fit the existing 700x500 area view without cropping its vertical bounds.
+		# Zoom affects rendering only, including when the window is resized.
+		var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y) if _full_world else 1.0
+		camera.zoom = Vector2.ONE * zoom_factor
 
 
 func prepare_play() -> bool:
@@ -307,5 +356,79 @@ func prepare_play() -> bool:
 		var state: Dictionary = transport.graph_states[slot]
 		if not graph.confirmed or graph.formula != state["formula"] or not graph.domain_enabled or graph.domain_min != state["min"] or graph.domain_max != state["max"] or graph.collision_body.get_child_count() == 0:
 			return false
+	spawn_positions.clear()
+	for slot: int in [1, 2]:
+		# Locate an actual collision segment near the area's middle. This chooses
+		# only a spawn above terrain; support is exclusively move_and_slide().
+		var graph: GraphPlatform = confirmed_graphs[3 - slot]
+		var target: float = (graph.domain_min + graph.domain_max) * 25.0
+		var best: float = INF
+		for child: Node in graph.collision_body.get_children():
+			var shape: SegmentShape2D = (child as CollisionShape2D).shape as SegmentShape2D
+			if shape == null or is_equal_approx(shape.a.x, shape.b.x):
+				continue
+			var x: float = clampf(target, minf(shape.a.x, shape.b.x), maxf(shape.a.x, shape.b.x))
+			if absf(x - target) >= best:
+				continue
+			best = absf(x - target)
+			var y: float = lerpf(shape.a.y, shape.b.y, (x - shape.a.x) / (shape.b.x - shape.a.x))
+			spawn_positions[slot] = graph.to_global(Vector2(x, y - 105.0))
+		if not spawn_positions.has(slot):
+			return false
 	present_phase("play_preparing")
 	return true
+
+
+func _spawn_players() -> void:
+	if not players.is_empty():
+		return
+	if spawn_positions.size() != 2:
+		transport.request_lobby_return()
+		return
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
+	for slot: int in [1, 2]:
+		var player: CharacterBody2D = PLAYER.instantiate() as CharacterBody2D
+		player.name = "P%d" % slot
+		player.set("slot", slot)
+		player.set("authoritative", transport.role == "host")
+		player.position = spawn_positions[slot]
+		world.add_child(player)
+		players[slot] = player
+	transport.physics_trace("spawn", {"positions": [str(spawn_positions[1]), str(spawn_positions[2])]})
+	if not transport.player_states.is_empty():
+		_apply_players()
+
+
+func _clear_players() -> void:
+	for player: CharacterBody2D in players.values():
+		player.set_physics_process(false)
+		player.collision_layer = 0
+		player.collision_mask = 0
+		world.remove_child(player)
+		player.queue_free()
+	players.clear()
+
+
+func _apply_players() -> void:
+	if transport.player_states.is_empty():
+		_clear_players()
+		return
+	if transport.role == "client" and transport.phase == "play":
+		for slot: int in players:
+			players[slot].call("apply_snapshot", transport.player_states[slot])
+
+
+func _physics_process(delta: float) -> void:
+	if transport == null or transport.phase != "play" or transport.get("_closing") or transport.remote_id == 0 or players.size() != 2:
+		return
+	var axis: float = Input.get_axis("move_left", "move_right")
+	var jump: bool = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_up")
+	if transport.role == "client":
+		transport.submit_player_input(axis, jump)
+		return
+	var intent: Dictionary = transport.take_client_input()
+	players[1].call("simulate", delta, axis, jump)
+	players[2].call("simulate", delta, intent["axis"], intent["jump"])
+	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
