@@ -4,9 +4,13 @@ extends RefCounted
 const THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
 const TITLE_FONT: Font = preload("res://assets/ui/kenney_ui/Font/Kenney Future.ttf")
 const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
+# Semantic Mint stays for Graph-count/state; Warm UI text uses Navy/Teal on cream.
 const PRIMARY: Color = Color("#73e0cc")
-const TEXT: Color = Color("#e8f2f5")
-const MUTED: Color = Color("#8fa8bd")
+const TEXT: Color = Color("#21384f")
+const MUTED: Color = Color("#5f6b73")
+const ACCENT_TEXT: Color = Color("#247b72")
+const PAGE: Color = Color("#fcf1de")
+const NAVY: Color = Color("#21384f")
 const LINE: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_rectangle_line.png")
 const BORDER: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_rectangle_border.png")
 const SLOT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_square_border.png")
@@ -46,22 +50,27 @@ func configure(editor: Node, enabled: bool) -> void:
 			_capture(control)
 			_style_tree(control)
 		_capture(editor.get("map_host") as Control)
-		(editor.get("map_host") as ColorRect).color = Color("#0b1420")
+		(editor.get("map_host") as ColorRect).color = Color("#f4efe3") # Ivory coordinate space, as Co-op.
 		backdrop = ColorRect.new()
 		backdrop.name = "Stage13Backdrop"
 		backdrop.z_index = -101
 		backdrop.top_level = true
-		backdrop.color = Color("#0b1420")
+		backdrop.color = PAGE # Page behind chrome; the World board (map_host) stays dark.
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		editor.get("map_host").add_child(backdrop)
 		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# Oversized so the PLAY World display offset never uncovers the window edge.
+		backdrop.offset_left = -2000.0
+		backdrop.offset_top = -2000.0
+		backdrop.offset_right = 2000.0
+		backdrop.offset_bottom = 2000.0
 		_primary(editor.get("start_button") as Button)
 		_primary(editor.get("save_button") as Button)
 		_primary(editor.get("integration_apply_button") as Button)
 		var top_style: StyleBoxFlat = StyleBoxFlat.new()
-		top_style.bg_color = Color("#0b1420")
+		top_style.bg_color = PAGE
 		top_style.border_width_bottom = 1
-		top_style.border_color = Color("#2e475c")
+		top_style.border_color = NAVY
 		top_style.content_margin_left = 20.0
 		top_style.content_margin_right = 20.0
 		top_style.content_margin_top = 4.0
@@ -114,7 +123,7 @@ func configure(editor: Node, enabled: bool) -> void:
 				(child as Control).add_theme_constant_override("margin_left", 8)
 				(child as Control).add_theme_constant_override("margin_right", 8)
 		active = true
-		for control: Control in [formula_panel, help]:
+		for control: Control in [formula_panel, help, editor.get("item_panel") as Control, editor.get("integration_panel") as Control]:
 			_watch(control.visibility_changed, update.bind(editor))
 		for input: LineEdit in [editor.get("formula_input"), editor.get("domain_min_input"), editor.get("domain_max_input")]:
 			_watch(input.text_changed, _input_changed.bind(editor))
@@ -137,6 +146,7 @@ func configure(editor: Node, enabled: bool) -> void:
 		if is_instance_valid(backdrop):
 			backdrop.get_parent().remove_child(backdrop)
 			backdrop.queue_free()
+		(editor as Node).get_viewport().canvas_transform = Transform2D.IDENTITY
 		active = false
 		layout_pending = false
 
@@ -195,7 +205,7 @@ func _style_tree(control: Control) -> void:
 			control.remove_theme_stylebox_override(state)
 		control.add_theme_font_size_override("font_size", 18)
 		control.add_theme_color_override("font_color", TEXT)
-		control.add_theme_color_override("font_hover_color", Color.WHITE)
+		control.add_theme_color_override("font_hover_color", TEXT)
 		control.add_theme_color_override("font_focus_color", TEXT)
 		control.add_theme_color_override("font_pressed_color", TEXT)
 		_compact_button(control as Button)
@@ -215,10 +225,11 @@ func _style_tree(control: Control) -> void:
 
 
 func _primary(button: Button) -> void:
-	button.theme_type_variation = &"PrimaryButton"
+	# Warm UI: Coral marks the main action (PLAY / APPLY), as in Co-op.
+	button.theme_type_variation = &"CoralButton"
 	for state: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 		button.add_theme_color_override(state, Color("#0a1f29"))
-	_compact_button(button, &"PrimaryButton")
+	_compact_button(button, &"CoralButton")
 
 
 func _compact_button(button: Button, variation: StringName = &"Button", vertical: float = 6.0) -> void:
@@ -260,15 +271,16 @@ func update(editor: Node) -> void:
 	var data: StageData = stage.data
 	top_stage.add_theme_font_override("font", TITLE_FONT)
 	top_stage.add_theme_font_size_override("font_size", 20)
-	top_stage.add_theme_color_override("font_color", PRIMARY)
+	top_stage.add_theme_color_override("font_color", ACCENT_TEXT)
 	top_stage.tooltip_text = "%s\n%s" % [data.stage_title, data.hint]
 	var coin_label: Label = editor.get("coin_hud_label") as Label
 	coin_label.text = "COINS  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
 	coin_label.add_theme_font_size_override("font_size", 20)
 	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
+	_chip(coin_label, true) # Keep Coin Yellow readable on the cream top bar.
 	var mode: Label = editor.get("context_mode_label") as Label
 	mode.add_theme_font_size_override("font_size", 16)
-	mode.add_theme_color_override("font_color", PRIMARY)
+	mode.add_theme_color_override("font_color", ACCENT_TEXT)
 	mode.visible = playing
 	mode.text = "STATUS"
 	(editor.get("stage_title_label") as Label).hide()
@@ -295,6 +307,7 @@ func update(editor: Node) -> void:
 	controls.add_theme_color_override("font_color", MUTED if playing else (
 		PRIMARY if graph_count <= full_score_count else Color("#edc76b")))
 	controls.text = "R  EDIT" if playing else "Graphs %d / %d" % [graph_count, full_score_count]
+	_chip(controls, not playing) # Mint/Coin Yellow count semantics need a dark chip on cream.
 	controls.tooltip_text = "" if playing else "전체 Coin 수집 시 Graph 효율 만점 기준입니다. 추가 가능 최대 수: %d" % data.max_graph_count
 	controls.visible = true
 	(editor.get("add_button") as Button).text = "ADD GRAPH [G]"
@@ -329,7 +342,7 @@ func update(editor: Node) -> void:
 		elif graph_buttons[index] is Label:
 			(graph_buttons[index] as Label).text = "NO GRAPHS"
 			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 14)
-	(editor.get("editor_title") as Label).add_theme_color_override("font_color", PRIMARY)
+	(editor.get("editor_title") as Label).add_theme_color_override("font_color", ACCENT_TEXT)
 	(editor.get("editor_title") as Label).add_theme_font_size_override("font_size", 16)
 	(editor.get("formula_input") as LineEdit).add_theme_font_size_override("font_size", 22)
 	var inventory: Control = editor.get("inventory_box") as Control
@@ -348,14 +361,14 @@ func update(editor: Node) -> void:
 			slot.custom_minimum_size = Vector2(116, 40)
 			slot.add_theme_font_size_override("font_size", 16)
 			for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-				slot.add_theme_stylebox_override(state, _texture(SLOT, PRIMARY if state == &"hover" else Color("#284455")))
+				slot.add_theme_stylebox_override(state, _texture(SLOT, PRIMARY if state == &"hover" else NAVY))
 	for index: int in range(maxi(0, mini(3, data.allowed_items.size()) - inventory.get_child_count())):
 		var slot: TextureRect = TextureRect.new()
 		slot.texture = SLOT
 		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		slot.custom_minimum_size = Vector2(40, 40)
-		slot.modulate = Color("#284455")
+		slot.modulate = NAVY
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inventory.add_child(slot)
 		empty_slots.append(slot)
@@ -368,7 +381,7 @@ func style_item_workspace(editor: Node) -> void:
 	for key: String in ["item_panel", "integration_panel"]:
 		var panel: Control = editor.get(key) as Control
 		_style_tree(panel)
-		(panel.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", PRIMARY)
+		(panel.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", ACCENT_TEXT)
 	if editor.get("calculus_apply_button") != null:
 		_primary(editor.get("calculus_apply_button") as Button)
 	_primary(editor.get("integration_apply_button") as Button)
@@ -387,31 +400,64 @@ func _settle_item_workspace(editor: Node) -> void:
 		if not panel.visible: continue
 		panel.offset_top = -maxf(-panel.offset_top, panel.get_combined_minimum_size().y + 16.0)
 		panel.offset_bottom = -16.0
+	_layout(editor, bool(editor.get("game_started")))
 
 
 func _build_theme() -> Theme:
 	var theme: Theme = THEME.duplicate(true) as Theme
+	# Warm flat styles with the previous texture content margins (layout unchanged).
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-		var tint: Color = Color("#243c50")
-		if state == &"hover": tint = Color("#426c7c")
-		if state == &"pressed": tint = Color("#183041")
-		if state == &"disabled": tint = Color("#192938")
-		theme.set_stylebox(state, &"Button", _texture(LINE, tint))
-		theme.set_stylebox(state, &"StageTile", _texture(LINE, tint))
-		theme.set_stylebox(state, &"SelectedStage", _texture(BORDER, Color("#365c65")))
+		var fill: Color = Color("#eddcc0")
+		if state == &"hover": fill = Color("#f5d9b3")
+		if state == &"pressed": fill = Color("#d9c2a1")
+		if state == &"disabled": fill = Color("#e4dccd")
+		var edge: Color = Color("#918c80") if state == &"disabled" else NAVY
+		theme.set_stylebox(state, &"Button", _flat(fill, edge, 1, 8))
+		theme.set_stylebox(state, &"StageTile", _flat(fill, edge, 1, 8))
+		theme.set_stylebox(state, &"SelectedStage", _flat(Color("#b5e0cc"), NAVY, 2, 8))
 	var focus: StyleBoxFlat = StyleBoxFlat.new()
 	focus.bg_color = Color.TRANSPARENT
-	focus.set_border_width_all(1)
-	focus.border_color = PRIMARY
+	focus.set_border_width_all(2)
+	focus.border_color = Color("#d9a42e") # Warm gold focus, as Home/Co-op (darker for cream).
 	focus.set_corner_radius_all(6)
 	theme.set_stylebox(&"focus", &"Button", focus)
-	theme.set_stylebox(&"normal", &"LineEdit", _texture(INPUT, Color("#213747")))
-	theme.set_stylebox(&"focus", &"LineEdit", _texture(INPUT, Color("#3c777c")))
-	theme.set_stylebox(&"read_only", &"LineEdit", _texture(INPUT, Color("#182b3b")))
-	theme.set_stylebox(&"panel", &"PanelContainer", _texture(LINE, Color("#1a2c3d")))
+	theme.set_stylebox(&"normal", &"LineEdit", _flat(Color("#fff5e3"), NAVY, 1, 6))
+	theme.set_stylebox(&"focus", &"LineEdit", _flat(Color("#fff5e3"), ACCENT_TEXT, 2, 6))
+	theme.set_stylebox(&"read_only", &"LineEdit", _flat(Color("#efe6d6"), Color("#918c80"), 1, 6))
+	theme.set_stylebox(&"panel", &"PanelContainer", _flat(Color("#fae9d2"), NAVY, 1, 10))
+	theme.set_color(&"font_color", &"LineEdit", TEXT)
+	theme.set_color(&"font_uneditable_color", &"LineEdit", MUTED)
 	theme.set_icon(&"unchecked", &"CheckBox", UNCHECKED)
 	theme.set_icon(&"checked", &"CheckBox", CHECKED)
 	return theme
+
+
+func _flat(fill: Color, edge: Color, width: int, radius: int) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	return style
+
+
+## Dark Navy pill behind a label whose semantic color (Mint/Coin Yellow) needs contrast.
+func _chip(label: Label, enabled: bool) -> void:
+	if not enabled:
+		label.remove_theme_stylebox_override("normal")
+		return
+	var chip: StyleBoxFlat = StyleBoxFlat.new()
+	chip.bg_color = NAVY
+	chip.set_corner_radius_all(6)
+	chip.content_margin_left = 10.0
+	chip.content_margin_right = 10.0
+	chip.content_margin_top = 2.0
+	chip.content_margin_bottom = 2.0
+	label.add_theme_stylebox_override("normal", chip)
 
 
 func _texture(texture: Texture2D, tint: Color) -> StyleBoxTexture:
@@ -475,6 +521,7 @@ func _layout(editor: Node, playing: bool) -> void:
 	var map: Control = editor.get("map_host") as Control
 	map.offset_top = 80.0
 	map.offset_bottom = 944.0 if playing else (704.0 if formula.visible else 820.0)
+	_present_world(editor, map, playing)
 	var hud: Control = editor.get("mini_hud") as Control
 	hud.offset_left = -320.0
 	hud.offset_top = 88.0
@@ -482,6 +529,49 @@ func _layout(editor: Node, playing: bool) -> void:
 	hud.offset_bottom = 88.0 + content.get_combined_minimum_size().y + 40.0
 	(editor.get("formula_error") as Label).visible = not bool(editor.get("formula_valid"))
 	(editor.get("domain_error") as Label).visible = not bool(editor.get("domain_valid"))
+
+
+## Display only. PLAY centers the Stage content in the map area via the root
+## canvas offset and hides the coordinate grid; EDIT restores both. Node
+## positions, Graph collision, spawn and physics are never moved.
+func _present_world(editor: Node, map: Control, playing: bool) -> void:
+	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	var constants: Dictionary = (editor.get_script() as GDScript).get_script_constant_map()
+	var left: float = float(constants.get("MAP_HOST_LEFT", 0.0))
+	var right: float = float(constants.get("MAP_HOST_RIGHT", 1560.0))
+	var shift: Vector2 = Vector2.ZERO
+	if stage != null:
+		if bool(stage.get("show_coordinate_grid")) == playing:
+			stage.set("show_coordinate_grid", not playing)
+			stage.queue_redraw()
+		if playing:
+			var area: Rect2 = Rect2(left, map.offset_top, right - left, map.offset_bottom - map.offset_top)
+			# An open Item Workspace covers the lower map; center above it instead.
+			for key: String in ["item_panel", "integration_panel"]:
+				var panel: Control = editor.get(key) as Control
+				if panel != null and panel.is_visible_in_tree():
+					area.end.y = minf(area.end.y, panel.get_global_rect().position.y - 16.0)
+			shift = (area.get_center() - _content_rect(stage).get_center()).round()
+	# The map backdrop stays put on screen while the World canvas shifts.
+	map.offset_left = left - shift.x
+	map.offset_right = right - shift.x
+	map.offset_top -= shift.y
+	map.offset_bottom -= shift.y
+	editor.get_viewport().canvas_transform = Transform2D(0.0, shift)
+
+
+func _content_rect(stage: EscapeStage) -> Rect2:
+	var grid: Rect2 = stage.data.get_grid_bounds()
+	var content: Rect2 = Rect2(stage.global_transform * grid.position, stage.global_transform.basis_xform(grid.size)).abs()
+	for body: Node in stage.find_children("*", "StaticBody2D", true, false):
+		var shape_node: CollisionShape2D = (body as Node).get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if shape_node == null or not shape_node.shape is RectangleShape2D:
+			continue
+		var half: Vector2 = (shape_node.shape as RectangleShape2D).size * 0.5
+		var xf: Transform2D = shape_node.global_transform
+		for corner: Vector2 in [Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(-half.x, half.y), half]:
+			content = content.expand(xf * corner)
+	return content
 
 
 func _update_help(editor: Node, playing: bool) -> void:

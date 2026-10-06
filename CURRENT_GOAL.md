@@ -10,14 +10,14 @@ MP9B 공통 Exit 1개 / 개인 낙사·Spawn Respawn / Local Player Follow Camer
 
 - MP9B의 공유 Exit·개인 Respawn·로컬 Camera, MP9C R Toggle·공동 EDIT 복귀와 Warm UI·이름 표시 가독성을 실제 두 PC 및 사용자 입력 환경에서 직접 확인한다. 세부 확인 목록은 CURRENT_PLAN을 따른다.
 - 인터넷 Gameplay·장시간 손실/backlog·예측 보정/보간 체감 검증은 남는다. SIMULATED RTT100ms 자동 PASS는 실제 인터넷 Gameplay PASS가 아니다.
-- Co-op 직접 확인 잔여는 CURRENT_PLAN에 이어서 관리한다. 다음 Gameplay Batch는 지정되지 않았다. Warm UI 시각 Batch는 구현되었고 검증 잔여가 있으며, 활성 Formula Composer/EDIT 입력 UX는 후속 후보로 둔다.
+- Co-op 직접 확인 잔여는 CURRENT_PLAN에 이어서 관리한다. 사용자 지정 “Co-op 규칙 확장 및 Stage 2 기능 테스트”는 구현했으며 알려진 실패 1건·직접 확인이 남는다. 다음 Gameplay Batch는 지정되지 않았다. Warm UI 시각 Batch는 구현되었고 검증 잔여가 있으며, 활성 Formula Composer/EDIT 입력 UX는 후속 후보로 둔다.
 - 이전 SP 전체 Regression/Stage 1~16 직접 플레이·Audio 청취·Polish/Build 잔여는 유지한다.
 
 ## 보존할 기반
 
-Host=P1은 두 실제 CharacterBody2D와 Coin/공유 Exit/Clear/개인 Death·Respawn의 최종 authority다. Client P2는 기존 공통 Physics 예측/ACK replay, P1은 시각 보간을 사용하며 slot generation으로 이전 생명 입력/상태를 거부한다. Graph는 실제 StaticBody2D/SegmentShape2D이며 SP Stage 1~16·Save·45도/급경사·Parser/Editor를 보존한다. PLAY는 Ivory/자기 Player Follow Camera/전체 창, 최소 상태 HUD만 표시한다.
+Host=P1은 두 실제 CharacterBody2D와 Coin/공유 Exit/Clear/Item·지형 변형·중력/공동 Death·리셋의 최종 authority다. Client P2는 기존 공통 Physics 예측/ACK replay, P1은 시각 보간을 사용하며 slot generation으로 이전 생명 입력/상태를 거부한다. Graph는 실제 StaticBody2D/SegmentShape2D이며 SP Stage 1~16·Save·45도/급경사·Parser/Editor를 보존한다. PLAY는 Ivory/자기 Player Follow Camera/전체 창, 최소 상태 HUD만 표시한다.
 
-**다음 Gameplay Batch 자동 진행 및 commit/push 없음.** Hazard Death/Pause/Score/Item/Stage 2/활성 Composer 입력 UX는 미구현이다.
+**다음 Gameplay Batch 자동 진행 및 commit/push 없음.** Item·위험물 Death·공동 Pause·Stage 2 테스트맵은 구현했다(CURRENT_PLAN 잔여 참조). Score/활성 Composer 입력 UX는 미구현이다.
 
 ## Cycle 완료 기준
 

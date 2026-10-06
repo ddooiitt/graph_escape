@@ -3,6 +3,179 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-06 — Co-op 규칙 확장 및 Stage 2 기능 테스트 (Claude 구현)
+
+**규칙 1~7과 Stage 2 테스트맵을 구현했다. 새 Stage 2 pair 검사는 headless·비-headless 1280×720 모두 끝까지 실행되며, 알려진 실패 1건(탈출 후 상대 Death 시 부활한 Player가 Spawn에서 Exit 재판정)이 남는다. 이 실패의 자동 보완 2/2회를 소진해 코드는 원래대로 되돌렸다. 기존 MP/SP 회귀는 의도적 기대값 갱신 후 PASS다. commit/push 없음.** 사용자 지정 Batch이며 Implementation Owner는 Claude, Review는 미정이다. 다른 작업의 미커밋 변경(SP Warm/Ivory/World, Codex 검사 동기화)은 보존했다.
+
+- 변경:
+  - [coop_graph_rules.gd](scripts/coop_graph_rules.gd): Stage 수(2)·Scene 경로·Item 종류·중력 방향·Graph ID(`소유자:번호`)·미분/적분 결과 계산.
+  - [online_transport.gd](scripts/online_transport.gd): Host 확정 world snapshot(attempt·revision·terrain·중력·인벤토리·획득 Item·미리보기·Pause), Item 요청 검증/소비, 공동 리셋 `begin_joint_reset`, Stage 흐름 요청 `request_flow`(select/enter/lobby/stage_select/retry/next/pause/resume), Stage 1 전용 경로·Coin ID 일반화.
+  - [coop_stage.gd](scripts/coop_stage.gd): Item·Hazard 등록, 실제 접촉 처리, Item UI·미리보기·사용자 Camera 전체 맵 줌아웃, 공동 Death(한 Host tick당 1회), EDIT 시작 위치 표시, 공동 Pause·확인 Dialog·Clear RETRY/NEXT/STAGE SELECT, 중력 방향별 이동 키 대응.
+  - [coop_player.gd](scripts/coop_player.gd): 탈출한 body의 공동 리셋 부활, 공유 중력 적용.
+  - [online_transport_screen.gd](scripts/online_transport_screen.gd), [coop_stage_select.gd](scripts/coop_stage_select.gd), [coop_stage_preview.gd](scripts/coop_stage_preview.gd): Stage 1·2 선택/Preview/Client 요청, ESC 위임.
+  - 신규: [coop_stage_2.tscn](scenes/coop_stage_2.tscn), [coop_math_item.gd](scripts/coop_math_item.gd), [coop_hazard.gd](scripts/coop_hazard.gd)와 UID, [Co-op 규칙 검사](tests/online_coop_rules_validation.gd)와 UID, [runner](tests/run_online_coop_rules.ps1).
+  - [coop_stage_1.tscn](scenes/coop_stage_1.tscn)·SP Script/Scene·Parser/미분·적분·Player/Graph Physics 변경 없음.
+- Claude가 정한 세부 규칙:
+  - Item 대상은 `소유자:번호` Graph ID(현재 플레이어당 `1:0`/`2:0` 하나). UI 기본 대상은 자기 Graph, ←=P1 Graph, →=P2 Graph. 적분 C 기본값 0, Tab으로 C 입력, 결과는 `(F)+(C)`.
+  - 미리보기는 요청자마다 1개이며 두 사람이 동시에(같은 Graph도) 미리볼 수 있다. Host가 계산·확정하고, 지형이 바뀌면 남은 미리보기를 새 지형 기준으로 다시 계산한다. APPLY는 요청 당시 기준 수식이 현재 지형과 다르면 거부·미소비하고 미리보기를 갱신한다(오래된 대상 처리).
+  - 중력 Item은 방향 패널(↑↓←→)만 열고 줌아웃·미리보기 없이 적용 즉시 두 Player에 공동 적용·1개 소비. 측면 중력에서는 SP와 같이 ↑/↓(A/D 포함)로 이동한다.
+  - Pause는 어느 쪽이든 ESC로 열고 닫는 공동 상태다. 열면 미리보기를 지우고 두 Player 입력·물리를 멈추며 네트워크 poll은 계속한다. Item UI가 열려 있으면 ESC는 Item 취소가 먼저다.
+  - 탈출한 Player·Pause·Clear 중 Item 요청은 Host가 거부한다. 같은 프레임 Death 여러 건은 다음 Host physics tick에 한 번의 공동 리셋으로 합친다.
+  - 필드 Item 획득은 Host의 실제 Area 접촉 순서에서 처음 처리된 slot이 갖는다.
+- Stage 2 테스트맵(1400×500 World, 격자 x0~28·y−1~9): 미분 Item (330,430), 중력 Item (660,430), 적분 Item (1310,430), Coin 3개, 공유 Exit (820,310), 오른쪽 정지 가시 (1470,446), 왼쪽 위아래 이동 위험물 (200,300). 권장 시작은 양쪽 `y = 2`.
+
+| 검증 (Godot 4.7.2, localhost) | 결과 |
+| --- | --- |
+| 변경 Script `--check-only`, editor import | 오류 없음, import exit0 |
+| 신규 `tests/run_online_coop_rules.ps1 -Headless` / 비-headless 1280×720 | 양쪽 끝까지 실행. 알려진 실패 1건 외 PASS → 종합 FAILED(exit1) |
+| `.godot/mp8b2/run_pair.ps1 -NativePort -Headless`: MP1 transport, MP6 stage_load, MP5 carousel·coop_entry, MP7 graph_edit, MP8A play_phase, MP8B1 player_physics·presentation, MP8B2 prediction, MP9C edit_request, replay, name_input | 양쪽 PASS (stage_load·carousel·coop_entry는 아래 기대값 갱신 후) |
+| `tests/run_online_objectives.ps1 -Headless`(MP9A) / `tests/run_online_respawn_camera.ps1 -Headless`(MP9B) | PASS / 기대값 갱신 후 PASS |
+| SP `ui`·`fix`·`current_fix --phase=6`·`home`·`esc_navigation`·`world_visual`·`stage_minor_layout` | PASS (종료 시 기존 resource 경고만) |
+| `warm_ui_validation` | 최초 FAIL(Stage Select 패널 1280×720에서 높이 737) → 이전/다음 버튼을 `EDIT 시작`과 같은 줄로 옮긴 뒤 PASS |
+| `git diff --check` | PASS |
+
+- 새 검사가 실제 입력·물리로 확인한 항목: EDIT 시작 위치 표시(확정 전 `시작 위치 미정` → 확정 후 표시, PLAY Spawn과 동일), Host/Client 실제 이동 Item 획득, 숫자키 열기·ESC 취소 미소비, 상대 Graph 미분 미리보기가 상대 화면에 Collision 없이 표시되고 상대 Camera·UI는 그대로, 사용자만 줌아웃, World 진행, APPLY 뒤 상대 소유 Graph의 실제 Collision 위로 낙하·소유자 색/Domain 유지, Client 적분 C(`-0.5`) 실제 LineEdit 입력·미리보기·적용 1개 소비, 오래된 기준 APPLY 거부·미소비, 공동 Pause 중 Client 예측 정지, 공동 중력 → 두 Player 낙사 → 리셋 1회(시작 수식·중력·인벤토리·필드 Item·Coin·미리보기 복원), 가시 실제 접촉 Death, 공동 R → EDIT(world 초기화), Clear 버튼(마지막 Stage NEXT 숨김), Client RETRY 요청 → 같은 Stage EDIT(시작 수식 유지), Host STAGE SELECT → 연결 유지, Client Stage 선택 요청 → Host 확정.
+- **남은 실패(재현됨)**: 한 Player가 탈출한 뒤 다른 Player가 죽으면 두 Player가 Spawn으로 돌아가지만, 탈출했던 Player가 다음 physics step에 Exit에 다시 접촉한 것으로 확정되어 곧바로 다시 탈출 상태가 된다. 진단 로그상 body는 Spawn (470,355)에 있는데 Exit `body_entered`와 `overlaps_body`가 참이었다. 원인 추정: 순간이동한 kinematic body의 transform이 물리 서버에 반영되기 전에 Collision이 다시 켜져 이전 위치(Exit)에서 한 스텝 겹침이 생긴다. 보완 1(shape 즉시 활성화)·보완 2(순간이동 후 활성화 + `force_update_transform`) 모두 효과가 없어 되돌렸다. 같은 원인으로 MP9B 검사에서 리셋 직전 중앙 Coin 위에 있던 P2가 리셋 직후 그 Coin을 다시 획득한 것이 관찰됐다(추정). 다음 후보는 부활·리셋 body의 Collision을 한 physics step 뒤에 켜는 것이며 사용자 승인 후 진행한다. 재현: `tests/run_online_coop_rules.ps1 -Headless`, 로그 `.godot/coop-rules/*-host.out`의 `exit` 이벤트(attempt 1).
+- 의도적으로 바꾼 기존 검사 기대값(규칙 변경 때문):
+  - [online_stage_load_validation.gd](tests/online_stage_load_validation.gd): “Stage 2 placeholder 진입 불가” → Stage 2 선택 가능. “EDIT ESC → 공동 Lobby” → 확인 Dialog → 공동 Stage Select → Stage Select ESC → 연결 유지 Lobby.
+  - [online_carousel_validation.gd](tests/online_carousel_validation.gd): Stage 1만/좌우 비활성 → Stage 1·2 사이 이동, 마지막 Stage 이후 없음. Client 키는 거부 → 요청이며 Host 확정, 직접 변경 API는 여전히 거부.
+  - [online_coop_entry_validation.gd](tests/online_coop_entry_validation.gd): Stage 2 진입 불가 검사 제거(선택만 확인), Client 버튼 비활성 → 요청 가능 + `Host가 확정` 안내.
+  - [online_respawn_camera_validation.gd](tests/online_respawn_camera_validation.gd): 개인 낙사·독립 Respawn → 한 명 낙사 = 공동 리셋(세대 번호가 두 slot 함께 1→2→3), 거의 동시 낙사 = 리셋 1회. Coin 유지 기대는 제거(Coin 0 복원은 새 검사가 확인). 위조/이전 세대 패킷 거부·Camera·공유 Exit 검사는 유지.
+- Codex 최신 검사 수정 기록(작업 트리 근거): [online_objectives_validation.gd](tests/online_objectives_validation.gd)에 PLAY 전 양쪽 EDIT 검사 완료 barrier, [online_play_phase_validation.gd](tests/online_play_phase_validation.gd)의 `_ready_pair`에 Stage Select latch 연결 보장을 추가했다. 로그 `.godot/mp8b2/fresh-edit-mp8a-*`·`fresh-edit-mp9c-*`(양쪽 MP8A/MP9C PASSED)와 `.godot/mp9a/fresh-edit-native-*`(runner EXIT 0/0, 양쪽 MP9A PASSED)를 확인했다. 이번 회귀에서도 MP8A·MP9A·MP9C PASS.
+- 사용자 보고: 실제 두 PC LAN에서 **R → 공동 EDIT 복귀가 정상 동작**했다(MP9C). 사용자 확인 결과이며 이번 Batch의 새 규칙(Item·공동 Death·Pause·Stage 2) LAN 검증은 아니다.
+- 1900×960: 이번 pair는 모두 1280×720이다. 기존 비-headless Client 1900×960 창 정지 문제는 진단하지 않았고 미해결로 남는다. `online_lobby_validation`(MP2)은 MP5 이후 기대값이 낡아 실행 대상에서 빠진 기존 상태 그대로다(이번 회귀에서도 MP2 FAILED, 변경 원인 아님).
+- 자동 검증하지 않은 흐름: Stage 1 Clear → `NEXT STAGE` → Stage 2 EDIT 전환(버튼·Host 처리 구현, 새 검사는 Stage 2의 RETRY/STAGE SELECT만 실행), Hosting 화면부터 Stage 2까지 한 번에 이어지는 실제 GUI 조작, Pause 화면의 STAGE SELECT·방 나가기, 왼쪽 이동 위험물 접촉 Death(가시 접촉만 실행).
+- 직접 확인 필요: 두 PC에서 Item 획득·숫자키·상대 Graph 변형 체감, 미리보기와 원래 Graph 구분, 줌아웃 Camera의 가독성, 상대 화면에 UI가 뜨지 않는지, 공동 중력 조작감(측면 ↑/↓), 공동 Death 즉시 리셋 체감, Pause·확인 Dialog·Clear 버튼 Focus/마우스, Stage Select 버튼 배치, Stage 2 난이도·배치.
+- 근거: ignored `.godot/coop-rules/{headless,native1280b,final-headless}-{host,client}.{out,err,engine.log}`, `sp-*.out`, `import.log`, `.godot/mp8b2/rules*-*`, `.godot/mp9a/rules-regress-*`, `.godot/mp9b/rules5-*`.
+
+## 2026-10-06 — SP World 및 맵 Preview 시각 정리 (Claude 구현)
+
+**SP World 표면·장애물·Coin·Inventory 색, PLAY World 표시 중앙 정렬과 좌표 격자 숨김, Stage Select 미니 Preview 팔레트를 정리했다. 관련 SP 검사와 Co-op Warm UI 검사는 최종 PASS다. 실제 플레이 체감과 대비는 사용자 직접 확인이 필요하다. commit/push 없음.** 사용자 지정 Batch이며 Implementation Owner는 Claude, Review는 미정이다. 다른 작업의 미커밋 변경은 보존했다.
+
+- Asset: 신규 다운로드나 추가 없이 프로젝트에 이미 있는 Asset만 썼다.
+  - World: Kenney Abstract Platformer CC0([License](assets/world/kenney_abstract_platformer/License.txt)). 실제 포함된 PNG는 `tileBlue_17`, `discGreen`, `spikesLow`, `enemySpikey_1`, `doorOpen(_top)`, `playerRed_stand` 6종이다.
+  - UI: Kenney UI Pack 2.0 CC0([License](assets/ui/kenney_ui/License.txt)).
+  - 기존 palette shader로 색만 바꿨다.
+- 변경:
+  - [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd): 지형 Warm(tile accent `#C4895A`/shadow `#7A4A2C`, 밟는 윗면 `#E9C290` 3px), 가시·이동 위험물 `#E0604F`, Coin 테두리를 진하게. Coin 색 `#EDC76B`, Item 아이콘, Exit, Cyan Player는 유지.
+  - [stage.gd](scripts/stage.gd): `show_coordinate_grid` 표시 플래그 추가.
+  - [stage_13_ui.gd](scripts/stage_13_ui.gd): PLAY 중앙 정렬·격자 숨김, Inventory slot Navy, 배경 여유 영역.
+  - [graph_editor.gd](scripts/graph_editor.gd): 중력 Overlay를 지도의 화면 위치에 맞춤, Scene 종료 시 화면 offset 초기화.
+  - [stage_map_preview.gd](scripts/stage_map_preview.gd): SP `_draw`와 `set_stage`만 수정. Co-op Preview는 `_draw`를 재정의하므로 영향이 없다.
+  - 검사 기대 2곳: [ui_validation.gd](tests/ui_validation.gd), [current_fix_validation.gd](tests/current_fix_validation.gd).
+- PLAY 중앙 정렬:
+  - root viewport의 canvas offset만 바꾼다. 기준은 Stage 그래프 영역과 RectangleShape 지형 Collision을 합친 범위를 지도 영역 중앙에 놓는 것이다.
+  - 지도 배경은 반대로 밀어 화면에 고정한다. Item Workspace가 열려 있으면 패널 위 영역을 기준으로 다시 맞추고, 닫으면 복원한다.
+  - EDIT에서는 offset 0이고 격자가 표시된다.
+  - Node 위치, Graph Collision, spawn, Physics, 입력은 변경하지 않았다.
+  - 측정 offset: Stage 1·5 (+150, +152), Stage 13 (+45, +117), Stage 16 (0, +127), Stage 5 Item 열림 시 1900 기준 y +44.
+- 보완 2/2:
+  1. 첫 렌더에서 Item Workspace가 중앙으로 내려간 World의 시작 발판을 가림 → Workspace 위 영역으로 재정렬하고 표시 상태 변화를 감시하도록 함.
+  2. `ui_validation`의 "PLAY Map expands"와 `current_fix_validation`의 "Gravity Overlay covers only Map"이 `get_global_rect()`(World 좌표)로 비교해 실패. 화면상 지도는 그대로 확장되고 Overlay와 일치하므로, 두 검사를 화면 좌표(`get_global_transform_with_canvas`) 비교로 갱신했다. 기준은 완화하지 않았다.
+
+| Godot 4.7.2 | 결과 |
+| --- | --- |
+| editor import | exit0, parse 오류 없음 |
+| `world_visual` / `fix` / `stage_minor_layout`(Stage 5 Item 경로 포함) / `blink_hazard` / `orbit_hazard` / `esc_navigation` / `home` | PASS |
+| `ui_validation`, `current_fix_validation --phase=6` | 최초 FAIL(위 보완 2) → 갱신 후 PASS |
+| `post_play_fix_validation` `--item-resume-only` / pause / clear / stage-select-focus / edit-shortcuts(렌더) | PASS |
+| `warm_ui_validation --render` (Co-op 화면) | PASS, Co-op Stage Select Preview 변화 없음 확인 |
+| scratch 렌더 Stage 1·5·13·16 × EDIT/수식 입력 중/PLAY × 1280×720·1900×960, Stage 5 Item 열기·닫기, Stage 13 중력 Overlay | 30 PNG 직접 확인 |
+| `git diff --check` | PASS |
+
+- 근거: ignored `.godot/sp-world/*`, `.godot/post-play-*.png`. 이전 PNG는 scratchpad `godot-png-backup-ivory/`, `warm-ui-backup/`에 보존했다. 렌더는 scratchpad `sp-world/`.
+- 직접 확인 필요:
+  - EDIT→PLAY 전환 때 World가 이동하는 체감과, Item Workspace를 열고 닫을 때의 재정렬 체감
+  - Warm 지형과 Graph 선·Coin·위험물 대비
+  - 밟는 윗면 표시의 식별성
+  - 중력 Overlay의 회색 dim(기존 dark dim이 Ivory 위에 놓인 것)
+  - Stage Select Preview의 작은 지형·Item 식별
+  - 실제 창에서의 전체 색감
+- 미확인: Stage 1~16 전 Stage PLAY 렌더(대표 4개만 렌더), 측면·천장 중력 상태에서의 중앙 정렬 체감.
+
+## 2026-10-06 — SP 좌표 공간 Ivory 색 체계 (Claude 구현)
+
+**SP Gameplay 좌표 공간을 Co-op과 같은 색으로 바꿨다(Stage 1~16 공통, EDIT/PLAY 공통). 관련 SP 검사는 모두 PASS다. 실제 대비는 사용자 직접 확인이 필요하다. commit/push 없음.** 사용자 지정 Batch이며 Implementation Owner는 Claude, Review는 미정이다. 다른 작업의 미커밋 변경(Co-op script/test, 문서)은 보존했다.
+
+- 변경:
+  - [stage.gd](scripts/stage.gd): Grid `#DDD6C8`, Axis `#8C928F`, 좌표 글자 `#4D5654`. Stage 1~12·14~16과, 이를 상속하는 Stage 13 world visual이 모두 이 `_draw`를 쓴다.
+  - [stage_13_ui.gd](scripts/stage_13_ui.gd): map_host 배경을 Ivory `#F4EFE3`로 변경.
+  - [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd): **대비 보완**. Player tint를 `#E8F2F5`에서 `#37CFC8`(Co-op 로컬 Player Cyan)로 바꿨다. 첫 렌더에서 거의 흰 Player가 Ivory 위에서 사실상 보이지 않았기 때문이다. SP 전용 파일이며 Co-op은 사용하지 않는다.
+- 유지한 것: 지형 Navy, Coin(진한 테두리), Exit Mint, 위험물, Item, Graph 색, Stage Select 미니 Preview(Dark Navy), Stage 데이터·배치·수식, Graph 좌표·Collision, Physics, Camera, UI layout·입력·Focus, 점수·저장.
+
+| Godot 4.7.2 | 결과 |
+| --- | --- |
+| editor import | exit0, parse 오류 없음 |
+| `world_visual_validation` / `ui_validation` / `fix_validation` / `current_fix_validation --phase=6` / `stage_minor_layout_validation` | 모두 PASS |
+| `blink_hazard_validation` / `orbit_hazard_validation` | PASS |
+| `post_play_fix_validation --pause-only` / `--clear-only` (1280×720 `--render-post`) | PASS |
+| scratch 렌더 Stage 1·5·13·16 × EDIT/수식 입력 중/PLAY × 1280×720·1900×960 | 24 PNG 직접 확인. Graph·Player·Coin·Exit·지형·위험물 식별 가능 |
+| `git diff --check` | PASS |
+
+- 보완 0회(검사 실패 없음). Player 색 조정은 렌더 대비 확인에 따른 의도된 변경이다.
+- 근거: ignored `.godot/sp-ivory/*`. 이전 post-play·e-settings PNG는 scratchpad에 백업했다. 렌더는 scratchpad `sp-ivory/`.
+- 직접 확인 필요:
+  - EDIT 반투명 Graph 미리보기와 Graph 이름 label의 옅은 대비
+  - Blink 위치 표시(A/B/C, NEXT)와 Orbit 궤도선의 옅은 대비
+  - Cyan Player와 Mint Exit의 구분
+  - 1280×720에서 좌표 숫자 가독성
+  - 중력 Overlay(Stage 13), 미분·적분 Item 미리보기의 Ivory 위 표시(이번에 렌더하지 않음)
+  - 실제 창에서의 전체 색감
+
+## 2026-10-06 — SP Warm UI 정리 (Claude 구현)
+
+**SP Stage Select·Gameplay EDIT/PLAY chrome·Pause/Clear·Audio Settings에 Warm UI 색 체계를 적용했다. 관련 SP 회귀 검사는 모두 PASS다. 실제 가독성·색감은 사용자 직접 확인이 필요하다. commit/push 없음.** 사용자 지정 Batch이며 Implementation Owner는 Claude, Review는 미정이다. 다른 작업의 미커밋 변경(coop_stage/online_transport, STATUS/AI_WORKLOG의 Co-op 정리 기록)은 보존했다.
+
+- 변경 파일:
+  - [prototype_ui_theme.tres](themes/prototype_ui_theme.tres): SP 전용 theme. 색만 Co-op Warm 값으로 바꿨고, 여백·글자 크기는 유지했다. CoralButton variation을 추가했다.
+  - [stage_13_ui.gd](scripts/stage_13_ui.gd): Gameplay chrome
+  - [graph_editor.gd](scripts/graph_editor.gd): Pause/Clear dim·제목·본문, 미분·적분 미리보기 문구, Domain 상태 문구의 색만 변경
+  - [stage_select.tscn](scenes/stage_select.tscn)
+  - [audio_settings.tscn](scenes/audio_settings.tscn): dim 색
+- Home은 이미 Warm이라 다시 바꾸지 않았다.
+- 적용 내용:
+  - Cream 페이지와 상단 바, Soft Beige 패널·버튼, Navy 본문, Teal 제목.
+  - Coral 주요 행동: Gameplay PLAY/APPLY, Stage Select PLAY.
+  - 기존 Mint는 보조 강조로 유지: Pause RESUME, Clear NEXT STAGE, 선택된 Stage tile.
+  - Gameplay Button Focus는 2px gold로 바꿨다. 이전 1px Mint는 Cream 위에서 잘 보이지 않는다.
+  - Clear/Pause의 Mint 2px Focus는 유지했다(검사 계약).
+- 보존한 의미 색:
+  - Graph 수 Mint `#73E0CC` / 초과 시 Coin Yellow `#EDC76B`, 상단 COINS Coin Yellow: 같은 색을 Navy chip 위에 표시한다.
+  - Item slot 강조색과 어두운 slot.
+  - 오류는 빨강 계열(Cream 대비용 `#B8433A`), Domain OK는 초록 계열(`#2F7D4A`).
+- **World 판은 그대로 유지했다**: map_host `#0B1420`, grid, Graph, entity. Stage Select 미니 Preview도 기존 어두운 World 표현이다. Camera, World 배치, Physics, Graph 좌표, Stage, 입력, Focus 이동 경로, 점수·저장·진행도는 변경하지 않았다.
+- 레이아웃: Gameplay 스타일을 texture에서 flat으로 바꿀 때 이전 content margin(12/8)을 그대로 써서 패널 크기를 유지했다. 기존 지도 영역·우측 패널 크기 단언이 PASS했다.
+
+| Godot 4.7.2 | 결과 |
+| --- | --- |
+| editor import | exit0, parse 오류 없음 |
+| `ui_validation` / `fix_validation` / `current_fix_validation --phase=6` | 모두 PASS |
+| `stage_minor_layout_validation` | PASS. Graph 수 Mint/Coin Yellow 정확한 색, H 숨김 포함 |
+| `home_validation` / `esc_navigation_validation` | PASS |
+| `post_play_fix_validation` `--pause-only` / `--clear-only` / `--stage-select-focus-only` / `--edit-shortcuts-only` (1280×720 비-headless `--render-post`) | 모두 PASS. Clear Mint 2px Focus 포함 |
+| `audio_validation --render-audio` (1280×720) | PASS |
+| scratch 렌더 Stage 1·13, EDIT/수식 입력 중/PLAY × 1280×720·1900×960 | 12 PNG, 패널 겹침·잘림 없음을 직접 확인 |
+| `git diff --check` | PASS |
+
+- 자동 보완 0회. 근거: ignored `.godot/sp-warm/*`, `.godot/post-play-{pause-menu,clear-retry-focus,clear-final-stage,stage-select-back-focus}.png`, `.godot/e-settings-{home,pause}.png`(이전 PNG는 scratchpad에 백업), scratchpad `sp-warm/*.png`.
+- 직접 확인 필요:
+  - Cream 위 Navy/Teal 글자와 Navy chip(COINS·Graph 수)의 가독성
+  - gold 2px Focus의 식별성
+  - Pause/Clear Cream dim에서 뒤 화면과 구분되는지
+  - Audio Settings slider 색
+  - Home에서 연 Audio Settings
+  - 실제 창 크기에서의 색감
+- 렌더하지 않은 화면: 미분·적분 Item Workspace와 중력 Overlay는 렌더로 직접 보지 않았다. 관련 기능 검사(current_fix phase 6, audio의 Stage 10 이벤트)는 PASS다.
+
+## 2026-10-06 — Online Co-op 메서드 배치 정리 (동작 변경 없음)
+
+- 별도 사용자 지정 메서드 정리. 현재 Gameplay ACTIVE Batch 없음, MP9C 완료/Owner Codex/Review Claude 및 CURRENT의 Batch/Owner/Status는 변경하지 않았다.
+- [Transport](scripts/online_transport.gd): MP9C Toggle/수신/Host 확정/공동 EDIT 복귀 함수 4개를 PLAY 준비·확정·취소 함수 뒤로 이동하여 두 전환 흐름을 모았다. [Co-op Stage](scripts/coop_stage.gd): Respawn trace를 Respawn 처리 옆으로, Camera 정지를 Follow/정렬 함수 옆으로 이동했다.
+- 변경 전 HEAD와 대조해 Transport 74개/Stage 37개 함수의 이름·시그니처·본문 및 선언부 동일 확인. 호출·검증 조건·패킷·signal 순서·Physics·Collision·Prediction·Respawn·R 동작 변경 없음. SP 파일·Scene·Resource·Test 변경 없음.
+- Godot 4.7.2 `--headless --path . --editor --import --quit --log-file .godot/coop-method-cleanup-import.log`: exit0, parse/script 오류 없음. 기존 root certificate store 읽기 및 editor_settings 저장 권한 오류는 남는다.
+- 기존 `.godot/mp8b2/run_pair.ps1 -Test online_edit_request_validation -Label coop-method-cleanup-mp9c -NativePort -Headless`: Host/Client exit0, 양쪽 MP9C PASSED. 같은 runner의 `-Test online_play_phase_validation -Label coop-method-cleanup-mp8a -NativePort -Headless`: Host/Client exit0, 양쪽 MP8A PASSED. 로그는 `.godot/mp8b2/coop-method-cleanup-{mp9c,mp8a}-{host,client}.{out,err,engine.log}`. 두 검사는 포트 경합을 피하여 순차 실행했다.
+- `git diff`/함수 본문 동일성/`git diff --check` PASS. 보완 2회(이동 뒤 EOF 빈 줄 제거, 기록의 함수 개수를 실제 대조 결과로 정정), 기능 보완 없음. localhost headless 범위만 재검증했으며 기존 LAN/인터넷·실제 R 입력·UI 체감 잔여를 완료로 바꾸지 않는다. commit/push 없음.
+
 ## 2026-10-06 — MP9C 공동 R Toggle / Host 공동 EDIT 복귀
 
 **MP9C 구현 및 타깃 localhost 두 peer 검증 완료. 자동 보완 0회, commit/push 없음.** 시작 working tree clean. 사용자 명시 구현 요청으로 수행했으며 CURRENT_PLAN의 Status / Owner / Review와 Co-op UI Batch 상태 값은 변경하지 않았다. MP9C NEXT / Codex / Claude 표시는 요청대로 유지한다.

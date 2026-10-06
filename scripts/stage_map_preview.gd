@@ -5,6 +5,11 @@ var bounds: Rect2
 var data: StageData
 var shapes: Array[Dictionary] = []
 const PREVIEW_GRID_SPACING: float = 16.0
+# SP map palette (Ivory coordinate space + Warm World); Co-op overrides _draw.
+const SP_KIND_COLORS: Dictionary = {
+	"terrain": Color("#c4895a"), "hazard": Color("#e0604f"), "moving_hazard": Color("#e0604f"),
+	"exit": Color("#2c9a8a"),
+}
 
 
 func _init() -> void:
@@ -16,7 +21,7 @@ func set_stage(stage: EscapeStage) -> void:
 	bounds = data.get_play_bounds()
 	shapes.clear()
 	_snapshot(stage, Transform2D.IDENTITY)
-	shapes.append({"position": stage.transform * data.get_spawn_position(), "size": Vector2(30, 30), "color": Color("#e8f2f5"), "circle": false, "kind": "player", "source": "PlayerSpawn"})
+	shapes.append({"position": stage.transform * data.get_spawn_position(), "size": Vector2(30, 30), "color": Color("#37cfc8"), "circle": false, "kind": "player", "source": "PlayerSpawn"})
 	queue_redraw()
 
 
@@ -86,17 +91,17 @@ func _preview_grid_lines(rect: Rect2, origin: Vector2) -> PackedVector2Array:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#0b1420"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#f4efe3"))
 	if data == null or not bounds.has_area():
 		return
 	var scale_factor: float = minf((size.x - 20) / bounds.size.x, (size.y - 20) / bounds.size.y)
 	var offset: Vector2 = (size - bounds.size * scale_factor) * 0.5
 	var rect: Rect2 = Rect2(offset, bounds.size * scale_factor)
-	draw_rect(rect, Color("#2e475c"), false, 1.0)
+	draw_rect(rect, Color("#8c928f"), false, 1.0)
 	var origin: Vector2 = offset + (data.graph_origin - bounds.position) * scale_factor
 	var grid_lines: PackedVector2Array = _preview_grid_lines(rect, origin)
 	for index: int in range(0, grid_lines.size(), 2):
-		draw_line(grid_lines[index], grid_lines[index + 1], Color("#203448"))
+		draw_line(grid_lines[index], grid_lines[index + 1], Color("#ddd6c8"))
 	# Collision-sized markers were reduced to 2px and lost their identity at preview scale.
 	# Keep positions exact; give entities a readable minimum icon size above terrain.
 	for terrain_pass: bool in [true, false]:
@@ -111,7 +116,7 @@ func _draw() -> void:
 				continue
 			var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * scale_factor
 			var extent: Vector2 = (shape["size"] as Vector2) * scale_factor
-			_draw_entity(kind, at, extent, shape["color"] as Color, bool(shape["circle"]))
+			_draw_entity(kind, at, extent, SP_KIND_COLORS.get(kind, shape["color"]) as Color, bool(shape["circle"]))
 			if kind == "blink_point":
 				draw_string(ThemeDB.fallback_font, at + Vector2(-5, -11), shape["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#eba672"))
 

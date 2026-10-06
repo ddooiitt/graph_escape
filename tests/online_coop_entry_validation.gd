@@ -77,7 +77,8 @@ func _host() -> void:
 	_check(screen.get_node_or_null("Player") == null, "No Gameplay actor loaded")
 	_check(transport.select_stage(2) == OK, "Host changes Stage")
 	_check(transport.select_stage(3) == ERR_UNAUTHORIZED, "Invalid Stage rejected")
-	_check(transport.request_stage_enter() == ERR_UNAVAILABLE, "Unimplemented Stage 2 cannot load")
+	# Stage 2 is a real Stage now (Co-op rules batch); this flow only checks selection.
+	_check(transport.selected_stage == 2 and transport.enter_count == 0, "Stage 2 selected without entering")
 	await _wait(func() -> bool: return transport.remote_id == 0, "Client leaves Stage Select")
 	_check(transport.phase == "lobby" and transport.selected_stage == 1 and transport.enter_count == 0, "Host selection reset on disconnect")
 	_check(transport.player_names == {1: "호스트A"} and transport.lobby == {1: false}, "Client name/Ready removed")
@@ -113,8 +114,9 @@ func _client() -> void:
 	_press("ready_button")
 	_check(not transport.lobby[_id()], "Client requests Ready without local confirmation")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Host confirmed shared transition")
-	await _wait(func() -> bool: return transport.selected_stage == 2 and transport.enter_count == 0, "Host selection synchronized / placeholder not entered")
-	_check((screen.get("stage_select_screen").get("left_button") as Button).disabled and (screen.get("stage_select_screen").get("enter_button") as Button).disabled, "Client controls disabled")
+	await _wait(func() -> bool: return transport.selected_stage == 2 and transport.enter_count == 0, "Host selection synchronized / not entered")
+	# Client controls are requests the Host confirms (Co-op rules batch).
+	_check(not (screen.get("stage_select_screen").get("left_button") as Button).disabled and not (screen.get("stage_select_screen").get("enter_button") as Button).disabled and (screen.get("stage_select_screen").get("notice") as Label).text.contains("Host가 확정"), "Client controls request; Host confirms")
 	_check(transport.select_stage(1) == ERR_UNAUTHORIZED and transport.request_stage_enter() == ERR_UNAUTHORIZED, "Client mutation APIs rejected")
 	transport.call("_send_mp", {"kind": "select", "stage": 1})
 	await create_timer(0.1).timeout

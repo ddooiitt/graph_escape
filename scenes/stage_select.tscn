@@ -22,7 +22,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.043, 0.078, 0.125, 1)
+color = Color(0.99, 0.95, 0.87, 1)
 
 [node name="Title" type="Label" parent="." unique_id=47753828]
 layout_mode = 1
@@ -206,7 +206,7 @@ theme_override_constants/separation = 24
 
 [node name="Number" type="Label" parent="StageDetail/Content" unique_id=1942793284]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.45, 0.88, 0.8, 1)
+theme_override_colors/font_color = Color(0.14, 0.48, 0.45, 1)
 theme_override_fonts/font = ExtResource("3_title")
 theme_override_font_sizes/font_size = 32
 text = "STAGE 01"
@@ -218,7 +218,7 @@ autowrap_mode = 3
 
 [node name="State" type="Label" parent="StageDetail/Content" unique_id=247763883]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.56, 0.66, 0.74, 1)
+theme_override_colors/font_color = Color(0.37, 0.42, 0.45, 1)
 theme_override_font_sizes/font_size = 18
 
 [node name="Records" type="Label" parent="StageDetail/Content" unique_id=1736517481]
@@ -234,7 +234,7 @@ mouse_filter = 2
 custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"CoralButton"
 text = "PLAY  →"
 
 [connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage1Button" to="." method="_on_stage_1_button_pressed"]

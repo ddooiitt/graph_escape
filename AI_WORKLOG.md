@@ -525,3 +525,58 @@
 - Validation: 기존 UDP7777 pair runner의 MP9C 기본 headless / 이동 RTT100+jitter/reorder / 1280 native 모두 Host/Client exit0/PASSED, MP8A headless 회귀 양쪽 exit0/PASSED. 실제 R·한쪽 요청 중 이동/Coin·실제 개별 Exit·두 요청 순서/reset·stale/forged/중복·재PLAY·Clear 정책 검사. 수식 변형 및 Clear 차단은 타깃 Host fixture와 구분. import exit0/새 parse 오류 없음, git diff/diff-check/신규 파일·링크 확인 PASS. 상세 명령·trace는 STATUS 최신 MP9C 절.
 - Human Verification: 없음. LAN/인터넷·OS R 입력·요청 HUD/복귀 조작감 직접 확인 잔여. 시뮬레이션은 이동 패킷 지연이며 R control의 실제 인터넷 지연 PASS로 확대하지 않음.
 - Notes: 자동 보완 0회(최대2). root certificate/editor_settings 오류·기존 MP9B headless/1900 resize/IME 이력 유지. CURRENT 값 및 파일 보존으로 생긴 MP9C 미구현 문구 불일치는 STATUS에 보고. Item/Gravity/Hazard/Stage2·다음 Batch·commit/push 없음.
+
+## 2026-10-06 — Online Co-op 메서드 배치 정리
+
+- Tool: Codex desktop / PowerShell / Python / Godot 4.7.2 CLI
+- Model: Unknown (정확한 런타임 Model ID 별도 확인 불가)
+- Role: 사용자 지정 별도 메서드 정리. Gameplay Batch/Owner/Status 변경 없음.
+- Scope: scripts/online_transport.gd / scripts/coop_stage.gd 함수 이동, STATUS 결과 기록 및 이 항목 append. CURRENT·SP·Scene·Resource·Test 변경 없음.
+- Main Changes: MP9C 요청 함수 4개를 PLAY 준비·확정·취소 뒤로 이동. Stage Respawn trace와 Camera 정지를 관련 함수 옆으로 이동. 이름·시그니처·함수 본문·선언부는 HEAD와 동일(Transport 74개/Stage 37개); 호출·패킷·권한·물리·R 동작 변경 없음.
+- Validation: Godot headless editor import exit0/새 parse 오류 없음. 기존 UDP7777 online_edit_request_validation 및 online_play_phase_validation headless pair 각각 Host/Client exit0/PASSED. 함수 본문 동일성·CURRENT/제외 SP 파일 보존·git diff/diff-check 확인. 명령/로그는 STATUS의 같은 날짜 메서드 배치 정리 절.
+- Human Verification: 없음. 기존 LAN/인터넷·OS R 입력·UI 체감 직접 확인 잔여 유지.
+- Notes: 보완 2회(EOF 빈 줄, 기록 함수 개수 정정), 기능 보완 없음. 기존 인증서/editor_settings 권한 오류 유지. 다음 Batch·commit/push 없음.
+
+## 2026-10-06 — SP Warm UI 정리
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: 사용자 지정 Implementation Owner. Review 미정. 서브에이전트 미사용.
+- Scope: SP Stage Select·Gameplay EDIT/PLAY chrome·Pause/Clear·Audio Settings 색 체계. prototype_ui_theme.tres(색만), stage_13_ui.gd, graph_editor.gd(색 문자열만), stage_select.tscn, audio_settings.tscn. Home·Co-op·World 판·Physics·Stage·입력은 변경하지 않음.
+- Main Changes: Co-op Warm 값으로 theme 색을 교체하고 CoralButton을 추가. Gameplay flat 스타일은 이전 여백을 유지. 의미 색(Mint/Coin Yellow)은 Navy chip으로 보존. Gameplay Focus는 gold 2px, Clear/Pause는 Mint 2px 유지.
+- Validation: import, ui/fix/current_fix6/stage_minor/home/esc, post_play pause/clear/stage-select-focus/edit-shortcuts(렌더), audio(렌더) 모두 PASS. scratch 12 PNG 직접 확인. 보완 0회.
+- Human Verification: 없음. 가독성·Focus 식별·색감은 사용자 확인 필요.
+- Notes: 세부 사항은 STATUS 2026-10-06 SP Warm UI 정리 절. commit/push 없음.
+
+## 2026-10-06 — SP 좌표 공간 Ivory 색 체계
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: 사용자 지정 Implementation Owner. Review 미정. 서브에이전트 미사용.
+- Scope: stage.gd 격자·축·숫자 색, stage_13_ui.gd map 배경, 대비 보완으로 stage_13_entity_visual.gd의 Player tint. 문서는 UI_GUIDE·CURRENT_PLAN·STATUS·AI_WORKLOG.
+- Main Changes: Co-op과 같은 Ivory/Grid/Axis/Text 색 적용. 렌더에서 Player가 보이지 않아 Cyan으로 변경.
+- Validation: import, world_visual/ui/fix/current_fix6/stage_minor/blink/orbit, post_play pause/clear(렌더) PASS. scratch 24 PNG 직접 확인. 보완 0회.
+- Human Verification: 없음. 옅은 미리보기·Blink 표시·Player/Exit 구분·실제 색감은 사용자 확인 필요.
+- Notes: 세부 사항은 STATUS 2026-10-06 SP 좌표 공간 Ivory 색 체계 절. commit/push 없음.
+
+## 2026-10-06 — SP World 및 맵 Preview 시각 정리
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: 사용자 지정 Implementation Owner. Review 미정. 서브에이전트 미사용.
+- Scope: entity visual 색, stage.gd 격자 표시 플래그, stage_13_ui PLAY 표시 offset·격자·Inventory, graph_editor 중력 Overlay 위치·offset 초기화, stage_map_preview SP 팔레트, 검사 기대 2곳. 문서는 UI_GUIDE·CURRENT_PLAN·STATUS·AI_WORKLOG.
+- Main Changes: 기존 CC0 Asset을 Warm 색으로 재사용. PLAY는 viewport canvas offset으로 World를 중앙 정렬하고 지도 배경은 화면에 고정. EDIT 격자와 좌표는 그대로.
+- Validation: SP·Co-op 관련 검사 최종 PASS, 30 PNG 직접 확인. 보완 2/2(Item Workspace 가림, 검사 좌표계).
+- Human Verification: 없음. 전환 체감·대비·색감은 사용자 확인 필요.
+- Notes: 세부 사항은 STATUS 2026-10-06 SP World 및 맵 Preview 시각 정리 절. commit/push 없음.
+
+## 2026-10-06 — Co-op 규칙 확장 및 Stage 2 기능 테스트
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: 사용자 지정 Implementation Owner. Review 미정. 서브에이전트 미사용.
+- Scope: Co-op Transport·Stage·Player·Stage Select/Preview·규칙 Script, 신규 Stage 2 Scene과 Item/Hazard wrapper, 신규 pair 검사·runner, 기존 MP 검사 4개 기대값 갱신. 문서는 CURRENT_PLAN·CURRENT_GOAL·STATUS·UI_GUIDE·AI_WORKLOG.
+- Main Changes: 개인 인벤토리·Host 확정 미리보기/적용(양쪽 Graph 대상)·공동 중력, 한 명 Death = 공동 리셋, EDIT 시작 위치 표시, 공동 Pause·확인 Dialog·Clear RETRY/NEXT/STAGE SELECT, Stage 1·2 선택과 Client 요청, Stage 2 테스트맵.
+- Validation: 새 Stage 2 pair 검사(headless·비-headless 1280×720)는 알려진 1건(탈출 후 상대 Death 시 부활 Player의 Exit 재판정) 외 PASS. 이 오류에 보완 2/2회를 써도 해결되지 않아 코드를 되돌리고 원인·재현을 STATUS에 기록했다. MP1/5/6/7/8A/8B1/8B2/9A/9B/9C·SP 7종·Warm UI PASS(일부는 의도적 기대값 갱신·Stage Select 한 줄 배치 수정 후).
+- Human Verification: 이번 Batch 범위는 없음. 사용자 보고(두 PC LAN에서 MP9C R → 공동 EDIT 정상)를 기록만 했다.
+- Notes: 세부 사항은 STATUS 2026-10-06 Co-op 규칙 확장 및 Stage 2 기능 테스트 절. 다음 Batch 자동 진행·commit/push 없음.

@@ -241,6 +241,8 @@ func set_label_nudge(value: Vector2) -> void:
 func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:
 	# Stage invokes this in its physics callback, never from an RPC. Clear only
 	# this body's real contact cache and presentation; do not run SP lifecycle.
+	if not stage_active:
+		_revive()
 	reset_prediction()
 	respawn_generation = generation
 	position = spawn
@@ -252,3 +254,20 @@ func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:
 	_restored_contact = true
 	last_host_tick = tick
 	_display_visual()
+
+
+## Joint reset brings an already exited body back with its original role.
+func _revive() -> void:
+	stage_active = true
+	gameplay_enabled = authoritative or predicted
+	collision_layer = 2 if gameplay_enabled else 0
+	collision_mask = 1 if gameplay_enabled else 0
+	player_shape.set_deferred("disabled", not gameplay_enabled)
+	set_physics_process(true)
+	show()
+
+
+## Shared gravity from the Host world state; the visual target follows it.
+func apply_shared_gravity(direction: Vector2) -> void:
+	if not gravity_direction.is_equal_approx(direction):
+		set_gravity_direction(direction)

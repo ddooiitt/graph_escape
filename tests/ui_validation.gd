@@ -478,7 +478,9 @@ func _validate_regression() -> void:
 		_check((editor.get("context_graph_label") as Label).text.contains("ACTIVE GRAPHS"), "Stage %d PLAY status" % (index + 1))
 		_check((editor.get("coin_hud_label") as Label).text.begins_with("COINS"), "Stage %d Coin HUD" % (index + 1))
 		_check(inventory_bar(editor).size.y <= 72.0, "Stage %d PLAY Top HUD" % (index + 1))
-		_check((editor.get("map_host") as Control).get_global_rect().end.y > map_rect.end.y, "Stage %d PLAY Map expands" % (index + 1))
+		# On-screen map rect: PLAY shifts only the World canvas; the map backdrop stays fixed.
+		var play_map: Control = editor.get("map_host") as Control
+		_check(Rect2(play_map.get_global_transform_with_canvas().origin, play_map.size).end.y > map_rect.end.y, "Stage %d PLAY Map expands" % (index + 1))
 		editor.call("toggle_help")
 		await process_frame
 		var play_help: String = (help_labels[1] as Label).text

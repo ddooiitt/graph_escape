@@ -1266,7 +1266,7 @@ func _validate_and_preview_domain() -> bool:
 	if not minimum_text.is_valid_float() or not maximum_text.is_valid_float():
 		domain_valid = false
 		domain_error.text = "Domain에는 숫자만 입력하세요."
-		domain_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		domain_error.add_theme_color_override("font_color", Color("#b8433a"))
 		save_button.disabled = true
 		return false
 	var minimum: float = minimum_text.to_float()
@@ -1274,11 +1274,11 @@ func _validate_and_preview_domain() -> bool:
 	domain_valid = editing_graph.set_domain(true, minimum, maximum)
 	if not domain_valid:
 		domain_error.text = "Domain은 Stage 범위 안에서 min < max여야 합니다."
-		domain_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		domain_error.add_theme_color_override("font_color", Color("#b8433a"))
 		save_button.disabled = true
 		return false
 	domain_error.text = "Preview / Line / Collision: x ∈ [%s, %s]" % [minimum_text, maximum_text]
-	domain_error.add_theme_color_override("font_color", Color(0.5, 1.0, 0.6))
+	domain_error.add_theme_color_override("font_color", Color("#2f7d4a")) # Readable OK green on cream.
 	save_button.disabled = not formula_valid
 	return true
 
@@ -2281,26 +2281,26 @@ func _update_integration_preview(value_text: String) -> void:
 	if constant_text.is_empty() or not constant_text.is_valid_float():
 		_clear_transform_preview()
 		integration_preview_label.text = "C는 숫자 상수만 사용할 수 있습니다."
-		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_preview_label.add_theme_color_override("font_color", Color("#b8433a"))
 		integration_apply_button.disabled = true
 		return
 	var constant_value: float = constant_text.to_float()
 	if not is_finite(constant_value):
 		_clear_transform_preview()
 		integration_preview_label.text = "C는 유한한 숫자여야 합니다."
-		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_preview_label.add_theme_color_override("font_color", Color("#b8433a"))
 		integration_apply_button.disabled = true
 		return
 	var formula: String = _compose_integration_formula(pending_integration_base, constant_value)
 	var restriction_error: String = current_stage.data.validate_transformed_formula(formula)
 	if not restriction_error.is_empty():
 		integration_preview_label.text = "사용 불가: " + restriction_error
-		integration_preview_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+		integration_preview_label.add_theme_color_override("font_color", Color("#b8433a"))
 		integration_apply_button.disabled = true
 		return
 	_show_transform_preview(pending_integration_graph_index, formula)
 	integration_preview_label.text = "%s\n→ %s" % [pending_integration_original, formula]
-	integration_preview_label.add_theme_color_override("font_color", Color(0.7, 0.92, 0.9))
+	integration_preview_label.add_theme_color_override("font_color", Color("#247b72"))
 	integration_apply_button.disabled = false
 
 
@@ -2482,7 +2482,8 @@ func _show_gravity_map_overlay() -> void:
 			gravity_map_overlay.add_child(label)
 	gravity_map_overlay.show()
 	gravity_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	gravity_panel.position = map_host.position
+	# Screen position of the map, including the PLAY display offset of the World canvas.
+	gravity_panel.position = map_host.get_global_transform_with_canvas().origin
 	gravity_panel.size = map_host.size
 	var dim: StyleBoxFlat = StyleBoxFlat.new()
 	dim.bg_color = Color(0.043, 0.078, 0.125, 0.58)
@@ -2607,7 +2608,7 @@ func _prepare_calculus_workspace(item_id: StringName) -> void:
 	calculus_apply_button.add_theme_font_size_override("font_size", 18)
 	calculus_apply_button.custom_minimum_size = Vector2(120, 36)
 	style_primary_button(calculus_apply_button)
-	calculus_preview_label.add_theme_color_override("font_color", Color("#e8f2f5"))
+	calculus_preview_label.add_theme_color_override("font_color", Color("#21384f"))
 	calculus_preview_label.add_theme_font_size_override("font_size", 18)
 	stage_13_ui.call("style_item_workspace", self)
 
@@ -2764,7 +2765,7 @@ func create_clear_ui() -> void:
 	clear_overlay = ColorRect.new()
 	clear_overlay.name = "StageClear"
 	clear_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	clear_overlay.color = Color(0.012, 0.027, 0.037, 0.84)
+	clear_overlay.color = Color(0.99, 0.95, 0.87, 0.86) # Warm dim over the Gameplay screen.
 	clear_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	clear_overlay.theme = PROTOTYPE_UI_THEME
 	add_child(clear_overlay)
@@ -2783,7 +2784,7 @@ func create_clear_ui() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", TITLE_FONT)
 	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color("#73e0cc"))
+	title.add_theme_color_override("font_color", Color("#247b72"))
 	box.add_child(title)
 	var subtitle_row: HBoxContainer = HBoxContainer.new()
 	subtitle_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2800,7 +2801,7 @@ func create_clear_ui() -> void:
 	subtitle.text = "STAGE COMPLETE"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.add_theme_color_override("font_color", Color("#8fa8bd"))
+	subtitle.add_theme_color_override("font_color", Color("#5f6b73"))
 	subtitle_row.add_child(subtitle)
 	var stats_panel: PanelContainer = PanelContainer.new()
 	stats_panel.custom_minimum_size = Vector2(400.0, 170.0)
@@ -2809,7 +2810,7 @@ func create_clear_ui() -> void:
 	clear_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clear_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clear_details.add_theme_font_size_override("font_size", 18)
-	clear_details.add_theme_color_override("font_color", Color("#e8f2f5"))
+	clear_details.add_theme_color_override("font_color", Color("#21384f"))
 	clear_details.add_theme_constant_override("line_spacing", 4)
 	stats_panel.add_child(clear_details)
 	var row: HBoxContainer = HBoxContainer.new()
@@ -2876,7 +2877,7 @@ func create_pause_ui() -> void:
 	pause_overlay = ColorRect.new()
 	pause_overlay.name = "PauseMenu"
 	pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.color = Color(0.012, 0.027, 0.037, 0.84)
+	pause_overlay.color = Color(0.99, 0.95, 0.87, 0.86) # Warm dim over the Gameplay screen.
 	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_overlay.theme = PROTOTYPE_UI_THEME
 	pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -2899,7 +2900,7 @@ func create_pause_ui() -> void:
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("#73e0cc"))
+	title.add_theme_color_override("font_color", Color("#247b72"))
 	box.add_child(title)
 
 	pause_resume_button = Button.new()
@@ -3001,3 +3002,6 @@ func _open_audio_settings() -> void:
 func _exit_tree() -> void:
 	if get_node_or_null("/root/GameAudio") != null:
 		get_node("/root/GameAudio").stop_world_sounds()
+	# The PLAY World offset lives on the shared root viewport; never leak it to other scenes.
+	if get_viewport() != null:
+		get_viewport().canvas_transform = Transform2D.IDENTITY

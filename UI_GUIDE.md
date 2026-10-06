@@ -4,9 +4,9 @@
 
 ## 시각 체계
 
-- Dark Navy 배경/패널, near-white 본문, 청회색 보조 설명, Mint 주요 행동/강조를 유지한다. Graph·Player·Coin이 배경보다 명확히 읽혀야 한다.
-- 공통 기준색: Mint `#73E0CC`, Text `#E8F2F5`, Muted `#8FA8BD`, Coin Yellow `#EDC76B`. 실제 값은 [stage_13_ui.gd](scripts/stage_13_ui.gd)와 [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd)를 따른다.
-- Focus는 화면별 현행 스타일을 보존한다. **Clear/Pause는 민트 2px 외곽선**, Home과 공통 Theme의 기본 Focus는 노란 계열이다. 모든 화면이 Mint Focus라고 가정하지 않는다.
+- (2026-10-06 갱신) SP 메뉴·Gameplay chrome·Pause/Clear·Audio Settings는 Co-op과 같은 Warm Cream/Soft Beige 배경·패널, Navy 본문, Teal 제목, Coral 주요 행동, Mint 보조 강조를 쓴다. SP Gameplay 좌표 공간은 Co-op과 같은 Ivory `#F4EFE3`·Grid `#DDD6C8`·Axis `#8C928F`·좌표 글자 `#4D5654`를 쓴다. SP Player는 Ivory 대비를 위해 Cyan `#37CFC8`이다. 고정 지형은 Warm(`#C4895A`, 밟는 윗면 `#E9C290`), 위험물은 `#E0604F`, Coin은 Coin Yellow에 진한 테두리를 쓴다. PLAY에서는 좌표 격자·축·숫자를 숨기고 World를 지도 영역 중앙에 표시만 이동한다(Item Workspace가 열리면 그 위 영역 기준). EDIT는 격자와 원래 위치를 유지한다. Stage Select 미니 Preview도 같은 Ivory·격자·Warm 지형·Cyan Player 팔레트를 쓴다. Graph·Player·Coin이 배경보다 명확히 읽혀야 한다.
+- 의미 색: Mint `#73E0CC`(정상/권장), Coin Yellow `#EDC76B`(Coin/초과 경고). Cream 위에서는 이 의미 색을 Navy chip 위에 표시해 대비를 유지한다. 본문 Navy `#21384F`, 보조 `#5F6B73`, 제목 Teal `#247B72`. 실제 값은 [stage_13_ui.gd](scripts/stage_13_ui.gd)와 [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd)를 따른다.
+- Focus는 화면별 현행 스타일을 보존한다. **Clear/Pause는 민트 2px 외곽선**, Home과 공통 Theme의 기본 Focus는 노란 계열이며, SP Gameplay chrome 버튼은 2px gold(`#D9A42E`)다. 모든 화면이 Mint Focus라고 가정하지 않는다.
 - Graph 수 등 **정상/권장 범위 상태는 기존 UI와 어울리는 초록·Mint 계열**, 점수 기준을 초과한 경고 상태는 Coin Yellow 계열을 사용한다. 위험/경고 의미가 아닌 상태에 불필요하게 빨간색을 사용하지 않는다.
 - 얇은 테두리·둥근 모서리·낮은 대비 격자를 사용한다. 과한 glow/장식을 추가하지 않는다.
 - [home_theme.tres](themes/home_theme.tres)는 Home 전용, [prototype_ui_theme.tres](themes/prototype_ui_theme.tres)는 Stage Select 및 Gameplay 스타일 기반이다. [ui_theme.tres](ui_theme.tres)도 기존 코드에서 사용하므로 임의 삭제/통합하지 않는다.
@@ -41,6 +41,18 @@
 - 현재 독립 Scene 흐름은 **Player Name → HOST/JOIN → LOBBY → Fade → Co-op Stage Select**다. 기존 Single Player 진입 흐름을 보존하고 별도 모드로 연결한다. 기존 독립 [online_transport.tscn](scenes/online_transport.tscn)을 재사용한다. MP2에서 HOST 생성 또는 JOIN 성공 시 같은 패널에 LOBBY를 표시하며 Host/Client 역할·Host 확정 Ready/Not Ready·자기 Ready 변경을 제공한다. Host에는 방 종료, Client에는 연결 해제를 표시하고 해제 후 HOST/JOIN으로 복귀한다. MP5에서 세션 이름(trim/1~12자/빈 이름 금지/중복 허용)을 역할/Ready와 함께 표시한다. 둘 다 Ready이면 입력 잠금과 Host 확정/양쪽 완료 확인으로 Fade Out/In 후 [Co-op Stage Select](scenes/coop_stage_select.tscn)를 표시한다. 텍스트 STAGE 1/2·Host 좌우 선택, Stage 1 ENTER/Space 로드와 Stage 2 placeholder 진입 잠금을 제공한다. 맵 Preview는 없다. MP6에서 테스트 Stage 1 로드/공동 EDIT UI까지 연결했다. Ready 완료에 따른 PLAY/게임 시작도 없다. Home 메뉴 연결은 현재 미구현이다.
 - 기존 Dark Navy/Mint, Theme·패널·버튼·Focus와 키보드/마우스 입력 규칙을 재사용한다. HOST/JOIN의 IP 입력·연결 상태와 LOBBY의 Host/Client·Ready 상태를 명확히 구분한다.
 - MP4의 미승인 UI 후보는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다: 작은 맵 전체 고정 view·P1/P2 색/이름표·공동 phase/Ready·공유 Coin/팀 Graph 수·개인 Item과 요청자 표시 정도로 제한한다. Dark Navy/Mint와 기존 패널/Focus를 재사용한다. 완성형 Gameplay HUD는 미구현이며 PLAY는 MP8A/MP8B1의 승인 범위로만 구현했다. 나머지 규칙 승인 후 필요한 범위만 추가한다.
+
+## 2026-10-06 Co-op 규칙 확장 UI (Stage 2 기능 테스트)
+
+위 Co-op 절의 “Stage 2 placeholder 진입 잠금”, “EDIT/로드 중 ESC는 공동 Lobby”, “개인 낙사 Spawn 복귀”, “Retry/Next/Stage Select 없음”은 당시 이력이며 아래가 현재 정책이다.
+
+- Stage Select: 카드 1장에 확정된 Stage(1·2)를 표시하고 `← 이전 STAGE / 다음 STAGE →`로 실제 Stage 사이만 이동한다. Host 입력은 바로 확정하고, Client의 ←/→/Enter는 요청이며 Host가 확정한다는 안내를 표시한다. BACK/ESC는 연결을 유지한 공동 Lobby 복귀, `방 종료`/`연결 해제`는 별도 버튼이다.
+- EDIT: 상단 action은 `STAGE SELECT`·`PING`·`방 나가기`다. ESC와 STAGE SELECT는 확인 Dialog(초기 Focus는 취소) 뒤 공동 Stage Select로 돌아간다. 실제 Spawn 위치에 P1/P2 색 사각형과 `P# 이름 시작`을 표시하며 PLAY와 같은 계산을 쓴다. 계산할 수 없으면 상태 카드에 `시작 위치 미정`을 표시하고 Graph 변경·확정·Stage 변경 때 갱신한다.
+- PLAY Item: 좌측 HUD 각 행 아래에 인벤토리를 `ITEM  [1] d/dx×1` 형태로 표시하고(상대 행은 번호 없이 개수만) 자기 Item만 숫자키 1~9로 사용한다. 미분·적분 UI는 하단 중앙 패널(대상 P1/P2 Graph ←/→, 적분 C 입력, Enter 적용, ESC 취소), 중력 UI는 방향 선택 패널이다. Item UI가 열리면 **사용자 자신의 Camera만** 전체 맵으로 균일 줌아웃하고, 상대 화면은 Follow Camera를 유지하며 UI·Focus를 강제하지 않는다. World는 정지하지 않는다.
+- 미리보기: Host가 계산·확정한 미리보기를 두 화면에 요청자 색 alpha0.5 선과 `P# 미리보기` label로 표시하며 Collision은 없다. 원래 Graph(소유자 색 alpha1)와 구분한다. 취소·적용·Death·EDIT 복귀·Pause·Scene 종료 때 미리보기와 줌아웃을 정리한다.
+- ESC 우선순위: 확인 Dialog 닫기 → Item 취소 → 공동 Pause/재개. Pause는 두 화면에 반투명 Cream overlay, `PAUSED · 두 플레이어 공통`, `RESUME [Esc]`(초기 Focus)·`STAGE SELECT`·`방 나가기`(둘 다 확인 후)를 표시한다.
+- Clear: STAGE CLEAR 아래 `RETRY`(초기 Focus)·`NEXT STAGE`·`STAGE SELECT`. 마지막 Stage에서는 NEXT를 숨긴다. Client 선택은 Host 확정 요청이다.
+- 공동 Death·리셋은 별도 Death 화면 없이 두 Player를 즉시 Spawn에 되돌리고 HUD(Coin·인벤토리·탈출 표시)를 함께 초기화한다.
 
 ## 수정 시 확인
 

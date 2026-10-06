@@ -62,6 +62,13 @@ func _name_checks() -> void:
 func _start_play() -> void:
 	await _flat_edit()
 	_check(transport.collected_coins.is_empty() and transport.gameplay_revision == 0 and not transport.coop_clear and not transport.exited[1] and not transport.exited[2], "Fresh stage has no old objective state")
+	# READY confirms Graph state, not completion of the other peer's EDIT checks.
+	# Fence PLAY after both _flat_edit() and objective-reset assertions for this load.
+	var key: String = "%s-%d-%d" % [transport.session_id, transport.load_id, transport.transition_id]
+	var other: String = "client" if transport.role == "host" else "host"
+	print("EDIT_CHECKS_DONE role=%s key=%s phase=%s" % [transport.role, key, transport.phase])
+	_mark("play-edit-checked-%s-%s" % [transport.role, key])
+	await _wait(func() -> bool: return _marked("play-edit-checked-%s-%s" % [other, key]), "Both peers completed EDIT checks before PLAY for this session/load/transition")
 	if transport.role == "host":
 		_check(transport.request_play() == OK, "Host requests shared PLAY")
 	await _wait(func() -> bool: return transport.phase == "play" and transport.gameplay_revision == 1 and transport.player_states.size() == 2, "PLAY plus initial authoritative objective snapshot")

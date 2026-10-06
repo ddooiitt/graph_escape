@@ -81,6 +81,9 @@ func _latch_stage_select() -> void:
 		_select_seen = "%s/%d" % [transport.session_id, transport.load_id]
 
 func _ready_pair() -> void:
+	# Derived validators override _run(), so connect on their shared entry path.
+	if not transport.changed.is_connected(_latch_stage_select):
+		transport.changed.connect(_latch_stage_select)
 	# The Client may hold Stage Select for ~1ms before the Host's Enter moves on,
 	# so latch it from the phase signal instead of polling the current phase.
 	_select_seen = ""

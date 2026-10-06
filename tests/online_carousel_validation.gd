@@ -11,13 +11,18 @@ func _key(code: Key, echo: bool = false) -> void:
 	event.pressed = false
 	root.push_input(event, true)
 
-func _settled() -> void:
+# Stage 2 is a real Co-op Stage now (Co-op rules batch): one card shows the
+# confirmed Stage, and ←/→ only reach real Stages 1..2.
+func _settled(stage: int = 1) -> void:
 	await create_timer(0.35).timeout
 	var select: Control = screen.get("stage_select_screen")
 	var cards: Array = select.get("cards")
-	_check(cards.size() == 1, "Only the actual Stage 1 is displayed")
-	_check((select.get("stage_label") as Label).text.contains("STAGE 1"), "Selected Stage text")
-	_check((select.get("left_button") as Button).disabled and (select.get("right_button") as Button).disabled, "No placeholder navigation")
+	_check(cards.size() == 1, "One card shows the confirmed Stage")
+	_check((select.get("stage_label") as Label).text.contains("STAGE %d" % stage), "Selected Stage text")
+	_check((select.get("left_button") as Button).disabled == (stage == 1) and (select.get("right_button") as Button).disabled == (stage == 2), "Navigation only toward real Stages")
+
+func _host_keys_marker() -> String:
+	return "res://.godot/mp51/host-keys-" + transport.session_id
 
 func _host() -> void:
 	_check(transport.host_session("Host51") == OK, "Host session")
@@ -25,10 +30,20 @@ func _host() -> void:
 	_check(transport.phase == "lobby", "Solo Ready cannot transition")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Shared Fade completed")
 	await _settled()
-	for code: Key in [KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D]:
+	for code: Key in [KEY_LEFT, KEY_A, KEY_D]:
 		_key(code)
+	_check(transport.selected_stage == 1, "Left at Stage 1 and A/D do not select")
+	_key(KEY_RIGHT)
+	_check(transport.selected_stage == 2, "Host → confirms the real Stage 2")
 	_key(KEY_RIGHT, true)
-	_check(transport.selected_stage == 1, "Keys do not select a nonexistent Stage")
+	_key(KEY_RIGHT)
+	_check(transport.selected_stage == 2, "Echo ignored; no Stage beyond the last")
+	await _settled(2)
+	_key(KEY_LEFT)
+	_check(transport.selected_stage == 1, "Host ← back to Stage 1")
+	var marker: FileAccess = FileAccess.open(_host_keys_marker(), FileAccess.WRITE)
+	marker.store_string("done")
+	marker.close()
 	await _wait(func() -> bool: return transport.phase == "lobby", "Client ESC confirms shared Lobby")
 	_check(not transport.lobby[1] and not transport.lobby[transport.remote_id], "ESC clears both Ready, keeps peers")
 	transport.set_ready(true)
@@ -45,10 +60,17 @@ func _client() -> void:
 	await _wait(func() -> bool: return transport.player_names.size() == 2, "Names synchronized")
 	transport.set_ready(true)
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Shared Stage Select")
+	# Let the Host finish its own key checks before checking the Client view.
+	await _wait(func() -> bool: return FileAccess.file_exists(_host_keys_marker()), "Host key checks finished")
+	await _wait(func() -> bool: return transport.selected_stage == 1, "Host Stage 1 confirmed on Client")
 	await _settled()
-	for code: Key in [KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D, KEY_ENTER, KEY_SPACE]:
+	for code: Key in [KEY_A, KEY_D]:
 		_key(code)
-	_check(transport.selected_stage == 1 and transport.enter_count == 0, "Client cannot choose or enter")
+	_check(transport.select_stage(2) == ERR_UNAUTHORIZED and transport.request_stage_enter() == ERR_UNAUTHORIZED and transport.selected_stage == 1 and transport.enter_count == 0, "Client cannot choose or enter directly; A/D ignored")
+	_key(KEY_RIGHT) # A request only; the Host confirms.
+	await _wait(func() -> bool: return transport.selected_stage == 2, "Client → request confirmed by Host")
+	_key(KEY_LEFT)
+	await _wait(func() -> bool: return transport.selected_stage == 1, "Client ← request confirmed by Host")
 	_key(KEY_ESCAPE)
 	await _wait(func() -> bool: return transport.phase == "lobby", "Client ESC gets Host confirmation")
 	_check(transport.lobby.size() == 2 and not transport.lobby[_id()], "Lobby preserves connection, clears Ready")

@@ -268,7 +268,8 @@ func _validate_gravity_overlay() -> void:
 		editor.call("_open_gravity_selector")
 		await process_frame
 		var panel: Control = editor.get("gravity_panel") as Control
-		_check(panel.get_global_rect() == (editor.get("map_host") as Control).get_global_rect(), "Gravity Overlay covers only Map")
+		var map_control: Control = editor.get("map_host") as Control
+		_check(panel.get_global_rect() == Rect2(map_control.get_global_transform_with_canvas().origin, map_control.size), "Gravity Overlay covers only Map on screen")
 		_check(paused and (editor.get("gravity_map_overlay") as Control).get_child_count() == 5, "Map overlay pauses Gameplay and has 4 arrows / ESC")
 		editor.call("_input", _key(KEY_H))
 		editor.call("_input", _key(KEY_R))

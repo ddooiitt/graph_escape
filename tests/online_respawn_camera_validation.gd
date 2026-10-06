@@ -88,14 +88,17 @@ func _camera_checks() -> void:
 
 func _personal_fall(slot: int) -> void:
 	var generation: int = transport.respawn_generations[slot]
-	var coin_state: Dictionary = transport.collected_coins.duplicate()
+	var attempt: int = transport.attempt_id
 	_hold(KEY_A if slot == 1 else KEY_D, true)
 	await _wait(func() -> bool: return transport.respawn_generations[slot] > generation and int(_body(slot).get("respawn_generation")) > generation, "Actual Graph-end fall -> personal authoritative Respawn", 15000)
 	# Old movement key is deliberately still held when the reset arrives.
 	await _ticks(3)
 	_hold(KEY_A if slot == 1 else KEY_D, false)
 	_check(absf(_body(slot).position.x - (_stage().get("spawn_positions")[slot] as Vector2).x) < 1, "Held pre-death direction does not move freshly respawned body")
-	_check(transport.collected_coins == coin_state and not transport.exited[1] and not transport.exited[2] and not transport.coop_clear, "Personal death preserves Team Coin and Exit state")
+	# Co-op rules batch: one death resets the whole attempt and respawns both
+	# players (Coin 0 restore is covered by online_coop_rules_validation; the
+	# partner may legitimately re-collect a Coin by real contact right after).
+	_check(transport.attempt_id > attempt and not transport.exited[1] and not transport.exited[2] and not transport.coop_clear, "Death joint reset: new attempt, Exit state clear")
 	await _wait(func() -> bool: return _grounded(slot), "Respawn lands on existing actual Graph")
 	_hud_checks()
 
@@ -110,16 +113,18 @@ func _first_death_probes() -> void:
 		entry["generation"] = 0 # Previous life, even with a forged future tick.
 	transport.call("_receive_mp", 1, _bytes({"kind": "players", "session": transport.session_id, "load": transport.load_id, "transition": transport.transition_id, "phase": "play", "tick": before + 9999, "states": state}))
 	_check(transport.player_tick == before, "Old pre-death movement generation rejected even with higher tick")
+	# Joint resets advance both slots together; probe against the current life.
+	var current: int = transport.respawn_generations[2]
 	var respawn: Dictionary = transport.respawn_states[2].duplicate(true)
 	transport.call("_receive_mp", 1, _bytes(respawn))
-	_check(transport.respawn_generations[2] == 1, "Duplicate reliable Respawn ignored")
-	respawn["generation"] = 2
-	respawn["state"]["generation"] = 2
+	_check(transport.respawn_generations[2] == current, "Duplicate reliable Respawn ignored")
+	respawn["generation"] = current + 1
+	respawn["state"]["generation"] = current + 1
 	for context: String in ["session", "load", "transition"]:
 		var bad: Dictionary = respawn.duplicate(true)
 		bad[context] = "old-session" if context == "session" else -1
 		transport.call("_receive_mp", 1, _bytes(bad))
-	_check(transport.respawn_generations[2] == 1, "Respawn session/load/transition rejected")
+	_check(transport.respawn_generations[2] == current, "Respawn session/load/transition rejected")
 	_check(transport.publish_respawn(2, respawn["state"]) == ERR_UNAUTHORIZED, "Client cannot finalize personal Death/Respawn")
 	transport.call("_send_mp", respawn) # Real forged Client -> Host result packet.
 	transport.call("_send_mp", {"kind": "player_input", "session": transport.session_id, "load": transport.load_id, "transition": transport.transition_id, "phase": "play", "slot": 2, "generation": 0, "sequence": transport.get("_input_sequence") + 1, "axis": 1.0, "jump": true})
@@ -150,24 +155,23 @@ func _host_respawn() -> void:
 	await _camera_checks()
 	_mark("camera-host")
 	await _wait(func() -> bool: return _marked("camera-client"), "Both resolution checks finished")
-	var other: Vector2 = _body(2).position
+	# Co-op rules batch: one fall is a joint reset that respawns both players.
 	await _personal_fall(1)
-	_check(_body(2).position.distance_to(other) < 1 and _body(2).velocity.is_zero_approx() and transport.respawn_generations[2] == 0, "P1 fall does not move/reset P2")
+	_check(transport.respawn_generations == {1: 1, 2: 1} and absf(_body(2).position.x - (_stage().get("spawn_positions")[2] as Vector2).x) < 1, "P1 fall jointly resets P2 to its Spawn")
 	_mark("p1-respawn")
-	other = _body(1).position
-	await _wait(func() -> bool: return _marked("p2-respawn") and transport.respawn_generations[2] == 1, "P2 individual fall/Respawn complete")
-	_check(_body(1).position.distance_to(other) < 1 and _body(1).velocity.is_zero_approx() and transport.respawn_generations[1] == 1, "P2 fall does not move/reset P1")
+	await _wait(func() -> bool: return _marked("p2-respawn") and transport.respawn_generations[2] == 2, "P2 fall joint reset complete")
+	_check(transport.respawn_generations[1] == 2, "P2 fall jointly resets P1")
 	await _wait(func() -> bool: return _marked("death-probes"), "Client stale/forgery probes")
 	await _ticks(6)
-	_check(transport.respawn_generations == {1: 1, 2: 1} and _body(2).velocity.is_zero_approx(), "Forged Death/old-life jump cannot overwrite Host")
+	_check(transport.respawn_generations == {1: 2, 2: 2} and _body(2).velocity.is_zero_approx(), "Forged Death/old-life jump cannot overwrite Host")
 	_mark("probes-checked")
 	await _wait(func() -> bool: return _marked("fresh-prediction"), "Fresh P2 prediction/jump after reset")
 	_mark("both-go")
 	_hold(KEY_A, true)
-	await _wait(func() -> bool: return transport.respawn_generations[1] == 2 and transport.respawn_generations[2] == 2, "Both real Graph-end falls independently Respawn")
+	await _wait(func() -> bool: return transport.respawn_generations[1] == 3 and transport.respawn_generations[2] == 3, "Near-simultaneous real falls trigger a joint reset")
 	_hold(KEY_A, false)
-	await _wait(func() -> bool: return _marked("both-client") and _grounded(1) and _grounded(2), "Both second-life Spawns land")
-	_check(transport.collected_coins.size() == 3 and not transport.exited[1] and not transport.exited[2], "Both deaths retain all three collected Coins")
+	await _wait(func() -> bool: return _marked("both-client") and _grounded(1) and _grounded(2), "Both next-life Spawns land")
+	_check(transport.respawn_generations == {1: 3, 2: 3} and not transport.exited[1] and not transport.exited[2], "Near-simultaneous deaths reset exactly once")
 	await _jump_exit(1)
 	var frozen: Vector2 = (_stage().get("camera") as Camera2D).get_screen_center_position()
 	var generation: int = transport.respawn_generations[1]
@@ -251,9 +255,9 @@ func _client_respawn() -> void:
 	_mark("fresh-prediction")
 	await _wait(func() -> bool: return _marked("both-go"), "Nearly simultaneous real falls")
 	_hold(KEY_D, true)
-	await _wait(func() -> bool: return transport.respawn_generations[2] == 2 and int(_body(2).get("respawn_generation")) == 2, "P2 second personal Respawn")
+	await _wait(func() -> bool: return transport.respawn_generations[2] == 3 and int(_body(2).get("respawn_generation")) == 3, "P2 joint reset after near-simultaneous falls")
 	_hold(KEY_D, false)
-	await _wait(func() -> bool: return transport.respawn_generations[1] == 2 and _grounded(2), "Both respawn generations received")
+	await _wait(func() -> bool: return transport.respawn_generations[1] == 3 and _grounded(2), "Both respawn generations received")
 	_mark("both-client")
 	await _wait(func() -> bool: return transport.exited[1] and _marked("first-exit"), "P1 first shared Exit")
 	_check(not transport.coop_clear and _body(2).get("stage_active"), "P2 keeps gameplay after P1 exits")

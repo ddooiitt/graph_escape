@@ -4,7 +4,7 @@
 
 ## 현재 Cycle
 
-공용 **Multiplayer Cycle**. Cycle 목표는 CURRENT_GOAL, 구현·검증 이력은 STATUS/AI_WORKLOG를 따른다. 현재 Gameplay 구현 ACTIVE Batch는 없다. MP9C 구현 및 Claude 리뷰는 완료했으며, 다음 Gameplay Batch는 지정되지 않았다. 남은 Co-op 직접 확인은 아래 목록에서 이어간다. Batch / Owner / Status는 Agent가 임의로 바꾸지 않고 사용자의 최신 명시 결정을 따른다.
+공용 **Multiplayer Cycle**. Cycle 목표는 CURRENT_GOAL, 구현·검증 이력은 STATUS/AI_WORKLOG를 따른다. 사용자 지정 Gameplay Batch “Co-op 규칙 확장 및 Stage 2 기능 테스트”는 구현했으며 알려진 실패 1건과 직접 확인이 남는다(아래 절). 다음 Gameplay Batch는 지정되지 않았다. 남은 Co-op 직접 확인은 아래 목록에서 이어간다. Batch / Owner / Status는 Agent가 임의로 바꾸지 않고 사용자의 최신 명시 결정을 따른다.
 
 한글 IME/한글 이름 입력 실패는 사용자 결정으로 당분간 보류하여 현행 우선순위와 직접 확인 목록에서 제외한다. 미해결 이력은 STATUS/AI_WORKLOG에 보존하며 해결·PASS로 취급하지 않는다. 한국어 UI 문구·Unicode 이름 허용 규칙·이름 표시 가독성 확인은 유지한다.
 
@@ -13,8 +13,19 @@
 아래 항목은 후속 방향이며 별도 지정 없이 자동 승격하지 않는다.
 
 - Formula Composer는 직접 키보드 수식 입력과 버튼 입력 혼용을 유지한다. 숫자/x/+/-/×/÷/^/괄호, sin/cos/tan/sqrt/abs/exp/log; 방향키 이동+Enter 선택·마우스 클릭, caret ←/→, Backspace/Clear/가능하면 Undo. sin() 같은 함수 삽입은 괄호 안으로 caret 이동. Warm EDIT 시각 구조/비활성 후보 버튼은 완료했으며 실제 입력 동작은 후속 UX Batch에서만 구현한다.
-- Stage 2 수동 Domain·숫자키 Item slot/후속 Item Stage는 이전 방향만 유지하며 구현/맵 개수 승인이 아니다.
-- Item/Pause/팀 Score/Co-op 영구 Save/Retry·Next·Stage Select Clear UX/Stage 1 완성 퍼즐은 별도 범위·설계가 필요하다. SP Score를 Co-op에 강결합하지 않는다.
+- Stage 2 수동 Domain/Stage 3 이상 Item Stage는 이전 방향만 유지하며 구현/맵 개수 승인이 아니다. 숫자키 Item·Pause·Clear RETRY/NEXT/STAGE SELECT는 아래 Batch에서 구현했다.
+- 팀 Score/Co-op 영구 Save/Stage 1 완성 퍼즐/다중 Graph는 별도 범위·설계가 필요하다. SP Score를 Co-op에 강결합하지 않는다.
+
+## Gameplay Batch — Co-op 규칙 확장 및 Stage 2 기능 테스트
+
+- Status: **IMPLEMENTED / 알려진 실패 1건·직접 확인 잔여** — 구현·검증 사실은 STATUS 2026-10-06 같은 이름의 절. 완료 판정은 사용자 결정.
+- Implementation Owner: **Claude**
+- Review: 미정
+- 남은 실패: 한 Player 탈출 후 다른 Player Death → 공동 리셋 직후 부활한 Player가 Spawn에서 Exit에 다시 접촉한 것으로 확정된다(같은 원인으로 리셋 직전 위치의 Coin 재획득 관찰). 자동 보완 2/2 소진, 다음 후보(부활·리셋 body의 Collision을 한 physics step 뒤 활성화)는 사용자 승인 후 진행.
+- 남은 확인: Stage 1 Clear → NEXT → Stage 2 전환, Pause의 STAGE SELECT·방 나가기, 이동 위험물 접촉 Death는 자동 실행하지 않았다. 두 PC 실제 조작(Item·미리보기 구분·줌아웃 가독성·상대 화면 무간섭·공동 중력 조작감·공동 Death 체감·Dialog/Clear Focus·Stage Select 버튼 배치·Stage 2 난이도)과 1900×960 비-headless는 미확인.
+- 규칙: 개인 인벤토리(필드 획득·숫자키 사용·Host가 획득자 확정) / 미분·적분은 양쪽 Graph 대상, 적용 성공 때만 1개 소비, 소유자·색·Domain 유지 / 중력은 공동 적용 / Item 선택·미리보기 중 World는 계속 진행(정지·무적 없음), 사용자 Camera만 전체 맵 줌아웃, 미리보기는 두 화면에 Collision 없이 표시, APPLY는 상대 동의 없이 확정 / 한 명 Death(낙사·위험물) = 공동 초기화(위치·Coin·인벤토리·필드 Item·PLAY 시작 수식·중력·위험물·탈출·R 요청, PLAY 유지) / EDIT 시작 위치 표시 / 흐름: Lobby → Stage Select → EDIT → PLAY → 공동 Clear(재도전·다음 Stage·Stage Select), ESC는 Item 취소 → 공동 Pause, EDIT 뒤로 = Stage Select, Stage Select 뒤로 = Lobby, 방 나가기 별도 / Stage마다 공동 Exit 1개 / 플레이어당 Graph 1개(대상 ID는 소유자 기반).
+- 범위: Stage 데이터 일반화(Stage 1 퍼즐·배치 보존), 작은 Stage 2 테스트맵.
+- 범위 밖: SP 동작 변경, Formula Composer, Co-op Score·영구 Save, Stage 3 이상, 다중 Graph·Graph 추가 UI, 1900×960 진단.
 
 ## 별도 Batch — Co-op UI 시안 반영 (MP9C와 분리)
 
@@ -25,14 +36,46 @@
 - 범위: Home(Cyan/Coral 그래프 장식·작은 키 안내, SP 메뉴/동작/Focus 보존), Co-op Stage Select(실제 Stage 1만·실제 참가자 이름/Ready·편집 담당 영역·“EDIT 시작”), Co-op Edit(Preview/수식 영역 분리·간결한 헤더·담당/교차 안내·Composer 비활성 유지·Host PLAY 비활성 이유·Preview 비율 유지는 표시용 Camera/Viewport만), Co-op Play HUD(한 줄 이름/상태·Team Coin·겹친 이름표 식별·Co-op Exit 인스턴스 색).
 - 범위 밖: 새 Stage, 미구현 Gameplay/네트워크/Composer 동작, SP Scene·Theme·흐름 개편, Host authority·Physics·Graph Collision·Prediction/Reconciliation/Interpolation·Respawn·Follow Camera 동작 변경, MP9C.
 
+## 별도 Batch — SP Warm UI 정리
+
+- Status: **IMPLEMENTED / 사용자 직접 확인 잔여** — 구현·자동 검증 사실은 STATUS 2026-10-06 SP Warm UI 정리 절. 완료 판정은 사용자 결정.
+- Implementation Owner: **Claude**
+- Review: 미정
+- 남은 확인: Cream 위 Navy/Teal 글자와 Navy chip(COINS·Graph 수) 가독성, gold 2px Focus 식별, Pause/Clear dim 구분, Audio slider 색, Item Workspace·중력 Overlay 실제 화면, 실제 창 크기 색감.
+- 범위: SP Stage Select / Gameplay EDIT·PLAY chrome / Pause·Clear / Audio Settings(Gameplay 호출)에 Warm Cream·Soft Beige·Navy·Coral·Mint 체계 적용. 이미 Warm인 Home은 다시 바꾸지 않는다. 기존 의미 색(Graph 수 Mint/Coin Yellow, Coin, 오류 Red)과 기능·입력·Focus 이동·점수·저장을 보존한다.
+- 범위 밖: Camera/World 확대·배치, Physics·Graph Collision/좌표, Stage 배치·퍼즐·수식, 미구현 기능 표시, Online Co-op, 대규모 Scene 재편/Theme 통합.
+
+## 별도 Batch — SP World 및 맵 Preview 시각 정리
+
+- Status: **IMPLEMENTED / 사용자 직접 확인 잔여** — 사실은 STATUS 2026-10-06 SP World 및 맵 Preview 시각 정리 절. 완료 판정은 사용자 결정.
+- Implementation Owner: **Claude**
+- Review: 미정
+- 남은 확인: EDIT→PLAY World 이동과 Item Workspace 재정렬 체감, Warm 지형·밟는 윗면·Graph·Coin·위험물 대비, 중력 Overlay 회색 dim, Stage Select Preview 작은 요소 식별, 대표 외 Stage와 측면·천장 중력 상태 화면, 실제 색감.
+- 범위: 고정 바닥/플랫폼 표면 Warm화, 장애물·Coin·Inventory/Item Workspace를 기존 로컬 Asset(CC0)으로 조화, PLAY에서 World 표시 중앙 정렬 및 좌표 격자·축·숫자 숨김(EDIT 유지), Stage Select 미니 Preview를 SP 맵 팔레트와 일치. 표시 색·Asset·위치만 변경한다.
+- 범위 밖: Stage 데이터·배치·수식, 점수, Physics·Collision·spawn, Save/Progress, 입력·Focus·상태 전환, Graph 수식별 색, Cyan Player, Online Co-op, 미구현 Item/Composer 표시.
+
+## 별도 Batch — SP 좌표 공간 Ivory 색 체계
+
+- Status: **IMPLEMENTED / 사용자 직접 확인 잔여** — 사실은 STATUS 2026-10-06 SP 좌표 공간 Ivory 색 체계 절. 완료 판정은 사용자 결정.
+- Implementation Owner: **Claude**
+- Review: 미정
+- 남은 확인: EDIT 반투명 Graph 미리보기·Graph label, Blink A/B/C·Orbit 궤도 옅은 대비, Cyan Player와 Mint Exit 구분, 1280×720 좌표 숫자, 중력 Overlay·미분/적분 미리보기의 Ivory 표시, 실제 색감.
+- 범위: SP Gameplay 좌표 공간(Stage 1~16, EDIT/PLAY)의 배경 Ivory `#F4EFE3`, Grid `#DDD6C8`, Axis `#8C928F`, 좌표 글자 `#4D5654`를 Co-op과 일치시킨다. 대비가 부족한 SP World 시각 요소 색만 필요 시 최소 조정한다.
+- 범위 밖: Stage Select 미니 Preview(Dark Navy 유지), Stage 데이터·배치·수식, Graph 좌표·Collision, Player Physics, Camera, UI layout·입력·Focus, 점수·저장·진행도, Co-op 파일.
+
 ## Batch Queue
 
 | Batch | Status | Implementation Owner | Review |
 | --- | --- | --- | --- |
+| Co-op 규칙 확장 및 Stage 2 기능 테스트 | IMPLEMENTED / 알려진 실패 1건·직접 확인 잔여 | Claude | 미정 |
+| SP World 및 맵 Preview 시각 정리 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
+| SP 좌표 공간 Ivory 색 체계 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
+| SP Warm UI 정리 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
 | Co-op UI 시안 반영 | IMPLEMENTED / 검증 잔여 | Claude | 미정 |
 | MP9C | DONE / Claude Review PASS | Codex | Claude |
 | Formula Composer / EDIT 입력 UX | CANDIDATE (별도 지정 대기) | 미정 | 미정 |
-| Stage 2 / Item 등 후속 기능 | CANDIDATE (범위·설계 승인 대기) | 미정 | 미정 |
+| Stage 3 이상 / 후속 Item Stage | CANDIDATE (범위·설계 승인 대기) | 미정 | 미정 |
+
 
 ## 직접 확인 잔여
 
@@ -48,9 +91,9 @@
 
 - 별도 Online Co-op, ENet UDP7777/IP 직접 Join, 2인 Listen Server. 일반 공유기 Host+Direct IP 기준; 휴대폰 핫스팟 Host·모든 NAT/방화벽 우회는 목표 밖이다.
 - Lobby 이름 trim 후 Unicode 문자 1~12자/blank 금지/중복 허용/저장 없음. identity는 이름이 아닌 slot/peer/session.
-- 이름/Lobby Ready → 양쪽 Fade barrier → Host Carousel Stage 선택 → 양쪽 load/Fade barrier → EDIT. 선택 UI에는 실제 Stage 1만 표시하며 Stage 2 Transport placeholder는 진입 불가다. Stage 1은 각자 1개 교차 Graph(P1-owned x14~28, P2-owned x0~14), DRAFT/CONFIRMED/READY 분리·양쪽 확정/READY 후 Host PLAY/barrier.
-- Coin stable ID/Host 실제 Area 접촉/공유 count, **공유 Exit 정확히 1개**의 개별 exited·body hide/Collision/prediction 정리, 둘 다 exited 시 Host Joint Clear. 일부 Coin만 모아도 둘 다 Exit면 Clear다. 이번 attempt에서 탈출 취소/재등장 없음. 이미 exited인 slot은 개인 Death 대상에서 제외한다.
-- 개인 낙사는 Host 실제 body의 기존 StageData play bounds + shape/margin으로 판정한다. 해당 slot만 원래 Spawn 복귀, Coin/Graph/상대/Exit 유지. reliable channel0 Respawn의 slot generation/session/load/transition/tick, 입력/이동 generation 검증, P2 queue/history/ACK reset 및 P1 remote buffer reset을 보존한다.
+- 이름/Lobby Ready → 양쪽 Fade barrier → Host Carousel Stage 선택 → 양쪽 load/Fade barrier → EDIT. Stage Select는 실제 Stage 1·2를 표시하고 Host가 확정하며 Client는 요청한다. Stage 1은 각자 1개 교차 Graph(P1-owned x14~28, P2-owned x0~14), DRAFT/CONFIRMED/READY 분리·양쪽 확정/READY 후 Host PLAY/barrier.
+- Coin stable ID/Host 실제 Area 접촉/공유 count, **공유 Exit 정확히 1개**의 개별 exited·body hide/Collision/prediction 정리, 둘 다 exited 시 Host Joint Clear. 일부 Coin만 모아도 둘 다 Exit면 Clear다. 이번 attempt에서 탈출 취소/재등장 없음(공동 리셋은 예외). 이미 exited인 slot의 body는 Death 판정 대상에서 제외하며, 남은 Player가 죽으면 둘 다 다시 시작한다.
+- 낙사는 Host 실제 body의 기존 StageData play bounds + shape/margin으로, 위험물 Death는 Host 실제 Area 접촉으로 판정한다. 한 명 Death = 공동 리셋(두 Player 이번 PLAY Spawn, Coin 0, 인벤토리·필드 Item·PLAY 시작 수식·기본 중력·위험물·탈출·R 요청 초기화, PLAY 유지). MP9B의 개인 Respawn·Coin 유지는 당시 이력이다. reliable channel0 Respawn의 slot generation/session/load/transition/tick, 입력/이동 generation 검증, P2 queue/history/ACK reset 및 P1 remote buffer reset을 보존한다.
 - Coin/Exit/Clear reliable channel0 monotonic gameplay revision. 입력 reliable channel1 / movement snapshot unreliable_ordered channel2 20Hz, ACK/120 history/250ms expiry 유지. 오래된 session/load/transition·revision은 무시한다.
 - PLAY Ivory/전체 창/Grid·Editor·상단 네트워크 UI 숨김, P1 Cyan/Mint·P2 Coral/Orange. 각 peer의 자기 Player Camera follow·Stage grid limit·가벼운 smoothing, Exit 후 마지막 유효 화면 정지·Respawn 즉시 정렬을 유지한다. Camera가 World/Player/Graph 물리를 변경하지 않는다. HUD는 좌측 상단 P1 이름/상태 → P2 이름/상태 → Team Coin, Clear는 STAGE CLEAR만 표시한다.
 

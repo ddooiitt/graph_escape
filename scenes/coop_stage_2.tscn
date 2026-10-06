@@ -1,0 +1,149 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="5"]
+[ext_resource type="Script" path="res://scripts/coop_coin.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+
+[sub_resource type="Resource" id="GridData"]
+script = ExtResource("3")
+stage_title = "Co-op Stage 2 · Item 기능 테스트"
+hint = "추천: 양쪽 y = 2 · 아이템을 주워 숫자키로 사용(미분·적분은 상대 Graph도 대상) · 가시/위험물/낙사는 둘 다 처음부터"
+graph_origin = Vector2(120, 560)
+pixels_per_unit = 50.0
+graph_x_min = 0.0
+graph_x_max = 28.0
+graph_y_min = -1.0
+graph_y_max = 9.0
+
+[sub_resource type="CircleShape2D" id="ItemShape"]
+radius = 18.0
+
+[sub_resource type="RectangleShape2D" id="SpikeShape"]
+size = Vector2(60, 24)
+
+[sub_resource type="RectangleShape2D" id="MovingShape"]
+size = Vector2(30, 30)
+
+[node name="CoopStage2" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+stage_number = 2
+
+[node name="WorldBackground" type="ColorRect" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+color = Color(0.95686275, 0.9372549, 0.8901961, 1)
+
+[node name="WorldView" type="SubViewportContainer" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="WorldView"]
+size = Vector2i(700, 500)
+transparent_bg = true
+render_target_update_mode = 4
+
+[node name="World" type="Node2D" parent="WorldView/Viewport"]
+
+[node name="Camera" type="Camera2D" parent="WorldView/Viewport"]
+position = Vector2(470, 360)
+
+[node name="CoordinateGrid" type="Node2D" parent="WorldView/Viewport/World"]
+script = ExtResource("2")
+data = SubResource("GridData")
+
+[node name="CoinLeft" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(560, 430)
+monitoring = false
+script = ExtResource("6")
+coin_id = "stage2/coin/left"
+
+[node name="CoinRight" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(1080, 430)
+monitoring = false
+script = ExtResource("6")
+coin_id = "stage2/coin/right"
+
+[node name="CoinHigh" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(1000, 330)
+monitoring = false
+script = ExtResource("6")
+coin_id = "stage2/coin/high"
+
+[node name="SharedExit" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(820, 310)
+monitoring = false
+script = ExtResource("7")
+
+[node name="ItemDifferentiate" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(330, 430)
+monitoring = false
+script = ExtResource("8")
+item_id = &"differentiate"
+display_text = "d/dx"
+item_key = "stage2/item/differentiate"
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemDifferentiate"]
+shape = SubResource("ItemShape")
+
+[node name="ItemIntegrate" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(1310, 430)
+monitoring = false
+script = ExtResource("8")
+item_id = &"integrate"
+display_text = "∫"
+item_key = "stage2/item/integrate"
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemIntegrate"]
+shape = SubResource("ItemShape")
+
+[node name="ItemGravity" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(660, 430)
+monitoring = false
+script = ExtResource("8")
+item_id = &"gravity"
+display_text = "G"
+item_key = "stage2/item/gravity"
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemGravity"]
+shape = SubResource("ItemShape")
+
+[node name="SpikesRight" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(1470, 446)
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(60, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikesRight"]
+shape = SubResource("SpikeShape")
+
+[node name="MovingHazardLeft" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(200, 300)
+monitoring = false
+script = ExtResource("9")
+movement_axis = 1
+travel_distance = 150.0
+move_speed = 60.0
+hazard_size = Vector2(30, 30)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/MovingHazardLeft"]
+shape = SubResource("MovingShape")

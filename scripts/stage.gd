@@ -11,6 +11,8 @@ const MOVING_HAZARD_SCRIPT: GDScript = preload("res://scripts/moving_hazard.gd")
 const ORBIT_HAZARD_SCRIPT: GDScript = preload("res://scripts/orbit_hazard.gd")
 const ITEM_SCRIPT: GDScript = preload("res://scripts/math_item.gd")
 
+# Presentation only: PLAY hides the coordinate grid/axes/numbers; EDIT shows them.
+var show_coordinate_grid: bool = true
 var shared_player_polygon: Polygon2D
 var shared_player_tint: Color
 
@@ -81,8 +83,14 @@ func set_gameplay_enabled(enabled: bool) -> void:
 			hazard.call("set_gameplay_enabled", enabled)
 
 
+# Coordinate space matches the Co-op World palette (coop_palette.gd).
+const GRID_COLOR: Color = Color("#ddd6c8")
+const AXIS_COLOR: Color = Color("#8c928f")
+const COORDINATE_TEXT: Color = Color("#4d5654")
+
+
 func _draw() -> void:
-	if data == null:
+	if data == null or not show_coordinate_grid:
 		return
 	var origin: Vector2 = data.graph_origin
 	var unit: float = data.pixels_per_unit
@@ -100,17 +108,17 @@ func _draw() -> void:
 		var screen_x: float = origin.x + float(x_index) * unit
 		if screen_x < map_left or screen_x > map_right:
 			continue
-		draw_line(Vector2(screen_x, map_top), Vector2(screen_x, map_bottom), Color(0.16, 0.19, 0.24), 1.0)
-		draw_string(font, Vector2(screen_x - 4.0, map_bottom - 10.0), str(x_index), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, Color(0.55, 0.61, 0.68))
+		draw_line(Vector2(screen_x, map_top), Vector2(screen_x, map_bottom), GRID_COLOR, 1.0)
+		draw_string(font, Vector2(screen_x - 4.0, map_bottom - 10.0), str(x_index), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, COORDINATE_TEXT)
 	var minimum_y_index: int = floori(data.graph_y_min)
 	var maximum_y_index: int = ceili(data.graph_y_max)
 	for y_index: int in range(minimum_y_index, maximum_y_index + 1):
 		var screen_y: float = origin.y - float(y_index) * unit
 		if screen_y < map_top or screen_y > map_bottom:
 			continue
-		draw_line(Vector2(map_left, screen_y), Vector2(map_right, screen_y), Color(0.16, 0.19, 0.24), 1.0)
-		draw_string(font, Vector2(map_left - 18.0, screen_y + 4.0), str(y_index), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, Color(0.55, 0.61, 0.68))
+		draw_line(Vector2(map_left, screen_y), Vector2(map_right, screen_y), GRID_COLOR, 1.0)
+		draw_string(font, Vector2(map_left - 18.0, screen_y + 4.0), str(y_index), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, COORDINATE_TEXT)
 	if origin.y >= map_top and origin.y <= map_bottom:
-		draw_line(Vector2(map_left, origin.y), Vector2(map_right, origin.y), Color(0.35, 0.41, 0.48), 2.0)
+		draw_line(Vector2(map_left, origin.y), Vector2(map_right, origin.y), AXIS_COLOR, 2.0)
 	if origin.x >= map_left and origin.x <= map_right:
-		draw_line(Vector2(origin.x, map_top), Vector2(origin.x, map_bottom), Color(0.35, 0.41, 0.48), 2.0)
+		draw_line(Vector2(origin.x, map_top), Vector2(origin.x, map_bottom), AXIS_COLOR, 2.0)

@@ -9,6 +9,8 @@ signal players_changed
 signal objectives_changed
 signal respawns_changed
 signal edit_requests_changed
+signal world_changed
+signal attempt_reset
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -16,7 +18,20 @@ var _edit_desired: bool = false
 var _edit_revision: int = 0
 var respawn_generations: Dictionary[int, int] = {1: 0, 2: 0}
 var respawn_states: Dictionary[int, Dictionary] = {}
-const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"]
+const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"] # Stage 1 IDs (kept for existing checks).
+# Objects of the loaded Stage Scene, registered identically by both peers.
+var stage_coin_ids: Array[String] = []
+var stage_item_ids: Dictionary[String, String] = {} # stable item key -> kind
+var default_gravity: Vector2 = Vector2.DOWN
+# Host-confirmed shared PLAY world. attempt increments on every joint reset.
+var attempt_id: int = 0
+var world_revision: int = 0
+var gravity: Vector2 = Vector2.DOWN
+var terrain: Dictionary[int, String] = {}
+var items_taken: Dictionary[String, int] = {}
+var inventories: Dictionary[int, Dictionary] = {1: {}, 2: {}}
+var previews: Dictionary[int, Dictionary] = {1: {}, 2: {}}
+var coop_paused: bool = false
 var collected_coins: Dictionary[String, int] = {}
 var exited: Dictionary[int, bool] = {1: false, 2: false}
 var coop_clear: bool = false
@@ -466,7 +481,7 @@ func _advance_barrier() -> void:
 
 
 func select_stage(value: int) -> Error:
-	if role != "host" or phase != "stage_select" or value not in [1, 2] or _closing:
+	if role != "host" or phase != "stage_select" or not GRAPH_RULES.valid_stage(value) or _closing:
 		return ERR_UNAUTHORIZED
 	selected_stage = value
 	_confirm_mp()
@@ -476,9 +491,14 @@ func select_stage(value: int) -> Error:
 func request_stage_enter() -> Error:
 	if role != "host" or phase != "stage_select" or _closing:
 		return ERR_UNAUTHORIZED
-	if selected_stage != 1:
-		message.emit("STAGE 2는 미구현 placeholder입니다.")
+	if not GRAPH_RULES.valid_stage(selected_stage):
 		return ERR_UNAVAILABLE
+	_begin_stage_load()
+	return OK
+
+
+## Host: load selected_stage into a fresh EDIT (Stage Select enter or Clear NEXT).
+func _begin_stage_load() -> void:
 	enter_count += 1
 	_reset_graphs()
 	graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
@@ -488,6 +508,61 @@ func request_stage_enter() -> Error:
 	load_error = ""
 	_set_phase("stage_fade_out")
 	stage_enter_requested.emit(selected_stage)
+
+
+## Host: leave EDIT/PLAY for the shared Stage Select; the connection stays.
+func _return_to_stage_select() -> void:
+	_reset_graphs()
+	load_id += 1
+	transition_id += 1
+	loaded.clear()
+	load_error = ""
+	_set_phase("stage_select")
+
+
+## Local flow intent. The Host validates and executes; a Client only requests.
+## Actions: select(stage), enter, lobby, stage_select, retry, next, pause, resume.
+func request_flow(action: String, stage: int = 0) -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0:
+		return ERR_UNAUTHORIZED
+	if role == "client":
+		_send_mp({"kind": "flow", "action": action, "stage": stage, "transition": transition_id, "load": load_id})
+		return OK
+	return _accept_flow(action, stage)
+
+
+func _accept_flow(action: String, stage: int) -> Error:
+	if role != "host" or _closing:
+		return ERR_UNAUTHORIZED
+	match action:
+		"select":
+			return select_stage(stage)
+		"enter":
+			return request_stage_enter()
+		"lobby":
+			return request_lobby_return()
+		"stage_select":
+			if phase not in ["edit", "play_preparing", "play"]:
+				return ERR_UNAUTHORIZED
+			_return_to_stage_select()
+		"retry":
+			if phase != "play" or not coop_clear:
+				return ERR_UNAUTHORIZED
+			_restore_edit("clear_retry")
+		"next":
+			if phase != "play" or not coop_clear or not GRAPH_RULES.valid_stage(selected_stage + 1):
+				return ERR_UNAUTHORIZED
+			selected_stage += 1
+			_begin_stage_load()
+		"pause", "resume":
+			if phase != "play" or coop_clear:
+				return ERR_UNAUTHORIZED
+			coop_paused = action == "pause"
+			if coop_paused:
+				previews = {1: {}, 2: {}} # Open Item UIs close; nothing is consumed.
+			_commit_world()
+		_:
+			return ERR_INVALID_PARAMETER
 	return OK
 
 
@@ -551,6 +626,17 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if bytes.size() <= 1024:
 			_receive_edit_request(id, data)
 		return
+	if data.get("kind") == "world":
+		_receive_world(id, data)
+		return
+	if data.get("kind") == "item_request":
+		if bytes.size() <= 2048:
+			_receive_item_request(id, data)
+		return
+	if data.get("kind") == "flow":
+		if role == "host" and id == remote_id and data.get("session") == session_id and data.get("transition") == transition_id and data.get("load") == load_id and data.get("action") is String and (data.get("stage") is int or data.get("stage") is float):
+			_accept_flow(data["action"], int(data["stage"]))
+		return
 	if data.get("kind") == "respawn":
 		_receive_respawn(id, data)
 		return
@@ -609,9 +695,9 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	var client_name: Variant = data.get("client_name")
 	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
 		return
-	if int(data["stage"]) not in [1, 2] or int(data["transition"]) < 0 or int(data["enter"]) < 0:
+	if not GRAPH_RULES.valid_stage(int(data["stage"])) or int(data["transition"]) < 0 or int(data["enter"]) < 0:
 		return
-	if int(data["load"]) < load_id or (new_phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"] and int(data["stage"]) != 1) or not data.get("error") is String:
+	if int(data["load"]) < load_id or not data.get("error") is String:
 		return
 	if not host_name is String or not valid_name(host_name) or not client_name is String:
 		return
@@ -781,6 +867,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 
 func _reset_play() -> void:
 	_reset_edit_requests()
+	_reset_world()
 	_reset_players()
 	play_snapshot = 0
 	play_revisions.clear()
@@ -797,63 +884,6 @@ func _reset_edit_requests() -> void:
 	_edit_desired = false
 	_edit_revision = 0
 	edit_requests_changed.emit()
-
-
-func toggle_edit_request() -> Error:
-	if phase != "play" or role not in ["host", "client"] or _closing or remote_id == 0 or coop_clear:
-		return ERR_UNAUTHORIZED
-	# Desired local intent is distinct from the Host-confirmed HUD state. Multiple
-	# quick R presses remain ON/OFF even before the previous confirmation arrives.
-	_edit_desired = not _edit_desired
-	_edit_sequence += 1
-	var data: Dictionary = {"kind": "edit_request", "session": session_id, "load": load_id, "transition": transition_id, "phase": "play", "slot": local_slot(), "sequence": _edit_sequence, "requested": _edit_desired}
-	if role == "host":
-		_accept_edit_request(1, data)
-	else:
-		_send_mp(data)
-	return OK
-
-
-func _receive_edit_request(id: int, data: Dictionary) -> void:
-	if phase != "play" or _closing or remote_id == 0 or coop_clear or data.get("phase") != "play" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
-		return
-	if role == "host" and id == remote_id and data.get("kind") == "edit_request" and data.get("slot") == 2:
-		_accept_edit_request(2, data)
-	elif role == "client" and id == 1 and data.get("kind") == "edit_requests":
-		if not _whole_number(data.get("revision")) or data["revision"] <= _edit_revision or not data.get("p1") is bool or not data.get("p2") is bool:
-			return
-		_edit_revision = int(data["revision"])
-		edit_requests = {1: data["p1"], 2: data["p2"]}
-		edit_requests_changed.emit()
-
-
-func _accept_edit_request(slot: int, data: Dictionary) -> void:
-	if role != "host" or phase != "play" or coop_clear or _closing or remote_id == 0 or data.get("slot") != slot or not _whole_number(data.get("sequence")) or data["sequence"] <= _edit_sequences[slot] or not data.get("requested") is bool:
-		return
-	_edit_sequences[slot] = int(data["sequence"])
-	edit_requests[slot] = data["requested"]
-	_edit_revision += 1
-	_send_mp({"kind": "edit_requests", "load": load_id, "transition": transition_id, "phase": "play", "revision": _edit_revision, "p1": edit_requests[1], "p2": edit_requests[2]})
-	edit_requests_changed.emit()
-	play_trace("edit_request_confirmed", {"slot": slot, "sequence": _edit_sequences[slot], "requests": edit_requests.duplicate()})
-	if edit_requests[1] and edit_requests[2]:
-		_return_to_edit()
-
-
-func _return_to_edit() -> void:
-	if role != "host" or phase != "play" or coop_clear or not edit_requests[1] or not edit_requests[2] or _play_graphs.size() != 2:
-		return
-	var restored: Dictionary[int, Dictionary] = {}
-	for slot: int in [1, 2]:
-		var state: Dictionary = _play_graphs[slot].duplicate(true)
-		state["revision"] = maxi(int(state["revision"]), int(graph_states[slot]["revision"])) + 1
-		state["ready"] = false
-		restored[slot] = state
-	graph_states = restored
-	transition_id += 1 # Invalidates previous PLAY requests/input/snapshots/Respawn.
-	_reset_play() # Existing Coin/Exit/Clear/physics/ACK/history reset lifecycle.
-	play_trace("joint_edit_commit")
-	_set_phase("edit") # Existing presentation disables terrain and removes bodies.
 
 
 func _play_revisions_match(value: Variant) -> bool:
@@ -936,6 +966,71 @@ func _cancel_play(reason: String) -> void:
 	_set_phase("edit")
 
 
+func toggle_edit_request() -> Error:
+	if phase != "play" or role not in ["host", "client"] or _closing or remote_id == 0 or coop_clear:
+		return ERR_UNAUTHORIZED
+	# Desired local intent is distinct from the Host-confirmed HUD state. Multiple
+	# quick R presses remain ON/OFF even before the previous confirmation arrives.
+	_edit_desired = not _edit_desired
+	_edit_sequence += 1
+	var data: Dictionary = {"kind": "edit_request", "session": session_id, "load": load_id, "transition": transition_id, "phase": "play", "slot": local_slot(), "sequence": _edit_sequence, "requested": _edit_desired}
+	if role == "host":
+		_accept_edit_request(1, data)
+	else:
+		_send_mp(data)
+	return OK
+
+
+func _receive_edit_request(id: int, data: Dictionary) -> void:
+	if phase != "play" or _closing or remote_id == 0 or coop_clear or data.get("phase") != "play" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if role == "host" and id == remote_id and data.get("kind") == "edit_request" and data.get("slot") == 2:
+		_accept_edit_request(2, data)
+	elif role == "client" and id == 1 and data.get("kind") == "edit_requests":
+		if not _whole_number(data.get("revision")) or data["revision"] <= _edit_revision or not data.get("p1") is bool or not data.get("p2") is bool:
+			return
+		_edit_revision = int(data["revision"])
+		edit_requests = {1: data["p1"], 2: data["p2"]}
+		edit_requests_changed.emit()
+
+
+func _accept_edit_request(slot: int, data: Dictionary) -> void:
+	if role != "host" or phase != "play" or coop_clear or _closing or remote_id == 0 or data.get("slot") != slot or not _whole_number(data.get("sequence")) or data["sequence"] <= _edit_sequences[slot] or not data.get("requested") is bool:
+		return
+	_edit_sequences[slot] = int(data["sequence"])
+	edit_requests[slot] = data["requested"]
+	_edit_revision += 1
+	_send_mp({"kind": "edit_requests", "load": load_id, "transition": transition_id, "phase": "play", "revision": _edit_revision, "p1": edit_requests[1], "p2": edit_requests[2]})
+	edit_requests_changed.emit()
+	play_trace("edit_request_confirmed", {"slot": slot, "sequence": _edit_sequences[slot], "requests": edit_requests.duplicate()})
+	if edit_requests[1] and edit_requests[2]:
+		_return_to_edit()
+
+
+func _return_to_edit() -> void:
+	if role != "host" or phase != "play" or coop_clear or not edit_requests[1] or not edit_requests[2] or _play_graphs.size() != 2:
+		return
+	_restore_edit("joint_edit_commit")
+
+
+## Host: back to this Stage's EDIT with the PLAY start formulas CONFIRMED and
+## both READY off (joint R request or Clear RETRY).
+func _restore_edit(reason: String) -> void:
+	if role != "host" or phase != "play" or _play_graphs.size() != 2:
+		return
+	var restored: Dictionary[int, Dictionary] = {}
+	for slot: int in [1, 2]:
+		var state: Dictionary = _play_graphs[slot].duplicate(true)
+		state["revision"] = maxi(int(state["revision"]), int(graph_states[slot]["revision"])) + 1
+		state["ready"] = false
+		restored[slot] = state
+	graph_states = restored
+	transition_id += 1 # Invalidates previous PLAY requests/input/snapshots/Respawn.
+	_reset_play() # Existing Coin/Exit/Clear/physics/ACK/history reset lifecycle.
+	play_trace(reason)
+	_set_phase("edit") # Existing presentation disables terrain and removes bodies.
+
+
 func physics_trace(event: String, details: Dictionary = {}) -> void:
 	if "--physics-trace" in OS.get_cmdline_user_args():
 		print("PHYSICS_TRACE " + JSON.stringify({"ms": Time.get_ticks_msec(), "role": role, "session": session_id, "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "input_sequence": last_input_sequence, "event": event, "details": details}))
@@ -966,7 +1061,7 @@ func _reset_players() -> void:
 
 # Full reliable state on control channel 0; movement remains 20Hz/channel 2.
 func objective_snapshot() -> Dictionary:
-	return {"kind": "objectives", "session": session_id, "load": load_id, "transition": transition_id, "phase": phase,
+	return {"kind": "objectives", "session": session_id, "load": load_id, "transition": transition_id, "phase": phase, "attempt": attempt_id,
 		"revision": gameplay_revision, "coin_revision": coin_revision, "coins": collected_coins.duplicate(),
 		"team_coin_count": collected_coins.size(), "p1_exited": exited[1], "p2_exited": exited[2], "clear": coop_clear}
 
@@ -997,7 +1092,7 @@ func accept_objective_contact(coin_id: String, slot: int) -> bool:
 		coop_clear = exited[1] and exited[2]
 		_commit_objectives("exit", {"exit_slot": slot})
 	else:
-		if coin_id not in COOP_COIN_IDS or collected_coins.has(coin_id):
+		if coin_id not in stage_coin_ids or collected_coins.has(coin_id):
 			return false
 		collected_coins[coin_id] = slot # Set before emitting/sending; same-frame race is idempotent.
 		coin_revision += 1
@@ -1006,15 +1101,15 @@ func accept_objective_contact(coin_id: String, slot: int) -> bool:
 
 
 func _receive_objectives(id: int, data: Dictionary) -> void:
-	if role != "client" or id != 1 or _closing or phase != "play" or data.get("phase") != phase or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+	if role != "client" or id != 1 or _closing or phase != "play" or data.get("phase") != phase or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id or data.get("attempt") != attempt_id:
 		return
 	if not _whole_number(data.get("revision")) or data["revision"] <= gameplay_revision or not _whole_number(data.get("coin_revision")) or data["coin_revision"] < coin_revision or not data.get("coins") is Dictionary or not data.get("p1_exited") is bool or not data.get("p2_exited") is bool or not data.get("clear") is bool:
 		return
 	var coins: Dictionary = data["coins"]
-	if coins.size() > COOP_COIN_IDS.size() or data.get("team_coin_count") != coins.size() or data["coin_revision"] != coins.size() or data["clear"] != (data["p1_exited"] and data["p2_exited"]) or data["revision"] != 1 + coins.size() + int(data["p1_exited"]) + int(data["p2_exited"]):
+	if coins.size() > stage_coin_ids.size() or data.get("team_coin_count") != coins.size() or data["coin_revision"] != coins.size() or data["clear"] != (data["p1_exited"] and data["p2_exited"]) or data["revision"] != 1 + coins.size() + int(data["p1_exited"]) + int(data["p2_exited"]):
 		return
 	for coin_id: Variant in coins:
-		if coin_id not in COOP_COIN_IDS or not _whole_number(coins[coin_id]) or int(coins[coin_id]) not in [1, 2]:
+		if coin_id not in stage_coin_ids or not _whole_number(coins[coin_id]) or int(coins[coin_id]) not in [1, 2]:
 			return
 	for coin_id: String in collected_coins:
 		if coins.get(coin_id) != collected_coins[coin_id]:
@@ -1044,7 +1139,7 @@ func objective_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func submit_player_input(axis: float, jump: bool) -> Error:
-	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear:
+	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear or coop_paused:
 		return ERR_UNAUTHORIZED
 	if not is_finite(axis) or absf(axis) > 1.0:
 		return ERR_INVALID_PARAMETER
@@ -1072,7 +1167,7 @@ func acknowledge_inputs(sequence: int) -> void:
 
 
 func take_client_input() -> Dictionary:
-	if exited[2] or coop_clear:
+	if exited[2] or coop_clear or coop_paused:
 		return {"axis": 0.0, "jump": false}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
@@ -1208,3 +1303,245 @@ func _receive_respawn(id: int, data: Dictionary) -> void:
 	# Drop the old slot's transport state without disrupting the other player.
 	player_states.erase(slot)
 	respawns_changed.emit()
+
+# ==========================================
+# Shared PLAY world: items, terrain, gravity, previews, pause, joint reset
+# ==========================================
+
+## Both peers register the loaded Stage Scene's stable objects before PLAY.
+func register_stage(coin_ids: Array[String], item_ids: Dictionary[String, String], stage_gravity: Vector2) -> void:
+	stage_coin_ids = coin_ids.duplicate()
+	stage_item_ids = item_ids.duplicate()
+	default_gravity = stage_gravity if stage_gravity in GRAPH_RULES.GRAVITY_DIRECTIONS else Vector2.DOWN
+	_reset_world()
+
+
+func _reset_world() -> void:
+	attempt_id = 0
+	world_revision = 0
+	gravity = default_gravity
+	terrain.clear()
+	items_taken.clear()
+	inventories = {1: {}, 2: {}}
+	previews = {1: {}, 2: {}}
+	coop_paused = false
+	world_changed.emit()
+
+
+func _play_terrain() -> Dictionary[int, String]:
+	var formulas: Dictionary[int, String] = {}
+	for slot: int in [1, 2]:
+		formulas[slot] = String((_play_graphs.get(slot, {}) as Dictionary).get("formula", ""))
+	return formulas
+
+
+## Host, once per PLAY after both bodies exist.
+func begin_world() -> void:
+	if role != "host" or phase != "play" or world_revision != 0:
+		return
+	terrain = _play_terrain()
+	_commit_world()
+
+
+func world_snapshot() -> Dictionary:
+	var item_state: Dictionary = {}
+	for key: String in items_taken:
+		item_state[key] = items_taken[key]
+	return {"kind": "world", "session": session_id, "load": load_id, "transition": transition_id, "phase": phase,
+		"revision": world_revision, "attempt": attempt_id, "gravity": [gravity.x, gravity.y],
+		"terrain": {"1": terrain.get(1, ""), "2": terrain.get(2, "")}, "items": item_state,
+		"inventories": {"1": inventories[1].duplicate(), "2": inventories[2].duplicate()},
+		"previews": {"1": previews[1].duplicate(), "2": previews[2].duplicate()}, "paused": coop_paused}
+
+
+func _commit_world() -> void:
+	world_revision += 1
+	_send_mp(world_snapshot())
+	world_changed.emit()
+
+
+func _receive_world(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or data.get("phase") != phase or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if not _whole_number(data.get("revision")) or data["revision"] <= world_revision or not _whole_number(data.get("attempt")) or data["attempt"] < attempt_id:
+		return
+	if not _finite_pair(data.get("gravity")) or not data.get("paused") is bool or not data.get("terrain") is Dictionary or not data.get("items") is Dictionary or not data.get("inventories") is Dictionary or not data.get("previews") is Dictionary:
+		return
+	var new_gravity: Vector2 = Vector2(float(data["gravity"][0]), float(data["gravity"][1]))
+	if new_gravity not in GRAPH_RULES.GRAVITY_DIRECTIONS:
+		return
+	var new_terrain: Dictionary[int, String] = {}
+	var new_inventories: Dictionary[int, Dictionary] = {}
+	var new_previews: Dictionary[int, Dictionary] = {}
+	for slot: int in [1, 2]:
+		var formula: Variant = data["terrain"].get(str(slot))
+		if not formula is String or not GRAPH_RULES.validate(formula, true, GRAPH_RULES.minimum(slot), GRAPH_RULES.maximum(slot)).is_empty():
+			return
+		new_terrain[slot] = formula
+		var inventory: Variant = data["inventories"].get(str(slot))
+		if not inventory is Dictionary:
+			return
+		var clean: Dictionary = {}
+		for kind: Variant in inventory:
+			if not kind is String or kind not in GRAPH_RULES.ITEM_KINDS or not _whole_number(inventory[kind]) or int(inventory[kind]) < 1 or int(inventory[kind]) > 9:
+				return
+			clean[kind] = int(inventory[kind])
+		new_inventories[slot] = clean
+		var preview: Variant = data["previews"].get(str(slot))
+		if not preview is Dictionary or not _valid_preview(preview):
+			return
+		new_previews[slot] = preview
+	var new_items: Dictionary[String, int] = {}
+	for key: Variant in data["items"]:
+		if not key is String or not stage_item_ids.has(key) or not _whole_number(data["items"][key]) or int(data["items"][key]) not in [1, 2]:
+			return
+		new_items[key] = int(data["items"][key])
+	if int(data["attempt"]) > attempt_id:
+		# Joint reset: drop this attempt's objectives/requests before newer packets.
+		attempt_id = int(data["attempt"])
+		collected_coins.clear()
+		exited = {1: false, 2: false}
+		coop_clear = false
+		gameplay_revision = 0
+		coin_revision = 0
+		_edit_desired = false
+		edit_requests = {1: false, 2: false}
+		edit_requests_changed.emit()
+		objectives_changed.emit()
+		attempt_reset.emit()
+	world_revision = int(data["revision"])
+	gravity = new_gravity
+	terrain = new_terrain
+	items_taken = new_items
+	inventories = new_inventories
+	previews = new_previews
+	coop_paused = data["paused"]
+	world_changed.emit()
+
+
+func _valid_preview(preview: Dictionary) -> bool:
+	if preview.is_empty():
+		return true
+	return preview.get("item") in ["differentiate", "integrate"] and preview.get("target") is String and GRAPH_RULES.graph_owner(preview["target"]) != 0 and preview.get("formula") is String and preview.get("error") is String and (preview.get("constant") is float or preview.get("constant") is int) and is_finite(float(preview["constant"]))
+
+
+## Host: a real Area2D contact from the Host World picks up a field Item.
+func accept_item_contact(item_key: String, slot: int) -> bool:
+	if role != "host" or phase != "play" or _closing or remote_id == 0 or world_revision == 0 or slot not in [1, 2] or exited[slot] or coop_clear:
+		return false
+	if not stage_item_ids.has(item_key) or items_taken.has(item_key):
+		return false
+	items_taken[item_key] = slot # Set before sending; a same-frame second contact is ignored.
+	var kind: String = stage_item_ids[item_key]
+	inventories[slot][kind] = int(inventories[slot].get(kind, 0)) + 1
+	_commit_world()
+	return true
+
+
+## Local Item intent: preview / cancel / apply (calculus) and gravity.
+func request_item(action: String, item: String = "", target: String = "", constant: float = 0.0, base: String = "", direction: Vector2 = Vector2.ZERO) -> Error:
+	if role not in ["host", "client"] or phase != "play" or _closing or remote_id == 0:
+		return ERR_UNAUTHORIZED
+	var data: Dictionary = {"kind": "item_request", "load": load_id, "transition": transition_id, "attempt": attempt_id, "action": action, "item": item, "target": target, "constant": constant, "base": base, "direction": [direction.x, direction.y]}
+	if role == "host":
+		return _accept_item_request(1, data)
+	_send_mp(data)
+	return OK
+
+
+func _receive_item_request(id: int, data: Dictionary) -> void:
+	if role != "host" or id != remote_id or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	_accept_item_request(2, data)
+
+
+func _accept_item_request(slot: int, data: Dictionary) -> Error:
+	if role != "host" or phase != "play" or coop_clear or coop_paused or exited[slot] or world_revision == 0:
+		return ERR_UNAUTHORIZED
+	if data.get("attempt") != attempt_id or not data.get("action") is String or not data.get("item") is String or not data.get("target") is String or not (data.get("constant") is float or data.get("constant") is int) or not data.get("base") is String or not _finite_pair(data.get("direction")):
+		return ERR_INVALID_PARAMETER
+	var action: String = data["action"]
+	var item: String = data["item"]
+	if action == "cancel":
+		if not previews[slot].is_empty():
+			previews[slot] = {}
+			_commit_world()
+		return OK
+	if int(inventories[slot].get(item, 0)) <= 0:
+		return ERR_UNAVAILABLE
+	if action == "gravity":
+		var direction: Vector2 = Vector2(float(data["direction"][0]), float(data["direction"][1]))
+		if item != "gravity" or direction not in GRAPH_RULES.GRAVITY_DIRECTIONS:
+			return ERR_INVALID_PARAMETER
+		gravity = direction
+		_consume(slot, item)
+		_commit_world()
+		return OK
+	var owner: int = GRAPH_RULES.graph_owner(data["target"])
+	if item not in ["differentiate", "integrate"] or owner == 0 or not terrain.has(owner):
+		return ERR_INVALID_PARAMETER
+	var constant: float = float(data["constant"]) if item == "integrate" else 0.0
+	var result: Dictionary = GRAPH_RULES.item_result(item, terrain[owner], owner, constant)
+	if action == "preview":
+		previews[slot] = {"item": item, "target": data["target"], "constant": constant, "formula": result["formula"], "error": result["error"]}
+		_commit_world()
+		return OK
+	if action != "apply":
+		return ERR_INVALID_PARAMETER
+	# The applier saw a specific base; a Graph changed meanwhile is stale.
+	if data["base"] != terrain[owner] or String(result["formula"]).is_empty():
+		_commit_world() # Republish so the requester refreshes its preview.
+		return ERR_INVALID_DATA
+	terrain[owner] = result["formula"]
+	_consume(slot, item)
+	previews[slot] = {}
+	_refresh_previews()
+	_commit_world()
+	return OK
+
+
+func _consume(slot: int, item: String) -> void:
+	var count: int = int(inventories[slot].get(item, 0)) - 1
+	if count > 0:
+		inventories[slot][item] = count
+	else:
+		inventories[slot].erase(item)
+
+
+## Keep other open previews consistent with the current terrain.
+func _refresh_previews() -> void:
+	for slot: int in [1, 2]:
+		var preview: Dictionary = previews[slot]
+		if preview.is_empty():
+			continue
+		var owner: int = GRAPH_RULES.graph_owner(preview["target"])
+		var result: Dictionary = GRAPH_RULES.item_result(preview["item"], terrain[owner], owner, float(preview["constant"]))
+		preview["formula"] = result["formula"]
+		preview["error"] = result["error"]
+
+
+## Host joint Death: one reset for both players regardless of who died.
+func begin_joint_reset(reason: String) -> bool:
+	if role != "host" or phase != "play" or _closing or coop_clear or world_revision == 0:
+		return false
+	attempt_id += 1
+	terrain = _play_terrain()
+	gravity = default_gravity
+	items_taken.clear()
+	inventories = {1: {}, 2: {}}
+	previews = {1: {}, 2: {}}
+	coop_paused = false
+	collected_coins.clear()
+	exited = {1: false, 2: false}
+	coop_clear = false
+	coin_revision = 0
+	gameplay_revision = 0
+	_commit_world() # The attempt reaches the Client before objectives/respawns.
+	edit_requests = {1: false, 2: false}
+	_edit_revision += 1
+	_send_mp({"kind": "edit_requests", "load": load_id, "transition": transition_id, "phase": "play", "revision": _edit_revision, "p1": false, "p2": false})
+	edit_requests_changed.emit()
+	_commit_objectives("joint_reset", {"reason": reason})
+	play_trace("joint_reset", {"attempt": attempt_id, "reason": reason})
+	attempt_reset.emit()
+	return true

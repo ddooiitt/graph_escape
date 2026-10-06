@@ -2,6 +2,7 @@ extends Control
 
 @onready var transport: Node = $Transport
 const STAGE_SELECT: PackedScene = preload("res://scenes/coop_stage_select.tscn")
+const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 var player_name: LineEdit
 var stage_select_screen: Control
 var coop_stage: Control
@@ -100,8 +101,9 @@ Stage 선택 후 EDIT에서 Host가 PLAY")
 	stage_select_screen = STAGE_SELECT.instantiate() as Control
 	add_child(stage_select_screen)
 	stage_select_screen.hide()
-	stage_select_screen.selection_requested.connect(func(stage: int) -> void: transport.select_stage(stage))
-	stage_select_screen.enter_requested.connect(func() -> void: transport.request_stage_enter())
+	# Host confirms; a Client requests (the Host validates and executes).
+	stage_select_screen.selection_requested.connect(func(stage: int) -> void: transport.select_stage(stage) if transport.role == "host" else transport.request_flow("select", stage))
+	stage_select_screen.enter_requested.connect(func() -> void: transport.request_stage_enter() if transport.role == "host" else transport.request_flow("enter"))
 	stage_select_screen.disconnect_requested.connect(transport.close_session)
 	stage_select_screen.ping_requested.connect(transport.send_ping)
 	stage_select_screen.lobby_requested.connect(transport.request_lobby_return)
@@ -232,8 +234,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if transport.phase == "stage_select":
 			return # Stage Select requests a shared Lobby return without disconnecting.
+		if transport.phase in ["edit", "play_preparing", "play"]:
+			return # The Co-op Stage owns ESC: Item cancel → Pause, EDIT → Stage Select.
 		get_viewport().set_input_as_handled()
-		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
+		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
 			transport.request_lobby_return()
 			return
 		if transport.phase == "lobby":
@@ -308,7 +312,7 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	if transport.session_id != session or transport.load_id != attempt or transport.transition_id != token or transport.phase != "stage_loading":
 		return
 	_clear_coop_stage()
-	var packed: PackedScene = load(transport.COOP_STAGE_PATH) as PackedScene
+	var packed: PackedScene = load(RULES.stage_path(transport.selected_stage)) as PackedScene
 	if packed == null:
 		transport.report_stage_loaded(session, attempt, token, false)
 		return

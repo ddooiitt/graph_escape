@@ -11,6 +11,10 @@ const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const EDIT_VIEW: Rect2 = Rect2(120, 110, 700, 500)
+const COOP_ITEM: GDScript = preload("res://scripts/coop_math_item.gd")
+const COOP_HAZARD: GDScript = preload("res://scripts/coop_hazard.gd")
+const ITEM_LABELS: Dictionary = {"differentiate": "d/dx", "integrate": "∫", "gravity": "G"}
+@export var stage_number: int = 1
 var header: HBoxContainer
 var _full_world: bool = false
 var players: Dictionary[int, CharacterBody2D] = {}
@@ -57,6 +61,37 @@ var camera_target_slot: int = 0
 var camera_bounds: Rect2
 var _pending_respawns: Dictionary[int, Dictionary] = {}
 var _local_wait_release: bool = false
+# Shared PLAY world presentation (Host-confirmed state lives in the Transport).
+var items: Dictionary[String, Area2D] = {}
+var hazards: Array[Area2D] = []
+var preview_graphs: Dictionary[int, GraphPlatform] = {}
+var spawn_markers: Dictionary[int, Node2D] = {}
+var inventory_labels: Dictionary[int, Label] = {}
+var _death_pending: bool = false
+var _death_reason: String = ""
+# Local Item use. The World keeps running; only this player's Camera zooms out.
+var item_ui: PanelContainer
+var item_title: Label
+var item_targets: Array[Button] = []
+var item_constant_row: HBoxContainer
+var item_constant: LineEdit
+var item_result_label: Label
+var item_apply: Button
+var gravity_ui: PanelContainer
+var _item_kind: String = ""
+var _item_target: int = 1
+var _item_count_before: int = 0
+var _overview: bool = false
+var pause_overlay: ColorRect
+var pause_resume: Button
+var confirm_overlay: ColorRect
+var confirm_label: Label
+var confirm_ok: Button
+var _confirm_action: Callable
+var clear_actions: HBoxContainer
+var clear_retry: Button
+var clear_next: Button
+var clear_select: Button
 
 func _ready() -> void:
 	theme = WARM_THEME
@@ -100,7 +135,7 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	header.add_child(title)
 	# Compact secondary network controls; same signals and ESC/Lobby flow.
-	for text: String in ["LOBBY", "PING", "연결 종료"]:
+	for text: String in ["STAGE SELECT", "PING", "방 나가기"]:
 		var button: Button = Button.new()
 		button.text = text
 		button.custom_minimum_size = Vector2(96, 36)
@@ -125,9 +160,10 @@ func _ready() -> void:
 		if transport != null:
 			transport.request_play()
 	)
-	actions[0].pressed.connect(func() -> void: lobby_requested.emit())
+	# Back = shared Stage Select (connection kept); leaving the room is separate.
+	actions[0].pressed.connect(func() -> void: _ask("진행을 포기하고 Stage Select로 돌아갈까요?", _flow.bind("stage_select")))
 	actions[1].pressed.connect(func() -> void: ping_requested.emit())
-	actions[2].pressed.connect(func() -> void: disconnect_requested.emit())
+	actions[2].pressed.connect(func() -> void: _ask("방을 나가 연결을 종료할까요?", func() -> void: disconnect_requested.emit()))
 	ready_label = Label.new()
 	ready_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	ready_label.offset_left = 24
@@ -145,6 +181,9 @@ func _ready() -> void:
 	(get_node("WorldBackground") as ColorRect).color = PALETTE.WORLD
 	set_edit_enabled(false)
 	_build_status_hud()
+	_build_item_ui()
+	_build_pause_ui()
+	_build_confirm_ui()
 
 
 func _prepare_editor_visuals() -> void:
@@ -205,7 +244,7 @@ func _warm_controls(node: Node) -> void:
 func set_participants(host_name: String, client_name: String) -> void:
 	display_names = {1: host_name, 2: client_name}
 	_participant_names = "P1 %s · P2 %s" % [host_name, client_name]
-	title.text = "STAGE 1 / EDIT"
+	title.text = "STAGE %d / EDIT" % stage_number
 
 
 func set_edit_enabled(enabled: bool) -> void:
@@ -233,6 +272,9 @@ func bind_transport(value: Node) -> void:
 	for slot: int in [1, 2]:
 		confirmed_graphs[slot] = _new_graph("P%d Graph" % slot, slot)
 	preview = _new_graph("미리보기", owner_slot)
+	for slot: int in [1, 2]:
+		preview_graphs[slot] = _new_graph("P%d 미리보기" % slot, slot)
+		spawn_markers[slot] = _new_spawn_marker(slot)
 	# One small card per slot; the border is the persistent ownership color.
 	edit_status_panel = VBoxContainer.new()
 	edit_status_panel.add_theme_constant_override("separation", 10)
@@ -262,30 +304,55 @@ func bind_transport(value: Node) -> void:
 	transport.objectives_changed.connect(_apply_objectives)
 	transport.respawns_changed.connect(_queue_respawns)
 	transport.edit_requests_changed.connect(_apply_edit_requests)
+	transport.world_changed.connect(_apply_world)
+	transport.attempt_reset.connect(_on_attempt_reset)
 	var data: StageData = (world.get_node("CoordinateGrid") as Node2D).get("data") as StageData
 	camera_bounds = data.get_grid_bounds()
+	var coin_ids: Array[String] = []
+	var item_ids: Dictionary[String, String] = {}
 	for child: Node in world.get_children():
 		if child is Area2D and child.has_method("present_collected"):
 			var coin_id: String = child.get("coin_id")
-			assert(coin_id in transport.COOP_COIN_IDS and not coins.has(coin_id), "Co-op Coin ID must be unique and stable")
+			assert(not coin_id.is_empty() and not coins.has(coin_id), "Co-op Coin ID must be unique and stable")
 			coins[coin_id] = child as Area2D
+			coin_ids.append(coin_id)
 			child.set("stage", self)
 		elif child is Area2D and child.get_script() == preload("res://scripts/coop_exit.gd"):
 			exits.append(child as Area2D)
 			child.set("stage", self)
-	assert(coins.size() == transport.COOP_COIN_IDS.size())
-	assert(exits.size() == 1, "Co-op Stage 1 has exactly one shared Exit")
+		elif child is Area2D and child.get_script() == COOP_ITEM:
+			var key: String = child.get("item_key")
+			assert(not key.is_empty() and not items.has(key), "Co-op Item key must be unique and stable")
+			items[key] = child as Area2D
+			item_ids[key] = String(child.get("item_id"))
+			child.set("stage", self)
+		elif child is Area2D and child.get_script() == COOP_HAZARD:
+			hazards.append(child as Area2D)
+			child.set("stage", self)
+	assert(exits.size() == 1, "Each Co-op Stage has exactly one shared Exit")
+	transport.register_stage(coin_ids, item_ids, data.default_gravity_direction)
 	_apply_objectives()
 	_refresh_graphs()
 
 
 func _input(event: InputEvent) -> void:
-	if transport != null and transport.phase == "play" and event.is_action("restart"):
+	if transport == null:
+		return
+	if event is InputEventKey and (event as InputEventKey).pressed and not event.is_echo() and (event as InputEventKey).keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_escape()
+		return
+	if confirm_overlay.visible:
+		return # Dialog buttons keep their own GUI activation.
+	if transport.phase == "play" and _item_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if transport.phase == "play" and event.is_action("restart"):
 		get_viewport().set_input_as_handled()
 		if event.is_action_pressed("restart") and not event.is_echo():
 			transport.toggle_edit_request()
 		return
-	if transport != null and transport.phase == "play" and event is InputEventKey and (event.is_action("move_left") or event.is_action("move_right") or event.is_action("jump") or event.is_action("ui_up")):
+	if transport.phase == "play" and event is InputEventKey and (event.is_action("move_left") or event.is_action("move_right") or event.is_action("jump") or event.is_action("ui_up") or event.is_action("ui_down")):
 		get_viewport().set_input_as_handled() # Gameplay Space cannot activate a focused network button.
 		return
 	if not _active or not event is InputEventKey:
@@ -429,7 +496,6 @@ func _refresh_graphs() -> void:
 		return
 	for slot: int in [1, 2]:
 		var state: Dictionary = transport.graph_states[slot]
-		edit_status_labels[slot].text = "● P%d %s%s\nGraph %s\n%s" % [slot, display_names.get(slot, ""), " (나)" if slot == owner_slot else "", "확정" if state["valid"] else "작성 중", "✓ READY" if state["ready"] else "NOT READY"]
 		if _visual_revisions.get(slot, -1) == int(state["revision"]):
 			continue
 		_visual_revisions[slot] = int(state["revision"])
@@ -442,11 +508,21 @@ func _refresh_graphs() -> void:
 		graph.confirmed = true
 		graph.deactivate_collision()
 		graph.show()
+	for slot: int in [1, 2]:
+		var state: Dictionary = transport.graph_states[slot]
+		var spawn: Vector2 = _compute_spawn(slot) if transport.phase == "edit" else Vector2.INF
+		spawn_markers[slot].visible = spawn.is_finite()
+		if spawn.is_finite():
+			spawn_markers[slot].position = spawn
+		edit_status_labels[slot].text = "● P%d %s%s\nGraph %s\n%s\n%s" % [slot, display_names.get(slot, ""), " (나)" if slot == owner_slot else "", "확정" if state["valid"] else "작성 중", "✓ READY" if state["ready"] else "NOT READY", "시작 위치 표시됨" if spawn.is_finite() else "시작 위치 미정"]
 	# Cross ownership: the local Graph is the partner's PLAY path.
 	if _restore_draft_pending and not transport.graph_states[1]["ready"] and not transport.graph_states[2]["ready"]:
 		formula_input.text = transport.graph_states[owner_slot]["formula"]
 		_restore_draft_pending = false
 	ready_label.text = "P%d 담당 Graph · x = %s ~ %s  ·  이 Graph 위를 P%d %s 플레이어가 달립니다" % [owner_slot, RULES.minimum(owner_slot), RULES.maximum(owner_slot), 3 - owner_slot, display_names.get(3 - owner_slot, "")]
+	var stage_hint: String = ((world.get_node("CoordinateGrid") as Node2D).get("data") as StageData).hint
+	if not stage_hint.is_empty():
+		ready_label.text += "\n" + stage_hint
 	_update_preview()
 
 
@@ -455,7 +531,11 @@ func present_phase(value: String) -> void:
 	if editing and _presented_phase == "play":
 		_restore_draft_pending = true
 	_presented_phase = value
-	title.text = "STAGE 1 / %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper()]
+	title.text = "STAGE %d / %s" % [stage_number, "PLAY 준비" if value == "play_preparing" else value.to_upper()]
+	if value != "play":
+		_close_item_ui(false)
+	for marker: Node2D in spawn_markers.values():
+		marker.visible = marker.visible and editing
 	set_edit_enabled(editing)
 	editor_panel.visible = editing
 	# Only canvas layout/visibility changes; World/body transforms never change.
@@ -495,6 +575,7 @@ func present_phase(value: String) -> void:
 	else:
 		_clear_players()
 	_apply_objectives()
+	_apply_world()
 
 
 func _layout_world() -> void:
@@ -526,7 +607,9 @@ func _layout_world() -> void:
 		# 700x500 aspect, so it still shows exactly the owned x range.
 		var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y)
 		camera.zoom = Vector2.ONE * zoom_factor
-		if camera_target_slot != 0:
+		if _overview:
+			_apply_overview_view()
+		elif camera_target_slot != 0:
 			_align_camera()
 
 
@@ -542,25 +625,35 @@ func prepare_play() -> bool:
 			return false
 	spawn_positions.clear()
 	for slot: int in [1, 2]:
-		# Locate an actual collision segment near the area's middle. This chooses
-		# only a spawn above terrain; support is exclusively move_and_slide().
-		var graph: GraphPlatform = confirmed_graphs[3 - slot]
-		var target: float = (graph.domain_min + graph.domain_max) * 25.0
-		var best: float = INF
-		for child: Node in graph.collision_body.get_children():
-			var shape: SegmentShape2D = (child as CollisionShape2D).shape as SegmentShape2D
-			if shape == null or is_equal_approx(shape.a.x, shape.b.x):
-				continue
-			var x: float = clampf(target, minf(shape.a.x, shape.b.x), maxf(shape.a.x, shape.b.x))
-			if absf(x - target) >= best:
-				continue
-			best = absf(x - target)
-			var y: float = lerpf(shape.a.y, shape.b.y, (x - shape.a.x) / (shape.b.x - shape.a.x))
-			spawn_positions[slot] = graph.to_global(Vector2(x, y - 105.0))
-		if not spawn_positions.has(slot):
+		var spawn: Vector2 = _compute_spawn(slot)
+		if not spawn.is_finite():
 			return false
+		spawn_positions[slot] = spawn
 	present_phase("play_preparing")
 	return true
+
+
+## The single Spawn rule for PLAY and the EDIT start marker: an actual collision
+## segment of the partner-owned confirmed Graph near its area's middle. It only
+## chooses a start above terrain; support is exclusively move_and_slide().
+func _compute_spawn(slot: int) -> Vector2:
+	var graph: GraphPlatform = confirmed_graphs.get(3 - slot)
+	if graph == null or not graph.confirmed or not graph.visible:
+		return Vector2.INF
+	var target: float = (graph.domain_min + graph.domain_max) * 25.0
+	var best: float = INF
+	var spawn: Vector2 = Vector2.INF
+	for child: Node in graph.collision_body.get_children():
+		var shape: SegmentShape2D = (child as CollisionShape2D).shape as SegmentShape2D
+		if shape == null or is_equal_approx(shape.a.x, shape.b.x):
+			continue
+		var x: float = clampf(target, minf(shape.a.x, shape.b.x), maxf(shape.a.x, shape.b.x))
+		if absf(x - target) >= best:
+			continue
+		best = absf(x - target)
+		var y: float = lerpf(shape.a.y, shape.b.y, (x - shape.a.x) / (shape.b.x - shape.a.x))
+		spawn = graph.to_global(Vector2(x, y - 105.0))
+	return spawn
 
 
 func _spawn_players() -> void:
@@ -585,7 +678,9 @@ func _spawn_players() -> void:
 		world.add_child(player)
 		players[slot] = player
 		player.call("set_display_name", display_names.get(slot, ""))
+		player.call("apply_shared_gravity", transport.gravity)
 	transport.begin_objectives()
+	transport.begin_world()
 	transport.physics_trace("spawn", {"positions": [str(spawn_positions[1]), str(spawn_positions[2])]})
 	if not transport.player_states.is_empty():
 		_apply_players()
@@ -626,9 +721,23 @@ func _physics_process(delta: float) -> void:
 		return
 	if transport.coop_clear:
 		return
+	if transport.role == "host" and _death_pending:
+		# One joint reset per tick, however many contacts/falls were reported.
+		_death_pending = false
+		_joint_reset(_death_reason)
+	if transport.coop_paused:
+		return
 	_apply_respawns()
 	var axis: float = Input.get_axis("move_left", "move_right")
-	var jump: bool = Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("ui_up")
+	var jump: bool = Input.is_action_just_pressed("jump")
+	if absf(transport.gravity.x) > 0.5:
+		# Same mapping as SP: sideways gravity walks with Up/Down (A/D also work).
+		axis = clampf(Input.get_axis("ui_up", "ui_down") + axis, -1.0, 1.0)
+	else:
+		jump = jump or Input.is_action_just_pressed("ui_up")
+	if not _item_kind.is_empty() or confirm_overlay.visible:
+		axis = 0.0 # Keys belong to the Item/dialog UI; the body still runs physics.
+		jump = false
 	if _local_wait_release:
 		if is_zero_approx(axis) and not Input.is_action_pressed("jump") and not Input.is_action_pressed("ui_up"):
 			_local_wait_release = false
@@ -648,7 +757,8 @@ func _physics_process(delta: float) -> void:
 	players[2].call("simulate", delta, intent["axis"], intent["jump"])
 	for slot: int in [1, 2]:
 		if not transport.exited[slot] and not (players[slot].call("_expanded_play_bounds") as Rect2).has_point(players[slot].position):
-			_respawn_slot(slot)
+			_death_pending = true # Joint reset on the next tick (outside this step).
+			_death_reason = "fall"
 	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
 
 
@@ -691,6 +801,11 @@ func _apply_respawns() -> void:
 	_pending_respawns.clear()
 
 
+func _respawn_trace(event: String, slot: int) -> void:
+	if "--respawn-trace" in OS.get_cmdline_user_args():
+		print("RESPAWN_TRACE " + JSON.stringify({"event": event, "slot": slot, "death_reason": "stage_bounds", "respawn_generation": transport.respawn_generations[slot], "spawn_position": str(spawn_positions[slot]), "authoritative_position": str(players[slot].position), "input_sequence": transport.last_input_sequence if transport.role == "host" else transport.get("_input_sequence"), "unacked_history_count": transport.input_history.size(), "camera_target_slot": camera_target_slot, "camera_position": str(camera.position), "exited_state": transport.exited, "team_coin_count": transport.collected_coins.size(), "gameplay_revision": transport.gameplay_revision, "session": transport.session_id, "load": transport.load_id, "transition": transport.transition_id, "tick": transport.player_tick}))
+
+
 func _held_movement_input() -> bool:
 	return not is_zero_approx(Input.get_axis("move_left", "move_right")) or Input.is_action_pressed("jump") or Input.is_action_pressed("ui_up")
 
@@ -714,9 +829,17 @@ func _align_camera() -> void:
 	camera.force_update_scroll()
 
 
+func _freeze_camera() -> void:
+	if camera != null and camera.position_smoothing_enabled:
+		camera.position = camera.get_screen_center_position()
+		camera.position_smoothing_enabled = false
+		camera.reset_smoothing()
+		camera.force_update_scroll()
+
+
 func _process(_delta: float) -> void:
 	_separate_name_tags()
-	if camera_target_slot == 0 or transport == null or transport.phase != "play" or transport.coop_clear or transport.exited[camera_target_slot] or not players.has(camera_target_slot):
+	if _overview or camera_target_slot == 0 or transport == null or transport.phase != "play" or transport.coop_clear or transport.exited[camera_target_slot] or not players.has(camera_target_slot):
 		return
 	# Presentation only: never writes body/Graph/World position or velocity.
 	camera.position = players[camera_target_slot].position
@@ -744,11 +867,6 @@ func _separate_name_tags() -> void:
 			nudges[2].y = -(rects[2].size.y + 2.0)
 	for slot: int in [1, 2]:
 		players[slot].call("set_label_nudge", nudges[slot])
-
-
-func _respawn_trace(event: String, slot: int) -> void:
-	if "--respawn-trace" in OS.get_cmdline_user_args():
-		print("RESPAWN_TRACE " + JSON.stringify({"event": event, "slot": slot, "death_reason": "stage_bounds", "respawn_generation": transport.respawn_generations[slot], "spawn_position": str(spawn_positions[slot]), "authoritative_position": str(players[slot].position), "input_sequence": transport.last_input_sequence if transport.role == "host" else transport.get("_input_sequence"), "unacked_history_count": transport.input_history.size(), "camera_target_slot": camera_target_slot, "camera_position": str(camera.position), "exited_state": transport.exited, "team_coin_count": transport.collected_coins.size(), "gameplay_revision": transport.gameplay_revision, "session": transport.session_id, "load": transport.load_id, "transition": transport.transition_id, "tick": transport.player_tick}))
 
 
 func objective_contact(area: Area2D, body: Node2D, coin_id: String) -> void:
@@ -797,6 +915,11 @@ func _build_status_hud() -> void:
 		request_label.add_theme_color_override("font_color", PALETTE.owner_color(slot))
 		slot_box.add_child(request_label)
 		edit_request_labels[slot] = request_label
+		var inventory_label: Label = Label.new()
+		inventory_label.add_theme_font_size_override("font_size", 13)
+		inventory_label.add_theme_color_override("font_color", Color("5f6b73"))
+		slot_box.add_child(inventory_label)
+		inventory_labels[slot] = inventory_label
 	# Team Coin gets its own compact row with the Coin color as its marker.
 	var coin_row: PanelContainer = PanelContainer.new()
 	coin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -831,8 +954,21 @@ func _build_status_hud() -> void:
 	clear_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	clear_label.offset_top = 32
 	clear_label.offset_bottom = 90
+	# Host confirms; a Client button sends a request (same transport API).
+	clear_actions = HBoxContainer.new()
+	clear_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	clear_actions.add_theme_constant_override("separation", 12)
+	add_child(clear_actions)
+	clear_actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	clear_actions.offset_top = 96
+	clear_actions.offset_bottom = 144
+	clear_retry = _hud_button(clear_actions, "RETRY", _flow.bind("retry"))
+	clear_next = _hud_button(clear_actions, "NEXT STAGE", _flow.bind("next"))
+	clear_next.theme_type_variation = &"CoralButton"
+	clear_select = _hud_button(clear_actions, "STAGE SELECT", _flow.bind("stage_select"))
 	status_hud.hide()
 	clear_label.hide()
+	clear_actions.hide()
 
 
 func _apply_objectives() -> void:
@@ -846,6 +982,12 @@ func _apply_objectives() -> void:
 		area.set_deferred("monitoring", monitoring)
 	status_hud.visible = playing
 	clear_label.visible = playing and transport.coop_clear
+	var show_clear: bool = playing and transport.coop_clear
+	if show_clear and not clear_actions.visible:
+		_close_item_ui(false)
+		clear_retry.grab_focus.call_deferred()
+	clear_actions.visible = show_clear
+	clear_next.visible = RULES.valid_stage(stage_number + 1)
 	coin_label.text = "TEAM COIN %d / %d" % [transport.collected_coins.size(), coins.size()]
 	for slot: int in [1, 2]:
 		var completed: bool = transport.exited[slot]
@@ -879,9 +1021,524 @@ func _apply_edit_requests() -> void:
 		edit_request_labels[slot].visible = transport.phase == "play" and transport.edit_requests[slot] and not transport.coop_clear
 
 
-func _freeze_camera() -> void:
-	if camera != null and camera.position_smoothing_enabled:
-		camera.position = camera.get_screen_center_position()
+# ==========================================
+# Co-op rules: joint Death, shared world, Items, flow
+# ==========================================
+
+func _slot_of(body: Node2D) -> int:
+	for candidate: int in players:
+		if players[candidate] == body:
+			return candidate
+	return 0
+
+
+## Host: a real hazard contact of an active Player kills the whole attempt.
+func hazard_contact(area: Area2D, body: Node2D) -> void:
+	if transport == null or transport.role != "host" or transport.phase != "play" or transport.coop_clear or transport.coop_paused:
+		return
+	if not area.overlaps_body(body):
+		return
+	var slot: int = _slot_of(body)
+	if slot == 0 or transport.exited[slot] or not body.get("stage_active"):
+		return
+	_death_pending = true # Applied once at the next Host physics tick.
+	_death_reason = "hazard"
+
+
+## Host: a real field Item contact; the Transport confirms one taker.
+func item_contact(area: Area2D, body: Node2D, item_key: String) -> void:
+	if transport == null or transport.role != "host" or transport.phase != "play" or transport.coop_clear or transport.coop_paused:
+		return
+	if not area.overlaps_body(body) or items.get(item_key) != area:
+		return
+	var slot: int = _slot_of(body)
+	if slot == 0 or transport.exited[slot] or not body.get("stage_active"):
+		return
+	transport.accept_item_contact(item_key, slot)
+
+
+func _joint_reset(reason: String) -> void:
+	if not transport.begin_joint_reset(reason):
+		return
+	# Terrain/gravity/items were already restored by world_changed. Both bodies
+	# (an exited one included) return to this PLAY's Spawn with new generations.
+	for slot: int in [1, 2]:
+		_respawn_slot(slot)
+
+
+func _on_attempt_reset() -> void:
+	_close_item_ui(false)
+	_death_pending = false
+	for hazard: Area2D in hazards:
+		hazard.call("reset_for_attempt")
+	if transport.phase == "play" and not players.is_empty():
+		_start_follow_camera()
+
+
+func _apply_world() -> void:
+	if transport == null or world == null:
+		return
+	var playing: bool = transport.phase == "play"
+	var live: bool = playing and not transport.coop_clear and not transport.coop_paused
+	for key: String in items:
+		items[key].call("present_taken", transport.items_taken.has(key), live and transport.role == "host")
+	for hazard: Area2D in hazards:
+		hazard.set("gameplay_enabled", live)
+		hazard.set_deferred("monitoring", live and transport.role == "host")
+	if playing:
+		for slot: int in [1, 2]:
+			var formula: String = transport.terrain.get(slot, "")
+			if not formula.is_empty() and confirmed_graphs.has(slot) and confirmed_graphs[slot].formula != formula:
+				_set_terrain(slot, formula)
+		for player: CharacterBody2D in players.values():
+			player.call("apply_shared_gravity", transport.gravity)
+	_draw_previews()
+	_refresh_inventory_hud()
+	pause_overlay.visible = playing and transport.coop_paused and not transport.coop_clear
+	if pause_overlay.visible and not pause_resume.has_focus() and not confirm_overlay.visible:
+		pause_resume.grab_focus.call_deferred()
+	_sync_item_ui()
+
+
+## Same owner/color/Domain; only the formula (and its real collision) changes.
+func _set_terrain(slot: int, formula: String) -> void:
+	var graph: GraphPlatform = confirmed_graphs[slot]
+	if not graph.try_set_formula(formula):
+		return
+	graph.set_domain(true, RULES.minimum(slot), RULES.maximum(slot))
+	graph.confirmed = true
+	if transport.phase == "play":
+		graph.activate_collision()
+	graph.graph_label.visible = transport.phase == "edit"
+	_visual_revisions.erase(slot)
+
+
+## Both screens draw every open preview: requester color, half alpha, no collision.
+func _draw_previews() -> void:
+	for slot: int in [1, 2]:
+		var graph: GraphPlatform = preview_graphs.get(slot)
+		if graph == null:
+			continue
+		var preview: Dictionary = transport.previews.get(slot, {}) if transport.phase == "play" else {}
+		var formula: String = String(preview.get("formula", ""))
+		var owner: int = RULES.graph_owner(String(preview.get("target", "")))
+		if formula.is_empty() or owner == 0:
+			graph.hide()
+			continue
+		graph.graph_name = "P%d 미리보기 %s → P%d Graph" % [slot, ITEM_LABELS.get(preview.get("item"), ""), owner]
+		graph.try_set_formula(formula)
+		graph.set_domain(true, RULES.minimum(owner), RULES.maximum(owner))
+		graph.set_preview_mode()
+		var color: Color = PALETTE.owner_color(slot)
+		color.a = 0.5
+		graph.graph_line.default_color = color
+		for line: Line2D in graph.extra_lines:
+			line.default_color = color
+		graph.graph_label.modulate = color
+		graph.graph_label.visible = true
+		graph.show()
+
+
+func _local_item_kinds() -> Array[String]:
+	var kinds: Array[String] = []
+	var inventory: Dictionary = transport.inventories.get(owner_slot, {})
+	for kind: String in RULES.ITEM_KINDS:
+		if int(inventory.get(kind, 0)) > 0:
+			kinds.append(kind)
+	return kinds
+
+
+func _refresh_inventory_hud() -> void:
+	for slot: int in inventory_labels:
+		var inventory: Dictionary = transport.inventories.get(slot, {}) if transport.phase == "play" else {}
+		var parts: PackedStringArray = PackedStringArray()
+		var key: int = 1
+		for kind: String in RULES.ITEM_KINDS:
+			var count: int = int(inventory.get(kind, 0))
+			if count <= 0:
+				continue
+			parts.append(("[%d] %s×%d" % [key, ITEM_LABELS[kind], count]) if slot == owner_slot else ("%s×%d" % [ITEM_LABELS[kind], count]))
+			key += 1
+		inventory_labels[slot].text = "ITEM  " + "  ".join(parts)
+		inventory_labels[slot].visible = not parts.is_empty()
+
+
+# ---------- local Item UI ----------
+
+func _hud_button(parent: Node, text: String, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(170, 44)
+	button.add_theme_font_size_override("font_size", 17)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _build_item_ui() -> void:
+	item_ui = PanelContainer.new()
+	add_child(item_ui)
+	item_ui.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	item_ui.offset_left = 20
+	item_ui.offset_right = 640
+	item_ui.offset_top = -250
+	item_ui.offset_bottom = -20
+	item_ui.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	item_ui.add_child(box)
+	item_title = Label.new()
+	item_title.add_theme_font_size_override("font_size", 16)
+	box.add_child(item_title)
+	var targets: HBoxContainer = HBoxContainer.new()
+	targets.add_theme_constant_override("separation", 8)
+	box.add_child(targets)
+	for owner: int in [1, 2]:
+		var button: Button = Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.clip_text = true
+		button.custom_minimum_size = Vector2(290, 40)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 15)
+		button.add_theme_color_override("font_color", PALETTE.owner_color(owner).darkened(0.35))
+		button.pressed.connect(_select_target.bind(owner))
+		targets.add_child(button)
+		item_targets.append(button)
+	item_constant_row = HBoxContainer.new()
+	box.add_child(item_constant_row)
+	var c_label: Label = Label.new()
+	c_label.text = "C ="
+	item_constant_row.add_child(c_label)
+	item_constant = LineEdit.new()
+	item_constant.custom_minimum_size = Vector2(140, 36)
+	item_constant.text_changed.connect(func(_text: String) -> void: _request_preview())
+	item_constant_row.add_child(item_constant)
+	item_result_label = Label.new()
+	item_result_label.add_theme_font_size_override("font_size", 15)
+	item_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(item_result_label)
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(buttons)
+	var cancel: Button = Button.new()
+	cancel.text = "CANCEL [Esc]"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.pressed.connect(_close_item_ui.bind(true))
+	buttons.add_child(cancel)
+	item_apply = Button.new()
+	item_apply.text = "APPLY [Enter]"
+	item_apply.focus_mode = Control.FOCUS_NONE
+	item_apply.theme_type_variation = &"CoralButton"
+	item_apply.pressed.connect(_apply_item)
+	buttons.add_child(item_apply)
+	item_ui.hide()
+	gravity_ui = PanelContainer.new()
+	add_child(gravity_ui)
+	gravity_ui.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	gravity_ui.offset_left = 20
+	gravity_ui.offset_right = 520
+	gravity_ui.offset_top = -140
+	gravity_ui.offset_bottom = -20
+	gravity_ui.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var gravity_box: VBoxContainer = VBoxContainer.new()
+	gravity_ui.add_child(gravity_box)
+	var gravity_title: Label = Label.new()
+	gravity_title.text = "중력 G · 두 플레이어 공통 적용 · 방향키 / 버튼 · Esc 취소"
+	gravity_title.add_theme_font_size_override("font_size", 15)
+	gravity_box.add_child(gravity_title)
+	var arrows: HBoxContainer = HBoxContainer.new()
+	arrows.add_theme_constant_override("separation", 8)
+	gravity_box.add_child(arrows)
+	for pair: Array in [["↑", Vector2.UP], ["↓", Vector2.DOWN], ["←", Vector2.LEFT], ["→", Vector2.RIGHT]]:
+		var arrow: Button = Button.new()
+		arrow.text = pair[0]
+		arrow.focus_mode = Control.FOCUS_NONE
+		arrow.custom_minimum_size = Vector2(80, 44)
+		arrow.pressed.connect(_apply_gravity.bind(pair[1]))
+		arrows.add_child(arrow)
+	gravity_ui.hide()
+
+
+func _item_input(event: InputEvent) -> bool:
+	if not event is InputEventKey or not (event as InputEventKey).pressed:
+		return false
+	var key: InputEventKey = event as InputEventKey
+	if _item_kind == "gravity":
+		var direction: Vector2 = {KEY_UP: Vector2.UP, KEY_W: Vector2.UP, KEY_DOWN: Vector2.DOWN, KEY_S: Vector2.DOWN, KEY_LEFT: Vector2.LEFT, KEY_A: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_D: Vector2.RIGHT}.get(key.keycode, Vector2.ZERO)
+		if direction != Vector2.ZERO and not key.echo:
+			_apply_gravity(direction)
+		return true
+	if not _item_kind.is_empty():
+		if item_constant.has_focus() and key.keycode not in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_TAB]:
+			return false # Typing the integration constant C.
+		if key.echo:
+			return true
+		match key.keycode:
+			KEY_UP, KEY_DOWN, KEY_W, KEY_S:
+				_select_target(3 - _item_target)
+			KEY_LEFT, KEY_A:
+				_select_target(1)
+			KEY_RIGHT, KEY_D:
+				_select_target(2)
+			KEY_ENTER, KEY_KP_ENTER:
+				_apply_item()
+			KEY_TAB:
+				if item_constant_row.visible:
+					item_constant.grab_focus()
+		return true # The open Item UI owns the keyboard; the body keeps running.
+	if not key.echo and key.keycode >= KEY_1 and key.keycode <= KEY_9:
+		_open_item(key.keycode - KEY_1)
+		return true
+	return false
+
+
+func _open_item(index: int) -> void:
+	if transport.phase != "play" or transport.coop_clear or transport.coop_paused or transport.exited[owner_slot] or players.is_empty():
+		return
+	var kinds: Array[String] = _local_item_kinds()
+	if index < 0 or index >= kinds.size():
+		return
+	_close_item_ui(true)
+	_item_kind = kinds[index]
+	_item_count_before = int(transport.inventories[owner_slot].get(_item_kind, 0))
+	if _item_kind == "gravity":
+		gravity_ui.show()
+		return
+	item_title.text = "%s · 대상 Graph ←/→ · Enter 적용 · Esc 취소 · World는 계속 진행" % ("미분 d/dx" if _item_kind == "differentiate" else "적분 ∫ + C (Tab: C 입력)")
+	item_constant_row.visible = _item_kind == "integrate"
+	item_constant.text = "0"
+	item_ui.show()
+	_set_overview(true)
+	_select_target(owner_slot)
+
+
+func _select_target(owner: int) -> void:
+	if _item_kind.is_empty() or _item_kind == "gravity":
+		return
+	_item_target = owner
+	_request_preview()
+
+
+func _item_constant_value() -> float:
+	var text: String = item_constant.text.strip_edges()
+	return text.to_float() if text.is_valid_float() else NAN
+
+
+func _update_item_text() -> Dictionary:
+	for owner: int in [1, 2]:
+		var button: Button = item_targets[owner - 1]
+		button.text = "P%d Graph  y = %s" % [owner, transport.terrain.get(owner, "")]
+		button.theme_type_variation = &"SelectedStage" if owner == _item_target else &"StageTile"
+	var base: String = transport.terrain.get(_item_target, "")
+	var constant: float = _item_constant_value() if _item_kind == "integrate" else 0.0
+	if _item_kind == "integrate" and not is_finite(constant):
+		item_result_label.text = "C는 숫자 상수만 사용할 수 있습니다."
+		item_apply.disabled = true
+		return {}
+	var result: Dictionary = RULES.item_result(_item_kind, base, _item_target, constant)
+	item_result_label.text = "P%d Graph  y = %s\n→ %s" % [_item_target, base, result["formula"] if not String(result["formula"]).is_empty() else "적용 불가 · " + String(result["error"])]
+	item_apply.disabled = String(result["formula"]).is_empty()
+	return result
+
+
+func _request_preview() -> void:
+	if _item_kind not in ["differentiate", "integrate"]:
+		return
+	var result: Dictionary = _update_item_text()
+	if result.is_empty():
+		transport.request_item("cancel")
+		return
+	transport.request_item("preview", _item_kind, RULES.graph_id(_item_target), _item_constant_value() if _item_kind == "integrate" else 0.0)
+
+
+func _apply_item() -> void:
+	if _item_kind not in ["differentiate", "integrate"] or item_apply.disabled:
+		return
+	var constant: float = _item_constant_value() if _item_kind == "integrate" else 0.0
+	transport.request_item("apply", _item_kind, RULES.graph_id(_item_target), constant, transport.terrain.get(_item_target, ""))
+
+
+func _apply_gravity(direction: Vector2) -> void:
+	if _item_kind != "gravity":
+		return
+	transport.request_item("gravity", "gravity", "", 0.0, "", direction)
+
+
+func _close_item_ui(send_cancel: bool) -> void:
+	var had_preview: bool = transport != null and not (transport.previews.get(owner_slot, {}) as Dictionary).is_empty()
+	_item_kind = ""
+	if item_ui != null:
+		item_ui.hide()
+		gravity_ui.hide()
+		if item_constant.has_focus():
+			item_constant.release_focus()
+	_set_overview(false)
+	if send_cancel and had_preview and transport.phase == "play":
+		transport.request_item("cancel")
+
+
+func _sync_item_ui() -> void:
+	if _item_kind.is_empty():
+		return
+	if transport.phase != "play" or transport.coop_clear or transport.coop_paused or transport.exited[owner_slot]:
+		_close_item_ui(false)
+		return
+	var count: int = int(transport.inventories[owner_slot].get(_item_kind, 0))
+	if count < _item_count_before or count == 0:
+		_close_item_ui(false) # Applied (consumed) or lost by a joint reset.
+		return
+	if _item_kind != "gravity":
+		_update_item_text() # Terrain may have changed under an open preview.
+
+
+# ---------- local Camera overview (presentation only) ----------
+
+func _set_overview(enabled: bool) -> void:
+	if _overview == enabled:
+		return
+	_overview = enabled
+	if camera == null:
+		return
+	if enabled:
 		camera.position_smoothing_enabled = false
-		camera.reset_smoothing()
-		camera.force_update_scroll()
+		_apply_overview_view()
+	else:
+		_layout_world()
+		if camera_target_slot != 0 and transport != null and transport.phase == "play" and not transport.coop_clear:
+			camera.position_smoothing_enabled = true
+			_align_camera()
+
+
+## Uniform zoom-out to the whole Stage grid; World/Collision/slopes unchanged.
+func _apply_overview_view() -> void:
+	var view: Control = get_node("WorldView") as Control
+	var factor: float = minf(view.size.x / camera_bounds.size.x, view.size.y / camera_bounds.size.y)
+	camera.zoom = Vector2.ONE * factor
+	camera.position = camera_bounds.get_center()
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+
+
+# ---------- pause / confirm / flow ----------
+
+func _flow(action: String) -> void:
+	if transport != null:
+		transport.request_flow(action)
+
+
+func _escape() -> void:
+	if confirm_overlay.visible:
+		_close_confirm()
+		return
+	match transport.phase:
+		"play":
+			if not _item_kind.is_empty():
+				_close_item_ui(true)
+			elif transport.coop_clear:
+				return
+			elif transport.coop_paused:
+				_flow("resume")
+			else:
+				_flow("pause")
+		"edit":
+			_ask("진행을 포기하고 Stage Select로 돌아갈까요?", _flow.bind("stage_select"))
+
+
+func _build_pause_ui() -> void:
+	pause_overlay = ColorRect.new()
+	pause_overlay.color = Color(0.99, 0.95, 0.87, 0.82)
+	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(pause_overlay)
+	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center: CenterContainer = CenterContainer.new()
+	pause_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel: PanelContainer = PanelContainer.new()
+	center.add_child(panel)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var label: Label = Label.new()
+	label.text = "PAUSED · 두 플레이어 공통"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 24)
+	box.add_child(label)
+	pause_resume = _hud_button(box, "RESUME [Esc]", _flow.bind("resume"))
+	pause_resume.theme_type_variation = &"PrimaryButton"
+	_hud_button(box, "STAGE SELECT", func() -> void: _ask("진행을 포기하고 Stage Select로 돌아갈까요?", _flow.bind("stage_select")))
+	_hud_button(box, "방 나가기", func() -> void: _ask("방을 나가 연결을 종료할까요?", func() -> void: disconnect_requested.emit()))
+	pause_overlay.hide()
+
+
+func _build_confirm_ui() -> void:
+	confirm_overlay = ColorRect.new()
+	confirm_overlay.color = Color(0.13, 0.22, 0.31, 0.35)
+	confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(confirm_overlay)
+	confirm_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center: CenterContainer = CenterContainer.new()
+	confirm_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel: PanelContainer = PanelContainer.new()
+	center.add_child(panel)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	confirm_label = Label.new()
+	confirm_label.add_theme_font_size_override("font_size", 20)
+	box.add_child(confirm_label)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	confirm_ok = _hud_button(row, "확인", func() -> void:
+		var action: Callable = _confirm_action
+		_close_confirm()
+		if action.is_valid():
+			action.call()
+	)
+	confirm_ok.theme_type_variation = &"CoralButton"
+	var cancel: Button = _hud_button(row, "취소 [Esc]", _close_confirm)
+	confirm_ok.focus_neighbor_right = confirm_ok.get_path_to(cancel)
+	cancel.focus_neighbor_left = cancel.get_path_to(confirm_ok)
+	confirm_overlay.hide()
+
+
+## Confirm a progress-abandoning action; the safe choice (cancel) has focus.
+func _ask(text: String, action: Callable) -> void:
+	confirm_label.text = text
+	_confirm_action = action
+	confirm_overlay.show()
+	(confirm_ok.get_parent().get_child(1) as Button).grab_focus()
+
+
+func _close_confirm() -> void:
+	confirm_overlay.hide()
+	_confirm_action = Callable()
+
+
+# ---------- EDIT start position marker ----------
+
+func _new_spawn_marker(slot: int) -> Node2D:
+	var marker: Node2D = Node2D.new()
+	marker.name = "SpawnMarker%d" % slot
+	marker.z_index = 3
+	var color: Color = PALETTE.owner_color(slot)
+	var box: Polygon2D = Polygon2D.new()
+	box.polygon = PackedVector2Array([Vector2(-15, -15), Vector2(15, -15), Vector2(15, 15), Vector2(-15, 15)])
+	box.color = Color(color, 0.45)
+	marker.add_child(box)
+	var outline: Line2D = Line2D.new()
+	outline.points = PackedVector2Array([Vector2(-15, -15), Vector2(15, -15), Vector2(15, 15), Vector2(-15, 15), Vector2(-15, -15)])
+	outline.width = 2.0
+	outline.default_color = color
+	marker.add_child(outline)
+	var label: Label = Label.new()
+	label.text = "P%d %s 시작" % [slot, display_names.get(slot, "")]
+	label.position = Vector2(-40, -44)
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", PALETTE.TEXT)
+	marker.add_child(label)
+	world.add_child(marker)
+	marker.hide()
+	return marker

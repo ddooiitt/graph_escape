@@ -13,6 +13,14 @@ const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Ext
 const INTEGRATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_outline_square.png")
 const GRAVITY_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/icon_arrow_down_outline.png")
 
+# Warm World palette on the Ivory coordinate space (shared with the SP map Preview).
+const TERRAIN: Color = Color("#c4895a")
+const TERRAIN_SHADOW: Color = Color("#7a4a2c")
+const TERRAIN_TOP: Color = Color("#e9c290")
+const TERRAIN_BOTTOM: Color = Color("#5b3820")
+const HAZARD: Color = Color("#e0604f")
+const COIN_COLOR: Color = Color("#edc76b")
+
 var kind: StringName = &"player"
 var extent: Vector2 = Vector2(30, 30)
 var visual_orientation_degrees: int = 0
@@ -23,9 +31,10 @@ func _ready() -> void:
 	if posmod(visual_orientation_degrees, 180) == 90:
 		extent = Vector2(extent.y, extent.x)
 	if kind == &"player":
-		_sprite(PLAYER, Vector2(0, -1), 32.0 / float(PLAYER.get_height()), Color("#e8f2f5"))
+		# Cyan like the Co-op local Player; near-white vanished on the Ivory coordinate space.
+		_sprite(PLAYER, Vector2(0, -1), 32.0 / float(PLAYER.get_height()), Color("#37cfc8"))
 	elif kind == &"coin":
-		_sprite(COIN, Vector2.ZERO, 20.0 / float(COIN.get_width()), Color("#edc76b"), false, true)
+		_sprite(COIN, Vector2.ZERO, 20.0 / float(COIN.get_width()), COIN_COLOR, false, true)
 	elif kind == &"exit":
 		_sprite(DOOR_TOP, Vector2(0, -15), 30.0 / float(DOOR_TOP.get_width()), Color("#73e0cc"), true)
 		_sprite(DOOR, Vector2(0, 15), 30.0 / float(DOOR.get_width()), Color("#73e0cc"), true)
@@ -35,13 +44,13 @@ func _ready() -> void:
 		var left: float = -extent.x * 0.5
 		while left < extent.x * 0.5 - 0.01:
 			var width: float = minf(tile_width, extent.x * 0.5 - left)
-			var sprite: Sprite2D = _sprite(SPIKES, Vector2(left, -extent.y * 0.5), factor, Color("#ee7a78"), true)
+			var sprite: Sprite2D = _sprite(SPIKES, Vector2(left, -extent.y * 0.5), factor, HAZARD, true)
 			sprite.centered = false
 			sprite.region_enabled = true
 			sprite.region_rect = Rect2(0, 0, width / factor, SPIKES.get_height())
 			left += width
 	elif kind == &"moving_hazard":
-		_sprite(MOVING, Vector2.ZERO, 40.0 / float(MOVING.get_width()), Color("#ee7a78"))
+		_sprite(MOVING, Vector2.ZERO, 40.0 / float(MOVING.get_width()), HAZARD)
 	elif kind in [&"differentiate", &"integrate", &"gravity"]:
 		var icon: Sprite2D = Sprite2D.new()
 		icon.texture = item_icon(kind)
@@ -55,8 +64,8 @@ func _ready() -> void:
 		var left: float = -extent.x * 0.5
 		while left < extent.x * 0.5 - 0.01:
 			var width: float = minf(tile_width, extent.x * 0.5 - left)
-			var sprite: Sprite2D = _sprite(TILE, Vector2(left, -extent.y * 0.5), factor, Color("#526e83"), true)
-			(sprite.material as ShaderMaterial).set_shader_parameter("shadow", Color("#25384b"))
+			var sprite: Sprite2D = _sprite(TILE, Vector2(left, -extent.y * 0.5), factor, TERRAIN, true)
+			(sprite.material as ShaderMaterial).set_shader_parameter("shadow", TERRAIN_SHADOW)
 			sprite.centered = false
 			sprite.region_enabled = true
 			sprite.region_rect = Rect2(0, 0, width / factor, TILE.get_height())
@@ -66,7 +75,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	if kind == &"coin":
-		draw_arc(Vector2.ZERO, 9.2, 0.0, TAU, 24, Color("#edc76b"), 1.2, true)
+		draw_arc(Vector2.ZERO, 9.2, 0.0, TAU, 24, COIN_COLOR.darkened(0.35), 1.4, true) # Edge readable on Ivory.
 	elif kind == &"exit":
 		# A quiet goal marker inside the door, not a new trigger or label panel.
 		draw_line(Vector2(-6, 5), Vector2(6, 5), Color("#e8f2f5"), 1.5, true)
@@ -76,8 +85,9 @@ func _draw() -> void:
 	elif kind in [&"differentiate", &"integrate", &"gravity"]:
 		_draw_item()
 	elif kind == &"ground":
-		draw_line(Vector2(-extent.x * 0.5, -extent.y * 0.5), Vector2(extent.x * 0.5, -extent.y * 0.5), Color("#7295a8"), 2.0)
-		draw_line(Vector2(-extent.x * 0.5, extent.y * 0.5), Vector2(extent.x * 0.5, extent.y * 0.5), Color("#25394a"), 1.0)
+		# Light walkable top edge over a darker base: the standable surface reads first.
+		draw_line(Vector2(-extent.x * 0.5, -extent.y * 0.5), Vector2(extent.x * 0.5, -extent.y * 0.5), TERRAIN_TOP, 3.0)
+		draw_line(Vector2(-extent.x * 0.5, extent.y * 0.5), Vector2(extent.x * 0.5, extent.y * 0.5), TERRAIN_BOTTOM, 1.0)
 
 
 func _draw_item() -> void:

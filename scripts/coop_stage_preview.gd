@@ -4,16 +4,35 @@ extends "res://scripts/stage_map_preview.gd"
 const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
 
+var stage_number: int = 0
+
 func _ready() -> void:
-	var stage: Control = load("res://scenes/coop_stage_1.tscn").instantiate() as Control
-	var world: Node2D = stage.get_node("WorldView/Viewport/World") as Node2D
+	resized.connect(queue_redraw)
+	if stage_number == 0:
+		load_stage(1)
+
+
+## Snapshot the selected Co-op Stage Scene (detached; no gameplay callbacks).
+func load_stage(stage: int) -> void:
+	if stage == stage_number or not RULES.valid_stage(stage):
+		return
+	stage_number = stage
+	var scene: Control = load(RULES.stage_path(stage)).instantiate() as Control
+	var world: Node2D = scene.get_node("WorldView/Viewport/World") as Node2D
 	data = world.get_node("CoordinateGrid").get("data") as StageData
 	bounds = data.get_grid_bounds()
 	shapes.clear()
 	_snapshot(world, Transform2D.IDENTITY)
-	stage.free()
-	resized.connect(queue_redraw)
+	scene.free()
 	queue_redraw()
+
+
+func count_kind(kinds: Array[String]) -> int:
+	var count: int = 0
+	for shape: Dictionary in shapes:
+		if String(shape["kind"]) in kinds:
+			count += 1
+	return count
 
 
 func _draw() -> void:

@@ -2,6 +2,60 @@ extends RefCounted
 
 const X_MIN: float = 0.0
 const X_MAX: float = 28.0 # MP6 test grid, not a gameplay map boundary specification.
+# Co-op Stages share the same cross ownership ranges; each Stage is its own Scene.
+const STAGE_COUNT: int = 2
+const ITEM_KINDS: Array[String] = ["differentiate", "integrate", "gravity"]
+const GRAVITY_DIRECTIONS: Array[Vector2] = [Vector2.DOWN, Vector2.UP, Vector2.LEFT, Vector2.RIGHT]
+
+static func stage_path(stage: int) -> String:
+	return "res://scenes/coop_stage_%d.tscn" % stage
+
+static func valid_stage(stage: int) -> bool:
+	return stage >= 1 and stage <= STAGE_COUNT
+
+## Stable Item target ID: owner slot + per-owner Graph index (one Graph each now).
+static func graph_id(owner: int, index: int = 0) -> String:
+	return "%d:%d" % [owner, index]
+
+static func graph_owner(id: String) -> int:
+	var parts: PackedStringArray = id.split(":")
+	if parts.size() != 2 or not parts[0].is_valid_int() or parts[1] != "0":
+		return 0
+	var owner: int = parts[0].to_int()
+	return owner if owner in [1, 2] else 0
+
+## Shared derivative/integral transform. The Host result is authoritative; the
+## Client uses the same function only for its local preview text and buttons.
+static func item_result(item: String, base_formula: String, owner: int, constant: float) -> Dictionary:
+	var formula: String = ""
+	var error: String = ""
+	if item == "differentiate":
+		var derivative: MathDerivative = MathDerivative.new()
+		formula = derivative.differentiate(base_formula)
+		error = derivative.last_error
+	elif item == "integrate":
+		if not is_finite(constant):
+			return {"formula": "", "error": "C는 유한한 숫자여야 합니다."}
+		var integration: MathIntegration = MathIntegration.new()
+		formula = integration.integrate(base_formula)
+		error = integration.last_error
+		if not formula.is_empty() and not is_zero_approx(constant):
+			formula = "(%s)+(%s)" % [formula, format_constant(constant)]
+	else:
+		return {"formula": "", "error": "지원하지 않는 Item"}
+	if formula.is_empty():
+		return {"formula": "", "error": "지원하지 않는 수식" if error.is_empty() else error}
+	var check: String = validate(formula, true, minimum(owner), maximum(owner))
+	if not check.is_empty():
+		return {"formula": "", "error": check}
+	return {"formula": formula, "error": ""}
+
+static func format_constant(value: float) -> String:
+	var text: String = "%.6f" % value
+	while text.ends_with("0"):
+		text = text.left(-1)
+	text = text.trim_suffix(".")
+	return "0" if text == "-0" else text
 
 static func minimum(slot: int) -> float:
 	return 14.0 if slot == 1 else 0.0

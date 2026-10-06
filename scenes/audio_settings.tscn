@@ -10,5 +10,5 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 process_mode = 3
-color = Color(0.012, 0.027, 0.037, 0.94)
+color = Color(0.99, 0.95, 0.87, 0.92)
 script = ExtResource("1")

@@ -1,6 +1,7 @@
 extends Control
 
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 
 signal selection_requested(stage: int)
 signal enter_requested
@@ -23,6 +24,8 @@ var select_panel: PanelContainer
 var participant_labels: Dictionary[int, Label] = {}
 var participant_rows: Dictionary[int, PanelContainer] = {}
 var _motion: Tween
+var preview: Control
+var detail: Label
 var _active: bool = false
 
 func _ready() -> void:
@@ -82,29 +85,30 @@ func _ready() -> void:
 	label.add_theme_font_size_override("font_size", 28)
 	content.add_child(label)
 	labels.append(label)
-	var preview: Control = preload("res://scripts/coop_stage_preview.gd").new() as Control
+	preview = preload("res://scripts/coop_stage_preview.gd").new() as Control
 	preview.custom_minimum_size = Vector2(0, 220)
 	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(preview)
-	var detail: Label = Label.new()
-	detail.text = "TEAM COIN 3 · SHARED EXIT 1 · Graph는 EDIT에서 각자 작성"
+	detail = Label.new()
 	detail.add_theme_font_size_override("font_size", 16)
 	content.add_child(detail)
 	carousel.resized.connect(func() -> void: _layout_cards(false))
-	# Preserve signal fields for callers; there is one real playable Stage.
-	left_button = Button.new()
-	right_button = Button.new()
-	left_button.hide()
-	right_button.hide()
-	box.add_child(left_button)
-	box.add_child(right_button)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(notice)
+	# One row keeps 1280×720 inside the screen: ← Stage / EDIT 시작 / Stage →.
+	# Host confirms, a Client requests (same signals).
+	var navigation: HBoxContainer = HBoxContainer.new()
+	navigation.alignment = BoxContainer.ALIGNMENT_CENTER
+	navigation.add_theme_constant_override("separation", 16)
+	box.add_child(navigation)
+	left_button = _button(navigation, "← 이전 STAGE", func() -> void: selection_requested.emit(selected - 1))
 	# The Host action loads the shared Stage into EDIT, not PLAY.
-	enter_button = _button(box, "EDIT 시작", func() -> void: enter_requested.emit())
+	enter_button = _button(navigation, "EDIT 시작", func() -> void: enter_requested.emit())
 	enter_button.theme_type_variation = &"CoralButton"
+	enter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_button = _button(navigation, "다음 STAGE →", func() -> void: selection_requested.emit(selected + 1))
 	var actions: HBoxContainer = HBoxContainer.new()
 	box.add_child(actions)
 	_button(actions, "BACK", func() -> void: lobby_requested.emit())
@@ -139,15 +143,16 @@ func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: Stri
 	stage_label = labels[0]
 	if moved:
 		_layout_cards(is_visible_in_tree())
-	left_button.disabled = true
-	right_button.disabled = true
-	enter_button.disabled = not is_host or not active or selected != 1
+	labels[0].text = "STAGE %d" % selected
+	preview.call("load_stage", selected)
+	detail.text = "TEAM COIN %d · SHARED EXIT 1 · ITEM %d · Graph는 EDIT에서 각자 작성" % [preview.call("count_kind", ["coin"] as Array[String]), preview.call("count_kind", ["differentiate", "integrate", "gravity"] as Array[String])]
+	left_button.disabled = not active or not RULES.valid_stage(selected - 1)
+	right_button.disabled = not active or not RULES.valid_stage(selected + 1)
+	enter_button.disabled = not active or not RULES.valid_stage(selected)
 	ping_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
-	notice.text = "Enter / Space로 두 사람 모두 EDIT를 시작합니다" if is_host else "Host가 EDIT를 시작합니다"
-	if selected != 1:
-		notice.text = "이 Stage는 사용할 수 없습니다."
+	notice.text = "←/→ Stage 선택 · Enter / Space로 두 사람 모두 EDIT 시작" if is_host else "←/→ · Enter 요청 → Host가 확정합니다"
 	if not error.is_empty():
 		notice.text = error
 
