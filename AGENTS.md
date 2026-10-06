@@ -8,25 +8,30 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 
 | 문서 | 역할 |
 | --- | --- |
-| AGENTS.md | 장기 개발 규칙과 문서 진입점 |
+| AGENTS.md | 모든 Agent의 공용 장기 개발 규칙과 문서 진입점 |
+| [CLAUDE.md](CLAUDE.md) | Claude 전용 분석·리뷰·구현 보조 규칙이며 AGENTS가 우선 |
 | STATUS.md | 확인된 구현 상태·검증 결과·알려진 문제 |
 | GOAL.md | 졸업작품의 최종 목표 |
 | PLAN.md | 큰 개발 Roadmap |
-| CURRENT_GOAL.md | 현재 개발 사이클 목표 |
-| CURRENT_PLAN.md | 실행할 Batch와 완료 기준 |
+| CURRENT_GOAL.md | 모든 Agent가 공유하는 현재 Cycle 목표 |
+| CURRENT_PLAN.md | 공용 실행 계획; Batch별 Status / Implementation Owner / Review와 완료 기준 |
 | UI_GUIDE.md | 유지할 UI/UX 규칙 |
 | [AI_WORKLOG.md](AI_WORKLOG.md) | 근거 있는 작업 단위 AI 활용 기록 |
 
-[docs/archive/README.md](docs/archive/README.md)는 과거 문서의 분류표다. Archive 안의 명령·계획·완료 주장은 현재 작업 지침으로 사용하지 않는다. 기능별 GOAL/PLAN이나 지속형 PROMPT 문서를 추가하지 않는다.
+[docs/archive/README.md](docs/archive/README.md)는 과거 문서의 분류표다. Archive 안의 명령·계획·완료 주장은 현재 작업 지침으로 사용하지 않는다. 기능별·Agent별 GOAL/PLAN이나 별도 지속형 PROMPT 문서를 추가하지 않는다.
 
 ## 범위와 변경 원칙
 
 - 한 번에 사용자가 지정한 TASK 또는 Batch 하나만 수행한다. 별도로 명시한 문서 정리 등 요청은 그 요청의 범위를 따른다. 다음 Batch를 자동 진행하지 않는다.
+- 한 Batch의 실제 Implementation Owner는 하나만 둔다. 작업 전 CURRENT_PLAN의 Batch / Status / Implementation Owner / Review를 확인하며, 분석·리뷰는 동시 구현으로 취급하지 않는다.
+- Agent가 스스로 Batch / Owner / Status를 바꾸지 않는다. 사용자의 최신 명시 Batch / Owner 변경 지시는 최신 결정으로 취급하고 공용 CURRENT_PLAN에 반영한다. 완료 상태 갱신도 사용자가 지정한 범위와 완료 기준에 근거한다.
+- 분석/리뷰-only 작업은 Repository 변경 없이 보고로 종료할 수 있다. 이때 CURRENT/STATUS/AI_WORKLOG 갱신을 의무로 요구하지 않는다.
 - 정상 기능을 추측으로 교체하지 않는다. 관련 함수 재사용 → 기존 구조 최소 수정 → 작은 함수 추가 순서로 검토한다.
 - 대규모 리팩터링, 파일 대량 변경, Scene Tree 재편, 새 Architecture/Manager, 요청하지 않은 기능·디자인 개편을 하지 않는다.
 - Stage 배치와 퍼즐은 사용자가 해당 변경을 요청한 경우에만 수정한다. Stage별 임시 해결책보다 기존 공통 구조를 우선하되, 이를 이유로 범위를 확대하지 않는다.
 - GDScript 변수 타입을 가능한 명시한다. 타입 추론 Warning이 Error가 되는 설정을 고려하고 Godot 4.7.2 API만 사용한다.
 - 관련 파일부터 읽고 필요할 때만 검색을 넓힌다. 사용자 기존 변경을 되돌리지 않는다.
+- 범위 밖 미커밋 변경은 보존하며, 미커밋 변경이 있다는 이유만으로 중단하지 않는다. 대상 파일·기능 영역에서 다른 Agent의 구현과 겹칠 때만 덮어쓰지 말고 사용자에게 확인한다.
 - commit/push는 사용자의 명시 요청이 있을 때만 수행한다.
 
 ## 지켜야 할 게임 규칙
@@ -47,6 +52,39 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 - 네트워크 편의를 위해 기존 Player Physics/Graph Collision을 좌표 기반 가짜 판정으로 대체하지 않는다.
 - 멀티 관련 실패는 localhost / LAN / 인터넷 환경별로 재현하고 게임 로직 오류와 방화벽/NAT·연결 환경 문제를 구분해 기록한다. 제한 환경을 모두 우회하는 것을 목표로 삼지 않는다.
 
+## AI 실행 프롬프트 작성
+
+- 사용자가 Claude Code 또는 Codex용 프롬프트를 요청하면 전체를 한 번에 복사할 수 있도록 단일 코드 블록으로 작성한다. 이미 문서에 있는 프로젝트 역사는 반복하지 않고 실행에 필요한 내용만 넣는다.
+- 프롬프트에 대상 Agent, 해당 Agent에서 실제 사용할 모델, 추론 수준, 선택 이유를 짧게 적는다. Claude 모델명(Opus / Sonnet 등)과 Codex 모델명을 서로 혼용하지 않으며, 알 수 없는 모델 ID를 만들어내지 않는다.
+- 일반 구현·리뷰는 해당 Agent의 기본 코딩 모델과 **Medium** 추론을 우선한다. 단순 검색·반복 작업에만 Low를 쓰고, 복잡하거나 회귀 위험이 큰 작업에만 High 이상을 고려한다. 토큰 사용을 아끼되 작업에 부족할 정도로 추론을 낮추지 않는다.
+- 같은 장기 세션에서 모델 전환 시 전체 맥락 재처리 경고가 있다면 전환 이득이 분명하지 않은 한 현재 모델을 유지한다. 모델·추론을 선택한 이유는 한 문장으로 설명한다.
+- 실행 프롬프트는 목표·완료 기준, 확인할 문서와 코드, 현재 Batch / Status / Implementation Owner / Review, 수정 허용·금지 범위, 검증, 기록, commit/push 여부, 완료 보고 순으로 필요한 항목만 포함한다. 리뷰-only는 읽기 전용임을 명시한다.
+- 기본 형식:
+
+  ```text
+  대상 Agent: [Claude Code / Codex]
+  모델 / 추론: [해당 Agent의 모델] / [Low·Medium·High 등]
+  선택 이유: [작업 난이도와 토큰 사용을 고려한 한 문장]
+
+  목표 및 완료 기준:
+  [이번 작업의 결과]
+
+  먼저 확인:
+  [필요한 문서·코드와 현재 Batch / Status / Owner / Review]
+
+  범위:
+  [허용 변경] / [금지 범위]
+
+  검증 및 기록:
+  [기존 검증 절차와 기록 문서]
+
+  Git:
+  [commit/push 허용 여부]
+
+  완료 보고:
+  [변경 파일, 결과, 검증, 남은 이슈]
+  ```
+
 ## 검증과 종료
 
 1. 변경 파일과 `git diff`를 확인한다. untracked 문서는 별도로 내용과 링크를 검사한다.
@@ -55,4 +93,4 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 4. 오류는 지정 범위 안에서만 수정한다. 자동 수정/재검증은 최대 2회이며 이후에도 실패하면 남은 오류와 재현 방법을 보고한다.
 5. 구현 확인, 실제 실행 성공, 사용자 직접 확인 필요를 구분한다. 플레이 감각·Collision 체감·UI 배치·난이도를 CLI 성공만으로 보증하지 않는다.
 
-범위 완료와 검증 결과 정리가 끝나면 종료한다. 보고에는 변경 파일, 완료 여부, 실행한 검증 및 성공/실패, 남은 오류, 사용자 직접 확인 항목을 간단히 적는다. 완료된 Batch의 사실은 STATUS, 작업 요약은 AI_WORKLOG에 반영하고 CURRENT 문서에는 다음에 실제로 남은 범위만 둔다.
+범위 완료와 검증 결과 정리가 끝나면 종료한다. 보고에는 변경 파일, 완료 여부, 실행한 검증 및 성공/실패, 남은 오류, 사용자 직접 확인 항목을 간단히 적는다. 구현 완료된 Batch의 사실은 STATUS, 의미 있는 작업 요약은 AI_WORKLOG에 반영하고 CURRENT 문서에는 다음에 실제로 남은 범위만 둔다. 문서 하네스 정리만으로 STATUS에 새 Gameplay 구현 완료 기록을 만들지 않는다.

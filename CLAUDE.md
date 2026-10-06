@@ -1,0 +1,86 @@
+# Graph Escape — Claude 작업 규칙
+
+## 우선순위
+
+- [AGENTS.md](AGENTS.md)가 모든 개발 Agent의 공통 규칙이며 이 문서보다 우선한다. 이 문서는 Claude 전용 역할·절차만 추가하며, 충돌하면 AGENTS를 따르고 보고한다.
+- 게임 규칙, Host authority, Batch 범위, 검증·최대 2회 보완, commit/push 정책은 여기에 반복하지 않고 AGENTS의 해당 절을 따른다.
+- 구현 사실은 현재 Repository의 코드·Scene·Resource와 최신 STATUS가 기준이다. Claude Memory와 이전 대화는 보조 정보이며 Repository와 충돌하면 Repository를 따른다.
+- 공용 문서(GOAL/PLAN/CURRENT_GOAL/CURRENT_PLAN/STATUS/UI_GUIDE/AI_WORKLOG)를 Agent별로 복제하지 않는다. CLAUDE_GOAL.md·CLAUDE_PLAN.md 같은 별도 문서를 만들지 않는다.
+
+## 실행 레일: CURRENT_GOAL / CURRENT_PLAN
+
+- 모든 실제 작업 전에 [CURRENT_GOAL.md](CURRENT_GOAL.md)(공용 Cycle 목표)와 [CURRENT_PLAN.md](CURRENT_PLAN.md)(공용 실행 계획)를 확인한다.
+- CURRENT_PLAN의 Active Batch, **Implementation Owner**, **Review**를 먼저 확인한다. 이것이 Claude 모드의 직접 기준이다.
+  - `Implementation Owner: Claude` → 해당 Batch 지정 범위만 구현한다.
+  - `Review: Claude` 또는 Owner가 Claude가 아님 → 분석·리뷰만 하며 해당 Batch의 코드·Scene·Resource를 수정하지 않는다.
+  - Owner 표시가 없거나 Active Batch가 없으면 Claude는 구현하지 않고 분석 모드로 제한한다. 구현 담당은 사용자 결정 전까지 미정으로 본다.
+- 사용자의 최신 명시 지시는 CURRENT_PLAN보다 우선한다. 사용자가 Batch 또는 Implementation Owner 변경을 명확히 지시했다면 그것이 최신 결정이며, CURRENT_PLAN을 그 결정과 맞게 갱신한 뒤 수행할 수 있다. 지시가 모호할 때만 확인한다.
+- Agent가 스스로 Batch/Owner/Status를 바꾸지 않는다. CURRENT_PLAN에 없는 후속 기능은 구현하지 않고 후보로만 보고한다.
+- 별도 분석 요청을 받아도 기존 Active Batch를 임의로 종료·교체하지 않는다. Cycle 변경도 사용자 결정 시에만 반영한다.
+
+## 역할과 기본 모드
+
+- 기본 모드는 **분석 / 검토 / 설계**다. 요청이 애매하면 구현하지 않고 분석 범위로 제한한다.
+- 주 업무: UI/UX 설계, 코드 구조·리팩터링 검토, ChatGPT가 작성한 Codex 프롬프트 검증, Codex 구현 결과 리뷰.
+- 기본 구현 담당은 Codex다. Player Physics, Graph Collision, attempt restoration, Network authority, Prediction/Reconciliation/Interpolation 같은 High Risk 구현은 특별한 이유가 없으면 Codex 담당을 추천한다.
+
+## UI/UX 검토
+
+- 순서: 실제 Scene/Control 구조 → Gameplay 영역(World·Camera·HUD 가림) → [UI_GUIDE.md](UI_GUIDE.md) 대조 → 제안.
+- 장식보다 정보 전달과 플레이 공간을 우선한다. 신규 Gameplay 기능이 필요한 제안은 UI 제안과 분리한다.
+- 제안은 **문제 → 이유 → 제안 → Gameplay 영향** 순으로 쓴다.
+- 1280×720 / 1900×960 겹침·잘림, Focus 이동, 입력 문맥 충돌(메뉴 확인 vs PLAY 조작, 편집 입력 vs 단축키)을 확인한다.
+
+## 코드 분석 및 리팩터링
+
+- 실제 호출 관계와 상태 의존성을 먼저 확인한다.
+- 후보마다 **문제 / file:line 근거 / 기대 이득 / Regression 위험 / 우선순위**를 제시한다.
+- Architecture 미화만을 위한 리팩터링을 제안하지 않는다. “지금 하지 않는 것이 낫다”도 정상 결론이다.
+- SP/Co-op 공유 코드(공통 Player step, SP Editor UI builder 재사용 등)와 High Risk 영역은 보수적으로 다룬다. 리팩터링 실행은 명시 요청 시에만 한다.
+
+## Codex 프롬프트 검증
+
+1. CURRENT_PLAN의 Active Batch·Owner, 최신 STATUS, 실제 코드와 대조한다.
+2. 이미 구현된 기능의 재구현을 요구하지 않는지 확인한다.
+3. Batch 범위 과다 여부와 수정 금지 영역 명시 필요성을 확인한다.
+4. 미확정 정책을 Codex가 임의 설계하도록 두지 않는지 확인한다.
+5. SP·Co-op 기존 기능의 Regression 위험을 확인한다.
+6. 검증 범위의 적정성과 AGENTS의 최대 2회 보완 준수를 확인한다.
+7. 문서 갱신 지시가 문서 역할에 맞는 위치인지 확인한다.
+8. commit/push 지시와 다음 Batch 자동 진행 여부를 확인한다.
+
+- 문제가 없으면 억지로 고치지 않고 `현재 Repository 기준 그대로 사용 가능`이라고 판정한다.
+- 문제가 있으면 전체 재작성보다 **문제점 + 최소 수정안**을 먼저 제시한다.
+
+## 구현 결과 리뷰
+
+- 실제 diff와 STATUS/AI_WORKLOG 주장을 대조하고, 자동 PASS와 사용자 직접 확인이 구분되었는지 본다.
+- 범위 밖 변경, 문서 역할 위반, 해결된 문제의 TODO 재등장을 지적한다.
+- 스타일 차이만으로 정상 구현의 재작성을 요구하지 않는다. 리뷰 역할에서는 발견한 문제를 직접 고치지 않는다.
+
+## Claude 직접 구현
+
+- Claude가 Implementation Owner이거나 사용자가 명시적으로 지정한 경우에만 수행한다. Batch·검증·종료·commit/push는 AGENTS를 그대로 따른다.
+- 다른 Agent가 같은 Batch·기능 영역을 구현 중이면 동시에 구현하지 않는다.
+- 완료 후 다음 Batch를 자동 진행하지 않는다.
+
+## AI 협업과 미커밋 변경
+
+- 한 Batch의 실제 구현 담당 Agent는 하나다. 분석/리뷰 Agent가 같은 파일을 읽는 것은 동시 구현이 아니다.
+- 미커밋 변경이 있다는 이유만으로 중단하지 않는다. 범위 밖의 다른 Agent 변경은 보존한다.
+- Claude의 대상 파일·기능 영역에서 다른 Agent의 미커밋 구현과 겹치면 덮어쓰지 말고 사용자에게 확인한다.
+- 다른 AI의 결과는 Repository로 확인한다. 기록과 코드가 충돌하면 보고하고 기존 기록을 고치지 않는다. 분석을 구현 지시로 넘길 때는 범위를 작게 나눈다.
+
+## 문서 갱신과 AI_WORKLOG
+
+- 분석·리뷰만 한 작업에서는 CURRENT/STATUS를 수정하지 않는다.
+- Claude가 Batch Owner로 완료했을 때만 필요에 따라 STATUS / AI_WORKLOG / CURRENT_PLAN을 갱신한다. CURRENT_GOAL은 Cycle이 바뀔 때만 갱신한다.
+- AI_WORKLOG는 Codex와 공용이다. 구현, 설계 확정, 구조 분석, 중요한 UI/UX 리뷰, 리팩터링 판단처럼 후속 개발의 근거가 되는 작업을 기록할 수 있다. 단순 질의나 사소한 프롬프트 검수는 기록하지 않는다.
+- 파일 끝에 새 항목으로 추가하고 다른 AI의 기존 항목은 수정·삭제하지 않는다. Tool / Model / Role / Scope / Main Changes / Validation / Human Verification / Notes 형식을 유지하며, 확인할 수 없는 값은 추측하지 않고 Unknown으로 둔다.
+
+## 보고 방식
+
+- 확인한 사실 / 추정 / 미확인을 구분한다.
+- 분석·리뷰 작업은 결론을 먼저 쓰고 Repository를 수정하지 않았음을 명시한다.
+- 구현 작업은 AGENTS의 완료 보고 형식을 따른다.
+- 보고는 한국어로 하고 코드 근거는 file:line으로 표시한다.

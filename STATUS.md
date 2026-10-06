@@ -3,6 +3,60 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-06 — MP8A headless 검사 동기화 보완 (검사 파일만, 상태 값 변경 없음)
+
+**아래 Co-op UI 시안 반영 절의 MP8A headless FAIL 2건에 대한 검사 동기화만 수정했다.** Co-op UI 시안 반영은 IMPLEMENTED / 검증 잔여, Owner Claude, Review 미정 그대로이고, MP9C는 NEXT / Owner Codex / Review Claude 그대로다. 이번 headless 검사 수정은 UI 직접 확인 잔여를 대체하지 않는다. Gameplay/Transport/Stage/SP 코드와 다른 검사는 변경하지 않았다.
+
+- 로그로 확인한 사실:
+  - 1차 실패(`.godot/mp8b2/coop-ui-play-*`)는 두 번째 세션에서 Client가 `stage_select`(ms 3057)를 받은 지 1ms 뒤 `stage_fade_out`(ms 3058)을 받았다. 기존 `_ready_pair()`의 현재 phase 폴링이 이를 놓쳐 Client는 `Ready/Fade Stage Select`, Host는 이어서 `Bidirectional Ping/Pong` timeout으로 실패했다.
+  - 2차 실패(`coop-ui-play-r2-*`)는 같은 load(3)에서 Client가 먼저 새 EDIT에서 정상 Confirm(revision1)했고, 그 뒤 Host가 `New EDIT Graph/READY clean`(revision0)을 검사해 실패했다.
+- 확인하지 못한 것(가설): 이번 UI 변경이 Host 측 진행 시점을 늦춰 경쟁 빈도를 높였는지는 측정하지 않았다.
+- 변경: [online_play_phase_validation.gd](tests/online_play_phase_validation.gd)만 수정했다. [online_graph_edit_validation.gd](tests/online_graph_edit_validation.gd)는 필요하지 않아 변경하지 않았다.
+  1. `transport.changed`에 연결한 latch가 `stage_select`를 `"<session>/<load>"`로 기록한다. 이 파일에서 재정의한 `_ready_pair()`는 시작 때 latch를 비우고, 현재 session의 Stage Select 관측을 기다린다. 대기 문구는 기존 `Ready/Fade Stage Select`, timeout은 15초 그대로다.
+  2. `_enter_clean()`의 기존 두 검사(stale PLAY 없음 / revision0·READY 없음) 뒤에, 양쪽 peer가 `clean-edit-<role>-<session>-<load>` 표식을 남긴다. 상대 표식을 확인한 뒤에만 다음 단계(Confirm 등)로 진행한다.
+  - 기존 assertion은 삭제하거나 완화하지 않았고, 고정 sleep이나 대기시간 증가도 쓰지 않았다.
+- 표식 고유성: session ID(peer 공유 무작위 값)와 load ID를 키에 포함하고, 기존 runner가 실행 시작 때 `.godot/mp6` 확장자 없는 표식을 지운다. 실행 후 표식은 role당 3개(같은 Host session의 load1·load3, fresh session load1)로, load 단위 구분이 실제로 쓰였다.
+- 검증: 기존 절차 `.godot/mp8b2/run_pair.ps1 -Test online_play_phase_validation -NativePort -Headless`를 5회 반복(`mp8a-sync-1`~`5`)했다. 5회 모두 양쪽 `MP8A VALIDATION PASSED`, ERROR/SCRIPT ERROR 0건이다. 보완은 0회(최초 수정으로 통과)다.
+- 한계: 간헐 경쟁이므로 PASS 횟수는 해결 증명이 아니라 “관측된 5회 범위에서 재현되지 않음”이다. 앞서 원본 HEAD의 단일 PASS도 회귀 부재의 증명이 아니다. 비-headless pair(Client 1900×960 창 정지), MP9B headless 새 세션 실패 등 아래 절의 다른 FAIL 항목은 이번 범위가 아니며 그대로 남는다.
+
+## 2026-10-06 — Co-op UI 시안 반영 (Claude 구현, MP9C와 분리)
+
+**Home·Co-op Stage Select·Co-op Edit·Co-op Play HUD 표시 변경 구현. 로직 회귀는 headless pair로 PASS했으나, 비-headless pair는 현재 실행 환경에서 Client 창이 1900×960으로 바뀔 때 연결이 끊겨 FAIL했다. 이것을 전체 PASS로 기록하지 않는다. commit/push 없음.** 사용자 지정 Implementation Owner는 Claude, Review는 미정이다. 시작 시 있던 다른 Agent의 미커밋 문서 변경(AGENTS/AI_WORKLOG/CURRENT_GOAL/CURRENT_PLAN, untracked CLAUDE.md)은 보존했고, 대상 UI 파일과 겹치는 미커밋 변경은 없었다.
+
+- 변경: [home.tscn](scenes/home.tscn)(Formula 문구, KeyHint Label 1개), [home_graph_art.gd](scripts/home_graph_art.gd), [coop_stage_select.gd](scripts/coop_stage_select.gd), [coop_stage_preview.gd](scripts/coop_stage_preview.gd), [coop_stage.gd](scripts/coop_stage.gd), [coop_player.gd](scripts/coop_player.gd)(이름표 표시만), [coop_exit.gd](scripts/coop_exit.gd)(`_draw`만), [online_transport_screen.gd](scripts/online_transport_screen.gd)(Stage Select에 이름/Ready 전달 1줄). 검사 기대 수정: [presentation 검사](tests/online_presentation_validation.gd), [MP8A 검사](tests/online_play_phase_validation.gd)의 `reference_label` → `edit_status_panel`/`edit_status_labels`.
+- Home: 기존 버튼 3개(순서·signal·Focus·ESC 종료 확인)를 유지했다. 그래프 장식은 Cyan/Coral 두 곡선이 한 점에서 만나는 그림(`f(x) = g(x)`, Player 2개, Exit)으로 바꿨고, 버튼 아래에 `방향키 이동 · Enter 선택 · ESC 종료` 안내를 추가했다. SP Stage Select·Theme는 변경하지 않았다.
+- Stage Select: 실제 Stage 1 카드만 유지하고, Transport의 `player_names`/`lobby` 값으로 P1/P2 이름과 READY 칩을 표시한다. Preview에 고정 편집 담당 영역 띠(P2 x0~14 / P1 x14~28, `coop_graph_rules` 값)를 그린다. Host 진입 버튼 문구를 `EDIT 시작`으로 바꿨다. 동작은 기존 `enter_requested` 그대로이며 Preview·BACK/PING/방 종료·ESC 흐름은 유지했다.
+- Edit:
+  - 헤더 네트워크 버튼을 96×36으로 줄였다.
+  - `P# 담당 Graph · x 범위 · 이 Graph 위를 상대 P# 이름 플레이어가 달립니다` 안내를 표시한다.
+  - P1/P2 상태 카드는 소유 색 테두리로 이름·(나)·Graph 확정/작성 중·READY를 보여 준다.
+  - Composer는 비활성 상태 그대로 한 줄 HFlow로 압축했다. 버튼은 disabled/FOCUS_NONE을 유지한다.
+  - Host PLAY 비활성 이유(`상대 연결 대기`/`Graph 상태 대기`/`대기: P# Graph 확정, P# READY`)를 기존 transport 상태로 표시한다. 실제 판정은 기존 `request_play()` 재검증 그대로다.
+  - **Preview는 700×500 비율의 Viewport와 균일 zoom**을 쓴다. 이전 축별 zoom의 기울기 왜곡을 제거했고, 표시 범위는 정확히 담당 x범위다. World·Graph·Domain·Collision·입력 매핑은 바꾸지 않았다. 1280×720에서 Preview는 약 479×342로, 이전(976×236)보다 높이는 크고 폭은 작다.
+- Play HUD:
+  - 이름·상태를 `P# [✓ ]이름 · 플레이 중/탈출 완료` 한 줄로 바꾸고, Team Coin은 Coin 색 marker가 있는 별도 행으로 표시한다. 위치(20,20), 소유 색 marker, 초록 테두리, `TEAM COIN n / 3` 문구는 유지했다.
+  - 이름표는 소유 색 테두리 pill로 바꾸고 body 위 중앙에 놓는다. 두 이름표가 겹치면 Stage `_process`가 표시 offset만으로 좌우(최대 36px)로 벌리고, 그래도 겹치면 P2를 위로 올린다.
+  - Co-op `SharedExit`는 `coop_exit.gd` `_draw` override로 Warm 문 모양이다. SP `exit.gd`/Area shape(30×60)는 변경하지 않았다.
+
+| Godot 4.7.2 실행 | 결과 |
+| --- | --- |
+| editor import | exit0, parse 오류 없음 |
+| `home_validation` | PASS(종료 시 기존 2 resources 경고) |
+| `warm_ui_validation --render` | 1280×720/1900×960 PASS, Home·Stage Select PNG 직접 확인 |
+| `online_name_input_validation` / SP `ui_validation` | 각 PASS |
+| presentation pair headless UDP7777 | 양쪽 `MP8B1.5 PRESENTATION PASSED`. EDIT 7:5 비율·균일 zoom·정확한 담당 범위·상태 카드·PLAY 전체 창·중앙 교차 포함 |
+| presentation pair 비-headless | **FAIL 2회**(최초 + 재실행 1). 양쪽 EDIT 검사는 통과했으나, Client가 1900×960 창 변경 직후 프레임 출력이 멈추고 ENet 연결이 끊김. 원본 HEAD worktree로 같은 비-headless 대조 실행도 Client 연결 해제로 FAIL |
+| MP9A objectives pair headless | 양쪽 `MP9A VALIDATION PASSED`(한 줄 HUD·Team Coin·✓/초록 테두리 검사 포함) |
+| MP5 Stage Select carousel pair headless | 양쪽 PASS |
+| MP9B respawn/camera pair | headless: Respawn·Camera 구간 이후 새 세션 `Both flat Graphs READY`/`Ready/Fade Stage Select` FAIL(이전 Batch의 headless fresh EDIT 시점 실패 이력과 같은 구간). 비-headless: Client 1900 Camera 검사 직후 같은 연결 끊김으로 Host `P2 individual fall/Respawn complete` FAIL |
+| MP8A play-phase pair headless | **FAIL 2회**: 1차 Lobby Ping/Pong 재접속 구간, 재실행 2차 새 세션 `New EDIT Graph/READY clean`(trace상 Client가 먼저 새 EDIT에서 정상 Confirm해 revision1이 된 뒤 Host가 revision0을 검사한 시점 경쟁). 원본 HEAD worktree 대조 headless는 PASS. 이번 변경이 시점에 영향을 줬을 가능성을 배제하지 못함 |
+| `git diff --check` | PASS |
+
+- 재검증은 2/2회(presentation 비-headless 재실행 1, MP8A 재실행 1)이며 코드 보완은 0회다. 이후 추가 수정은 하지 않았다. 근거 로그: ignored `.godot/coop-ui/*`, `.godot/mp8b2/coop-ui-*`, `.godot/mp9a/coop-ui-headless-*`, `.godot/mp9b/coop-ui-{headless,native}-*`, PNG `.godot/warm-ui/*`, `.godot/mp8b15/{edit,play}-*`.
+- 환경 관찰(미확정): 현재 디스플레이는 논리 1440×900(2880×1800, 200%)이며, 1900×960 테스트 창이 화면보다 커서 Client 정지에 영향을 줬을 수 있다.
+- 남은 문제: 비-headless pair의 Client 1900 창 정지/연결 끊김, MP8A headless 2차 시점 경쟁(원본은 PASS), MP9B headless 새 세션 실패. 재현: `.godot/mp8b2/run_pair.ps1 -Test online_presentation_validation -NativePort`(비-headless), `-Test online_play_phase_validation -NativePort -Headless`, `tests/run_online_respawn_camera.ps1 [-Headless]`.
+- 직접 확인 필요: Home 장식·키 안내 가독성, Stage Select 칩/담당 띠, 1280×720 EDIT Preview 크기(작아진 폭)·안내 문구 길이·12자 이름, PLAY 비활성 이유 문구, 한 줄 HUD·Team Coin, 두 Player가 만날 때 이름표 분리, Warm Exit 식별. 실제 두 PC/LAN·IME는 기존 잔여 그대로다.
+
 ## 2026-10-06 — Co-op UI Repair / Windows 한글 IME 진단 (부분 완료)
 
 **Home·Co-op Stage Select·EDIT UI 수리와 관련 자동 검증 완료. 한글 IME의 ‘김남형 → 형만 남음’은 실제 Windows 입력으로 재현했으며 미해결이다. IME 수정 완료로 기록하지 않는다.** 지정 순서 AGENTS → CURRENT_GOAL → CURRENT_PLAN → 최신 Multiplayer STATUS 절 → UI_GUIDE 확인, 과거 STATUS 전체 재독 없음. 시작 미커밋 Warm UI/문서/검사 변경을 보존했고 이번 결과 문서는 STATUS/AI_WORKLOG만 갱신했다. commit/push 없음.

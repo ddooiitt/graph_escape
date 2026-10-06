@@ -481,3 +481,36 @@
 - IME: 이름 Focus 상위 입력 비개입·기본 LineEdit edit()/Enter 유지 보완. Windows Game View 재현 및 사용자 독립창 김남형→형 확인. 임시 읽기 전용 trace에서 김/남은 IME preview만, 확정 text 빈 상태/selection 없음, Enter 때 형(unicode54805)만 gui_input 도착. 앱의 문자 덮어쓰기 없이 앞 음절 확정 이벤트 누락까지 좁혔으나 Windows/엔진 내부 원인은 미확정. **실제 IME 버그 미해결**, 직접 조합/엔진 우회 구현 없음. 임시 로그 코드 제거·에디터 임베딩 선택 복원.
 - Validation: 두 native logical 해상도 UI10PNG/rect PASS, 비-headless localhost exact domain/presentation8PNG·실제 Collision/barrier/중앙 교차/cleanup 양쪽exit0, canvas_items presentation 양쪽exit0, Stage Select pair/포함 SP keyboard·movement PASS, Home exit0/PASS, 이름 확정 Unicode/Backspace/Enter/Focus/Host trim 회귀 exit0/PASS. OS IME PASS로 확대하지 않았다. parse/import/diff 종료 결과는 STATUS에 기록.
 - Repairs: 2/2회(제목 빈 줄, EDIT 상태 정렬·크기/native logical 검사). 이후 추가 자동 수정 없음. 남은 실제 IME 해결/IME 혼합·Backspace·Focus, EDIT Preview/긴 이름 가독성·LAN/인터넷 직접 확인과 기존 환경/Home 종료 경고를 기록하고 이 Batch 종료.
+
+## 2026-10-06 — 공용 AI 협업 하네스 문서 정리
+
+- Tool: Codex desktop / PowerShell / apply_patch
+- Model: Unknown (정확한 런타임 Model ID 미확인)
+- Role: 공용 Agent 실행 하네스 문서 정리
+- Scope: AGENTS.md / CURRENT_GOAL.md / CURRENT_PLAN.md 최소 수정, AI_WORKLOG.md 끝에 이번 항목 1개 추가. 기존 untracked CLAUDE.md 보존.
+- Main Changes: AGENTS 공용 규칙·CLAUDE 우선순위/역할·단일 Implementation Owner·사용자 최신 결정·분석/리뷰-only 종료·미커밋 변경 보존 명시. CURRENT_GOAL은 공용 Cycle 목표/보존 기반/완료 기준 중심으로 실행 체크리스트 중복 축소. CURRENT_PLAN은 현재 Cycle/다음 MP9C 상세/Batch Queue/직접 확인 잔여/확정 경계로 정리. MP9C NEXT / Owner Codex / Review Claude, 별도 실행 요청 대기. 후속 Composer/Stage 2/Item 자동 승격 없음.
+- Validation: 변경 전/후 문서 역할·로컬 링크 및 CURRENT 중복/모순 대조, 기존 CURRENT_PLAN의 모든 규칙·후속 방향·직접 확인 문장 보존 검사 PASS. git diff 검토 / git diff --check PASS, CLAUDE.md SHA-256 전후 동일·새 구조와 충돌 없음. 문서 전용이므로 Godot/Gameplay 테스트 미실행.
+- Human Verification: 새 Gameplay 실행/사용자 직접 검증 없음. 기존 MP9B/Warm UI/실제 Windows IME 미해결 및 LAN/인터넷 직접 확인 잔여는 STATUS/CURRENT_PLAN을 따름.
+- Notes: 문서 간격 보완 1회(최대 2회). 기존 AI 기록 수정/삭제 없음. STATUS/CLAUDE/Gameplay 코드/Scene/Resource/Test 변경 없음. MP9C 구현 시작·commit/push 없음.
+
+## 2026-10-06 — Co-op UI 시안 반영 (MP9C와 분리)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell pair runner
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: 사용자 지정 Implementation Owner. Co-op UI 표시 구현과 검증. Review는 미정.
+- Scope: Home 장식·키 안내, Co-op Stage Select(참가자 이름/Ready·담당 영역·EDIT 시작), Co-op Edit(헤더·담당/교차 안내·상태 카드·PLAY 비활성 이유·Composer 압축·700×500 비율 Preview), Co-op Play HUD(한 줄 행·Team Coin 행·이름표 겹침 분리·Co-op Exit 그리기). 검사 2개는 기대값만 수정. 다른 Agent의 미커밋 문서는 보존. Gameplay/Network/Physics/Prediction/Respawn/Follow Camera·SP Scene/Theme·MP9C는 변경하지 않음.
+- Main Changes: 표시용 Camera/Viewport만 균일 zoom으로 바꿔 EDIT 기울기 왜곡을 제거. 이름표 분리는 표시 offset만 사용. Exit 색은 coop_exit.gd에서만 override. 세부는 STATUS 2026-10-06 Co-op UI 시안 반영 절.
+- Validation: import/parse, Home, Warm UI 두 해상도 렌더, 이름 입력, SP ui_validation, presentation·MP9A·MP5 headless pair PASS. 비-headless presentation/MP9B pair는 Client 1900×960 창 변경 직후 연결 끊김으로 FAIL(원본 HEAD 대조도 비-headless FAIL). MP8A headless는 2회 FAIL(원본 HEAD 대조는 PASS), MP9B headless는 새 세션 구간 FAIL. 재검증 2/2회, 코드 보완 0회.
+- Human Verification: 없음. 실제 화면 가독성, 이름표 분리 체감, 1280×720 EDIT Preview 크기는 사용자 확인 필요.
+- Notes: MP8A headless 2차 실패는 trace상 두 peer 사이의 검사 시점 경쟁이지만, 이번 변경의 영향 가능성을 배제하지 못해 남은 문제로 기록. commit/push 없음.
+
+## 2026-10-06 — MP8A headless 검사 동기화 보완
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / 기존 PowerShell pair runner
+- Model: Claude Opus 5.5 (claude-opus-5-5)
+- Role: Implementation Owner(사용자 지정). 검사 동기화만 수정. 최종 검토는 사용자가 Codex로 진행 예정.
+- Scope: tests/online_play_phase_validation.gd 한 파일. Gameplay/Transport/Stage/SP·다른 검사·Batch 상태 값은 변경하지 않음.
+- Main Changes: Stage Select를 transport.changed latch로 관측(session/load 기록). _enter_clean에 session/load별 양쪽 clean-EDIT 표식 barrier 추가. 기존 assertion 유지.
+- Validation: MP8A headless pair 5회 반복, 모두 양쪽 PASS. 보완 0회. 간헐 경쟁이므로 “관측 범위에서 재현되지 않음”으로 기록.
+- Human Verification: 없음. UI 직접 확인 잔여는 그대로.
+- Notes: 근거와 실패 이력은 STATUS 2026-10-06 MP8A headless 검사 동기화 보완 절. commit/push 없음.
