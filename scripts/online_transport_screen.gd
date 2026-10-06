@@ -197,6 +197,8 @@ func _refresh() -> void:
 	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
 	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
 	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
+	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
+	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))
 	_update_phase()
 	if is_instance_valid(coop_stage):
 		coop_stage.call("present_phase", transport.phase)

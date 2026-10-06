@@ -94,6 +94,13 @@ mouse_default_cursor_shape = 2
 theme_type_variation = &"PrimaryButton"
 text = "ONLINE CO-OP"
 
+[node name="KeyHint" type="Label" parent="CenterContainer/Menu"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.38, 0.43, 0.46, 1)
+theme_override_font_sizes/font_size = 15
+text = "방향키 이동  ·  Enter 선택  ·  ESC 종료"
+horizontal_alignment = 1
+
 [node name="GraphPanel" type="PanelContainer" parent="." unique_id=1145947551]
 layout_mode = 1
 anchors_preset = -1
@@ -122,7 +129,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.13, 0.22, 0.31, 1)
 theme_override_font_sizes/font_size = 20
-text = "y = ax²"
+text = "f(x) = g(x)"
 horizontal_alignment = 2
 
 [node name="Diagram" type="Control" parent="GraphPanel/Content" unique_id=1743748245]

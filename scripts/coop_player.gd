@@ -25,6 +25,8 @@ var _pending_snapshot: Dictionary = {}
 var _remote_buffer: Array[Dictionary] = []
 var _render_tick: float = -1.0
 var _label: Label
+# Presentation-only name tag offset chosen by the Stage when two tags overlap.
+var label_nudge: Vector2 = Vector2.ZERO
 var _restored_contact: bool = false
 var _replaying: bool = false
 
@@ -35,10 +37,21 @@ func _ready() -> void:
 	visual.color = PALETTE.owner_color(slot)
 	_label = Label.new()
 	_label.text = "P%d" % slot
-	_label.position = Vector2(-13, -39)
-	_label.add_theme_font_size_override("font_size", 18)
+	_label.add_theme_font_size_override("font_size", 16)
 	_label.add_theme_color_override("font_color", PALETTE.TEXT)
+	var tag: StyleBoxFlat = StyleBoxFlat.new()
+	tag.bg_color = Color("fff3df")
+	tag.border_color = PALETTE.owner_color(slot)
+	tag.set_border_width_all(2)
+	tag.set_corner_radius_all(9)
+	tag.content_margin_left = 7
+	tag.content_margin_right = 7
+	tag.content_margin_top = 0
+	tag.content_margin_bottom = 1
+	_label.add_theme_stylebox_override("normal", tag)
+	_label.resized.connect(_display_visual)
 	add_child(_label)
+	_display_visual()
 	gameplay_enabled = authoritative or predicted
 	player_shape.set_deferred("disabled", not gameplay_enabled)
 	set_deferred("collision_layer", 2 if gameplay_enabled else 0)
@@ -172,7 +185,7 @@ func _interpolate_remote(delta: float) -> void:
 func _display_visual() -> void:
 	visual.position = correction_offset
 	visual.rotation = simulation_rotation + correction_rotation
-	_label.position = Vector2(-13, -39) + correction_offset
+	_label.position = label_anchor() - _label.size * Vector2(0.5, 1.0) + label_nudge
 
 func reset_prediction() -> void:
 	_pending_snapshot.clear()
@@ -208,6 +221,21 @@ func finish_exit() -> void:
 
 func set_display_name(value: String) -> void:
 	_label.text = value
+
+
+## Bottom-center of the name tag in body space, following the displayed visual.
+func label_anchor() -> Vector2:
+	return Vector2(0, -21) + correction_offset
+
+
+func label_size() -> Vector2:
+	return _label.size
+
+
+func set_label_nudge(value: Vector2) -> void:
+	if label_nudge != value:
+		label_nudge = value
+		_display_visual()
 
 
 func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:

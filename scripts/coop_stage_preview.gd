@@ -1,6 +1,9 @@
 extends "res://scripts/stage_map_preview.gd"
 ## Detached snapshot of the actual Co-op scene; no gameplay callbacks run.
 
+const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
+const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+
 func _ready() -> void:
 	var stage: Control = load("res://scenes/coop_stage_1.tscn").instantiate() as Control
 	var world: Node2D = stage.get_node("WorldView/Viewport/World") as Node2D
@@ -25,6 +28,19 @@ func _draw() -> void:
 	var lines: PackedVector2Array = _preview_grid_lines(rect, origin)
 	for index: int in range(0, lines.size(), 2):
 		draw_line(lines[index], lines[index + 1], Color("ddd6c8"))
+	# Fixed Stage 1 edit ownership from the same rules the EDIT screen enforces.
+	var font: Font = get_theme_default_font()
+	for slot: int in [2, 1]:
+		var left: float = origin.x + RULES.minimum(slot) * data.pixels_per_unit * factor
+		var right: float = origin.x + RULES.maximum(slot) * data.pixels_per_unit * factor
+		var band: Rect2 = Rect2(Vector2(left, rect.position.y), Vector2(right - left, rect.size.y)).intersection(rect)
+		var tint: Color = PALETTE.owner_color(slot)
+		tint.a = 0.10
+		draw_rect(band, tint)
+		var caption: String = "P%d 편집  x %d ~ %d" % [slot, int(RULES.minimum(slot)), int(RULES.maximum(slot))]
+		draw_string(font, band.position + Vector2(8, 20), caption, HORIZONTAL_ALIGNMENT_LEFT, band.size.x - 16, 14, Color("21384f"))
+	var split: float = origin.x + RULES.maximum(2) * data.pixels_per_unit * factor
+	draw_dashed_line(Vector2(split, rect.position.y), Vector2(split, rect.end.y), Color("8c928f"), 1.0, 6.0)
 	for shape: Dictionary in shapes:
 		var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * factor
 		_draw_entity(shape["kind"], at, (shape["size"] as Vector2) * factor, shape["color"], shape["circle"])

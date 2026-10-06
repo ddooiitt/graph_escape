@@ -1,5 +1,7 @@
 extends Control
 
+const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+
 signal selection_requested(stage: int)
 signal enter_requested
 signal disconnect_requested
@@ -18,6 +20,8 @@ var carousel: Control
 var cards: Array[PanelContainer] = []
 var labels: Array[Label] = []
 var select_panel: PanelContainer
+var participant_labels: Dictionary[int, Label] = {}
+var participant_rows: Dictionary[int, PanelContainer] = {}
 var _motion: Tween
 var _active: bool = false
 
@@ -42,6 +46,26 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
+	var participants: HBoxContainer = HBoxContainer.new()
+	participants.alignment = BoxContainer.ALIGNMENT_CENTER
+	participants.add_theme_constant_override("separation", 12)
+	box.add_child(participants)
+	for slot: int in [1, 2]:
+		var chip: PanelContainer = PanelContainer.new()
+		participants.add_child(chip)
+		participant_rows[slot] = chip
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		chip.add_child(row)
+		var marker: Label = Label.new()
+		marker.text = "●"
+		marker.add_theme_color_override("font_color", PALETTE.owner_color(slot))
+		row.add_child(marker)
+		var name_label: Label = Label.new()
+		name_label.add_theme_font_size_override("font_size", 17)
+		row.add_child(name_label)
+		participant_labels[slot] = name_label
+	set_participants("", false, "", false)
 	carousel = Control.new()
 	carousel.custom_minimum_size = Vector2(760, 300)
 	carousel.clip_contents = true
@@ -64,7 +88,7 @@ func _ready() -> void:
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(preview)
 	var detail: Label = Label.new()
-	detail.text = "TEAM COIN 3 · SHARED EXIT 1"
+	detail.text = "TEAM COIN 3 · SHARED EXIT 1 · Graph는 EDIT에서 각자 작성"
 	detail.add_theme_font_size_override("font_size", 16)
 	content.add_child(detail)
 	carousel.resized.connect(func() -> void: _layout_cards(false))
@@ -78,7 +102,8 @@ func _ready() -> void:
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(notice)
-	enter_button = _button(box, "PLAY", func() -> void: enter_requested.emit())
+	# The Host action loads the shared Stage into EDIT, not PLAY.
+	enter_button = _button(box, "EDIT 시작", func() -> void: enter_requested.emit())
 	enter_button.theme_type_variation = &"CoralButton"
 	var actions: HBoxContainer = HBoxContainer.new()
 	box.add_child(actions)
@@ -120,11 +145,30 @@ func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: Stri
 	ping_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
-	notice.text = "READY · P1 / P2" if is_host else "READY · Host 시작 대기"
+	notice.text = "Enter / Space로 두 사람 모두 EDIT를 시작합니다" if is_host else "Host가 EDIT를 시작합니다"
 	if selected != 1:
 		notice.text = "이 Stage는 사용할 수 없습니다."
 	if not error.is_empty():
 		notice.text = error
+
+## Display-only copy of the Lobby names/Ready flags held by the Transport.
+func set_participants(host_name: String, host_ready: bool, client_name: String, client_ready: bool) -> void:
+	var entries: Dictionary[int, Array] = {1: [host_name, host_ready], 2: [client_name, client_ready]}
+	for slot: int in entries:
+		var entry_name: String = entries[slot][0]
+		var ready: bool = entries[slot][1]
+		participant_labels[slot].text = "P%d %s · %s" % [slot, entry_name if not entry_name.is_empty() else "참가 대기", "READY" if ready else "NOT READY"]
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		style.bg_color = Color("fff3df")
+		style.border_color = PALETTE.owner_color(slot)
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(16)
+		style.content_margin_left = 14
+		style.content_margin_right = 16
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		participant_rows[slot].add_theme_stylebox_override("panel", style)
+
 
 func _layout_cards(_animate: bool) -> void:
 	var card: PanelContainer = cards[0]

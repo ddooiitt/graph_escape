@@ -55,7 +55,7 @@ func _presentation(play: bool) -> void:
 	_check(transport.phase == ("play" if play else "play_preparing"), "Host-authoritative phase")
 	_check(not (_stage().get("editor_panel") as Control).is_visible_in_tree(), "PLAY editor/formula/Domain hidden")
 	_check(not (_stage().get_node("WorldView/Viewport/World/CoordinateGrid") as Node2D).is_visible_in_tree(), "Grid/axes/ticks/numbers hidden together")
-	_check(not (_stage().get("preview") as GraphPlatform).visible and not (_stage().get("reference_label") as Control).visible, "Draft Preview and formula reference hidden")
+	_check(not (_stage().get("preview") as GraphPlatform).visible and not (_stage().get("edit_status_panel") as Control).visible, "Draft Preview and formula reference hidden")
 	if play:
 		_check(_stage().get("camera_target_slot") == transport.local_slot(), "PLAY Camera follows local body")
 	else:

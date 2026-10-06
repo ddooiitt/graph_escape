@@ -76,3 +76,5 @@
 - EDIT는 Viewport의 화면 크기/Camera 표시 zoom만 조정해 Preview와 하단 입력 영역을 분리한다. World/Graph 좌표·고정 Domain·Collision은 유지한다. 직접 타이핑/Confirm/Ready/Host PLAY는 작동하며 Composer 후보 버튼은 ‘준비 중’으로 명시한 disabled UI다. 기능이 존재하는 것처럼 표시하지 않는다.
 - PLAY는 기존 Ivory 전체 World/MP9B Follow Camera와 소형 좌측 HUD를 유지한다. P1/P2 marker+실제 이름+플레이 중/탈출 완료 text, TEAM COIN, 완료 시 ✓·초록 border. MP9C용 R 표시는 구현할 때 추가하며 현재는 이름 아래 status 행/여백만 준비한다. 우측 대형 패널 없음.
 - 1280×720/1900×960 실제 PNG/rect 확인은 STATUS에 기록하며 LAN/OS IME/실사용 가독성·조작감은 별도 직접 확인한다.
+- (2026-10-06 갱신) Co-op EDIT Preview는 원래 700×500 비율과 균일 zoom을 유지한다. Graph 기울기가 왜곡되는 축별 zoom을 쓰지 않으며, 바로 위 EDIT 항목의 “화면 크기/Camera 표시 zoom만 조정” 원칙은 그대로다. Stage Select의 Host 진입 버튼은 실제 동작대로 `EDIT 시작`으로 표기한다. 참가자 이름/Ready와 담당 영역 표시는 실제 Transport·규칙 데이터만 쓴다.
+- Co-op ownership은 Player 이름표 pill, EDIT 상태 카드, Stage Select 칩의 테두리에도 P1 Cyan/P2 Coral로 유지한다. 이름표가 겹치면 표시 offset만 조정하고 body/Collision은 건드리지 않는다. PLAY HUD는 이름·상태 한 줄 행과 Team Coin 행으로 구성한다. Co-op 전용 시각 변경(Exit 등)은 Co-op wrapper/instance에만 적용하고 SP Scene은 바꾸지 않는다.

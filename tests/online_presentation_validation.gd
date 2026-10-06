@@ -23,7 +23,9 @@ func _palette_checks(editing: bool) -> void:
 		if not editing:
 			_check((_body(slot).get("visual") as Polygon2D).color == graph.graph_color, "Player and owned Graph share color on both peers")
 	if editing:
-		_check(view.position == Vector2(24, 104) and view.get_global_rect().end.y <= (stage.get("editor_panel") as Control).global_position.y, "EDIT Preview does not overlap formula workspace")
+		_check(view.position.y == 92.0 and view.position.x >= 24.0 and view.get_global_rect().end.y <= (stage.get("editor_panel") as Control).global_position.y, "EDIT Preview does not overlap formula workspace")
+		_check(absf(view.size.x / view.size.y - 700.0 / 500.0) < 0.01 and is_equal_approx((stage.get("camera") as Camera2D).zoom.x, (stage.get("camera") as Camera2D).zoom.y), "EDIT Preview keeps 700x500 aspect with uniform zoom (no slope distortion)")
+		_check((stage.get("edit_status_panel") as Control).get_global_rect().position.x >= view.get_global_rect().end.x and screen.get_global_rect().encloses((stage.get("edit_status_panel") as Control).get_global_rect()), "EDIT status cards beside Preview inside window")
 		_check(screen.get_global_rect().encloses((stage.get("editor_panel") as Control).get_global_rect()), "EDIT panel and input fit window")
 		var camera: Camera2D = stage.get("camera") as Camera2D
 		var visible_world: Vector2 = view.size / camera.zoom
@@ -31,14 +33,15 @@ func _palette_checks(editing: bool) -> void:
 		var right_world: float = camera.position.x + visible_world.x * 0.5
 		_check(absf(left_world - (820.0 if transport.local_slot() == 1 else 120.0)) < 0.1 and absf(right_world - (1520.0 if transport.local_slot() == 1 else 820.0)) < 0.1, "EDIT shows exactly owned x14..28 / x0..14, no outside grid")
 		_check(visible_world.is_equal_approx(Vector2(700, 500)), "EDIT fills pane with original authored range")
-		_check((stage.get("reference_label") as Label).text.contains("VisualHost") and (stage.get("reference_label") as Label).text.contains("VisualGuest"), "Small status panel shows real names")
+		var status_labels: Dictionary = stage.get("edit_status_labels")
+		_check((status_labels[1] as Label).text.contains("VisualHost") and (status_labels[2] as Label).text.contains("VisualGuest"), "Small status panel shows real names")
 		var preview: GraphPlatform = stage.get("preview")
 		var expected_draft: Color = PALETTE.owner_color(transport.local_slot())
 		expected_draft.a = PALETTE.PREVIEW_ALPHA
 		_check(preview.visible and preview.graph_color == PALETTE.owner_color(transport.local_slot()) and preview.graph_line.default_color == expected_draft and preview.modulate.a == 1.0, "Local Preview same ownership color with explicit 0.5 alpha, no double dimming")
 	else:
 		_check(view.position == Vector2.ZERO and view.size.is_equal_approx(stage.size), "PLAY World fills complete available window, no panel margins")
-		_check(not (stage.get("preview") as GraphPlatform).visible and not (stage.get("reference_label") as Control).visible, "No draft or formula reference in PLAY")
+		_check(not (stage.get("preview") as GraphPlatform).visible and not (stage.get("edit_status_panel") as Control).visible, "No draft or formula reference in PLAY")
 		_check(stage.get("spawn_positions")[1] == Vector2(470, 355) and stage.get("spawn_positions")[2] == Vector2(1170, 355), "Camera resize never changes Spawn")
 		_check(stage.get("camera_target_slot") == transport.local_slot() and (stage.get("camera") as Camera2D).position.distance_to(_body(transport.local_slot()).position) < 8, "Local follow Camera retains World/body transforms")
 		var expected_zoom: float = minf(stage.size.x / 700.0, stage.size.y / 500.0)
