@@ -3,6 +3,29 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-06 — MP9C 공동 R Toggle / Host 공동 EDIT 복귀
+
+**MP9C 구현 및 타깃 localhost 두 peer 검증 완료. 자동 보완 0회, commit/push 없음.** 시작 working tree clean. 사용자 명시 구현 요청으로 수행했으며 CURRENT_PLAN의 Status / Owner / Review와 Co-op UI Batch 상태 값은 변경하지 않았다. MP9C NEXT / Codex / Claude 표시는 요청대로 유지한다.
+
+- 사용자 확정 정책: 탈출한 Player도 R 요청 가능, STAGE CLEAR 이후 R 차단. EDIT 복귀 시 이번 PLAY 시작 수식은 CONFIRMED 유지, 양쪽 READY OFF.
+- 변경: [Transport](scripts/online_transport.gd), [Co-op Stage](scripts/coop_stage.gd), 신규 [MP9C 타깃 검사](tests/online_edit_request_validation.gd) 및 UID. 기존 restart InputMap action 재사용. online_transport_screen/coop_player/실제 Physics·Collision·Prediction/Reconciliation/Interpolation/Scene/Resource/SP/Stage 배치/InputMap 변경 없음.
+- 권한/전환: 각자의 로컬 desired intent/sequence와 Host 확정 edit_requests를 분리한다. reliable control channel0로 요청/전체 확정 상태를 전달하며 peer/slot·PLAY·session/load/transition·sequence 및 snapshot revision을 검증한다. 중복/오래된 요청, Client의 확정 상태 위조, non-Host snapshot을 거부한다. 한쪽 요청은 PLAY/실제 Physics를 유지하며 둘 ON일 때만 Host가 공동 EDIT를 확정한다.
+- 복귀/reset: 기존 _play_graphs 시작 snapshot을 복원하고 Graph revision을 증가시켜 양쪽 시각 cache를 갱신한다. transition 증가로 이전 PLAY input/movement/Respawn/요청을 무효화한다. 기존 _reset_play/_reset_players/present_phase를 재사용해 TEAM COIN·exited·clear·respawn generation·ACK/input/history·body/follow를 정리한다. 양쪽 수식 입력도 복원, 실제 Graph Collision OFF/EDIT 입력 ON. 같은 수식 Confirm은 idempotent이고 READY를 명시적으로 다시 눌러 기존 양쪽 PLAY barrier로 재진입한다.
+- HUD: 기존 Warm UI/이름·상태 행·P1 Cyan/P2 Coral marker/테두리 유지, 각 이름 아래 Host 확정 요청 표시. 이 변경은 Stage 표시와 Transport 상태만 연결하며 Physics는 재설계하지 않는다.
+
+| 실행 명령 (Godot 4.7.2 / 기존 pair runner / UDP7777) | Host / Client |
+| --- | --- |
+| .godot/mp8b2/run_pair.ps1 -Test online_edit_request_validation -Label mp9c-initial -NativePort -Headless | exit0 / exit0, MP9C PASSED |
+| 같은 명령 -Label mp9c-rtt100 -Rtt 100 -Jitter -Reorder | exit0 / exit0, MP9C PASSED |
+| .godot/mp8b2/run_pair.ps1 -Test online_edit_request_validation -Label mp9c-native1280 -NativePort | exit0 / exit0, MP9C PASSED (1280×720 비-headless, 1900 resize 없음) |
+| .godot/mp8b2/run_pair.ps1 -Test online_play_phase_validation -Label mp9c-play-regression -NativePort -Headless | exit0 / exit0, MP8A PASSED |
+
+- 타깃 검증: 양쪽 실제 R ON/OFF·빠른 OFF/ON·한쪽 요청 중 Host/P2 실제 이동 및 Coin 접촉·탈출한 Host 요청·양쪽 요청 두 순서→양쪽 EDIT·시작 수식 복원·Coin visual/Exit/Clear/입력/Player/follow 초기화·재Confirm/READY/PLAY·오래된 transition 실제 ENet 요청·peer/slot/session/load/phase/sequence/확정 snapshot 위조 거부·Clear 후 양쪽 R 차단·session close 요청 초기화 PASS. 시작 수식 복원에는 Host-only formula 상태 변경 fixture를 사용했고, Clear 차단에는 Host contact 확정 fixture를 사용했다. 새 Item/변형 Gameplay를 구현한 것이 아니다.
+- trace 근거: ignored .godot/mp8b2/mp9c-{initial,rtt100,native1280,play-regression}-{host,client}.{out,err,engine.log}. initial Host 요청 sequence P1 1/2/3, P2 1~5; 둘 ON 후 transition3→4 joint_edit_commit, 재PLAY5→EDIT6, 재PLAY7 및 Clear 차단까지 PASS. 프로세스별 ms는 서로 같은 clock으로 비교하지 않는다.
+- import: Godot --headless --path . --editor --import --quit --log-file .godot/mp9c-import.log exit0/새 parse·script 오류 없음. root certificate store 및 editor_settings 저장 권한 오류는 기존 환경 제한으로 남는다. pair에서도 인증서 경고가 있으며 이를 해결했다고 기록하지 않는다. git diff/새 검사·UID/문서 링크 검토 및 git diff --check PASS.
+- 한계/직접 확인: 실제 두 PC LAN/인터넷·OS R 키/반복 입력·Warm HUD 요청 행 가독성·EDIT 복귀 조작감은 미확인. RTT fixture는 이동/input snapshot만 지연시키며 R control packet의 인터넷 지연 검증은 아니다. 기존 MP9B headless fresh-session 실패·1900×960 비-headless 창 정지·IME·환경 경고는 별도 미해결 이력이다.
+- 문서 불일치: 요청대로 CURRENT 파일은 수정하지 않았다. CURRENT_GOAL의 R 미구현/실행 대기 문구 및 CURRENT_PLAN의 NEXT(미착수) 표시는 이번 구현 사실과 불일치하며, 최신 구현·검증 사실은 이 절을 따른다. 다음 Batch를 시작하거나 상태 값을 임의 변경하지 않았다.
+
 ## 2026-10-06 — MP8A headless 검사 동기화 보완 (검사 파일만, 상태 값 변경 없음)
 
 **아래 Co-op UI 시안 반영 절의 MP8A headless FAIL 2건에 대한 검사 동기화만 수정했다.** Co-op UI 시안 반영은 IMPLEMENTED / 검증 잔여, Owner Claude, Review 미정 그대로이고, MP9C는 NEXT / Owner Codex / Review Claude 그대로다. 이번 headless 검사 수정은 UI 직접 확인 잔여를 대체하지 않는다. Gameplay/Transport/Stage/SP 코드와 다른 검사는 변경하지 않았다.

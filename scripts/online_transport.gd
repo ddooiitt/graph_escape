@@ -8,6 +8,12 @@ signal graphs_changed
 signal players_changed
 signal objectives_changed
 signal respawns_changed
+signal edit_requests_changed
+var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
+var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
+var _edit_sequence: int = 0
+var _edit_desired: bool = false
+var _edit_revision: int = 0
 var respawn_generations: Dictionary[int, int] = {1: 0, 2: 0}
 var respawn_states: Dictionary[int, Dictionary] = {}
 const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"]
@@ -541,6 +547,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not parsed is Dictionary:
 		return
 	var data: Dictionary = parsed
+	if data.get("kind") in ["edit_request", "edit_requests"]:
+		if bytes.size() <= 1024:
+			_receive_edit_request(id, data)
+		return
 	if data.get("kind") == "respawn":
 		_receive_respawn(id, data)
 		return
@@ -770,6 +780,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_play() -> void:
+	_reset_edit_requests()
 	_reset_players()
 	play_snapshot = 0
 	play_revisions.clear()
@@ -777,6 +788,72 @@ func _reset_play() -> void:
 	_play_session = ""
 	_play_load = 0
 	_play_local_ready = false
+
+
+func _reset_edit_requests() -> void:
+	edit_requests = {1: false, 2: false}
+	_edit_sequences = {1: 0, 2: 0}
+	_edit_sequence = 0
+	_edit_desired = false
+	_edit_revision = 0
+	edit_requests_changed.emit()
+
+
+func toggle_edit_request() -> Error:
+	if phase != "play" or role not in ["host", "client"] or _closing or remote_id == 0 or coop_clear:
+		return ERR_UNAUTHORIZED
+	# Desired local intent is distinct from the Host-confirmed HUD state. Multiple
+	# quick R presses remain ON/OFF even before the previous confirmation arrives.
+	_edit_desired = not _edit_desired
+	_edit_sequence += 1
+	var data: Dictionary = {"kind": "edit_request", "session": session_id, "load": load_id, "transition": transition_id, "phase": "play", "slot": local_slot(), "sequence": _edit_sequence, "requested": _edit_desired}
+	if role == "host":
+		_accept_edit_request(1, data)
+	else:
+		_send_mp(data)
+	return OK
+
+
+func _receive_edit_request(id: int, data: Dictionary) -> void:
+	if phase != "play" or _closing or remote_id == 0 or coop_clear or data.get("phase") != "play" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if role == "host" and id == remote_id and data.get("kind") == "edit_request" and data.get("slot") == 2:
+		_accept_edit_request(2, data)
+	elif role == "client" and id == 1 and data.get("kind") == "edit_requests":
+		if not _whole_number(data.get("revision")) or data["revision"] <= _edit_revision or not data.get("p1") is bool or not data.get("p2") is bool:
+			return
+		_edit_revision = int(data["revision"])
+		edit_requests = {1: data["p1"], 2: data["p2"]}
+		edit_requests_changed.emit()
+
+
+func _accept_edit_request(slot: int, data: Dictionary) -> void:
+	if role != "host" or phase != "play" or coop_clear or _closing or remote_id == 0 or data.get("slot") != slot or not _whole_number(data.get("sequence")) or data["sequence"] <= _edit_sequences[slot] or not data.get("requested") is bool:
+		return
+	_edit_sequences[slot] = int(data["sequence"])
+	edit_requests[slot] = data["requested"]
+	_edit_revision += 1
+	_send_mp({"kind": "edit_requests", "load": load_id, "transition": transition_id, "phase": "play", "revision": _edit_revision, "p1": edit_requests[1], "p2": edit_requests[2]})
+	edit_requests_changed.emit()
+	play_trace("edit_request_confirmed", {"slot": slot, "sequence": _edit_sequences[slot], "requests": edit_requests.duplicate()})
+	if edit_requests[1] and edit_requests[2]:
+		_return_to_edit()
+
+
+func _return_to_edit() -> void:
+	if role != "host" or phase != "play" or coop_clear or not edit_requests[1] or not edit_requests[2] or _play_graphs.size() != 2:
+		return
+	var restored: Dictionary[int, Dictionary] = {}
+	for slot: int in [1, 2]:
+		var state: Dictionary = _play_graphs[slot].duplicate(true)
+		state["revision"] = maxi(int(state["revision"]), int(graph_states[slot]["revision"])) + 1
+		state["ready"] = false
+		restored[slot] = state
+	graph_states = restored
+	transition_id += 1 # Invalidates previous PLAY requests/input/snapshots/Respawn.
+	_reset_play() # Existing Coin/Exit/Clear/physics/ACK/history reset lifecycle.
+	play_trace("joint_edit_commit")
+	_set_phase("edit") # Existing presentation disables terrain and removes bodies.
 
 
 func _play_revisions_match(value: Variant) -> bool:

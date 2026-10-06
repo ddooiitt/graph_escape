@@ -514,3 +514,14 @@
 - Validation: MP8A headless pair 5회 반복, 모두 양쪽 PASS. 보완 0회. 간헐 경쟁이므로 “관측 범위에서 재현되지 않음”으로 기록.
 - Human Verification: 없음. UI 직접 확인 잔여는 그대로.
 - Notes: 근거와 실패 이력은 STATUS 2026-10-06 MP8A headless 검사 동기화 보완 절. commit/push 없음.
+
+## 2026-10-06 — MP9C 공동 R 요청 / 공동 EDIT 복귀
+
+- Tool: Codex desktop / PowerShell / Godot 4.7.2 CLI
+- Model: Unknown (사용자 지정 GPT-6.1 Sol / Medium; 정확한 런타임 Model ID 별도 확인 불가)
+- Role: 사용자 지정 Implementation Owner Codex. Review Claude; CURRENT_PLAN의 지정 값 유지.
+- Scope: online_transport.gd / coop_stage.gd, 신규 online_edit_request_validation.gd·UID, STATUS 결과 기록 및 이 항목 append. 기존 Scene/Resource/Test·SP/Player Physics/Prediction/Respawn 구현 파일 변경 없음.
+- Main Changes: restart R의 로컬 desired/sequence와 Host 확정 요청 상태 분리, peer/slot/phase/session/load/transition·중복/stale 검증, 양쪽 ON일 때만 Host 공동 EDIT 확정. 이름 아래 owner 색 요청 행, PLAY 시작 수식 CONFIRMED 복원/READY OFF 및 기존 attempt reset 재사용. 사용자 결정대로 탈출 후 요청 허용·Clear 후 차단.
+- Validation: 기존 UDP7777 pair runner의 MP9C 기본 headless / 이동 RTT100+jitter/reorder / 1280 native 모두 Host/Client exit0/PASSED, MP8A headless 회귀 양쪽 exit0/PASSED. 실제 R·한쪽 요청 중 이동/Coin·실제 개별 Exit·두 요청 순서/reset·stale/forged/중복·재PLAY·Clear 정책 검사. 수식 변형 및 Clear 차단은 타깃 Host fixture와 구분. import exit0/새 parse 오류 없음, git diff/diff-check/신규 파일·링크 확인 PASS. 상세 명령·trace는 STATUS 최신 MP9C 절.
+- Human Verification: 없음. LAN/인터넷·OS R 입력·요청 HUD/복귀 조작감 직접 확인 잔여. 시뮬레이션은 이동 패킷 지연이며 R control의 실제 인터넷 지연 PASS로 확대하지 않음.
+- Notes: 자동 보완 0회(최대2). root certificate/editor_settings 오류·기존 MP9B headless/1900 resize/IME 이력 유지. CURRENT 값 및 파일 보존으로 생긴 MP9C 미구현 문구 불일치는 STATUS에 보고. Item/Gravity/Hazard/Stage2·다음 Batch·commit/push 없음.

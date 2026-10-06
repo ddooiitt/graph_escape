@@ -47,6 +47,9 @@ var exits: Array[Area2D] = []
 var status_hud: VBoxContainer
 var status_rows: Dictionary[int, PanelContainer] = {}
 var status_labels: Dictionary[int, Label] = {}
+var edit_request_labels: Dictionary[int, Label] = {}
+var _presented_phase: String = ""
+var _restore_draft_pending: bool = false
 var coin_label: Label
 var clear_label: Label
 var display_names: Dictionary[int, String] = {}
@@ -258,6 +261,7 @@ func bind_transport(value: Node) -> void:
 	transport.players_changed.connect(_apply_players)
 	transport.objectives_changed.connect(_apply_objectives)
 	transport.respawns_changed.connect(_queue_respawns)
+	transport.edit_requests_changed.connect(_apply_edit_requests)
 	var data: StageData = (world.get_node("CoordinateGrid") as Node2D).get("data") as StageData
 	camera_bounds = data.get_grid_bounds()
 	for child: Node in world.get_children():
@@ -276,6 +280,11 @@ func bind_transport(value: Node) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if transport != null and transport.phase == "play" and event.is_action("restart"):
+		get_viewport().set_input_as_handled()
+		if event.is_action_pressed("restart") and not event.is_echo():
+			transport.toggle_edit_request()
+		return
 	if transport != null and transport.phase == "play" and event is InputEventKey and (event.is_action("move_left") or event.is_action("move_right") or event.is_action("jump") or event.is_action("ui_up")):
 		get_viewport().set_input_as_handled() # Gameplay Space cannot activate a focused network button.
 		return
@@ -434,12 +443,18 @@ func _refresh_graphs() -> void:
 		graph.deactivate_collision()
 		graph.show()
 	# Cross ownership: the local Graph is the partner's PLAY path.
+	if _restore_draft_pending and not transport.graph_states[1]["ready"] and not transport.graph_states[2]["ready"]:
+		formula_input.text = transport.graph_states[owner_slot]["formula"]
+		_restore_draft_pending = false
 	ready_label.text = "P%d 담당 Graph · x = %s ~ %s  ·  이 Graph 위를 P%d %s 플레이어가 달립니다" % [owner_slot, RULES.minimum(owner_slot), RULES.maximum(owner_slot), 3 - owner_slot, display_names.get(3 - owner_slot, "")]
 	_update_preview()
 
 
 func present_phase(value: String) -> void:
 	var editing: bool = value == "edit"
+	if editing and _presented_phase == "play":
+		_restore_draft_pending = true
+	_presented_phase = value
 	title.text = "STAGE 1 / %s" % ["PLAY 준비" if value == "play_preparing" else value.to_upper()]
 	set_edit_enabled(editing)
 	editor_panel.visible = editing
@@ -764,17 +779,24 @@ func _build_status_hud() -> void:
 		status_hud.add_child(panel)
 		status_rows[slot] = panel
 		var row: HBoxContainer = HBoxContainer.new()
+		var slot_box: VBoxContainer = VBoxContainer.new()
 		panel.add_child(row)
 		var marker: Label = Label.new()
 		marker.text = "●"
 		marker.add_theme_color_override("font_color", PALETTE.owner_color(slot))
 		marker.add_theme_font_size_override("font_size", 16)
 		row.add_child(marker)
+		row.add_child(slot_box)
 		var label: Label = Label.new()
 		label.add_theme_font_size_override("font_size", 17)
 		label.add_theme_color_override("font_color", Color("21384f"))
-		row.add_child(label)
+		slot_box.add_child(label)
 		status_labels[slot] = label
+		var request_label: Label = Label.new()
+		request_label.add_theme_font_size_override("font_size", 14)
+		request_label.add_theme_color_override("font_color", PALETTE.owner_color(slot))
+		slot_box.add_child(request_label)
+		edit_request_labels[slot] = request_label
 	# Team Coin gets its own compact row with the Coin color as its marker.
 	var coin_row: PanelContainer = PanelContainer.new()
 	coin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -836,7 +858,7 @@ func _apply_objectives() -> void:
 		style.content_margin_left = 10
 		style.content_margin_right = 10
 		style.content_margin_top = 4
-		style.content_margin_bottom = 7 # Space for future MP9C request status, no inactive action shown.
+		style.content_margin_bottom = 7
 		status_rows[slot].add_theme_stylebox_override("panel", style)
 		if completed and players.has(slot):
 			players[slot].call("finish_exit")
@@ -846,6 +868,15 @@ func _apply_objectives() -> void:
 		_freeze_camera()
 		for graph: GraphPlatform in confirmed_graphs.values():
 			graph.deactivate_collision()
+	_apply_edit_requests()
+
+
+func _apply_edit_requests() -> void:
+	if transport == null:
+		return
+	for slot: int in edit_request_labels:
+		edit_request_labels[slot].text = "↻ EDIT 요청 · R 취소" if transport.edit_requests[slot] else ""
+		edit_request_labels[slot].visible = transport.phase == "play" and transport.edit_requests[slot] and not transport.coop_clear
 
 
 func _freeze_camera() -> void:

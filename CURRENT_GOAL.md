@@ -1,4 +1,4 @@
-# Current Goal — Multiplayer Cycle / MP9B 완료·직접 확인 잔여
+# Current Goal — Multiplayer Cycle / MP9C 완료·직접 확인 잔여
 
 기준: **2026-10-06**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 다음 남은 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 구현·실행 근거는 [STATUS.md](STATUS.md)를 따른다.
 
@@ -6,18 +6,18 @@
 
 Codex/Claude가 공유하는 **Multiplayer Cycle** 목표다. 기존 Single Player를 보존하면서 별도 Online Co-op을 사용자 지정 Batch 단위로 확장한다. Batch별 실행·Owner·Review·세부 확인 목록은 CURRENT_PLAN에서 관리한다.
 
-MP9B 공통 Exit 1개 / 개인 낙사·Spawn Respawn / Local Player Follow Camera는 구현과 localhost 두 프로세스 검증을 완료했다. 사용자 보고의 **MP8B2 실제 두 PC LAN Gameplay 정상**은 반영하며, MP9A/MP9B의 LAN/인터넷 검증 결과로 확대하지 않는다.
+MP9B 공통 Exit 1개 / 개인 낙사·Spawn Respawn / Local Player Follow Camera와 MP9C 공동 R Toggle / Host 공동 EDIT 복귀는 구현 및 localhost 두 peer 검증을 완료했다. MP9C 구현 Owner는 Codex, Claude Review는 완료했다. 사용자 보고의 **MP8B2 실제 두 PC LAN Gameplay 정상**은 반영하며, MP9A/MP9B/MP9C의 LAN/인터넷 검증 결과로 확대하지 않는다.
 
-- MP9B의 공유 Exit·개인 Respawn·로컬 Camera와 Warm UI/이름 입력을 실제 두 PC 및 사용자 입력 환경에서 직접 확인한다. 세부 확인 목록은 CURRENT_PLAN을 따른다.
+- MP9B의 공유 Exit·개인 Respawn·로컬 Camera, MP9C R Toggle·공동 EDIT 복귀와 Warm UI·이름 표시 가독성을 실제 두 PC 및 사용자 입력 환경에서 직접 확인한다. 세부 확인 목록은 CURRENT_PLAN을 따른다.
 - 인터넷 Gameplay·장시간 손실/backlog·예측 보정/보간 체감 검증은 남는다. SIMULATED RTT100ms 자동 PASS는 실제 인터넷 Gameplay PASS가 아니다.
-- 후속 지정 방향은 **MP9C 공동 R Toggle/양쪽 요청 시 EDIT**다. 구현은 별도 실행 요청을 기다린다. Warm UI 시각 Batch는 완료했고, 활성 Formula Composer/EDIT 입력 UX는 후속 범위다.
+- Co-op 직접 확인 잔여는 CURRENT_PLAN에 이어서 관리한다. 다음 Gameplay Batch는 지정되지 않았다. Warm UI 시각 Batch는 구현되었고 검증 잔여가 있으며, 활성 Formula Composer/EDIT 입력 UX는 후속 후보로 둔다.
 - 이전 SP 전체 Regression/Stage 1~16 직접 플레이·Audio 청취·Polish/Build 잔여는 유지한다.
 
 ## 보존할 기반
 
 Host=P1은 두 실제 CharacterBody2D와 Coin/공유 Exit/Clear/개인 Death·Respawn의 최종 authority다. Client P2는 기존 공통 Physics 예측/ACK replay, P1은 시각 보간을 사용하며 slot generation으로 이전 생명 입력/상태를 거부한다. Graph는 실제 StaticBody2D/SegmentShape2D이며 SP Stage 1~16·Save·45도/급경사·Parser/Editor를 보존한다. PLAY는 Ivory/자기 Player Follow Camera/전체 창, 최소 상태 HUD만 표시한다.
 
-**MP9C 자동 진행 및 commit/push 없음.** Hazard Death/R/Pause/Score/Item/Stage 2/활성 Composer 입력 UX는 미구현이다.
+**다음 Gameplay Batch 자동 진행 및 commit/push 없음.** Hazard Death/Pause/Score/Item/Stage 2/활성 Composer 입력 UX는 미구현이다.
 
 ## Cycle 완료 기준
 
