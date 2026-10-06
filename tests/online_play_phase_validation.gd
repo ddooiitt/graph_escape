@@ -1,5 +1,8 @@
 extends "res://tests/online_graph_edit_validation.gd"
 
+# "<session>/<load>" of the latest Stage Select seen via transport.changed.
+var _select_seen: String = ""
+
 func _run() -> void:
 	screen = load("res://scenes/online_transport.tscn").instantiate() as Control
 	screen.set_script(load("res://tests/online_play_phase_fixture.gd"))
@@ -7,6 +10,7 @@ func _run() -> void:
 	current_scene = screen
 	transport = screen.get_node("Transport")
 	transport.message.connect(func(text: String) -> void: print(text))
+	transport.changed.connect(_latch_stage_select)
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
 		await _host()
@@ -72,6 +76,18 @@ func _presentation(play: bool) -> void:
 	_check((screen.get("fade") as ColorRect).color.a == 0.0, "No EDIT/PLAY Fade added")
 	_locked()
 
+func _latch_stage_select() -> void:
+	if transport.phase == "stage_select":
+		_select_seen = "%s/%d" % [transport.session_id, transport.load_id]
+
+func _ready_pair() -> void:
+	# The Client may hold Stage Select for ~1ms before the Host's Enter moves on,
+	# so latch it from the phase signal instead of polling the current phase.
+	_select_seen = ""
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Two names")
+	transport.set_ready(true)
+	await _wait(func() -> bool: return _select_seen.begins_with(transport.session_id + "/"), "Ready/Fade Stage Select")
+
 func _enter_clean() -> void:
 	await _ready_pair()
 	if transport.role == "host":
@@ -79,6 +95,11 @@ func _enter_clean() -> void:
 	await _edit_ready()
 	_check(transport.play_snapshot == 0 and transport.play_revisions.is_empty(), "New EDIT has no stale PLAY context")
 	_check(_state(1)["revision"] == 0 and _state(2)["revision"] == 0 and not _state(1)["ready"] and not _state(2)["ready"], "New EDIT Graph/READY clean")
+	# Neither peer may Confirm until both verified this session/load's clean EDIT.
+	var key: String = "%s-%d" % [transport.session_id, transport.load_id]
+	var other: String = "client" if transport.role == "host" else "host"
+	_mark("clean-edit-%s-%s" % [transport.role, key])
+	await _wait(func() -> bool: return _marked("clean-edit-%s-%s" % [other, key]), "Both peers verified clean EDIT for this load")
 
 func _confirm_and_ready() -> void:
 	_type_formula("0.1x" if transport.role == "host" else "sin(x)+1")
