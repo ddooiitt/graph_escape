@@ -591,3 +591,25 @@
 - Validation: 문서만 변경. 상대 링크·파일 경로·git diff --check 결과는 아래 Notes와 완료 보고에 기록. Godot 실행·테스트 없음.
 - Human Verification: 사용자가 통합 문서와 실행 프롬프트를 검토·승인했다. 재미·난이도·키 조작감은 플레이테스트 전 미검증.
 - Notes: 같은 날 사용자 지침(멀티플레이 localhost 기본 검증과 두 PC 검증 요청 조건, 서브에이전트 위임, 리뷰·commit은 사용자·Codex와 진행)을 AGENTS·CLAUDE·CURRENT_PLAN에 등록했다. Steam 리뷰 표본은 WebFetch 요약 모델을 거쳤고 웹 근거는 G가 더 강하다. 보스 세부는 Stage 2 완료 후 구상. commit/push 없음.
+
+## 2026-10-07 — 멀티 모험 B0 부활 직후 Exit 재접촉 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준은 앱에서 확인되지 않음(Unknown).
+- Role: 사용자 지정 Implementation Owner(B0). Review Codex(필수). 서브에이전트 미사용(조사 범위가 파일 5개로 작아 직접 읽음).
+- Scope: [coop_player.gd](scripts/coop_player.gd) 부활·리셋 Collision 활성화 시점. 문서는 CURRENT_PLAN(B0 상태·남은 실패 문구)·STATUS·AI_WORKLOG.
+- Main Changes: 진단 출력으로 리셋 프레임의 물리 서버 transform이 이전 위치(Exit)에 남아 있고 그 프레임에 shape가 다시 켜져 거짓 Area 겹침이 생기는 것을 확인했다. 리셋 body의 layer/mask/shape를 즉시 끄고 다음 physics frame 첫 simulate에서 켠다. 네트워크 코드·Coin·SP 변경 없음.
+- Validation: 수정 전 재현 FAILED → 수정 후 Co-op 규칙 pair headless·비-headless 1280×720 PASS, MP1/5/6/7/8A/8B1/8B2/9A/9B/9C·replay·name_input PASS, SP 8종 PASS, `git diff --check` PASS. 자동 보완 0회. 진행 중 MP9B에 Coin 재획득 검사를 잠시 추가해 수정 전 FAIL·수정 후 PASS를 확인했으나, 사용자 정정(Coin 범위 밖)에 따라 검사 파일은 원래대로 되돌렸다.
+- Human Verification: 사용자 보고 — 두 PC LAN에서 검증을 마쳤고 모두 정상 동작(항목별 세부 미기재). 인터넷 환경은 미검증.
+- Notes: 세부 사항은 STATUS 2026-10-07 B0 절. 작업 중 다른 쪽에서 바뀐 CLAUDE_RESEARCH_SYNTHESIS·UI_GUIDE·CURRENT_PLAN(B0·B4 범위 문구) 변경은 보존했다. 다음 Batch 자동 진행·commit/push 없음.
+
+## 2026-10-07 — 멀티 모험 B0 Codex 읽기 전용 리뷰
+
+- Tool: Codex (desktop) / PowerShell·Git / Godot 엔진 소스 조회
+- Model: Unknown (앱에서 실제 선택된 모델명 확인 불가).
+- Role: B0 필수 Review(Codex). Implementation Owner Claude.
+- Scope: coop_player.gd B0 diff, Stage 리셋·simulate·Exit 호출 경로, Transport 경계, STATUS·CURRENT_PLAN·AI_WORKLOG 대조.
+- Main Changes: 읽기 전용 코드 리뷰 판정 PASS. 차단할 코드 결함 없음. 이번 기록 항목 1건만 추가하며 기존 AI 기록은 보존한다.
+- Validation: Godot 검사 재실행 없음. 기존 로그·Godot 엔진 소스와 호출 경로를 대조했다. 기존 자동 PASS는 이번 리뷰의 실행 결과가 아니다. commit 준비 시 git diff --check PASS.
+- Human Verification: STATUS에 기록된 Claude 세션의 사용자 두 PC LAN 정상 보고를 대조했다. Codex가 LAN·인터넷 검증을 새로 수행하지 않았다.
+- Notes: 바닥 Spawn의 Collision recovery·replay는 B4에서 확인 필요. 사용자 명시 지시에 따라 B0와 방향 정정 문서를 두 commit으로 분리하며 push한다.

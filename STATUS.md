@@ -3,6 +3,30 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-07 — 멀티 모험 B0 부활 직후 Exit 재접촉 수정 (Claude 구현)
+
+**2026-10-06 절의 남은 실패(한 Player 탈출 후 상대 Death → 공동 리셋 직후 부활한 Player가 Spawn에서 Exit 재판정)를 진단으로 원인 확인 후 수정했다. 재현 검사 headless·비-headless 1280×720 PASS, 기존 MP/SP 회귀 PASS(localhost). 사용자가 두 PC LAN에서 검증해 정상 동작을 보고했다. Codex Review(읽기 전용) PASS. 완료 판정은 사용자 결정이다.** 사용자 지정 Batch B0, Implementation Owner Claude, Review Codex(필수). Coin은 사용자 결정으로 이번 Batch 범위 밖이다.
+
+- 확인한 원인(임시 진단 출력, 확인 후 제거): 리셋 프레임에 Spawn으로 옮긴 직후 `PhysicsServer2D.body_get_state(TRANSFORM)`가 slot 1은 Exit 위치 `(820,351.57)`, slot 2는 가시 위치 그대로였다. kinematic(CharacterBody2D) body의 순간이동은 다음 physics step 안에서야 물리 서버의 확정 transform에 반영된다. 기존 `_revive()`가 같은 프레임에 collision layer와 shape(deferred)를 다시 켜면 shape가 아직 확정되지 않은 이전 위치(Exit)에 들어가 그 step에 Area 겹침이 생기고, 다음 프레임 `body_entered`/`overlaps_body`가 참이 된다(body와 서버 위치는 이미 Spawn). 이전 보완 1·2(즉시 활성화, `force_update_transform`)는 확정 transform을 바꾸지 못해 효과가 없었다.
+- 변경: [coop_player.gd](scripts/coop_player.gd)만. `reset_for_respawn`이 그 body의 layer/mask/shape를 즉시 끄고 다음 physics frame의 첫 `simulate()`에서 다시 켠다(`_collision_resume_frame`, `_set_collision_enabled`). `_revive()`는 Collision을 직접 켜지 않는다. Host·Client 모두 같은 함수를 쓰므로 양쪽에서 같은 1 step 동안 Collision 없이 이동한다(Spawn은 Graph 105px 위 공중이라 지형 접촉 없음). Transport 패킷·phase·Host authority·예측/보정/보간·generation 검사, Coin·Exit·Stage Script, SP Player는 변경하지 않았다.
+- 수정 후 같은 진단: 리셋 프레임 950에 두 body가 `shape_disabled=true layer=0`, 다음 접촉은 frame 994(실제 Coin 위치)·1091(실제 Exit 위치)로 이동 후에만 발생했다.
+- Coin(기록만, 범위 밖·검사 추가 없음): 수정 전 MP9B 로그(`.godot/mp9b/rules5-host.out`)에서 리셋 직후 center Coin 위에 있던 P2가 그 Coin을 다시 얻었다. 수정 후 MP9B 실행에서는 리셋 프레임에 P2 서버 위치가 center Coin `(820,445)`였지만 attempt 1에 Coin 획득 이벤트가 없었다. 같은 원인으로 함께 해소된 것으로 관찰됐다.
+
+| 검증 (Godot 4.7.2, localhost) | 결과 |
+| --- | --- |
+| `coop_player.gd` `--check-only` | exit 0 |
+| 수정 전 `tests/run_online_coop_rules.ps1 -Headless`(진단 포함) | 재현: Revived P1 Exit 재판정 등 FAILED |
+| 수정 후 같은 검사 headless / 비-headless 1280×720 | 양쪽 `COOP RULES VALIDATION PASSED`, exit 0/0 (비-headless 첫 실행은 사용자 중단으로 결과 줄 없이 끊겨 재실행) |
+| `.godot/mp8b2/run_pair.ps1 -NativePort -Headless`: MP1 transport, MP6 stage_load, MP5 carousel·coop_entry, MP7 graph_edit, MP8A play_phase, MP8B1 player_physics·presentation, MP8B2 prediction·replay, MP9C edit_request, name_input | 양쪽 PASS |
+| `tests/run_online_objectives.ps1 -Headless`(MP9A) / `tests/run_online_respawn_camera.ps1 -Headless`(MP9B) | 양쪽 PASS. runner의 ExitCode 표시는 비어 있어(PowerShell 5.1 handle 미캐시, 기존 runner 한계) VALIDATION 줄로 판정 |
+| SP `ui`·`fix`·`current_fix --phase=6`·`home`·`esc_navigation`·`world_visual`·`stage_minor_layout`·`warm_ui` | PASS (종료 시 기존 resource 경고만) |
+| `git diff --check` | PASS |
+
+- 남은 위험: 부활 직후 1 physics step(약 16ms)은 지형 Collision도 꺼진다. 현재 Spawn은 공중이라 영향이 없다. B4 이후 체크포인트 Spawn을 바닥에 붙여 두면 그 step에 미세한 침투가 생길 수 있고, 다음 step `move_and_slide`가 되밀어 낼 것으로 예상하지만 검증하지 않았다. Client reconcile의 zero-motion query(`_restore_physics`)가 Collision 재활성화 전에 실행될 수 있으므로, 바닥 Spawn의 recovery/replay 안전성도 B4 검증 대상이다(Codex Review 지적). 1900×960 비-headless와 기존 Client 창 정지 문제는 이번에도 진단하지 않았다.
+- 사용자 보고(2026-10-07, B0 구현 Claude 세션 대화에서 사용자가 직접 “두 PC LAN으로 검증 끝났다”고 보고): 두 PC LAN에서 검증을 마쳤고 모두 정상 동작했다. 확인 대상은 Claude가 요청한 항목(한 명 탈출 → 상대 Death → 부활한 Player의 Exit 재판정 없음, 재탈출·Clear, 부활 직후 착지·이동·점프·Client 예측 보정 체감)이다. 항목별 세부 결과는 받지 않았다. 사용자 확인 결과이며 인터넷 환경 검증은 아니다.
+- Codex Review(2026-10-07, 읽기 전용, 사용자가 전달한 보고): PASS. 차단할 코드 결함 없음. 원인 설명이 타당하다(엔진 `ed1daf0bf` 소스에서 kinematic transform이 integration에서 반영됨을 확인). 코드 diff는 `coop_player.gd` 하나이며 Transport·패킷·phase·authority·generation·respawn 형식·SP·Coin 변경이 없고 `B0DIAG` 잔여도 없다. 검사는 재실행하지 않았고 기존 로그를 확인했다. 선택 모델은 Unknown.
+- 근거: ignored `.godot/coop-rules/{b0diag,b0fix1,b0final-headless,b0final-native1280r}-{host,client}.out`, `.godot/mp9b/{b0fix1,b0final2}-*.out`, `.godot/mp9a/b0final-*`, `.godot/mp8b2/b0-*`.
+
 ## 2026-10-07 — 방향 합의 문서 정리 (문서만, 구현 변경 없음)
 
 **코드·Scene·Resource·테스트를 변경하지 않았고 Godot 검증을 실행하지 않았다. 아래 절들의 구현 사실과 알려진 실패는 그대로 유효하며 새 기능이 구현되었다는 기록이 아니다.** 사용자가 승인한 멀티 모험 모드·퍼즐 모드 방향은 [GOAL.md](GOAL.md), [PLAN.md](PLAN.md), [CURRENT_PLAN.md](CURRENT_PLAN.md)의 계획이며 근거는 [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md)다. 다음 서술은 이력으로 보존하고 현재 사실은 코드로 확인한다.

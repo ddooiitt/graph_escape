@@ -4,17 +4,17 @@
 
 ## 현재 Cycle
 
-공용 **Multiplayer Cycle**. Cycle 목표는 CURRENT_GOAL, 구현·검증 이력은 STATUS/AI_WORKLOG를 따른다. 사용자 지정 Gameplay Batch “Co-op 규칙 확장 및 Stage 2 기능 테스트”는 구현했으며 알려진 실패 1건과 직접 확인이 남는다(아래 절). 다음 Gameplay Batch는 지정되지 않았다. 남은 Co-op 직접 확인은 아래 목록에서 이어간다. Batch / Owner / Status는 Agent가 임의로 바꾸지 않고 사용자의 최신 명시 결정을 따른다.
+공용 **Multiplayer Cycle**. Cycle 목표는 CURRENT_GOAL, 구현·검증 이력은 STATUS/AI_WORKLOG를 따른다. 사용자 지정 Gameplay Batch “Co-op 규칙 확장 및 Stage 2 기능 테스트”는 구현했으며, 그 알려진 실패 1건(부활 직후 Exit 재판정)은 멀티 모험 B0에서 수정했다. 이 Batch의 직접 확인은 남는다(아래 절). 다음 Gameplay Batch는 지정되지 않았다. 남은 Co-op 직접 확인은 아래 목록에서 이어간다. Batch / Owner / Status는 Agent가 임의로 바꾸지 않고 사용자의 최신 명시 결정을 따른다.
 
 한글 IME/한글 이름 입력 실패는 사용자 결정으로 당분간 보류하여 현행 우선순위와 직접 확인 목록에서 제외한다. 미해결 이력은 STATUS/AI_WORKLOG에 보존하며 해결·PASS로 취급하지 않는다. 한국어 UI 문구·Unicode 이름 허용 규칙·이름 표시 가독성 확인은 유지한다.
 
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
-근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **모두 CANDIDATE이며 Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이며 나머지(B1~B10)는 CANDIDATE다. Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
 
 | Batch | 목표 | 범위 요약 | 제외 | 완료 기준 요약 |
 | --- | --- | --- | --- | --- |
-| B0 | 부활 직후 Exit/Coin 재접촉 수정 | 리셋·부활 body의 Collision을 한 physics step 뒤 활성화(가설). 사용자 승인 필요 | 새 규칙 | 재현 검사 + MP 회귀 PASS |
+| B0 | 부활 직후 Exit 재접촉 수정 | **IMPLEMENTED(2026-10-07).** 원인을 진단으로 확인했다(순간이동한 kinematic body의 물리 서버 transform은 다음 step에서 확정되는데, 같은 프레임에 Collision을 다시 켜 이전 위치 Exit와 겹침). 리셋·부활 body의 Collision을 다음 physics frame 첫 simulate에서 켠다. **Coin은 모험 모드에서 제외되어 범위 밖**(같은 수정으로 재획득이 사라진 것은 STATUS에 기록만). 바닥에 붙인 Spawn의 recovery/replay는 B4 검증 대상 | 새 규칙, Coin 관련 작업 | 재현 검사 + MP 회귀 PASS(달성) |
 | B1 | 모험 월드 모델·Home 구조 | 월드/스테이지/체크포인트 데이터, Home 3버튼, 싱글(퍼즐만)·멀티(모험만) 모드 창, 호스트만 선택, Host 해금 저장(모험 전용 키) | 기존 맵 삭제, 콘텐츠 | 호스팅→모드→스테이지 선택→입장 |
 | B2 | 편집점·편집창(1-x형) | 연필 지점·E 진입·“편집 사용 중”, 편집자 정지, 양쪽 전체 맵 줌아웃/복귀, 입력+버튼 편집창, `\` 확정, 취소는 초안만 폐기, 실제 Collision, 재수정 | 대포·화살 | 두 인스턴스 확정·취소·재수정 |
 | B3 | 플레이어 충돌·입력 변경 | 올라서기·비밀림·비실림, 방향키 전용 이동, ASDF 인벤토리 4칸, 재시작 제거(새 모드 한정, 별도 action), 반투명 키 안내 틀 | SP 키 변경 | 충돌·입력·예측 회귀 |
@@ -42,10 +42,10 @@
 
 ## Gameplay Batch — Co-op 규칙 확장 및 Stage 2 기능 테스트
 
-- Status: **IMPLEMENTED / 알려진 실패 1건·직접 확인 잔여** — 구현·검증 사실은 STATUS 2026-10-06 같은 이름의 절. 완료 판정은 사용자 결정.
+- Status: **IMPLEMENTED / 직접 확인 잔여** (알려진 실패 1건은 멀티 모험 B0에서 수정) — 구현·검증 사실은 STATUS 2026-10-06 같은 이름의 절, B0 수정은 STATUS 2026-10-07 B0 절. 완료 판정은 사용자 결정.
 - Implementation Owner: **Claude**
 - Review: 미정
-- 남은 실패: 한 Player 탈출 후 다른 Player Death → 공동 리셋 직후 부활한 Player가 Spawn에서 Exit에 다시 접촉한 것으로 확정된다(같은 원인으로 리셋 직전 위치의 Coin 재획득 관찰). 자동 보완 2/2 소진, 다음 후보(부활·리셋 body의 Collision을 한 physics step 뒤 활성화)는 사용자 승인 후 진행.
+- 남은 실패: 탈출 후 상대 Death 시 부활 Player의 Exit 재판정은 멀티 모험 B0에서 수정했다(IMPLEMENTED, localhost 자동 PASS, 두 PC LAN 사용자 확인 정상, Codex Review PASS, STATUS 2026-10-07 B0 절).
 - 남은 확인: Stage 1 Clear → NEXT → Stage 2 전환, Pause의 STAGE SELECT·방 나가기, 이동 위험물 접촉 Death는 자동 실행하지 않았다. 두 PC 실제 조작(Item·미리보기 구분·줌아웃 가독성·상대 화면 무간섭·공동 중력 조작감·공동 Death 체감·Dialog/Clear Focus·Stage Select 버튼 배치·Stage 2 난이도)과 1900×960 비-headless는 미확인.
 - 규칙: 개인 인벤토리(필드 획득·숫자키 사용·Host가 획득자 확정) / 미분·적분은 양쪽 Graph 대상, 적용 성공 때만 1개 소비, 소유자·색·Domain 유지 / 중력은 공동 적용 / Item 선택·미리보기 중 World는 계속 진행(정지·무적 없음), 사용자 Camera만 전체 맵 줌아웃, 미리보기는 두 화면에 Collision 없이 표시, APPLY는 상대 동의 없이 확정 / 한 명 Death(낙사·위험물) = 공동 초기화(위치·Coin·인벤토리·필드 Item·PLAY 시작 수식·중력·위험물·탈출·R 요청, PLAY 유지) / EDIT 시작 위치 표시 / 흐름: Lobby → Stage Select → EDIT → PLAY → 공동 Clear(재도전·다음 Stage·Stage Select), ESC는 Item 취소 → 공동 Pause, EDIT 뒤로 = Stage Select, Stage Select 뒤로 = Lobby, 방 나가기 별도 / Stage마다 공동 Exit 1개 / 플레이어당 Graph 1개(대상 ID는 소유자 기반).
 - 범위: Stage 데이터 일반화(Stage 1 퍼즐·배치 보존), 작은 Stage 2 테스트맵.
@@ -91,13 +91,13 @@
 
 | Batch | Status | Implementation Owner | Review |
 | --- | --- | --- | --- |
-| Co-op 규칙 확장 및 Stage 2 기능 테스트 | IMPLEMENTED / 알려진 실패 1건·직접 확인 잔여 | Claude | 미정 |
+| Co-op 규칙 확장 및 Stage 2 기능 테스트 | IMPLEMENTED / 직접 확인 잔여 (알려진 실패는 B0에서 수정) | Claude | 미정 |
 | SP World 및 맵 Preview 시각 정리 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
 | SP 좌표 공간 Ivory 색 체계 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
 | SP Warm UI 정리 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
 | Co-op UI 시안 반영 | IMPLEMENTED / 검증 잔여 | Claude | 미정 |
 | MP9C | DONE / Claude Review PASS | Codex | Claude |
-| 멀티 모험 B0 부활 재접촉 수정 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B0 부활 재접촉 수정 | IMPLEMENTED / 두 PC LAN 사용자 확인 정상 · Codex Review PASS | Claude | Codex |
 | 멀티 모험 B1 월드 모델·Home 구조 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B2 편집점·편집창 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B3 플레이어 충돌·입력 | CANDIDATE (사용자 지정 대기) | Claude | Codex |

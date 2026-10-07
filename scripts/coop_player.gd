@@ -29,6 +29,8 @@ var _label: Label
 var label_nudge: Vector2 = Vector2.ZERO
 var _restored_contact: bool = false
 var _replaying: bool = false
+# Physics frame from which a reset body takes part in collision queries again.
+var _collision_resume_frame: int = -1
 
 func _ready() -> void:
 	super._ready()
@@ -69,6 +71,9 @@ func _play_jump_sound() -> void:
 
 func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 	if gameplay_enabled:
+		if _collision_resume_frame >= 0 and Engine.get_physics_frames() >= _collision_resume_frame:
+			_collision_resume_frame = -1
+			_set_collision_enabled(true)
 		visual.rotation = simulation_rotation
 		_step_movement(delta, axis, jump_requested)
 		simulation_rotation = visual.rotation
@@ -210,6 +215,7 @@ func finish_exit() -> void:
 		return
 	stage_active = false
 	gameplay_enabled = false
+	_collision_resume_frame = -1
 	reset_prediction()
 	velocity = Vector2.ZERO
 	collision_layer = 0
@@ -243,6 +249,12 @@ func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:
 	# this body's real contact cache and presentation; do not run SP lifecycle.
 	if not stage_active:
 		_revive()
+	# A kinematic teleport reaches the physics server's committed transform only
+	# during the next step, after Area overlaps (Exit/Coin/Item/hazard) were
+	# already tested there. Keep this body out of every query for that one step
+	# so no Area sees the pre-reset location; simulate() restores it next tick.
+	_set_collision_enabled(false)
+	_collision_resume_frame = Engine.get_physics_frames() + 1
 	reset_prediction()
 	respawn_generation = generation
 	position = spawn
@@ -260,11 +272,16 @@ func reset_for_respawn(spawn: Vector2, generation: int, tick: int) -> void:
 func _revive() -> void:
 	stage_active = true
 	gameplay_enabled = authoritative or predicted
-	collision_layer = 2 if gameplay_enabled else 0
-	collision_mask = 1 if gameplay_enabled else 0
-	player_shape.set_deferred("disabled", not gameplay_enabled)
-	set_physics_process(true)
+	set_physics_process(true) # Collision returns through reset_for_respawn's delay.
 	show()
+
+
+## Direct (non-deferred) switch: callers run in the Stage physics callback.
+func _set_collision_enabled(enabled: bool) -> void:
+	var active: bool = enabled and gameplay_enabled
+	collision_layer = 2 if active else 0
+	collision_mask = 1 if active else 0
+	player_shape.disabled = not active
 
 
 ## Shared gravity from the Host world state; the visual target follows it.
