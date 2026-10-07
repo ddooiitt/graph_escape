@@ -425,7 +425,11 @@ static func valid_name(value: String) -> bool:
 	return value.length() >= 1 and value.length() <= 12 and value == value.strip_edges()
 
 
+var _version_warned: bool = false
+
+
 func _reset_selection() -> void:
+	_version_warned = false
 	_reset_graphs()
 	session_id = ""
 	load_id = 0
@@ -747,6 +751,12 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	var host_name: Variant = data.get("host_name")
 	var client_name: Variant = data.get("client_name")
 	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
+		return
+	if not data.has("mode"):
+		# A Host from before B1 sends no mode: say so instead of a silent Lobby.
+		if not _version_warned:
+			_version_warned = true
+			message.emit("Host와 게임 버전이 다릅니다. 두 PC를 같은 버전으로 맞춰 주세요.")
 		return
 	var incoming_mode: Variant = data.get("mode")
 	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or not ADVENTURE_RULES.valid_stage(int(data["unlocked"])):

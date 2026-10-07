@@ -567,6 +567,7 @@ func _physics_process(delta: float) -> void:
 		players[2].call("reconcile", transport)
 		if transport.submit_player_input(axis, jump) == OK:
 			players[2].call("simulate", delta, axis, jump)
+		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		return
 	var intent: Dictionary = transport.take_client_input()
 	if transport.edit_owner == 2:
@@ -574,7 +575,20 @@ func _physics_process(delta: float) -> void:
 	players[1].call("simulate", delta, axis, jump)
 	players[2].call("simulate", delta, intent["axis"], intent["jump"])
 	_push_players(delta, {1: axis, 2: float(intent["axis"])})
+	_settle_stack(players[1], players[2])
+	_settle_stack(players[2], players[1])
 	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+
+
+## After both steps: a lower player that rose (jump) leaves the one on its head
+## sunk into it, because the moved body reaches the physics server only next
+## step. Lift the upper body back onto the head with a real move (ceilings
+## still block). Vertical only: this never carries anyone sideways (U23).
+func _settle_stack(top: CharacterBody2D, low: CharacterBody2D) -> void:
+	var gap: float = low.position.y - top.position.y
+	if absf(top.position.x - low.position.x) < 30.0 and gap > 15.0 and gap < 30.0:
+		top.call("lift_by", gap - 30.0, low)
+		top.velocity.y = minf(top.velocity.y, 0.0)
 
 
 ## Host: a side contact blocks like a wall, but walking into the other player

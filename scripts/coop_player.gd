@@ -97,6 +97,14 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 		_restored_contact = false # All subsequent contacts come from real physics.
 		_display_visual()
 
+## Moves this body up with the player below it (blocked by ceilings).
+func lift_by(dy: float, below: CharacterBody2D) -> void:
+	add_collision_exception_with(below)
+	move_and_collide(Vector2(0, dy))
+	remove_collision_exception_with(below)
+	_display_visual()
+
+
 ## True when the partner rests on this head (30px bodies, 2px margin, gravity down).
 func _partner_on_top() -> bool:
 	return stack_partner != null and absf(stack_partner.position.x - position.x) < 30.0 and absf(position.y - stack_partner.position.y - 30.0) < 2.0

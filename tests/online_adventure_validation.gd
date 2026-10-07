@@ -406,6 +406,19 @@ func _b3_host() -> void:
 	_check(_body(2).position.x - _body(1).position.x >= 29.0, "Side contact never overlaps the bodies")
 	await _sync("b3-pushed")
 	await _wait(func() -> bool: return _body(2).is_on_floor() and absf(_body(2).position.y - (_body(1).position.y - 30.0)) < 3.0 and absf(_body(2).position.x - _body(1).position.x) < 30.0, "P2 stands on P1's head", 20000)
+	# The lower player's jump lifts the one on its head (user decision 2026-10-08).
+	await _sync("b3-lift-start")
+	var start_y: float = _body(2).position.y
+	var lowest: float = start_y
+	_hold(KEY_UP, true)
+	await _ticks(2)
+	_hold(KEY_UP, false)
+	for tick: int in range(45):
+		await _ticks(1)
+		lowest = minf(lowest, _body(2).position.y)
+	_check(start_y - lowest > 40.0, "P1's jump lifts P2 on its head (Host, rose %.1f)" % (start_y - lowest))
+	await _wait(func() -> bool: return _body(1).is_on_floor() and absf(_body(2).position.y - (_body(1).position.y - 30.0)) < 3.0 and absf(_body(2).position.x - _body(1).position.x) < 30.0, "P2 lands back on P1's head after the lift")
+	await _sync("b3-lift-end")
 	var top_x: float = _body(2).position.x
 	var p1_start: float = _body(1).position.x
 	_hold(KEY_RIGHT, true)
@@ -441,6 +454,16 @@ func _b3_client() -> void:
 	_hold(KEY_UP, false)
 	await _ticks(7)
 	_hold(KEY_LEFT, false)
+	await _sync("b3-lift-start")
+	var start_y: float = _body(2).position.y
+	var lowest: float = start_y
+	_mark("b3-lift-end")
+	while not FileAccess.file_exists(MARKS + "b3-lift-end-host"):
+		lowest = minf(lowest, _body(2).position.y)
+		await process_frame
+	_check(start_y - lowest > 40.0, "Client P2 rises with the remote P1's jump (rose %.1f)" % (start_y - lowest))
+	await _wait(func() -> bool: return absf(_body(2).position.y - (_body(1).position.y - 30.0)) < 3.0, "Client P2 rests on P1 again")
+	await _sync("b3-lift-end")
 	await _sync("b3-head")
 
 func _marked_other(value: String) -> bool:

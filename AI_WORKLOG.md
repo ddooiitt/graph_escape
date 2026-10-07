@@ -648,3 +648,4 @@
 - Human Verification: 없음. 두 PC 확인 필요(STATUS B3 절 항목).
 - Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
 - Review follow-up (2026-10-08): Codex 지적(편집자 밀림, replay 예외 판정 불일치, CURRENT_PLAN 문구) 반영. 위아래 예외를 coop_player.simulate 매 step으로 이동. 재검증 PASS. commit/push 없음.
+- Two-PC follow-up (2026-10-08): 사용자 인터넷 두 PC 확인에서 나온 버전 불일치(Host pull 중단)·BACK 오류·커서 표시·점프 들어 올림 비대칭을 수정(들어 올림은 사용자 결정). 원인은 로그·좌표로 확인. 재검증 PASS. commit/push 없음.

@@ -46,6 +46,7 @@ func _ready() -> void:
 	formula_input.placeholder_text = "예: 0.5x+1"
 	formula_input.add_theme_font_size_override("font_size", 22)
 	formula_input.text_changed.connect(_on_text_changed)
+	formula_input.caret_force_displayed = true # Visible while ◀ ▶ buttons have focus.
 	row.add_child(formula_input)
 	confirm_button = _action(row, "확정  \\", func() -> void: try_confirm())
 	confirm_button.theme_type_variation = &"CoralButton"

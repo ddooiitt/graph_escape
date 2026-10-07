@@ -195,6 +195,8 @@ func _ping() -> void:
 
 
 func _refresh() -> void:
+	if not is_inside_tree():
+		return # BACK may change scenes before the closing session signals change.
 	var idle: bool = transport.role == "idle"
 	var locked: bool = transport.phase not in ["lobby", "stage_select"]
 	player_name.editable = idle
