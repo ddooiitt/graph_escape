@@ -89,7 +89,7 @@ func _ready() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
 	mode_button = _button(actions, "모드 선택으로", func() -> void: mode_requested.emit(""))
-	close_button = _button(actions, "연결 해제", func() -> void: disconnect_requested.emit())
+	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
 	refresh(false, 1, false, 1)
 
 
@@ -141,7 +141,26 @@ func can_enter(stage: int) -> bool:
 
 
 func focus_default() -> void:
-	(enter_button if _host and not enter_button.disabled else close_button).grab_focus()
+	if _host:
+		(enter_button if not enter_button.disabled else mode_button).grab_focus()
+	else:
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused != null:
+			focused.release_focus() # Client: nothing to choose, no accidental leave.
+
+## Leaving the room is a small corner action, never the default focus.
+func _corner_button(parent: Node, text: String, action: Callable) -> Button:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	parent.add_child(row)
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(96, 32)
+	button.add_theme_font_size_override("font_size", 14)
+	button.pressed.connect(action)
+	row.add_child(button)
+	return button
+
 
 
 func _input(event: InputEvent) -> void:

@@ -47,6 +47,7 @@ func _ready() -> void:
 	formula_input.add_theme_font_size_override("font_size", 22)
 	formula_input.text_changed.connect(_on_text_changed)
 	formula_input.caret_force_displayed = true # Visible while ◀ ▶ buttons have focus.
+	formula_input.add_theme_constant_override("caret_width", 2) # Same color, thicker.
 	row.add_child(formula_input)
 	confirm_button = _action(row, "확정  \\", func() -> void: try_confirm())
 	confirm_button.theme_type_variation = &"CoralButton"

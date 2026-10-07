@@ -649,3 +649,4 @@
 - Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
 - Review follow-up (2026-10-08): Codex 지적(편집자 밀림, replay 예외 판정 불일치, CURRENT_PLAN 문구) 반영. 위아래 예외를 coop_player.simulate 매 step으로 이동. 재검증 PASS. commit/push 없음.
 - Two-PC follow-up (2026-10-08): 사용자 인터넷 두 PC 확인에서 나온 버전 불일치(Host pull 중단)·BACK 오류·커서 표시·점프 들어 올림 비대칭을 수정(들어 올림은 사용자 결정). 원인은 로그·좌표로 확인. 재검증 PASS. commit/push 없음.
+- B3 polish (2026-10-08): 사용자 두 PC 피드백 반영(Client 기본 Focus 제거·연결 해제 구석 배치, BACK/연결 종료 위치 교환, 연결 전 로비 표시, 커서 2px, 편집자 위 아래 점프 차단, Client 탑승 표시 ride_offset). 사용자 선택: 아래 점프 차단, 먼저 따로 진행. 재검증 PASS. commit/push 없음.

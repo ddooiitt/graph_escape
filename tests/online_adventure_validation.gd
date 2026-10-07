@@ -38,6 +38,7 @@ func _run() -> void:
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
 		_rules_checks()
+		await _stack_physics_checks()
 		_inventory_checks()
 		_progress_checks()
 		transport.host_session("호스트")
@@ -137,6 +138,51 @@ func _rules_checks() -> void:
 	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
 	_check(RULES.has_content(1) and not RULES.has_content(2) and not RULES.zone_layout("1-1").is_empty(), "B1 content: placeholder 1-1 only")
 
+## Offline real-physics check of the stacking rules on a StaticBody floor.
+func _stack_physics_checks() -> void:
+	var lab: Node2D = Node2D.new()
+	root.add_child(lab)
+	var floor_body: StaticBody2D = StaticBody2D.new()
+	floor_body.position = Vector2(400, 700)
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(800, 100)
+	shape.shape = box
+	floor_body.add_child(shape)
+	lab.add_child(floor_body)
+	var bodies: Array[CharacterBody2D] = []
+	for slot: int in [1, 2]:
+		var body: CharacterBody2D = (load("res://scenes/coop_player.tscn") as PackedScene).instantiate() as CharacterBody2D
+		body.set("slot", slot)
+		body.set("authoritative", true)
+		body.set("player_mask", 3)
+		body.position = Vector2(400, 635 - 30 * (slot - 1)) # Slot 2 on slot 1's head.
+		lab.add_child(body)
+		bodies.append(body)
+	bodies[0].set("stack_partner", bodies[1])
+	bodies[1].set("stack_partner", bodies[0])
+	for frozen: bool in [true, false]:
+		for step: int in range(20): # Settle both on the floor / head.
+			await physics_frame
+			for body: CharacterBody2D in bodies:
+				body.call("simulate", 1.0 / 60.0, 0.0, false)
+		var start_y: float = bodies[0].position.y
+		var top_start: float = bodies[1].position.y
+		bodies[0].set("partner_frozen", frozen)
+		for step: int in range(10):
+			await physics_frame
+			bodies[0].call("simulate", 1.0 / 60.0, 0.0, step == 0)
+			bodies[1].call("simulate", 1.0 / 60.0, 0.0, false)
+			var gap: float = bodies[0].position.y - bodies[1].position.y
+			if not frozen and gap > 15.0 and gap < 30.0:
+				bodies[1].call("lift_by", gap - 30.0, bodies[0])
+		if frozen:
+			_check(absf(bodies[0].position.y - start_y) < 1.0 and absf(bodies[1].position.y - top_start) < 1.0, "Lower player cannot jump into the frozen editor on its head")
+		else:
+			_check(start_y - bodies[0].position.y > 30.0 and top_start - bodies[1].position.y > 30.0, "Lower player's jump lifts a non-editor on its head")
+	lab.queue_free()
+	await process_frame
+
 func _inventory_checks() -> void:
 	var inventory: RefCounted = load("res://scripts/adventure_inventory.gd").new()
 	for kind: String in ["gravity", "key", "gravity", "shield", "bomb"]:
@@ -166,6 +212,8 @@ func _mode_window_checks(is_host: bool) -> void:
 	_check(transport.game_mode == "" and not _view("stage_select_screen").visible and not _view("adventure_select").visible, "Only the mode window is shown")
 	var adventure_button: Button = _view("mode_screen").get("adventure_button") as Button
 	_check(adventure_button.disabled != is_host and (_view("mode_screen").get("legacy_button") as Button).disabled != is_host, "Only the Host can choose the mode")
+	if not is_host:
+		_check(screen.get_viewport().gui_get_focus_owner() == null, "Client mode window has no default focus (no accidental disconnect)")
 	_check(transport.select_stage(1) == ERR_UNAUTHORIZED and transport.request_stage_enter() != OK, "No Stage choice/entry before a mode")
 
 func _host() -> void:

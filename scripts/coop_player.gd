@@ -40,6 +40,12 @@ var remote_solid: bool = false
 # own step ignores it so the lower player can walk out (decided per step, so
 # Host steps and Client replay steps use the same rule).
 var stack_partner: CharacterBody2D = null
+# The partner on this head is the frozen editor: this body cannot jump into it
+# (it may still walk out from under it). Set by the Stage before each step.
+var partner_frozen: bool = false
+# Presentation only: while riding the remote partner on the Client, follow its
+# interpolated visual so the pair is drawn together.
+var ride_offset: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	super._ready()
@@ -88,6 +94,9 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 			_set_collision_enabled(true)
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
+		if stacked and partner_frozen:
+			jump_requested = false # The editor on our head is a ceiling (U11).
+			velocity.y = maxf(velocity.y, 0.0)
 		if stacked:
 			add_collision_exception_with(stack_partner)
 		_step_movement(delta, axis, jump_requested)
@@ -218,7 +227,7 @@ func _interpolate_remote(delta: float) -> void:
 	_display_visual()
 
 func _display_visual() -> void:
-	visual.position = correction_offset
+	visual.position = correction_offset + ride_offset
 	visual.rotation = simulation_rotation + correction_rotation
 	_label.position = label_anchor() - _label.size * Vector2(0.5, 1.0) + label_nudge
 
@@ -261,7 +270,7 @@ func set_display_name(value: String) -> void:
 
 ## Bottom-center of the name tag in body space, following the displayed visual.
 func label_anchor() -> Vector2:
-	return Vector2(0, -21) + correction_offset
+	return Vector2(0, -21) + correction_offset + ride_offset
 
 
 func label_size() -> Vector2:

@@ -80,7 +80,7 @@ func _ready() -> void:
 	var utility: HBoxContainer = HBoxContainer.new()
 	connection.add_child(utility)
 	ping_button = _button(utility, "PING", _ping)
-	close_button = _button(utility, "연결 종료", transport.close_session)
+	back_button = _button(utility, "BACK", _back) # Home: with the connection settings.
 	lobby_box = _column(columns, 620)
 	_caption(lobby_box, "LOBBY · 2 PLAYERS")
 	host_label = _slot_label(lobby_box)
@@ -89,14 +89,14 @@ func _ready() -> void:
 모험 모드 / 기존 Co-op(검증용)")
 	ready_button = _button(lobby_box, "READY", _ready_pressed)
 	ready_button.theme_type_variation = &"PrimaryButton"
-	back_button = _button(lobby_box, "BACK", _back)
+	close_button = _button(lobby_box, "연결 종료", transport.close_session) # Room action, by READY.
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 60
 	log_label.add_theme_font_size_override("font_size", 14)
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby_box.add_child(log_label)
 	_select_mode("host")
-	var controls: Array[Control] = [mode_host, mode_join, player_name, address, host_button, join_button, ping_button, close_button, ready_button, back_button]
+	var controls: Array[Control] = [mode_host, mode_join, player_name, address, host_button, join_button, ping_button, back_button, ready_button, close_button]
 	for index: int in range(controls.size()):
 		var control: Control = controls[index]
 		control.focus_next = control.get_path_to(controls[(index + 1) % controls.size()])
@@ -215,6 +215,9 @@ func _refresh() -> void:
 	close_button.text = "방 종료" if transport.role == "host" else "연결 해제"
 	host_label.text = "P1 · %s / HOST: " % transport.player_names.get(1, "참가 대기") + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
 	client_label.text = "P2 · %s / CLIENT: " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
+	if idle: # No room: no stale slots from a previous connection.
+		host_label.text = "P1 · 연결 전"
+		client_label.text = "P2 · 연결 전"
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
 	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
@@ -235,7 +238,10 @@ func _refresh() -> void:
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused == host_button or focused == join_button:
 		if not idle:
-			(close_button if ready_button.disabled else ready_button).grab_focus()
+			if ready_button.disabled:
+				focused.release_focus() # Never park focus on leaving the room.
+			else:
+				ready_button.grab_focus()
 	elif focused == ready_button and not lobby_box.visible:
 		player_name.grab_focus()
 
@@ -348,7 +354,10 @@ func _show_select_view(focus: bool) -> void:
 	if not focus:
 		return
 	if wanted == stage_select_screen:
-		(stage_select_screen.get("enter_button") if transport.role == "host" else stage_select_screen.get("close_button")).grab_focus()
+		if transport.role == "host":
+			(stage_select_screen.get("enter_button") as Button).grab_focus()
+		elif get_viewport().gui_get_focus_owner() != null:
+			get_viewport().gui_get_focus_owner().release_focus() # Client: no accidental leave.
 	else:
 		wanted.call("focus_default")
 

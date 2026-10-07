@@ -563,6 +563,8 @@ func _physics_process(delta: float) -> void:
 	if menu.visible or transport.edit_owner == owner_slot:
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
+	for slot: int in [1, 2]:
+		players[slot].set("partner_frozen", transport.edit_owner == 3 - slot)
 	if transport.role == "client":
 		players[2].call("reconcile", transport)
 		if transport.submit_player_input(axis, jump) == OK:
@@ -585,6 +587,8 @@ func _physics_process(delta: float) -> void:
 ## step. Lift the upper body back onto the head with a real move (ceilings
 ## still block). Vertical only: this never carries anyone sideways (U23).
 func _settle_stack(top: CharacterBody2D, low: CharacterBody2D) -> void:
+	if transport.edit_owner != 0 and players.get(transport.edit_owner) == top:
+		return # The frozen editor is never lifted.
 	var gap: float = low.position.y - top.position.y
 	if absf(top.position.x - low.position.x) < 30.0 and gap > 15.0 and gap < 30.0:
 		top.call("lift_by", gap - 30.0, low)
@@ -613,8 +617,23 @@ func _process(_delta: float) -> void:
 	if players.has(owner_slot) and not _overview:
 		# Presentation only: never writes body/World position or velocity.
 		camera.position = players[owner_slot].position
+	_follow_ride()
 	_separate_name_tags()
 	_update_edit_hints()
+
+
+## Client presentation: our P2 standing on the remote P1 is drawn with P1's
+## interpolated (100ms-delayed) motion, so a lift does not look like stutter.
+func _follow_ride() -> void:
+	if transport == null or transport.role != "client" or players.size() != 2:
+		return
+	var top: CharacterBody2D = players[2]
+	var low: CharacterBody2D = players[1]
+	var riding: bool = absf(top.position.x - low.position.x) < 30.0 and absf(low.position.y - top.position.y - 30.0) < 3.0
+	var offset: Vector2 = Vector2(0, (low.get("correction_offset") as Vector2).y) if riding else Vector2.ZERO
+	if top.get("ride_offset") != offset:
+		top.set("ride_offset", offset)
+		top.call("_display_visual")
 
 
 ## "E 수정하기" on the spot, or "편집 사용 중입니다" while someone else edits.

@@ -51,7 +51,7 @@ func _ready() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
 	back_button = _button(actions, "로비로", func() -> void: lobby_requested.emit())
-	close_button = _button(actions, "연결 해제", func() -> void: disconnect_requested.emit())
+	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
 	var order: Array[Button] = [adventure_button, legacy_button, back_button, close_button]
 	for index: int in range(order.size()):
 		var button: Button = order[index]
@@ -83,8 +83,29 @@ func refresh(is_host: bool, active: bool) -> void:
 	notice.text = "↑/↓ · Enter로 모드를 고르세요. 모드와 맵은 Host가 정합니다." if is_host else "Host가 모드를 고르는 중입니다."
 
 
+## The Client has nothing to choose: no default focus, so Enter cannot
+## disconnect by accident (arrow keys still bring focus back).
 func focus_default() -> void:
-	(adventure_button if _host else close_button).grab_focus()
+	if _host:
+		adventure_button.grab_focus()
+	else:
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused != null:
+			focused.release_focus()
+
+## Leaving the room is a small corner action, never the default focus.
+func _corner_button(parent: Node, text: String, action: Callable) -> Button:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	parent.add_child(row)
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(96, 32)
+	button.add_theme_font_size_override("font_size", 14)
+	button.pressed.connect(action)
+	row.add_child(button)
+	return button
+
 
 
 func _input(event: InputEvent) -> void:
