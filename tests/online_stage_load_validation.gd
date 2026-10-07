@@ -6,6 +6,7 @@ func _run() -> void:
 	root.add_child(screen)
 	current_scene = screen
 	transport = screen.get_node("Transport")
+	transport.set("preset_mode", "coop") # Legacy Co-op checks skip the B1 mode window.
 	transport.message.connect(func(text: String) -> void: print(text))
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
@@ -42,10 +43,21 @@ func _key(code: Key) -> void:
 	event.pressed = false
 	root.push_input(event, true)
 
+var _ready_select_seen: String = ""
+
+func _ready_select_latch() -> void:
+	if transport.phase == "stage_select":
+		_ready_select_seen = "%s/%d" % [transport.session_id, transport.load_id]
+
 func _ready_pair() -> void:
+	# Same latch as MP8A: the Host's immediate Enter can leave Stage Select
+	# before the Client's next poll, so latch the phase signal instead.
+	if not transport.changed.is_connected(_ready_select_latch):
+		transport.changed.connect(_ready_select_latch)
+	_ready_select_seen = ""
 	await _wait(func() -> bool: return transport.player_names.size() == 2, "Two names")
 	transport.set_ready(true)
-	await _wait(func() -> bool: return transport.phase == "stage_select", "Ready/Fade Stage Select")
+	await _wait(func() -> bool: return _ready_select_seen.begins_with(transport.session_id + "/"), "Ready/Fade Stage Select")
 
 func _editor() -> void:
 	await _wait(func() -> bool: return transport.phase == "edit", "Host-confirmed EDIT after both load and fade")

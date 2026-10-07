@@ -78,6 +78,15 @@ func _run() -> void:
 	for accept: Key in [KEY_ENTER, KEY_SPACE]:
 		await _key(accept)
 		await process_frame
+		_check(current_scene.scene_file_path == "res://scenes/home.tscn" and (current_scene.get("mode_overlay") as Control).visible, "Home keyboard opens the single mode window")
+		if accept == KEY_ENTER:
+			await _key(KEY_ESCAPE)
+			await process_frame
+			_check(not (current_scene.get("mode_overlay") as Control).visible and not (current_scene.get("quit_overlay") as Control).visible and (current_scene.get("start_button") as Button).has_focus(), "Mode window ESC returns to Home focus")
+			await _key(accept)
+			await process_frame
+		await _key(accept)
+		await process_frame
 		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/stage_select.tscn", "Home keyboard enters Stage Select")
 		await _key(KEY_ESCAPE)
 		await process_frame
@@ -85,6 +94,8 @@ func _run() -> void:
 		_check(not (current_scene.get("quit_overlay") as Control).visible, "Stage Select ESC does not open Home dialog")
 		_check((current_scene.get("start_button") as Button).has_focus(), "Returned Home has start focus")
 	await _click((current_scene.get("start_button") as Button).get_global_rect().get_center())
+	await process_frame
+	await _click((current_scene.get("puzzle_button") as Button).get_global_rect().get_center())
 	await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/stage_select.tscn", "Home mouse enters Stage Select")
 	await _key(KEY_ESCAPE)

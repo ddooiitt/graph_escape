@@ -12,19 +12,24 @@ var audio_settings: Control
 @onready var quit_overlay: Control = $QuitOverlay
 @onready var quit_button: Button = $QuitOverlay/Center/Panel/Content/Actions/QuitButton
 @onready var continue_button: Button = $QuitOverlay/Center/Panel/Content/Actions/ContinueButton
+# Single-player mode window (puzzle mode only for now; Adventure joins later).
+var mode_overlay: ColorRect
+var puzzle_button: Button
+var mode_back_button: Button
 
 
 func _ready() -> void:
 	get_node("/root/GameAudio").request_music(&"menu")
 	audio_settings = AUDIO_SETTINGS.instantiate() as Control
 	add_child(audio_settings)
+	_build_mode_overlay() # Copy the quit dialog before its red Quit styling below.
 	settings_button.pressed.connect(_open_audio_settings)
 	audio_settings.connect("closed", _audio_settings_closed)
 	online_button.pressed.connect(func() -> void:
-		if not quit_overlay.visible and not audio_settings.visible:
+		if not quit_overlay.visible and not audio_settings.visible and not mode_overlay.visible:
 			get_tree().change_scene_to_file("res://scenes/online_transport.tscn")
 	)
-	var menu_buttons: Array[Button] = [start_button, settings_button, online_button]
+	var menu_buttons: Array[Button] = [start_button, online_button, settings_button]
 	for index: int in range(menu_buttons.size()):
 		var button: Button = menu_buttons[index]
 		button.focus_next = button.get_path_to(menu_buttons[(index + 1) % menu_buttons.size()])
@@ -51,7 +56,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		if quit_overlay.visible:
+		if mode_overlay.visible:
+			_close_mode_overlay()
+		elif quit_overlay.visible:
 			_close_quit_dialog()
 		else:
 			start_button.disabled = true
@@ -80,7 +87,56 @@ func _on_quit_pressed() -> void:
 
 
 func _on_start_button_pressed() -> void:
-	start_requested.emit()
+	if quit_overlay.visible or audio_settings.visible:
+		return
+	get_node("/root/GameAudio").play_sound(&"ui")
+	_set_menu_enabled(false)
+	mode_overlay.show()
+	puzzle_button.grab_focus()
+
+
+## Same panel/buttons as the quit dialog: 퍼즐 모드 enters the SP Stage Select.
+func _build_mode_overlay() -> void:
+	mode_overlay = quit_overlay.duplicate() as ColorRect
+	mode_overlay.name = "ModeOverlay"
+	add_child(mode_overlay)
+	(mode_overlay.get_node("Center/Panel/Content/Title") as Label).text = "싱글플레이 · 모드 선택"
+	(mode_overlay.get_node("Center/Panel/Content/Hint") as Label).text = "ESC를 누르면 Home으로 돌아갑니다."
+	puzzle_button = mode_overlay.get_node("Center/Panel/Content/Actions/QuitButton") as Button
+	puzzle_button.name = "PuzzleButton"
+	puzzle_button.text = "퍼즐 모드"
+	puzzle_button.theme_type_variation = &"CoralButton"
+	mode_back_button = mode_overlay.get_node("Center/Panel/Content/Actions/ContinueButton") as Button
+	mode_back_button.name = "ModeBackButton"
+	mode_back_button.text = "뒤로"
+	mode_back_button.theme_type_variation = &""
+	for button: Button in [puzzle_button, mode_back_button]:
+		var other: Button = mode_back_button if button == puzzle_button else puzzle_button
+		var path: NodePath = button.get_path_to(other)
+		button.focus_neighbor_left = path
+		button.focus_neighbor_right = path
+		button.focus_neighbor_top = path
+		button.focus_neighbor_bottom = path
+		button.focus_next = path
+		button.focus_previous = path
+	puzzle_button.pressed.connect(func() -> void:
+		mode_overlay.hide()
+		start_requested.emit()
+	)
+	mode_back_button.pressed.connect(_close_mode_overlay)
+
+
+func _close_mode_overlay() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
+	mode_overlay.hide()
+	_set_menu_enabled(true)
+	start_button.grab_focus()
+
+
+func _set_menu_enabled(enabled: bool) -> void:
+	for button: Button in [start_button, settings_button, online_button]:
+		button.disabled = not enabled
+		button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 
 
 func _on_start_requested() -> void:
@@ -91,7 +147,7 @@ func _on_start_requested() -> void:
 
 
 func _open_audio_settings() -> void:
-	if quit_overlay.visible:
+	if quit_overlay.visible or mode_overlay.visible:
 		return
 	get_node("/root/GameAudio").play_sound(&"ui")
 	start_button.disabled = true

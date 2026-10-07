@@ -17,6 +17,7 @@ func _run() -> void:
 	transport = screen.get_node("Transport")
 	transport.set_script(load("res://tests/online_prediction_transport_fixture.gd"))
 	transport.configure()
+	transport.set("preset_mode", "coop") # Legacy Co-op checks skip the B1 mode window.
 	transport.changed.connect(_latch_stage_select)
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():

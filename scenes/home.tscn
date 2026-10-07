@@ -79,20 +79,20 @@ custom_minimum_size = Vector2(580, 76)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"CoralButton"
-text = "게임 시작    →"
-
-[node name="SettingsButton" type="Button" parent="CenterContainer/Menu"]
-custom_minimum_size = Vector2(580, 56)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-text = "AUDIO SETTINGS"
+text = "싱글플레이    →"
 
 [node name="OnlineButton" type="Button" parent="CenterContainer/Menu"]
 custom_minimum_size = Vector2(580, 56)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"PrimaryButton"
-text = "ONLINE CO-OP"
+text = "멀티플레이"
+
+[node name="SettingsButton" type="Button" parent="CenterContainer/Menu"]
+custom_minimum_size = Vector2(580, 56)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "설정"
 
 [node name="KeyHint" type="Label" parent="CenterContainer/Menu"]
 layout_mode = 2

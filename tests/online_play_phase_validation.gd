@@ -9,6 +9,7 @@ func _run() -> void:
 	root.add_child(screen)
 	current_scene = screen
 	transport = screen.get_node("Transport")
+	transport.set("preset_mode", "coop") # Legacy Co-op checks skip the B1 mode window.
 	transport.message.connect(func(text: String) -> void: print(text))
 	transport.changed.connect(_latch_stage_select)
 	await process_frame

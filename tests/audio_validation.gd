@@ -108,6 +108,8 @@ func _settings_and_menu() -> void:
 	(home.get("start_button") as Button).grab_focus()
 	await _gui_key(KEY_ENTER)
 	await process_frame
+	await _gui_key(KEY_ENTER) # 싱글플레이 → 퍼즐 모드 (B1 mode window).
+	await process_frame
 	_check(current_scene.scene_file_path == "res://scenes/stage_select.tscn" and audio.music_player.stream == stream, "Home to Select keeps same BGM stream")
 	var music_position: float = audio.music_player.get_playback_position()
 	audio.request_music(&"menu")

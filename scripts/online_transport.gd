@@ -70,6 +70,16 @@ var player_names: Dictionary[int, String] = {}
 var local_name: String = ""
 var phase: String = "lobby"
 var selected_stage: int = 1
+const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
+const ADVENTURE_PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
+const GAME_MODES: Array[String] = ["", "coop", "adventure"]
+# Host-chosen mode of the shared Stage Select ("" = the mode window).
+var game_mode: String = ""
+# Highest Adventure Stage unlocked by the Host's progress file.
+var adventure_unlocked: int = 1
+# Host: mode applied automatically when Stage Select opens (checks/debug only).
+var preset_mode: String = ""
+var adventure_progress_path: String = ADVENTURE_PROGRESS.SAVE_PATH
 var enter_count: int = 0
 var transition_id: int = 0
 var _mp_revision: int = 0
@@ -236,6 +246,7 @@ func _peer_disconnected(id: int) -> void:
 	if role == "host":
 		lobby.erase(id)
 		player_names.erase(id)
+		game_mode = "" # A new partner starts again from the mode window.
 		if phase != "lobby":
 			_reset_graphs()
 			load_id += 1
@@ -422,6 +433,8 @@ func _reset_selection() -> void:
 	player_names.clear()
 	phase = "lobby"
 	selected_stage = 1
+	game_mode = ""
+	adventure_unlocked = 1
 	enter_count = 0
 	transition_id = 0
 	_mp_revision = 0
@@ -448,6 +461,7 @@ func _confirm_mp() -> void:
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
 		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
+		"mode": game_mode, "unlocked": adventure_unlocked,
 		"play_snapshot": play_snapshot, "play_revisions": play_revisions,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
@@ -476,12 +490,39 @@ func _advance_barrier() -> void:
 	if not _barrier.get(1, false) or not _barrier.get(remote_id, false):
 		return
 	var next: String = {"fade_out": "select_loading", "select_loading": "fade_in", "fade_in": "stage_select", "stage_fade_out": "stage_loading", "edit_fade_in": "edit"}.get(phase, "")
+	if next == "stage_select" and game_mode.is_empty() and not preset_mode.is_empty() and preset_mode in GAME_MODES:
+		_apply_mode(preset_mode)
+	if next == "edit" and game_mode == "adventure":
+		# Adventure has no EDIT phase: both loaded scenes start PLAY directly.
+		_reset_play()
+		next = "play"
 	if not next.is_empty():
 		_set_phase(next)
 
 
+## Host only: pick Adventure / legacy Co-op, or return to the mode window ("").
+func select_mode(value: String) -> Error:
+	if role != "host" or phase != "stage_select" or _closing or value not in GAME_MODES:
+		return ERR_UNAUTHORIZED
+	_apply_mode(value)
+	_confirm_mp()
+	return OK
+
+
+func _apply_mode(value: String) -> void:
+	game_mode = value
+	selected_stage = 1
+	load_error = ""
+	if value == "adventure":
+		adventure_unlocked = ADVENTURE_PROGRESS.load_unlocked(adventure_progress_path)
+
+
+func mode_valid_stage(stage: int, mode: String = game_mode) -> bool:
+	return ADVENTURE_RULES.valid_stage(stage) if mode == "adventure" else GRAPH_RULES.valid_stage(stage)
+
+
 func select_stage(value: int) -> Error:
-	if role != "host" or phase != "stage_select" or not GRAPH_RULES.valid_stage(value) or _closing:
+	if role != "host" or phase != "stage_select" or game_mode.is_empty() or not mode_valid_stage(value) or _closing:
 		return ERR_UNAUTHORIZED
 	selected_stage = value
 	_confirm_mp()
@@ -491,8 +532,10 @@ func select_stage(value: int) -> Error:
 func request_stage_enter() -> Error:
 	if role != "host" or phase != "stage_select" or _closing:
 		return ERR_UNAUTHORIZED
-	if not GRAPH_RULES.valid_stage(selected_stage):
+	if game_mode.is_empty() or not mode_valid_stage(selected_stage):
 		return ERR_UNAVAILABLE
+	if game_mode == "adventure" and (selected_stage > adventure_unlocked or not ADVENTURE_RULES.has_content(selected_stage)):
+		return ERR_UNAVAILABLE # Locked, or no playable content in this build.
 	_begin_stage_load()
 	return OK
 
@@ -501,7 +544,8 @@ func request_stage_enter() -> Error:
 func _begin_stage_load() -> void:
 	enter_count += 1
 	_reset_graphs()
-	graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
+	if game_mode != "adventure":
+		graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
 	load_id += 1
 	transition_id += 1
 	loaded.clear()
@@ -578,6 +622,7 @@ func request_lobby_return() -> Error:
 	loaded.clear()
 	load_error = ""
 	selected_stage = 1
+	game_mode = ""
 	enter_count = 0
 	_barrier.clear()
 	_transition_deadline = 0
@@ -635,6 +680,8 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		return
 	if data.get("kind") == "flow":
 		if role == "host" and id == remote_id and data.get("session") == session_id and data.get("transition") == transition_id and data.get("load") == load_id and data.get("action") is String and (data.get("stage") is int or data.get("stage") is float):
+			if game_mode == "adventure" and data["action"] in ["select", "enter"]:
+				return # Adventure mode and map are decided by the Host only.
 			_accept_flow(data["action"], int(data["stage"]))
 		return
 	if data.get("kind") == "respawn":
@@ -695,7 +742,11 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	var client_name: Variant = data.get("client_name")
 	if revision <= _mp_revision or new_phase not in ["lobby", "fade_out", "select_loading", "fade_in", "stage_select", "stage_fade_out", "stage_loading", "edit_fade_in", "edit", "play_preparing", "play"]:
 		return
-	if not GRAPH_RULES.valid_stage(int(data["stage"])) or int(data["transition"]) < 0 or int(data["enter"]) < 0:
+	var incoming_mode: Variant = data.get("mode")
+	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or not ADVENTURE_RULES.valid_stage(int(data["unlocked"])):
+		return
+	var adventure: bool = incoming_mode == "adventure"
+	if not mode_valid_stage(int(data["stage"]), incoming_mode) or int(data["transition"]) < 0 or int(data["enter"]) < 0:
 		return
 	if int(data["load"]) < load_id or not data.get("error") is String:
 		return
@@ -713,9 +764,15 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if float(value) != floorf(float(value)) or value <= 0:
 			return
 		incoming_play_revisions.append(int(value))
-	if new_phase in ["play_preparing", "play"] and (incoming_play_snapshot <= 0 or incoming_play_revisions.size() != 2):
+	if not adventure and new_phase in ["play_preparing", "play"] and (incoming_play_snapshot <= 0 or incoming_play_revisions.size() != 2):
 		return
-	if new_phase == "play" and (phase not in ["play_preparing", "play"] or int(data["transition"]) != transition_id or incoming_play_snapshot != play_snapshot or incoming_play_revisions != play_revisions or not _play_local_ready or not play_state_matches()):
+	if adventure and new_phase == "play_preparing":
+		return
+	if adventure and new_phase == "play" and (phase not in ["edit_fade_in", "play"] or int(data["transition"]) != transition_id):
+		play_trace("play_commit_rejected", {"reason": "adventure_unloaded"})
+		close_session()
+		return
+	if not adventure and new_phase == "play" and (phase not in ["play_preparing", "play"] or int(data["transition"]) != transition_id or incoming_play_snapshot != play_snapshot or incoming_play_revisions != play_revisions or not _play_local_ready or not play_state_matches()):
 		play_trace("play_commit_rejected", {"reason": "unprepared_or_changed_state"})
 		close_session()
 		return
@@ -740,6 +797,8 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	phase = new_phase
 	transition_id = int(data["transition"])
 	selected_stage = int(data["stage"])
+	game_mode = incoming_mode
+	adventure_unlocked = int(data["unlocked"])
 	enter_count = int(data["enter"])
 	play_trace("phase_received", {"phase": phase})
 	changed.emit()

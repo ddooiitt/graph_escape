@@ -3,6 +3,35 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-07 — 멀티 모험 B1 월드 모델·Home 구조 (Claude 구현)
+
+**Home 3버튼·싱글 퍼즐 모드 창, Lobby 뒤 Host 전용 멀티 모드 창, 모험 스테이지 선택(Host 해금 잠김), Stage 1 입장 시 임시 1-1 구역에서 EDIT 없이 바로 PLAY까지 구현했다. 새 pair 검사 headless·비-headless 1280×720 PASS, 기존 MP/SP 회귀 PASS(localhost, MP8B2 prediction은 기존부터 있던 간헐 실패 아래 참고). 두 PC 확인은 사용자 결정(2026-10-08)으로 생략한다(이번 변경은 reliable 상태 필드·phase 순서뿐이라 localhost와 같은 경로). Codex Review 전, commit/push 없음.** 사용자 지정 Batch B1, Implementation Owner Claude, Review Codex. 사용자 결정(2026-10-07): 기존 Co-op은 모드 창의 검증용 버튼으로 B10까지 유지, 입장 범위는 빈 1-1에서 PLAY까지, 구역 크기는 **2800×700**(Co-op Stage 1의 가로 2배, 50px/단위 → 56×14).
+
+- 데이터: [adventure_rules.gd](scripts/adventure_rules.gd) — World 1 = Stage 1~3, Stage마다 체크포인트 3구역(`1-1`~`3-3`), 3의 배수 Stage 보스, 구역 크기 상수, 콘텐츠가 있는 Stage(현재 1만), 임시 1-1 배치(바닥 윗면 y=640, 양쪽 벽, 공통 Spawn (200,560)).
+- 저장: [adventure_progress.gd](scripts/adventure_progress.gd) — Host의 `user://adventure_progress.cfg`(섹션 `adventure`, `highest_unlocked_stage`), Stage 1 기본 열림, Clear 시 다음 Stage 해금(낮아지지 않음). SP `stage_progress.cfg`와 분리. **Clear 시 해금을 호출하는 경로는 아직 없다**(1-1에 Exit가 없음, B4에서 연결).
+- Transport [online_transport.gd](scripts/online_transport.gd): `game_mode`(""=모드 창/`coop`/`adventure`)·`adventure_unlocked`를 Host 상태 패킷에 추가하고 Client가 검증한다. `select_mode`(Host만, stage_select에서), 모드별 Stage 유효 범위, 모험은 잠김·콘텐츠 없음 입장 거부, Client의 모험 select/enter 요청 무시. 모험 입장은 기존 로드 barrier(stage_fade_out → stage_loading → edit_fade_in)를 그대로 쓰고 edit 대신 PLAY로 넘어간다(Host `_reset_play` 후). Client는 모험 PLAY를 edit_fade_in/같은 transition에서만 받는다. Lobby 복귀와 상대 연결 해제 시 모드를 초기화한다. 기존 Co-op 경로(EDIT/READY/play_preparing/graph 검증)는 `game_mode != adventure`일 때 그대로다.
+- 화면: [online_mode_select.gd](scripts/online_mode_select.gd)(모험 모드 / 기존 Co-op (검증용) / 로비로 / 연결 해제, Client는 보기만), [adventure_stage_select.gd](scripts/adventure_stage_select.gd)(카드 3장·열림/잠김/준비 중, Host만 ←/→·Enter, ESC=모드 창), [online_transport_screen.gd](scripts/online_transport_screen.gd)가 모드에 맞는 선택 화면을 표시하고 모험이면 [adventure_stage.tscn](scenes/adventure_stage.tscn)을 로드.
+- 1-1 임시 구역 [adventure_stage.gd](scripts/adventure_stage.gd): 실제 StaticBody2D 바닥·벽, 두 Player 같은 Spawn, 기존 Co-op의 Host authority·Client 예측/보정·원격 보간 루프 재사용, 자기 Player 추적 Camera(구역 높이 전체 표시, 2800×700 limit), 좌상단 P1/P2 이름, 겹친 이름표 분리, ESC 로컬 메뉴(계속하기 / 스테이지 선택으로 — 정지 없음). 이동 키는 기존 action 그대로(방향키 전용은 B3), 사망·Exit·편집점 없음.
+- Home [home.gd](scripts/home.gd)·[home.tscn](scenes/home.tscn): 싱글플레이 / 멀티플레이 / 설정 순서. 싱글플레이 → 종료 Dialog와 같은 패널의 모드 창(퍼즐 모드 / 뒤로, ESC=Home) → 퍼즐 모드 = 기존 SP Stage Select. 멀티플레이 = 기존 온라인 화면.
+- 검사: 신규 [online_adventure_validation.gd](tests/online_adventure_validation.gd)·[run_online_adventure.ps1](tests/run_online_adventure.ps1)(`-Capture`로 1280·1900 캡처). 기존 Co-op pair 검사 9개 진입점에 `preset_mode = "coop"` 한 줄(모드 창 건너뜀, fixture로 Transport를 바꾸는 3개는 교체 뒤). SP `home`·`esc_navigation`·`audio` 검사는 싱글플레이 → 퍼즐 모드 두 단계로 갱신. [online_stage_load_validation.gd](tests/online_stage_load_validation.gd) `_ready_pair`에 MP8A와 같은 Stage Select latch 추가(아래 MP7).
+
+| 검증 (Godot 4.7.2, localhost) | 결과 |
+| --- | --- |
+| 변경·신규 Script 12개 `--check-only`, editor import | exit 0 |
+| `tests/run_online_adventure.ps1 -Headless` / 비-headless 1280×720 / `-Capture` | 양쪽 `ADVENTURE B1 VALIDATION PASSED`, exit 0/0 |
+| MP1, MP5 carousel·coop_entry, MP6, MP7, MP8A, MP8B1 physics·presentation, MP8B2 replay, MP9C, name_input (`run_pair -NativePort -Headless`) | 양쪽 PASS |
+| MP8B2 prediction | B1 작업 중 8회 실행 중 4회 PASS(최종 코드 기준 4회 중 2회). 실패는 매번 `PLAY_CAPABLE never starts PLAY/Player` / `Client new session spawn`(Client가 EDIT 검사 중 Host가 바로 PLAY). **B1 이전 HEAD(b460892) worktree에서도 4회 중 2회 같은 오류로 실패** → 기존 검사 경합, B1 원인 아님. 미수정 |
+| MP7 graph_edit | 최초 3/3 실패: 재접속 뒤 Client가 Host의 즉시 Enter 때문에 `stage_select`를 못 봄(기존 경합, 진단 출력만 넣어도 통과). MP8A와 같은 latch를 `_ready_pair`에 넣은 뒤 PASS |
+| MP9A / MP9B / Co-op 규칙 headless·비-headless 1280×720 | 양쪽 PASS |
+| SP `ui`·`fix`·`current_fix --phase=6`·`home`·`esc_navigation`·`audio`·`world_visual`·`stage_minor_layout`·`warm_ui` | PASS (종료 시 기존 resource 경고만) |
+| `git diff --check` | PASS |
+
+- 화면 확인(캡처 직접 확인, 1280×720·1900×960): Home 3버튼, 싱글 모드 창, 멀티 모드 창, 잠긴 Stage 2 선택, 1-1 PLAY(이름표 겹침 발견 → 분리 추가). 겹침·잘림 없음. 실제 체감·가독성은 사용자 확인 필요.
+- 사용자 확인(2026-10-08, 한 PC 두 창): 플레이 중 연결 해제 → Lobby 복귀. 이는 의도된 동작이다(Host는 Lobby, Client는 접속 화면, 다시 READY하면 모드 창부터).
+- (당시 두 PC 요청 근거, 사용자 결정으로 생략) 상태 패킷에 `mode`/`unlocked` 필드를 추가하고 Client 검증을 바꿨으며, 모험은 `edit_fade_in → play`로 바로 가는 새 phase 경로다. 확인 항목: ① 두 PC Lobby READY → Host 모드 창, Client는 버튼 비활성 ② 모험 모드 → Stage 2 잠김, Stage 1 입장 → 두 화면 모두 1-1 PLAY ③ 두 Player 이동·점프·상대 움직임 끊김 ④ Client ESC 메뉴 → 스테이지 선택으로 → 두 화면 복귀 ⑤ 모드 창 → 기존 Co-op (검증용) → 기존 Stage 1 EDIT/PLAY가 예전처럼 동작 ⑥ 플레이 중 연결 해제 후 재접속 시 모드 창부터 시작.
+- 남은 범위·알려진 한계: 1-1 이외 구역·편집점(B2)·방향키 전용 입력(B3)·Exit/구역 전환/사망 규칙/제목 연출·해금 호출(B4)은 없다. Client가 Lobby에서 모드 창으로 가는 동안 Host가 고르기 전까지 기다리는 안내만 있다. MP2 lobby 검사는 기존처럼 낡은 기대값으로 실행 대상 밖이다.
+- 근거: ignored `.godot/adventure/{b1b,b1b-native,b1cap,b1cap2,b1d}-*`, `.godot/adventure/*.png`, `.godot/mp8b2/{b1f-*,b1q*,b1g*,b1diag}-*`, `.godot/coop-rules/b1-*`, `.godot/mp9a/b1-*`, `.godot/mp9b/b1-*`.
+
 ## 2026-10-07 — 멀티 모험 B0 부활 직후 Exit 재접촉 수정 (Claude 구현)
 
 **2026-10-06 절의 남은 실패(한 Player 탈출 후 상대 Death → 공동 리셋 직후 부활한 Player가 Spawn에서 Exit 재판정)를 진단으로 원인 확인 후 수정했다. 재현 검사 headless·비-headless 1280×720 PASS, 기존 MP/SP 회귀 PASS(localhost). 사용자가 두 PC LAN에서 검증해 정상 동작을 보고했다. Codex Review(읽기 전용) PASS. 완료 판정은 사용자 결정이다.** 사용자 지정 Batch B0, Implementation Owner Claude, Review Codex(필수). Coin은 사용자 결정으로 이번 Batch 범위 밖이다.

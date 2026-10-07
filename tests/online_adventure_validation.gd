@@ -1,0 +1,234 @@
+extends SceneTree
+## B1 Multiplayer Adventure flow with two real processes: Lobby → Host-only
+## mode window → Adventure Stage Select (Host progress locks) → Stage 1 enters
+## the placeholder 1-1 straight into PLAY (no EDIT) → both players move with
+## real input/physics → menu back to Stage Select → mode window → Lobby.
+
+const MARKS: String = "res://.godot/adventure/"
+const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
+const PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
+var screen: Control
+var transport: Node
+var failures: Array[String] = []
+var phases_seen: Array[String] = []
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	screen = load("res://scenes/online_transport.tscn").instantiate() as Control
+	root.add_child(screen)
+	current_scene = screen
+	transport = screen.get_node("Transport")
+	# Never read or write the real player's progress file during checks.
+	transport.set("adventure_progress_path", MARKS + "missing-progress.cfg")
+	transport.changed.connect(func() -> void:
+		if phases_seen.is_empty() or phases_seen.back() != transport.phase:
+			phases_seen.append(transport.phase)
+	)
+	transport.message.connect(func(text: String) -> void: print(text))
+	await process_frame
+	if "--host" in OS.get_cmdline_user_args():
+		_rules_checks()
+		_progress_checks()
+		transport.host_session("호스트")
+		await _host()
+	else:
+		transport.join_session("127.0.0.1", "손님")
+		await _client()
+	for action: String in ["move_left", "move_right", "jump", "ui_up"]:
+		Input.action_release(action)
+	transport.close_session()
+	await process_frame
+	current_scene = null
+	screen.queue_free()
+	await process_frame
+	for failure: String in failures:
+		push_error(failure)
+	print("ADVENTURE B1 VALIDATION " + ("PASSED" if failures.is_empty() else "FAILED"))
+	quit(0 if failures.is_empty() else 1)
+
+func _check(value: bool, text: String) -> void:
+	if not value:
+		failures.append(text)
+
+func _wait(predicate: Callable, text: String, timeout: int = 15000) -> void:
+	var deadline: int = Time.get_ticks_msec() + timeout
+	while not predicate.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(bool(predicate.call()), text)
+	if not failures.is_empty():
+		for failure: String in failures:
+			push_error(failure)
+		print("ADVENTURE B1 VALIDATION FAILED")
+		quit(1)
+		await process_frame
+
+func _mark(value: String) -> void:
+	var file: FileAccess = FileAccess.open(MARKS + value + "-" + transport.role, FileAccess.WRITE)
+	file.store_string("ready")
+	file.close()
+
+func _sync(value: String) -> void:
+	_mark(value)
+	var other: String = "client" if transport.role == "host" else "host"
+	await _wait(func() -> bool: return FileAccess.file_exists(MARKS + value + "-" + other), "Both peers reached " + value)
+
+func _key(code: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	root.push_input(event, true)
+	await process_frame
+	event = event.duplicate() as InputEventKey
+	event.pressed = false
+	root.push_input(event, true)
+	await process_frame
+
+func _hold(code: Key, pressed: bool) -> void:
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = code
+	key.physical_keycode = code
+	key.pressed = pressed
+	Input.parse_input_event(key) # Real InputMap/Gameplay path, not moved transforms.
+
+func _ticks(count: int) -> void:
+	for index: int in range(count):
+		await physics_frame
+		await process_frame
+
+func _stage() -> Control:
+	return screen.get("coop_stage") as Control
+
+func _body(slot: int) -> CharacterBody2D:
+	return _stage().get("players")[slot] as CharacterBody2D
+
+## Optional screenshots (non-headless `--capture`) at both reference sizes.
+func _capture(name: String) -> void:
+	if not "--capture" in OS.get_cmdline_user_args():
+		return
+	for dimensions: Vector2i in [Vector2i(1280, 720), Vector2i(1900, 960)]:
+		root.size = dimensions
+		await _ticks(4)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s%s-%s-%d.png" % [MARKS, name, transport.role, dimensions.x])
+	root.size = Vector2i(1280, 720)
+	await _ticks(2)
+
+func _view(name: String) -> Control:
+	return screen.get(name) as Control
+
+func _rules_checks() -> void:
+	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
+	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
+	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
+	_check(RULES.has_content(1) and not RULES.has_content(2) and not RULES.zone_layout("1-1").is_empty(), "B1 content: placeholder 1-1 only")
+
+func _progress_checks() -> void:
+	var path: String = MARKS + "progress-unit.cfg"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_check(PROGRESS.load_unlocked(path) == 1, "No progress file → Stage 1 open")
+	_check(PROGRESS.record_clear(1, path) == 2 and PROGRESS.load_unlocked(path) == 2, "Clear Stage 1 → Stage 2 saved")
+	_check(PROGRESS.record_clear(1, path) == 2, "Re-clear never lowers progress")
+	_check(PROGRESS.record_clear(3, path) == 3 and PROGRESS.record_clear(9, path) == 3, "Last Stage clamps; invalid Stage ignored")
+	_check(PROGRESS.SAVE_PATH != "user://stage_progress.cfg", "Separate from the SP puzzle progress file")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func _mode_window_checks(is_host: bool) -> void:
+	await _wait(func() -> bool: return transport.phase == "stage_select" and _view("mode_screen").visible, "Lobby READY → mode window")
+	_check(transport.game_mode == "" and not _view("stage_select_screen").visible and not _view("adventure_select").visible, "Only the mode window is shown")
+	var adventure_button: Button = _view("mode_screen").get("adventure_button") as Button
+	_check(adventure_button.disabled != is_host and (_view("mode_screen").get("legacy_button") as Button).disabled != is_host, "Only the Host can choose the mode")
+	_check(transport.select_stage(1) == ERR_UNAUTHORIZED and transport.request_stage_enter() != OK, "No Stage choice/entry before a mode")
+
+func _host() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Client joined")
+	transport.set_ready(true)
+	await _mode_window_checks(true)
+	await _capture("mode")
+	await _sync("mode-window")
+	# Keyboard: Enter on the focused 모험 모드 button.
+	_check((_view("mode_screen").get("adventure_button") as Button).has_focus(), "Host focus on 모험 모드")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.game_mode == "adventure" and _view("adventure_select").visible, "Host picks Adventure")
+	_check(transport.adventure_unlocked == 1 and transport.selected_stage == 1, "Fresh Host progress: Stage 1 open")
+	var select: Control = _view("adventure_select")
+	await _key(KEY_RIGHT)
+	await _wait(func() -> bool: return transport.selected_stage == 2, "→ selects Stage 2")
+	_check((select.get("enter_button") as Button).disabled and transport.request_stage_enter() == ERR_UNAVAILABLE, "Locked Stage 2 cannot be entered")
+	_check(transport.select_stage(4) == ERR_UNAUTHORIZED, "Only World 1 Stages")
+	await _capture("select-locked")
+	await _sync("stage-2-selected")
+	await _sync("client-requested")
+	await _ticks(10)
+	_check(transport.selected_stage == 2 and transport.phase == "stage_select", "Client select/enter requests are ignored in Adventure")
+	# ESC returns to the mode window; picking Adventure again starts at Stage 1.
+	await _key(KEY_ESCAPE)
+	await _wait(func() -> bool: return transport.game_mode == "" and _view("mode_screen").visible, "ESC → mode window")
+	await _sync("back-to-mode")
+	_check(transport.select_mode("adventure") == OK, "Host re-picks Adventure")
+	await _wait(func() -> bool: return transport.selected_stage == 1 and _view("adventure_select").visible, "Stage 1 selected again")
+	await _sync("adventure-again")
+	await _key(KEY_ENTER)
+	await _play_checks()
+	await _sync("moved")
+	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible and transport.game_mode == "adventure", "Client menu → shared Adventure Stage Select")
+	await _sync("returned")
+	_check(transport.select_mode("") == OK, "Back to the mode window")
+	await _wait(func() -> bool: return _view("mode_screen").visible, "Mode window again")
+	(_view("mode_screen").get("back_button") as Button).pressed.emit()
+	await _wait(func() -> bool: return transport.phase == "lobby" and transport.game_mode == "" and (screen.get("lobby_panel") as Control).visible, "Mode window → Lobby")
+	await _sync("lobby")
+
+func _client() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Joined")
+	transport.set_ready(true)
+	await _mode_window_checks(false)
+	_check(transport.select_mode("adventure") == ERR_UNAUTHORIZED, "Client cannot choose the mode")
+	await _sync("mode-window")
+	await _wait(func() -> bool: return transport.game_mode == "adventure" and transport.selected_stage == 2 and _view("adventure_select").visible, "Client mirrors Adventure / Stage 2")
+	_check((_view("adventure_select").get("enter_button") as Button).disabled and (_view("adventure_select").get("right_button") as Button).disabled, "Client Adventure select is view-only")
+	await _sync("stage-2-selected")
+	_check(transport.select_stage(1) == ERR_UNAUTHORIZED, "Client cannot change the Stage directly")
+	transport.request_flow("select", 1)
+	transport.request_flow("enter")
+	await _sync("client-requested")
+	await _wait(func() -> bool: return transport.game_mode == "" and _view("mode_screen").visible, "Client follows the mode window")
+	await _sync("back-to-mode")
+	await _wait(func() -> bool: return transport.game_mode == "adventure" and transport.selected_stage == 1, "Client mirrors Stage 1")
+	await _sync("adventure-again")
+	await _play_checks()
+	# Local menu: ESC → 스테이지 선택으로 (Client requests, Host executes).
+	await _key(KEY_ESCAPE)
+	var menu: Control = _stage().get("menu") as Control
+	_check(menu.visible and (_stage().get("menu_resume") as Button).has_focus(), "ESC opens the local menu")
+	await _sync("moved")
+	(_stage().get("menu_leave") as Button).pressed.emit()
+	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible, "Client back on Adventure Stage Select")
+	await _sync("returned")
+	await _wait(func() -> bool: return transport.phase == "lobby" and transport.game_mode == "", "Client follows to Lobby")
+	await _sync("lobby")
+
+func _play_checks() -> void:
+	await _wait(func() -> bool: return transport.phase == "play" and _stage() != null and _stage().get_script() == load("res://scripts/adventure_stage.gd") and (_stage().get("players") as Dictionary).size() == 2, "Stage 1 → Adventure 1-1 PLAY")
+	_check("edit" not in phases_seen and "play_preparing" not in phases_seen and transport.graph_states.is_empty(), "No EDIT/PLAY preparation phase in Adventure")
+	var spawn: Vector2 = RULES.zone_layout("1-1")["spawn"]
+	_check(_body(1).position.distance_to(spawn) < 1.0 and _body(2).position.distance_to(spawn) < 1.0, "Both players start at the same zone spawn")
+	await _wait(func() -> bool: return _body(1).position.y > 600 and _body(2).position.y > 600 and absf(_body(1).velocity.y) < 1.0, "Both land on the real floor")
+	await _sync("landed")
+	# Each peer walks its own player right with the real key path.
+	var own: int = transport.local_slot()
+	var start: float = _body(own).position.x
+	_hold(KEY_D, true)
+	await _ticks(40)
+	_hold(KEY_D, false)
+	_check(_body(own).position.x > start + 100.0, "Own player walks right by real input")
+	await _sync("walked")
+	var partner: int = 3 - own
+	await _wait(func() -> bool: return _body(partner).position.x > spawn.x + 100.0, "Partner movement arrives (Host authority / snapshot)")
+	var zoom: float = (_stage().get("camera") as Camera2D).zoom.y
+	_check(is_equal_approx(zoom, maxf(_stage().size.y / RULES.ZONE_SIZE.y, 0.25)), "Camera shows the full zone height")
+	await _capture("play")
+	await _sync("captured")

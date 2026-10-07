@@ -16,6 +16,7 @@ func _run() -> void:
 	root.add_child(screen)
 	current_scene = screen
 	transport = screen.get_node("Transport")
+	transport.set("preset_mode", "coop") # Legacy Co-op checks skip the B1 mode window.
 	transport.objectives_changed.connect(func() -> void:
 		if transport.coop_clear and not observed_clear:
 			clear_commits += 1

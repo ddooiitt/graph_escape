@@ -27,6 +27,11 @@ func _run() -> void:
 			await _capture_states(home, button)
 		button.pressed.emit()
 		await process_frame
+		# B1: 싱글플레이 opens the mode window; 퍼즐 모드 enters the SP Stage Select.
+		var puzzle: Button = home.get("puzzle_button") as Button
+		_check((home.get("mode_overlay") as Control).visible and puzzle.has_focus(), "Single mode window with 퍼즐 모드 focus")
+		puzzle.pressed.emit()
+		await process_frame
 		await process_frame
 		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/stage_select.tscn", button_name + " navigation")
 		var destination: Node = current_scene

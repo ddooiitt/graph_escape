@@ -613,3 +613,14 @@
 - Validation: Godot 검사 재실행 없음. 기존 로그·Godot 엔진 소스와 호출 경로를 대조했다. 기존 자동 PASS는 이번 리뷰의 실행 결과가 아니다. commit 준비 시 git diff --check PASS.
 - Human Verification: STATUS에 기록된 Claude 세션의 사용자 두 PC LAN 정상 보고를 대조했다. Codex가 LAN·인터넷 검증을 새로 수행하지 않았다.
 - Notes: 바닥 Spawn의 Collision recovery·replay는 B4에서 확인 필요. 사용자 명시 지시에 따라 B0와 방향 정정 문서를 두 commit으로 분리하며 push한다.
+
+## 2026-10-07 — 멀티 모험 B1 월드 모델·Home 구조
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준은 앱에서 확인되지 않음(Unknown).
+- Role: 사용자 지정 Implementation Owner(B1). Review Codex. 서브에이전트 미사용(Transport·화면 흐름이 얽혀 직접 읽고 구현).
+- Scope: 신규 adventure_rules/adventure_progress/online_mode_select/adventure_stage_select/adventure_stage Script와 adventure_stage.tscn, online_transport·online_transport_screen·home Script와 home.tscn, 신규 pair 검사·runner, 기존 검사 진입점(preset_mode)·SP Home 검사 3개·stage_load latch. 문서는 STATUS·CURRENT_PLAN·UI_GUIDE·CLAUDE_RESEARCH_SYNTHESIS(U02 수치)·AI_WORKLOG.
+- Main Changes: 사용자 결정 3건(기존 Co-op 검증용 버튼 유지, 빈 1-1에서 PLAY까지, 구역 2800×700)을 반영해 Home 3버튼·싱글 퍼즐 모드 창, Host 전용 멀티 모드 창, Host 해금 저장·잠김 표시가 있는 모험 Stage Select, EDIT 없이 PLAY로 들어가는 임시 1-1을 구현. 기존 Co-op 경로는 game_mode가 adventure가 아닐 때 그대로.
+- Validation: 새 pair 검사 headless·비-headless 1280×720 PASS, 캡처로 1280/1900 화면 직접 확인. MP1/5/6/7/8A/8B1/8B2 replay/9A/9B/9C/name_input·Co-op 규칙·SP 9종 PASS. MP8B2 prediction은 간헐 실패이며 B1 이전 HEAD worktree에서도 같은 오류로 재현됨을 확인(미수정). MP7은 기존 경합을 MP8A와 같은 latch로 보완. 자동 보완: 검사 진입점 preset 순서 1회, MP7 latch 1회.
+- Human Verification: 사용자(2026-10-08, 한 PC 두 창) — 플레이 중 연결 해제 시 Lobby 복귀 확인. 두 PC 확인은 사용자 결정으로 생략.
+- Notes: 세부 사항은 STATUS 2026-10-07 B1 절. 다음 Batch 자동 진행·commit/push 없음.

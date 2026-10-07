@@ -10,15 +10,15 @@
 
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
-근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이며 나머지(B1~B10)는 CANDIDATE다. Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(Codex Review 잔여, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이며 나머지(B2~B10)는 CANDIDATE다. Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
 
 | Batch | 목표 | 범위 요약 | 제외 | 완료 기준 요약 |
 | --- | --- | --- | --- | --- |
 | B0 | 부활 직후 Exit 재접촉 수정 | **IMPLEMENTED(2026-10-07).** 원인을 진단으로 확인했다(순간이동한 kinematic body의 물리 서버 transform은 다음 step에서 확정되는데, 같은 프레임에 Collision을 다시 켜 이전 위치 Exit와 겹침). 리셋·부활 body의 Collision을 다음 physics frame 첫 simulate에서 켠다. **Coin은 모험 모드에서 제외되어 범위 밖**(같은 수정으로 재획득이 사라진 것은 STATUS에 기록만). 바닥에 붙인 Spawn의 recovery/replay는 B4 검증 대상 | 새 규칙, Coin 관련 작업 | 재현 검사 + MP 회귀 PASS(달성) |
-| B1 | 모험 월드 모델·Home 구조 | 월드/스테이지/체크포인트 데이터, Home 3버튼, 싱글(퍼즐만)·멀티(모험만) 모드 창, 호스트만 선택, Host 해금 저장(모험 전용 키) | 기존 맵 삭제, 콘텐츠 | 호스팅→모드→스테이지 선택→입장 |
+| B1 | 모험 월드 모델·Home 구조 | **IMPLEMENTED(2026-10-07).** 월드/스테이지/체크포인트 데이터, Home 3버튼, 싱글(퍼즐만) 창, 멀티 모드 창(모험 + 기존 Co-op 검증용 버튼, B10까지), 호스트만 선택, Host 해금 저장(`user://adventure_progress.cfg`, Clear 호출은 B4), 임시 1-1에서 EDIT 없이 PLAY | 기존 맵 삭제, 콘텐츠 | 호스팅→모드→스테이지 선택→입장(달성) |
 | B2 | 편집점·편집창(1-x형) | 연필 지점·E 진입·“편집 사용 중”, 편집자 정지, 양쪽 전체 맵 줌아웃/복귀, 입력+버튼 편집창, `\` 확정, 취소는 초안만 폐기, 실제 Collision, 재수정 | 대포·화살 | 두 인스턴스 확정·취소·재수정 |
 | B3 | 플레이어 충돌·입력 변경 | 올라서기·비밀림·비실림, 방향키 전용 이동, ASDF 인벤토리 4칸, 재시작 제거(새 모드 한정, 별도 action), 반투명 키 안내 틀 | SP 키 변경 | 충돌·입력·예측 회귀 |
-| B4 | Stage 1(1-1~1-3) | 지형·탈출구·구역 전환 연출(페이드+벽 등장)·체크포인트 사망 규칙·제목 연출. **구역 크기는 현재 Co-op Stage 1(1400×500)보다 키운다**(수치·방향 미정, 착수 전 제안 후 사용자 확인; Camera limit·Stage 폭·편집 그리드 범위 영향) | 위협 | 1월드 첫 베타 플레이 가능 |
+| B4 | Stage 1(1-1~1-3) | 지형·탈출구·구역 전환 연출(페이드+벽 등장)·체크포인트 사망 규칙·제목 연출. **구역 크기 2800×700(56×14 단위, 2026-10-07 사용자 결정, `adventure_rules.gd` ZONE_SIZE)**. B1 임시 1-1을 실제 배치로 교체하고 Exit Clear에서 `adventure_progress.record_clear` 호출 | 위협 | 1월드 첫 베타 플레이 가능 |
 | B5 | Stage 2(화살+방어) | Host tick 화살, 방어 Q~U(최대 2키), 키 안내 표시, 1회 피격 패배 | 보스 | 방어 가능/불가 방향 검증 |
 | B6 | Stage 3 | 3-1 방해 1종, 3-2 대포 편집창(버튼식·즉시 확정)·회전(Shift, 90°/초)·레이저·이펙트, 3-3 보스 최소 패턴 1개. **보스 구상 확정 후 착수** | 다중 패턴 | World 1 끝까지 플레이 |
 | B7 | 한글화·UI 정리 | 모험·Home·설정·정지 메뉴 한글(키 이름은 영어). 언어 선택 항목 없음 | 언어 전환 | 화면 확인 |
@@ -28,7 +28,7 @@
 
 - **컷라인**: 필수 = 체크포인트 구조, Stage 1·2, 화살·방어, Home·호스팅·해금 저장, 플레이어 충돌, 3-1 방해 1종, 3-2 대포 편집창, 3-3 보스 최소 패턴 1개. 줄이는 순서 = 보스 패턴 수 → 3-1 방해 종류 → 이펙트·연출 → 충돌 보정 정교화.
 - **운용**: 한 Batch의 Owner는 하나, Review는 Codex(읽기 전용). 자율 범위 = Batch 안의 함수·파일 선택, 타입 명시, 자동 검증 수정(최대 2회), 작은 UI 값, 위임된 값(레이저 길이 등). 사용자 결정 = 보스 규칙, 에셋·글꼴·스타일, 방향 변경, 비용, Batch Active 지정, 삭제 시점, commit/push. 중단 = 자동 보완 2회 실패, SP/Co-op 회귀, Host authority 변경 필요, 범위 밖 파일 변경 필요, 컷라인 이탈. B0·B2·B3·B5는 Review 필수.
-- **검증·협업 지침(2026-10-07)**: 멀티플레이는 localhost 두 인스턴스 검증이 기본이다. 기존 네트워크 코드 변경으로 문제가 생길 수 있다고 판단하면 Claude가 멈추고 사용자에게 두 PC 검증을 요청한다. 코드 리뷰와 commit은 사용자가 Codex와 함께 진행하므로 Claude는 작업 후 필요할 때 사용자에게 요청한다. 서브에이전트(필요 시 Opus)는 Claude 판단으로 분석·조사·리뷰 보조에 쓸 수 있으며 같은 영역 동시 구현은 하지 않는다. 상세는 [AGENTS.md](AGENTS.md)·[CLAUDE.md](CLAUDE.md).
+- **검증·협업 지침(2026-10-07, 2026-10-08 보완)**: 멀티플레이는 localhost 두 인스턴스 검증이 기본이다. 두 PC 검증은 네트워크 동작 코드(패킷 타이밍·예측/보정/보간·authority 등)를 고쳤을 때만 요청한다(두 PC는 push가 필요하다). 기존 네트워크 코드 변경으로 문제가 생길 수 있다고 판단하면 Claude가 멈추고 사용자에게 두 PC 검증을 요청한다. 코드 리뷰와 commit은 사용자가 Codex와 함께 진행하므로 Claude는 작업 후 필요할 때 사용자에게 요청한다. 서브에이전트(필요 시 Opus)는 Claude 판단으로 분석·조사·리뷰 보조에 쓸 수 있으며 같은 영역 동시 구현은 하지 않는다. 상세는 [AGENTS.md](AGENTS.md)·[CLAUDE.md](CLAUDE.md).
 - **입력 주의**: InputMap은 전역이므로 모험 모드는 별도 action을 쓰고 퍼즐 모드(SP)의 키 배치는 변경하지 않는다(가정).
 - **미정(확정 아님)**: 보스 세부(공격 방식·무작위 이동·유도탄·아군/자기 피해·보스 피해·클리어 조건·공격 키 1/2/3 동작), 화살 패턴·속도·예고·방어 불가 방향, 3-1 방해 종류, 대포 함수 최종 목록과 log 보정식, Shift+방향키 회전 부호, 방어 각도 기준(수학 좌표 가정)과 중력 반전 시 방어 회전, 싱글 모험 규칙, 4스테이지 이후 연필 색 소유, 에셋·글꼴·스타일, 정발용 Save.
 
@@ -98,7 +98,7 @@
 | Co-op UI 시안 반영 | IMPLEMENTED / 검증 잔여 | Claude | 미정 |
 | MP9C | DONE / Claude Review PASS | Codex | Claude |
 | 멀티 모험 B0 부활 재접촉 수정 | IMPLEMENTED / 두 PC LAN 사용자 확인 정상 · Codex Review PASS | Claude | Codex |
-| 멀티 모험 B1 월드 모델·Home 구조 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B1 월드 모델·Home 구조 | IMPLEMENTED / Codex Review 잔여 | Claude | Codex |
 | 멀티 모험 B2 편집점·편집창 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B3 플레이어 충돌·입력 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B4 Stage 1 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
