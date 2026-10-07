@@ -580,3 +580,14 @@
 - Validation: 새 Stage 2 pair 검사(headless·비-headless 1280×720)는 알려진 1건(탈출 후 상대 Death 시 부활 Player의 Exit 재판정) 외 PASS. 이 오류에 보완 2/2회를 써도 해결되지 않아 코드를 되돌리고 원인·재현을 STATUS에 기록했다. MP1/5/6/7/8A/8B1/8B2/9A/9B/9C·SP 7종·Warm UI PASS(일부는 의도적 기대값 갱신·Stage Select 한 줄 배치 수정 후).
 - Human Verification: 이번 Batch 범위는 없음. 사용자 보고(두 PC LAN에서 MP9C R → 공동 EDIT 정상)를 기록만 했다.
 - Notes: 세부 사항은 STATUS 2026-10-06 Co-op 규칙 확장 및 Stage 2 기능 테스트 절. 다음 Batch 자동 진행·commit/push 없음.
+
+## 2026-10-07 — 방향 재검토 독립 조사·통합 및 운영 문서 정리
+
+- Tool: Claude Code (desktop) / WebSearch·WebFetch / PowerShell·Python(문서 작업)
+- Model: Claude Sonnet 5.5 (claude-sonnet-5-5)
+- Role: 조사·분석·통합 및 사용자 지정 문서 정리(코드 구현 없음). 서브에이전트 미사용.
+- Scope: 독립 조사 CLAUDE_DEEP_RESEARCH.md, 통합 CLAUDE_RESEARCH_SYNTHESIS.md 작성. GPT_DEEP_RESEARCH.md(Codex 작성)는 읽기만 했다. 운영 문서 GOAL·PLAN·CURRENT_GOAL·CURRENT_PLAN·STATUS(정정 문구)·UI_GUIDE·AGENTS·CLAUDE·AI_WORKLOG 갱신.
+- Main Changes: 사용자 합의 방향(퍼즐 모드 보존·보완 + 멀티 모험 모드, 월드/스테이지/체크포인트, 편집점, 키 배치, 일정 목표)을 확정/가정/미정으로 구분해 계획 문서에 반영. 멀티 모험 Batch B0~B10을 CANDIDATE(Owner Claude, Review Codex)로 등록, Active Batch 없음. 기존 구현 이력과 알려진 실패는 보존.
+- Validation: 문서만 변경. 상대 링크·파일 경로·git diff --check 결과는 아래 Notes와 완료 보고에 기록. Godot 실행·테스트 없음.
+- Human Verification: 사용자가 통합 문서와 실행 프롬프트를 검토·승인했다. 재미·난이도·키 조작감은 플레이테스트 전 미검증.
+- Notes: 같은 날 사용자 지침(멀티플레이 localhost 기본 검증과 두 PC 검증 요청 조건, 서브에이전트 위임, 리뷰·commit은 사용자·Codex와 진행)을 AGENTS·CLAUDE·CURRENT_PLAN에 등록했다. Steam 리뷰 표본은 WebFetch 요약 모델을 거쳤고 웹 근거는 G가 더 강하다. 보스 세부는 Stage 2 완료 후 구상. commit/push 없음.

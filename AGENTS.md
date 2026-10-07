@@ -46,11 +46,14 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 ## 온라인 멀티플레이 장기 규칙
 
 - 기존 Single Player Stage 1~16, 저장/진행도와 게임플레이에 회귀를 만들지 않는다. Online Co-op은 별도 모드로 개발한다.
+- (2026-10-07 합의) Single Player는 **퍼즐 모드**(현 그래프 탈출 모드, 이름 변경 예정)로 계속 보존·보완하고, Online Co-op에는 **멀티 모험 모드**를 추가한다. 싱글 모험은 정발 후 목표이며 규칙은 미정이다. 새 모드의 확정·가정·미정은 [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md)를 근거로 CURRENT_PLAN이 관리하며, 새 모드의 입력은 별도 action으로 두어 퍼즐 모드 키 배치를 바꾸지 않는다. 기존 Co-op 맵·규칙은 새 모드 검증이 끝나기 전에 삭제하지 않는다.
 - 공유 상태는 Host authority를 우선한다. Client 요청과 Host가 검증·확정한 상태를 구분하고 Client 요청을 확정 상태로 곧바로 신뢰하지 않는다.
 - 네트워크 작업은 Transport → Lobby → Gameplay 순서로 진행하며 한 번에 지정 Batch 하나만 수행한다.
 - 멀티 전용 게임 규칙·맵·Graph 공유·EDIT/PLAY 정책은 설계와 사용자 승인 후 구현한다. 승인 전 기존 Player/Graph/Stage를 네트워크화하지 않는다.
 - 네트워크 편의를 위해 기존 Player Physics/Graph Collision을 좌표 기반 가짜 판정으로 대체하지 않는다.
 - 멀티 관련 실패는 localhost / LAN / 인터넷 환경별로 재현하고 게임 로직 오류와 방화벽/NAT·연결 환경 문제를 구분해 기록한다. 제한 환경을 모두 우회하는 것을 목표로 삼지 않는다.
+- (2026-10-07 사용자 지침) 멀티플레이 개발의 기본 검증은 **localhost(한 PC의 두 인스턴스)**로 한다. 기존 네트워크 코드(Transport 패킷·phase·Host authority·예측/보정/보간·session/load/transition 검사)를 바꾸면 문제가 생길 수 있다고 판단되는 변경은 Agent가 작업을 멈추고 사용자에게 알려 **두 PC(LAN) 검증을 요청**한다. 사용자가 확인하기 전에는 LAN/인터넷 동작을 검증했다고 쓰지 않는다. 네트워크 코드를 건드리지 않은 모험 규칙(Stage 데이터·편집점·UI 등)은 localhost 자동 검증으로 진행한다.
+- (2026-10-07 사용자 지침) 코드 리뷰와 commit은 사용자가 Codex와 함께 진행한다. Agent는 작업을 마친 뒤 리뷰나 commit이 필요하면 사용자에게 요청만 하며, 임의로 commit/push 하지 않는다.
 
 ## AI 실행 프롬프트 작성
 

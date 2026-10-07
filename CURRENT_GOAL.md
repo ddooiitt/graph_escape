@@ -1,6 +1,18 @@
-# Current Goal — Multiplayer Cycle / MP9C 완료·직접 확인 잔여
+# Current Goal — 멀티 모험 1월드 베타 + 퍼즐 모드 보완 (Multiplayer Cycle 계속)
 
-기준: **2026-10-06**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 다음 남은 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 구현·실행 근거는 [STATUS.md](STATUS.md)를 따른다.
+기준: **2026-10-07**. 최종 목표는 [GOAL.md](GOAL.md), Roadmap은 [PLAN.md](PLAN.md), 다음 남은 범위는 [CURRENT_PLAN.md](CURRENT_PLAN.md), 구현·실행 근거는 [STATUS.md](STATUS.md)를 따른다.
+
+## 2026-10-07 Cycle 목표 갱신 (방향 합의, 구현 아님)
+
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md)(확정 U01~U43). 사용자 일정 목표는 아래와 같으며 가정이다.
+
+- **1주 목표**: 멀티 모험 모드 1월드(Stage 1~3) 최종 구현. 체크포인트(1-1~1-3 형태) 구조, 연필 편집점, 편집자 보호(화살+방어 7키), 대포 편집창, 보스 최소 패턴 1개.
+- **2주 목표**: 위 안정화, 퍼즐 모드(현 그래프 탈출 모드) 최종 보완, 설정(오디오), UI 전체 한글화(키 이름은 영어).
+- 구현은 Claude Code, 리뷰는 Codex(사용자 결정). 에셋·글꼴·스타일은 기능 구현 후 사용자가 선택한다.
+- 기존 Co-op 맵·규칙은 새 모드 검증이 끝난 뒤 정리한다. 그때까지 삭제하지 않는다.
+- 보스 세부·화살 패턴·3-1 방해 요소는 미정이며 확정으로 쓰지 않는다. 컷라인과 Batch는 [CURRENT_PLAN.md](CURRENT_PLAN.md)를 따른다.
+
+아래 절은 이 갱신 이전 Multiplayer Cycle(MP9C까지)의 목표와 직접 확인 잔여이며 여전히 유효하다.
 
 ## 공용 Cycle 목표
 

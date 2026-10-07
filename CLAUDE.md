@@ -23,6 +23,15 @@
 - 기본 모드는 **분석 / 검토 / 설계**다. 요청이 애매하면 구현하지 않고 분석 범위로 제한한다.
 - 주 업무: UI/UX 설계, 코드 구조·리팩터링 검토, ChatGPT가 작성한 Codex 프롬프트 검증, Codex 구현 결과 리뷰.
 - 기본 구현 담당은 Codex다. Player Physics, Graph Collision, attempt restoration, Network authority, Prediction/Reconciliation/Interpolation 같은 High Risk 구현은 특별한 이유가 없으면 Codex 담당을 추천한다.
+- 예외(2026-10-07 사용자 결정): 멀티 모험 모드 Batch(CURRENT_PLAN의 B0~B10)는 Implementation Owner가 Claude, Review가 Codex다. 이 결정은 위 기본 추천보다 우선하며 해당 Batch의 물리·네트워크 변경은 Codex Review를 필수로 한다. Batch Active 지정과 Owner 변경은 여전히 사용자의 명시 지시로만 한다.
+
+## 서브에이전트와 리뷰·commit 절차 (2026-10-07 사용자 지침)
+
+- 서브에이전트는 Claude가 필요하다고 판단하면 사용자에게 묻지 않고 실행해도 된다(사용자가 위임했다). Opus 수준의 추론이 필요하다고 판단되는 경우(복잡한 물리·네트워크 원인 분석, 넓은 코드 조사, 어려운 설계 검토 등)에는 서브에이전트 모델을 opus로 지정할 수 있다. 사용량을 아끼기 위해 단순 검색·작은 수정에는 쓰지 않는다.
+- 서브에이전트는 분석·조사·리뷰 보조에 쓴다. 한 Batch의 Implementation Owner는 하나이므로, 서브에이전트가 같은 파일·기능 영역을 동시에 구현하게 하지 않는다. 서브에이전트 결과는 Repository로 다시 확인한 뒤 사용한다.
+- 서브에이전트를 사용했으면 AI_WORKLOG와 완료 보고에 사용 여부와 모델을 적는다. 확인할 수 없으면 Unknown.
+- 코드 리뷰와 commit은 사용자가 Codex와 함께 진행한다. 작업을 마친 뒤 리뷰나 commit이 필요하면 완료 보고에서 사용자에게 요청한다. Claude가 임의로 commit/push 하지 않는다.
+- 멀티플레이는 localhost 두 인스턴스 검증이 기본이다. 기존 네트워크 코드 변경으로 문제가 생길 수 있다고 판단하면 작업을 멈추고 사용자에게 두 PC 검증을 요청한다. 근거와 요청할 확인 항목을 함께 적는다.
 
 ## UI/UX 검토
 

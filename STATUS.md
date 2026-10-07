@@ -3,6 +3,14 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-07 — 방향 합의 문서 정리 (문서만, 구현 변경 없음)
+
+**코드·Scene·Resource·테스트를 변경하지 않았고 Godot 검증을 실행하지 않았다. 아래 절들의 구현 사실과 알려진 실패는 그대로 유효하며 새 기능이 구현되었다는 기록이 아니다.** 사용자가 승인한 멀티 모험 모드·퍼즐 모드 방향은 [GOAL.md](GOAL.md), [PLAN.md](PLAN.md), [CURRENT_PLAN.md](CURRENT_PLAN.md)의 계획이며 근거는 [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md)다. 다음 서술은 이력으로 보존하고 현재 사실은 코드로 확인한다.
+
+- 아래 “현재 구현”·“Stage 1~13” 표의 13개 Stage/“Home 시작 버튼 하나”는 2026-10-01 이력이다. 현재 `stages/`에는 stage_1~stage_16이 있고 [home.gd](scripts/home.gd)에는 시작·설정·온라인 3개 버튼이 있다(코드 확인).
+- 기존 Co-op Stage 1·2와 그 규칙(교차 Graph·미분/적분 Item·공동 R)은 새 모험 모드 검증 후 정리 후보다. 삭제하지 않았다.
+- 한 명 Death = 공동 리셋은 현재 구현 규칙이며 MP9B 개인 Respawn은 당시 이력이다. 탈출 후 상대 Death 시 부활 Player의 Exit/Coin 재접촉 실패(2026-10-06 절)는 해결되지 않았다.
+
 ## 2026-10-06 — Co-op 규칙 확장 및 Stage 2 기능 테스트 (Claude 구현)
 
 **규칙 1~7과 Stage 2 테스트맵을 구현했다. 새 Stage 2 pair 검사는 headless·비-headless 1280×720 모두 끝까지 실행되며, 알려진 실패 1건(탈출 후 상대 Death 시 부활한 Player가 Spawn에서 Exit 재판정)이 남는다. 이 실패의 자동 보완 2/2회를 소진해 코드는 원래대로 되돌렸다. 기존 MP/SP 회귀는 의도적 기대값 갱신 후 PASS다. commit/push 없음.** 사용자 지정 Batch이며 Implementation Owner는 Claude, Review는 미정이다. 다른 작업의 미커밋 변경(SP Warm/Ivory/World, Codex 검사 동기화)은 보존했다.

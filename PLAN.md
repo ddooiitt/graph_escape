@@ -2,6 +2,8 @@
 
 기준: **2026-10-06 현재 Repository**. DONE은 해당 기반 구현이 있음을 뜻하며 모든 직접 플레이 검증이 끝났다는 뜻은 아니다. 세부 실행은 [CURRENT_PLAN.md](CURRENT_PLAN.md), 증거와 제한은 [STATUS.md](STATUS.md)를 따른다.
 
+**2026-10-07 방향 합의**: 퍼즐 모드 보존·보완 + 멀티 모험 모드 추가(아래 “모험 모드 Roadmap”, 계획이며 미구현). 이 합의는 아래 Phase 이력을 바꾸지 않는다.
+
 최신 범위는 **MP9C 공동 R Toggle/Host 공동 EDIT 복귀 구현·localhost 두 peer 검증 및 Claude 리뷰 완료**다. Implementation Owner는 Codex, Review는 Claude다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A/MP9B/MP9C의 실제 LAN·인터넷 Gameplay 검증으로 확대하지 않는다. 아래 이전 Batch 요약은 이력이며, 다음 실제 남은 범위는 CURRENT 문서만 따른다. MP9B 실제 잔여 검증·Co-op 화면/R 입력·인터넷/장시간 손실·기존 SP/Audio/Build 잔여를 유지한다. 현재 Gameplay ACTIVE Batch와 다음 지정 Batch는 없으며 후속 후보 자동 진행·commit/push 없음.
 
 | Phase | 상태 | 도달점 / 남은 범위 |
@@ -26,3 +28,19 @@
 MP8B1.5는 같은 Stage/World의 EDIT 표시와 전체 창 PLAY·Ivory/ownership 색만 정리하고 1280×720/1900×960 양쪽 렌더·localhost 및 영향 범위 회귀를 완료했다. Host Physics/input/20Hz snapshot/Spawn/실제 Graph Collision·barrier·session 정리는 그대로다. 색감/가독성 사용자 확인 잔여와 기존 cleanup 제한을 유지하며 MP8B2는 최신 사용자 요청으로 구현·자동 검증 완료이며 실제 원격 Gameplay/직접 체감 검증은 남는다.
 
 MP8B2 기반 이력: Client P2 공통 Physics 예측/Host 실제 소비 sequence ACK·replay, visual correction/P1 보간 및 SIMULATED LATENCY RTT80/100ms·jitter/역행 snapshot 검사 완료. 이전 문단의 예측 없음은 MP8B1 당시 baseline 이력이다. 실행 근거/제한은 STATUS, 다음에 실제 남은 검증은 CURRENT_GOAL/CURRENT_PLAN을 따른다. 이후 Gameplay 자동 착수·commit/push 없음.
+
+## 모험 모드 Roadmap (2026-10-07 합의 / 계획이며 구현 완료 아님)
+
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md). 위 표의 Phase와 MP1~MP9C 이력은 그대로 보존한다. 아래는 그 위에 추가하는 방향이며 Batch 상세·Owner·Review·Status는 [CURRENT_PLAN.md](CURRENT_PLAN.md)가 관리한다. 일수는 사용자 목표(1주/2주)에 맞춘 **가정**이며 작업량 보증이 아니다. Agent가 다음 Batch를 자동 진행하지 않는다.
+
+| 단계 | 목표 | 범위 요약 |
+| --- | --- | --- |
+| 1주 목표 | 멀티 모험 1월드(Stage 1~3) 최종 구현 | 체크포인트 구조, 편집점·편집창, 플레이어 충돌·입력 변경, Stage 1(1-1~1-3), Stage 2(화살+방어), Stage 3(방해 요소 1종, 대포 편집창, 보스 최소 패턴 1개), Home·호스팅·모드 창, Host 해금 저장 |
+| 2주 목표 | 위 안정화 + 퍼즐 모드 보완 + 설정 | 퍼즐 모드 최종 보완(이름 변경 포함), 설정(오디오), UI 전체 한글화(키 이름은 영어), 베타 회귀, 기존 Co-op 맵 정리(검증 후), Build/문서 |
+| 정발 후 | 최종 목표 | 멀티 모험 2월드, 싱글 모험 2월드, 퍼즐 모드 최종 보완, 언어 선택, 에셋·스타일 최종, 연필 색 소유, 키 재배치 |
+
+**컷라인(사용자 승인)** — 필수: 체크포인트 구조, Stage 1·2, 화살·방어, Home·호스팅·해금 저장, 플레이어 충돌, 3-1 방해 요소 1종, 3-2 대포 편집창, 3-3 보스 최소 패턴 1개. 줄이는 순서: 보스 패턴 수 → 3-1 방해 종류 → 이펙트·연출 → 충돌 보정 정교화.
+
+**의존 순서**: B0 안정화 → B1 월드 모델·Home 구조 → B2 편집점·편집창 → B3 플레이어 충돌·입력 → B4 Stage 1 → B5 Stage 2 → B6 Stage 3(보스 구상 확정 후) → B7 한글화 → B8 베타 안정화·회귀 → B9 퍼즐 모드 보완 → B10 기존 Co-op 정리(검증 후). 에셋·글꼴·스타일은 기능 구현 후 사용자가 선택한다.
+
+**보류/미정**: 보스 세부(공격 방식·아군 피해·보스 피해·클리어 조건), 화살 패턴, 3-1 방해 종류, 대포 함수 최종 목록, 싱글 모험 규칙, 정발용 Save 정책, 영어/언어 선택. 플레이 재미는 플레이테스트로만 확인하며 조사나 자동 검증으로 확정하지 않는다.

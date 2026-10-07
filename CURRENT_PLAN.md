@@ -1,12 +1,36 @@
 # Current Plan — Multiplayer Cycle / MP9C 이후 남은 범위
 
-기준: **2026-10-06**. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. 완료된 MP1~MP9C의 상세 이력·검증은 STATUS/AI_WORKLOG에 보존하고, 이 문서는 다음 실제 남은 범위만 관리한다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A/MP9B/MP9C 원격 검증은 아직 없다.
+기준: **2026-10-07**(방향 합의 반영, 문서만 갱신). 이전 기준일 2026-10-06 이력은 아래 각 Batch 절에 보존. [AGENTS.md](AGENTS.md), [GOAL.md](GOAL.md), [CURRENT_GOAL.md](CURRENT_GOAL.md), [STATUS.md](STATUS.md), [UI_GUIDE.md](UI_GUIDE.md)를 따른다. 완료된 MP1~MP9C의 상세 이력·검증은 STATUS/AI_WORKLOG에 보존하고, 이 문서는 다음 실제 남은 범위만 관리한다. MP8B2 실제 두 PC LAN Gameplay 정상은 사용자 보고이며 MP9A/MP9B/MP9C 원격 검증은 아직 없다.
 
 ## 현재 Cycle
 
 공용 **Multiplayer Cycle**. Cycle 목표는 CURRENT_GOAL, 구현·검증 이력은 STATUS/AI_WORKLOG를 따른다. 사용자 지정 Gameplay Batch “Co-op 규칙 확장 및 Stage 2 기능 테스트”는 구현했으며 알려진 실패 1건과 직접 확인이 남는다(아래 절). 다음 Gameplay Batch는 지정되지 않았다. 남은 Co-op 직접 확인은 아래 목록에서 이어간다. Batch / Owner / Status는 Agent가 임의로 바꾸지 않고 사용자의 최신 명시 결정을 따른다.
 
 한글 IME/한글 이름 입력 실패는 사용자 결정으로 당분간 보류하여 현행 우선순위와 직접 확인 목록에서 제외한다. 미해결 이력은 STATUS/AI_WORKLOG에 보존하며 해결·PASS로 취급하지 않는다. 한국어 UI 문구·Unicode 이름 허용 규칙·이름 표시 가독성 확인은 유지한다.
+
+## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
+
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **모두 CANDIDATE이며 Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
+
+| Batch | 목표 | 범위 요약 | 제외 | 완료 기준 요약 |
+| --- | --- | --- | --- | --- |
+| B0 | 부활 직후 Exit/Coin 재접촉 수정 | 리셋·부활 body의 Collision을 한 physics step 뒤 활성화(가설). 사용자 승인 필요 | 새 규칙 | 재현 검사 + MP 회귀 PASS |
+| B1 | 모험 월드 모델·Home 구조 | 월드/스테이지/체크포인트 데이터, Home 3버튼, 싱글(퍼즐만)·멀티(모험만) 모드 창, 호스트만 선택, Host 해금 저장(모험 전용 키) | 기존 맵 삭제, 콘텐츠 | 호스팅→모드→스테이지 선택→입장 |
+| B2 | 편집점·편집창(1-x형) | 연필 지점·E 진입·“편집 사용 중”, 편집자 정지, 양쪽 전체 맵 줌아웃/복귀, 입력+버튼 편집창, `\` 확정, 취소는 초안만 폐기, 실제 Collision, 재수정 | 대포·화살 | 두 인스턴스 확정·취소·재수정 |
+| B3 | 플레이어 충돌·입력 변경 | 올라서기·비밀림·비실림, 방향키 전용 이동, ASDF 인벤토리 4칸, 재시작 제거(새 모드 한정, 별도 action), 반투명 키 안내 틀 | SP 키 변경 | 충돌·입력·예측 회귀 |
+| B4 | Stage 1(1-1~1-3) | 지형·탈출구·구역 전환 연출(페이드+벽 등장)·체크포인트 사망 규칙·제목 연출 | 위협 | 1월드 첫 베타 플레이 가능 |
+| B5 | Stage 2(화살+방어) | Host tick 화살, 방어 Q~U(최대 2키), 키 안내 표시, 1회 피격 패배 | 보스 | 방어 가능/불가 방향 검증 |
+| B6 | Stage 3 | 3-1 방해 1종, 3-2 대포 편집창(버튼식·즉시 확정)·회전(Shift, 90°/초)·레이저·이펙트, 3-3 보스 최소 패턴 1개. **보스 구상 확정 후 착수** | 다중 패턴 | World 1 끝까지 플레이 |
+| B7 | 한글화·UI 정리 | 모험·Home·설정·정지 메뉴 한글(키 이름은 영어). 언어 선택 항목 없음 | 언어 전환 | 화면 확인 |
+| B8 | 베타 안정화·회귀 | 기존 SP/Co-op 영향 범위 회귀, 알려진 문제 정리 | 신규 기능 | 회귀 PASS |
+| B9 | 퍼즐 모드 보완 | 이름 변경, 사용자 개선점 | 모험 | SP 회귀 PASS |
+| B10 | 기존 Co-op 정리 | 기존 Co-op Stage 1·2, 미분·적분·교차 규칙, 공동 R 코드·검증 정리 | — | B8 검증 완료 후에만 |
+
+- **컷라인**: 필수 = 체크포인트 구조, Stage 1·2, 화살·방어, Home·호스팅·해금 저장, 플레이어 충돌, 3-1 방해 1종, 3-2 대포 편집창, 3-3 보스 최소 패턴 1개. 줄이는 순서 = 보스 패턴 수 → 3-1 방해 종류 → 이펙트·연출 → 충돌 보정 정교화.
+- **운용**: 한 Batch의 Owner는 하나, Review는 Codex(읽기 전용). 자율 범위 = Batch 안의 함수·파일 선택, 타입 명시, 자동 검증 수정(최대 2회), 작은 UI 값, 위임된 값(레이저 길이 등). 사용자 결정 = 보스 규칙, 에셋·글꼴·스타일, 방향 변경, 비용, Batch Active 지정, 삭제 시점, commit/push. 중단 = 자동 보완 2회 실패, SP/Co-op 회귀, Host authority 변경 필요, 범위 밖 파일 변경 필요, 컷라인 이탈. B0·B2·B3·B5는 Review 필수.
+- **검증·협업 지침(2026-10-07)**: 멀티플레이는 localhost 두 인스턴스 검증이 기본이다. 기존 네트워크 코드 변경으로 문제가 생길 수 있다고 판단하면 Claude가 멈추고 사용자에게 두 PC 검증을 요청한다. 코드 리뷰와 commit은 사용자가 Codex와 함께 진행하므로 Claude는 작업 후 필요할 때 사용자에게 요청한다. 서브에이전트(필요 시 Opus)는 Claude 판단으로 분석·조사·리뷰 보조에 쓸 수 있으며 같은 영역 동시 구현은 하지 않는다. 상세는 [AGENTS.md](AGENTS.md)·[CLAUDE.md](CLAUDE.md).
+- **입력 주의**: InputMap은 전역이므로 모험 모드는 별도 action을 쓰고 퍼즐 모드(SP)의 키 배치는 변경하지 않는다(가정).
+- **미정(확정 아님)**: 보스 세부(공격 방식·무작위 이동·유도탄·아군/자기 피해·보스 피해·클리어 조건·공격 키 1/2/3 동작), 화살 패턴·속도·예고·방어 불가 방향, 3-1 방해 종류, 대포 함수 최종 목록과 log 보정식, Shift+방향키 회전 부호, 방어 각도 기준(수학 좌표 가정)과 중력 반전 시 방어 회전, 싱글 모험 규칙, 4스테이지 이후 연필 색 소유, 에셋·글꼴·스타일, 정발용 Save.
 
 ## 후속 후보
 
@@ -73,6 +97,17 @@
 | SP Warm UI 정리 | IMPLEMENTED / 직접 확인 잔여 | Claude | 미정 |
 | Co-op UI 시안 반영 | IMPLEMENTED / 검증 잔여 | Claude | 미정 |
 | MP9C | DONE / Claude Review PASS | Codex | Claude |
+| 멀티 모험 B0 부활 재접촉 수정 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B1 월드 모델·Home 구조 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B2 편집점·편집창 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B3 플레이어 충돌·입력 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B4 Stage 1 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B5 Stage 2 화살·방어 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B6 Stage 3 대포·보스 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B7 한글화·UI | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B8 베타 안정화·회귀 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B9 퍼즐 모드 보완 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B10 기존 Co-op 정리(검증 후) | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | Formula Composer / EDIT 입력 UX | CANDIDATE (별도 지정 대기) | 미정 | 미정 |
 | Stage 3 이상 / 후속 Item Stage | CANDIDATE (범위·설계 승인 대기) | 미정 | 미정 |
 
