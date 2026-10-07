@@ -599,7 +599,8 @@ func _accept_flow(action: String, stage: int) -> Error:
 			selected_stage += 1
 			_begin_stage_load()
 		"pause", "resume":
-			if phase != "play" or coop_clear:
+			# Adventure has only a local menu; no shared pause stops one player.
+			if phase != "play" or coop_clear or game_mode == "adventure":
 				return ERR_UNAUTHORIZED
 			coop_paused = action == "pause"
 			if coop_paused:

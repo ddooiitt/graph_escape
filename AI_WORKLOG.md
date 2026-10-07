@@ -623,4 +623,5 @@
 - Main Changes: 사용자 결정 3건(기존 Co-op 검증용 버튼 유지, 빈 1-1에서 PLAY까지, 구역 2800×700)을 반영해 Home 3버튼·싱글 퍼즐 모드 창, Host 전용 멀티 모드 창, Host 해금 저장·잠김 표시가 있는 모험 Stage Select, EDIT 없이 PLAY로 들어가는 임시 1-1을 구현. 기존 Co-op 경로는 game_mode가 adventure가 아닐 때 그대로.
 - Validation: 새 pair 검사 headless·비-headless 1280×720 PASS, 캡처로 1280/1900 화면 직접 확인. MP1/5/6/7/8A/8B1/8B2 replay/9A/9B/9C/name_input·Co-op 규칙·SP 9종 PASS. MP8B2 prediction은 간헐 실패이며 B1 이전 HEAD worktree에서도 같은 오류로 재현됨을 확인(미수정). MP7은 기존 경합을 MP8A와 같은 latch로 보완. 자동 보완: 검사 진입점 preset 순서 1회, MP7 latch 1회.
 - Human Verification: 사용자(2026-10-08, 한 PC 두 창) — 플레이 중 연결 해제 시 Lobby 복귀 확인. 두 PC 확인은 사용자 결정으로 생략.
+- Review follow-up (2026-10-08): Codex Review 수정 필요 2건(모험 공동 pause 요청 거부, 선택 화면 Enter의 Focus 버튼 존중)과 문서 2건 반영, 검사 추가·재실행 PASS. 커밋 `a00e583` 이후 미커밋, Codex 재리뷰 대기.
 - Notes: 세부 사항은 STATUS 2026-10-07 B1 절. 다음 Batch 자동 진행·commit/push 없음.

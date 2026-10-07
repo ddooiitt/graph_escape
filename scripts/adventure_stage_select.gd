@@ -149,6 +149,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 		return
+	if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused is Button and focused != enter_button and is_ancestor_of(focused):
+			return # Let the focused button (모드 선택으로 / 방 종료 …) act natively.
 	get_viewport().set_input_as_handled() # Before native Button focus handling.
 	if event.echo:
 		return

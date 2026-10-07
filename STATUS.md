@@ -27,6 +27,7 @@
 | `git diff --check` | PASS |
 
 - 화면 확인(캡처 직접 확인, 1280×720·1900×960): Home 3버튼, 싱글 모드 창, 멀티 모드 창, 잠긴 Stage 2 선택, 1-1 PLAY(이름표 겹침 발견 → 분리 추가). 겹침·잘림 없음. 실제 체감·가독성은 사용자 확인 필요.
+- Codex Review(2026-10-08) 수정 필요 2건 반영(커밋 `a00e583` 이후 미커밋 변경): ① 모험에서 기존 공동 pause/resume 요청 거부(Client 요청으로 P2만 멈추던 경로 차단, [online_transport.gd](scripts/online_transport.gd) `_accept_flow`) ② 모험 선택 화면에서 Enter/Space가 Focus된 다른 버튼(모드 선택으로·방 종료)을 무시하고 입장하던 문제 수정([adventure_stage_select.gd](scripts/adventure_stage_select.gd)). 새 검사에 Focus된 “모드 선택으로”+Enter → 입장 없이 모드 창, Client pause 요청 무시 확인을 추가. 재검증: 모험 검사 headless·비-headless 1280×720 양쪽 PASS, Co-op 규칙 headless 양쪽 PASS. 문서 불일치(UI_GUIDE 구역 크기, SYNTHESIS U40 기존 Co-op 예외)도 정정. Codex 재리뷰 대기.
 - 사용자 확인(2026-10-08, 한 PC 두 창): 플레이 중 연결 해제 → Lobby 복귀. 이는 의도된 동작이다(Host는 Lobby, Client는 접속 화면, 다시 READY하면 모드 창부터).
 - (당시 두 PC 요청 근거, 사용자 결정으로 생략) 상태 패킷에 `mode`/`unlocked` 필드를 추가하고 Client 검증을 바꿨으며, 모험은 `edit_fade_in → play`로 바로 가는 새 phase 경로다. 확인 항목: ① 두 PC Lobby READY → Host 모드 창, Client는 버튼 비활성 ② 모험 모드 → Stage 2 잠김, Stage 1 입장 → 두 화면 모두 1-1 PLAY ③ 두 Player 이동·점프·상대 움직임 끊김 ④ Client ESC 메뉴 → 스테이지 선택으로 → 두 화면 복귀 ⑤ 모드 창 → 기존 Co-op (검증용) → 기존 Stage 1 EDIT/PLAY가 예전처럼 동작 ⑥ 플레이 중 연결 해제 후 재접속 시 모드 창부터 시작.
 - 남은 범위·알려진 한계: 1-1 이외 구역·편집점(B2)·방향키 전용 입력(B3)·Exit/구역 전환/사망 규칙/제목 연출·해금 호출(B4)은 없다. Client가 Lobby에서 모드 창으로 가는 동안 Host가 고르기 전까지 기다리는 안내만 있다. MP2 lobby 검사는 기존처럼 낡은 기대값으로 실행 대상 밖이다.

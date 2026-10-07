@@ -171,8 +171,17 @@ func _host() -> void:
 	_check(transport.select_mode("adventure") == OK, "Host re-picks Adventure")
 	await _wait(func() -> bool: return transport.selected_stage == 1 and _view("adventure_select").visible, "Stage 1 selected again")
 	await _sync("adventure-again")
+	# Enter acts on the focused button: 모드 선택으로 must not enter Stage 1.
+	(select.get("mode_button") as Button).grab_focus()
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.game_mode == "" and transport.phase == "stage_select", "Enter on focused 모드 선택으로 → mode window, no entry")
+	_check(transport.select_mode("adventure") == OK, "Host picks Adventure for entry")
+	await _wait(func() -> bool: return _view("adventure_select").visible and (select.get("enter_button") as Button).has_focus(), "입장 has default focus")
 	await _key(KEY_ENTER)
 	await _play_checks()
+	await _sync("pause-sent")
+	await _ticks(10)
+	_check(not transport.coop_paused and transport.phase == "play", "Adventure ignores the legacy shared pause request")
 	await _sync("moved")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible and transport.game_mode == "adventure", "Client menu → shared Adventure Stage Select")
 	await _sync("returned")
@@ -200,6 +209,8 @@ func _client() -> void:
 	await _wait(func() -> bool: return transport.game_mode == "adventure" and transport.selected_stage == 1, "Client mirrors Stage 1")
 	await _sync("adventure-again")
 	await _play_checks()
+	_check(transport.request_flow("pause") == OK, "Client can send the legacy pause request")
+	await _sync("pause-sent")
 	# Local menu: ESC → 스테이지 선택으로 (Client requests, Host executes).
 	await _key(KEY_ESCAPE)
 	var menu: Control = _stage().get("menu") as Control
