@@ -1,4 +1,4 @@
-param([string]$Label = 'native', [switch]$Headless, [switch]$Capture)
+param([string]$Label = 'native', [switch]$Headless, [switch]$Capture, [switch]$TestPort)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $taskLogs = [IO.Path]::GetFullPath((Join-Path $taskRoot '.godot/adventure'))
@@ -12,12 +12,13 @@ foreach ($taskRole in @('host','client')) {
     if ($Headless) { $taskArgs += '--headless' }
     $taskArgs += @('--',"--$taskRole",'--play-trace','--physics-trace')
     if ($Capture -and !$Headless) { $taskArgs += '--capture' }
+    if ($TestPort) { $taskArgs += '--test-port' }
     $taskProcess = Start-Process -FilePath $taskGodot -ArgumentList $taskArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$taskLogs/$Label-$taskRole.out" -RedirectStandardError "$taskLogs/$Label-$taskRole.err"
     $null = $taskProcess.Handle # Cache the handle so ExitCode is available (PowerShell 5.1).
     $taskProcesses += $taskProcess
     if ($taskRole -eq 'host') { Start-Sleep -Milliseconds 700 }
 }
-$taskDeadline = [DateTime]::UtcNow.AddSeconds(90)
+$taskDeadline = [DateTime]::UtcNow.AddSeconds(150)
 while (($taskProcesses | Where-Object { !$_.HasExited }) -and [DateTime]::UtcNow -lt $taskDeadline) { Start-Sleep -Milliseconds 250 }
 $taskFailed = $false
 foreach ($taskProcess in $taskProcesses) {

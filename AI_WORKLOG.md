@@ -625,3 +625,26 @@
 - Human Verification: 사용자(2026-10-08, 한 PC 두 창) — 플레이 중 연결 해제 시 Lobby 복귀 확인. 두 PC 확인은 사용자 결정으로 생략.
 - Review follow-up (2026-10-08): Codex Review 수정 필요 2건(모험 공동 pause 요청 거부, 선택 화면 Enter의 Focus 버튼 존중)과 문서 2건 반영, 검사 추가·재실행 PASS. 커밋 `a00e583` 이후 미커밋, Codex 재리뷰 대기.
 - Notes: 세부 사항은 STATUS 2026-10-07 B1 절. 다음 Batch 자동 진행·commit/push 없음.
+
+## 2026-10-08 — 멀티 모험 B2 편집점·편집창
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B2, 사용자 부재 중 자율 진행). Review Codex(묶음 예정). 서브에이전트 미사용.
+- Scope: adventure_rules·adventure_stage·online_transport 수정, 신규 adventure_edit_window, 모험 검사·runner 확장. 문서는 STATUS·CURRENT_PLAN·CLAUDE(진행 속도·보고 지침)·AI_WORKLOG.
+- Main Changes: 편집점 E 진입·Host 편집 잠금(실제 Area 접촉)·편집창(입력줄+버튼, `\` 확정, ESC 취소)·상대 초안 미리보기·양쪽 줌아웃·편집자 정지·실제 Collision 그래프·재수정.
+- Validation: 모험 검사 headless·비-headless 1280×720 PASS, MP 회귀 13종+prediction PASS(17777 검사 포트). 자동 보완: 편집창이 영역을 가리던 줌아웃 배치 1회.
+- Human Verification: 없음. 편집 조작감·1900×960 편집 화면은 사용자 확인 필요.
+- Notes: 사용자 부재 중 정한 설계 선택은 완료 보고에 정리. 세부는 STATUS 2026-10-08 B2 절. commit/push 없음.
+
+## 2026-10-08 — 멀티 모험 B2 UI 피드백 반영과 B3 플레이어 충돌·입력
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B2 피드백, B3). Review Codex(B2+B3 묶음 요청). 서브에이전트 미사용.
+- Scope: 편집창 버튼 3줄·◀▶·곱셈 안내, 공용 coop_ui_theme Focus(Navy 3px+밝은 채움), coop_player 충돌 옵션, adventure_stage 입력·밀기·위아래 예외·인벤토리·키 안내, adventure_inventory 신규, project.godot adv_* action, 모험 검사. 문서는 STATUS·CURRENT_PLAN·UI_GUIDE·SYNTHESIS(U23)·CLAUDE(모호성 지침)·AI_WORKLOG.
+- Main Changes: 사용자 선택(Focus 범위·색, 버튼 배열, 자동 * 없음, 옆 충돌 밀기, 인벤토리 범위, 점프 키, 나란히 시작)을 반영. 진단으로 “머리 위 Player 때문에 아래 Player가 끼여 못 움직임”을 찾아 아래 Player 이동 단계에서만 충돌 예외를 둠.
+- Validation: 모험 검사 headless·비-headless PASS, MP 13종·SP 5종 PASS, warm_ui·MP5·MP9C(테마 변경 후) PASS. 자동 보완: 편집점 위치 충돌(접촉 범위 확대·검사 위치 조정), 아래 Player 끼임(예외 추가), 검사 기준값.
+- Human Verification: 없음. 두 PC 확인 필요(STATUS B3 절 항목).
+- Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
+- Review follow-up (2026-10-08): Codex 지적(편집자 밀림, replay 예외 판정 불일치, CURRENT_PLAN 문구) 반영. 위아래 예외를 coop_player.simulate 매 step으로 이동. 재검증 PASS. commit/push 없음.

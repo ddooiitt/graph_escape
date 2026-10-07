@@ -13,6 +13,14 @@ var failures: Array[String] = []
 var phases_seen: Array[String] = []
 
 func _init() -> void:
+	if "--test-port" in OS.get_cmdline_user_args():
+		# Test-only port (same approach as the MP pair runner); production stays 7777.
+		var source: GDScript = load("res://scripts/online_transport.gd")
+		source.source_code = source.source_code.replace("const PORT: int = 7777", "const PORT: int = 17777")
+		if source.reload() != OK:
+			push_error("Test-port fixture compilation failed")
+			quit(1)
+			return
 	_run.call_deferred()
 
 func _run() -> void:
@@ -30,6 +38,7 @@ func _run() -> void:
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
 		_rules_checks()
+		_inventory_checks()
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
@@ -108,7 +117,10 @@ func _body(slot: int) -> CharacterBody2D:
 func _capture(name: String) -> void:
 	if not "--capture" in OS.get_cmdline_user_args():
 		return
-	for dimensions: Vector2i in [Vector2i(1280, 720), Vector2i(1900, 960)]:
+	var sizes: Array[Vector2i] = [Vector2i(1280, 720)]
+	if "--capture-1900" in OS.get_cmdline_user_args():
+		sizes.append(Vector2i(1900, 960)) # Resizing live windows can stall a busy PC.
+	for dimensions: Vector2i in sizes:
 		root.size = dimensions
 		await _ticks(4)
 		await RenderingServer.frame_post_draw
@@ -124,6 +136,19 @@ func _rules_checks() -> void:
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
 	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
 	_check(RULES.has_content(1) and not RULES.has_content(2) and not RULES.zone_layout("1-1").is_empty(), "B1 content: placeholder 1-1 only")
+
+func _inventory_checks() -> void:
+	var inventory: RefCounted = load("res://scripts/adventure_inventory.gd").new()
+	for kind: String in ["gravity", "key", "gravity", "shield", "bomb"]:
+		inventory.call("add", kind)
+	_check(not inventory.call("add", "fifth") and inventory.get("slots").size() == 4 and inventory.get("slots")[0]["count"] == 2, "Kinds stack in first-acquired order; four slots only")
+	inventory.call("press", 1)
+	inventory.call("press", 2)
+	_check(inventory.get("selected") == 2, "Another slot key switches the selection")
+	inventory.call("press", 1)
+	_check(inventory.call("use_selected") == "key" and inventory.get("slots")[1]["kind"] == "shield" and inventory.get("selected") == -1, "Using the last of a kind pulls later slots forward")
+	inventory.call("press", 0)
+	_check(inventory.call("use_selected") == "gravity" and inventory.get("slots")[0]["count"] == 1 and inventory.get("selected") == 0, "Using one of a stack keeps the slot")
 
 func _progress_checks() -> void:
 	var path: String = MARKS + "progress-unit.cfg"
@@ -182,6 +207,8 @@ func _host() -> void:
 	await _sync("pause-sent")
 	await _ticks(10)
 	_check(not transport.coop_paused and transport.phase == "play", "Adventure ignores the legacy shared pause request")
+	await _edit_host()
+	await _b3_host()
 	await _sync("moved")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible and transport.game_mode == "adventure", "Client menu → shared Adventure Stage Select")
 	await _sync("returned")
@@ -211,6 +238,8 @@ func _client() -> void:
 	await _play_checks()
 	_check(transport.request_flow("pause") == OK, "Client can send the legacy pause request")
 	await _sync("pause-sent")
+	await _edit_client()
+	await _b3_client()
 	# Local menu: ESC → 스테이지 선택으로 (Client requests, Host executes).
 	await _key(KEY_ESCAPE)
 	var menu: Control = _stage().get("menu") as Control
@@ -222,19 +251,215 @@ func _client() -> void:
 	await _wait(func() -> bool: return transport.phase == "lobby" and transport.game_mode == "", "Client follows to Lobby")
 	await _sync("lobby")
 
+const POINT: String = "1-1/edit/0"
+
+func _window() -> Control:
+	return _stage().get("edit_window") as Control
+
+func _formula() -> LineEdit:
+	return _window().get("formula_input") as LineEdit
+
+func _graph() -> GraphPlatform:
+	return _stage().get("edit_graphs")[POINT] as GraphPlatform
+
+func _hint() -> Label:
+	return _stage().get("edit_hints")[POINT] as Label
+
+## Walk the own player with real keys until it reaches the target x.
+func _walk_to(target: float) -> void:
+	var own: int = transport.local_slot()
+	for step: int in range(600):
+		var dx: float = target - _body(own).position.x
+		if absf(dx) < 6.0:
+			break
+		_hold(KEY_RIGHT, dx > 0.0)
+		_hold(KEY_LEFT, dx < 0.0)
+		await _ticks(1)
+	_hold(KEY_RIGHT, false)
+	_hold(KEY_LEFT, false)
+	await _ticks(4)
+
+func _type(text: String) -> void:
+	for character: String in text:
+		var key: InputEventKey = InputEventKey.new()
+		key.pressed = true
+		key.unicode = character.unicode_at(0)
+		root.push_input(key, true)
+	await process_frame
+
+func _type_replace(text: String) -> void:
+	_formula().grab_focus()
+	_formula().select_all()
+	await _key(KEY_BACKSPACE)
+	await _type(text)
+
+## Focus a keypad button by its label and activate it with Enter.
+func _press_button(label: String) -> void:
+	for button: Button in _window().get("buttons"):
+		if button.text == label:
+			button.grab_focus()
+	await _key(KEY_ENTER)
+
+func _edit_host() -> void:
+	await _sync("edit-start")
+	await _walk_to(400.0)
+	await _wait(func() -> bool: return _hint().visible and _hint().text == "E 수정하기", "Hint E 수정하기 on the pencil")
+	await _key(KEY_E)
+	await _wait(func() -> bool: return transport.edit_owner == 1 and _window().visible, "E opens the editor after Host confirmation")
+	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and bool(_stage().get("_overview")) and _formula().has_focus(), "Editor: own grid, whole-zone view, typing focus")
+	var x: float = _body(1).position.x
+	_hold(KEY_RIGHT, true)
+	await _ticks(15)
+	_hold(KEY_RIGHT, false)
+	_check(absf(_body(1).position.x - x) < 1.0, "Editor stands still")
+	await _type("0.5x+1")
+	await _wait(func() -> bool: return transport.edit_draft == "0.5x+1", "Draft for the screenshots")
+	await _capture("edit-editor")
+	await _type_replace("")
+	await _wait(func() -> bool: return transport.edit_draft == "", "Empty line clears the draft")
+	await _sync("p1-editing")
+	await _sync("p2-busy-checked")
+	_check(absf(_body(1).position.x - x) < 1.0 and _body(2).position.x - _body(1).position.x >= 29.0, "The frozen editor is a wall: the partner cannot push it")
+	await _type("1")
+	await _wait(func() -> bool: return transport.edit_draft == "1", "Typed draft reaches the Host state")
+	await _sync("draft-seen")
+	await _type_replace("sin(")
+	await _key(KEY_BACKSLASH)
+	_check(transport.edit_owner == 1 and transport.edit_graphs.is_empty() and (_window().get("error_label") as Label).text.contains("완전하지") and not _formula().text.contains("\\"), "Incomplete formula: warning, editor stays open, nothing confirmed")
+	await _wait(func() -> bool: return transport.edit_draft == "", "Incomplete text clears the partner preview")
+	await _key(KEY_ESCAPE)
+	await _wait(func() -> bool: return transport.edit_owner == 0 and not _window().visible and not bool(_stage().get("_overview")), "ESC cancels the draft; camera returns")
+	_check(transport.edit_graphs.is_empty() and not _graph().visible and not (_stage().get("menu") as Control).visible, "Cancel keeps no Graph; ESC did not open the menu")
+	await _key(KEY_E)
+	await _wait(func() -> bool: return transport.edit_owner == 1 and _window().visible, "Re-open the editor")
+	_check(_formula().text.is_empty(), "No confirmed formula yet → empty line")
+	await _press_button("1")
+	_check(_formula().text == "1", "Focused button + Enter inserts the token")
+	await _press_button("◀")
+	await _press_button("2")
+	_check(_formula().text == "21", "◀ moves the caret left before inserting")
+	await _press_button("⌫")
+	_check(_formula().text == "1", "⌫ deletes before the caret")
+	await _capture("edit-buttons")
+	await _key(KEY_BACKSLASH)
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and transport.edit_owner == 0 and _graph().visible and _graph().collision_active, "Confirm key closes the editor with a real-collision Graph")
+	await _sync("p1-confirmed")
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1.5" and _graph().formula == "1.5", "Client re-edit confirmed by the Host")
+	await _sync("p2-confirmed")
+	await _sync("p2-cleared") # P2 waits under the Graph's far end (B3 collision).
+	# Real collision: run and jump onto y = 1.5 (75px above the floor).
+	await _walk_to(820.0)
+	_hold(KEY_RIGHT, true)
+	_hold(KEY_UP, true)
+	await _ticks(2)
+	_hold(KEY_UP, false)
+	await _ticks(45)
+	_hold(KEY_RIGHT, false)
+	await _wait(func() -> bool: return _body(1).is_on_floor() and _body(1).position.x > 905.0 and absf(_body(1).position.y - (640.0 - 75.0 - 15.0)) < 4.0, "P1 stands on the confirmed Graph (real collision)")
+	await _sync("on-graph")
+
+func _edit_client() -> void:
+	await _sync("edit-start")
+	await _sync("p1-editing")
+	await _wait(func() -> bool: return transport.edit_owner == 1 and (_stage().get("edit_banner") as Control).visible and bool(_stage().get("_overview")), "Partner: banner and whole-zone view while P1 edits")
+	_check(not _window().visible and not (_stage().get("edit_grids")[POINT] as Node2D).visible, "Partner has no edit window or grid")
+	var x: float = _body(2).position.x
+	_hold(KEY_RIGHT, true)
+	await _ticks(10)
+	_hold(KEY_RIGHT, false)
+	_check(_body(2).position.x > x + 10.0, "Partner keeps moving while P1 edits")
+	await _capture("edit-partner")
+	await _walk_to(440.0) # Beside the editor: players collide (B3).
+	await _wait(func() -> bool: return _hint().visible and _hint().text == "편집 사용 중입니다", "Busy hint on the pencil")
+	await _key(KEY_E)
+	_check(transport.request_adventure_edit("open", POINT) == OK, "Client may still send an open request")
+	await _ticks(10)
+	_check(transport.edit_owner == 1 and not _window().visible, "Host keeps one editor at a time")
+	_hold(KEY_LEFT, true) # Walk into the editor from the side.
+	await _ticks(20)
+	_hold(KEY_LEFT, false)
+	await _sync("p2-busy-checked")
+	var preview: GraphPlatform = _stage().get("edit_previews")[POINT] as GraphPlatform
+	await _wait(func() -> bool: return preview.visible and preview.formula == "1" and not preview.collision_active, "Partner sees the draft preview without collision")
+	await _sync("draft-seen")
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and _graph().visible and _graph().collision_active and not bool(_stage().get("_overview")) and not preview.visible, "Confirmed Graph on the Client; camera back")
+	await _sync("p1-confirmed")
+	await _key(KEY_E)
+	await _wait(func() -> bool: return transport.edit_owner == 2 and _window().visible, "Anyone can re-edit (Client)")
+	_check(_formula().text == "1", "Re-edit starts from the confirmed formula")
+	await _type_replace("1.5")
+	await _key(KEY_BACKSLASH)
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1.5" and transport.edit_owner == 0 and _graph().formula == "1.5", "Client re-edit confirmed")
+	await _sync("p2-confirmed")
+	await _walk_to(1400.0) # Walks under the y=1.5 Graph, out of P1's way.
+	await _sync("p2-cleared")
+	await _sync("on-graph")
+	await _wait(func() -> bool: return _body(1).position.y < 560.0, "Client sees P1 on the Graph")
+
+func _b3_host() -> void:
+	# P1 leaves the Graph and waits on the floor at x=600; P2 comes from x≈400.
+	await _walk_to(600.0)
+	await _wait(func() -> bool: return _body(1).is_on_floor() and _body(1).position.y > 600.0, "P1 back on the floor")
+	await _sync("b3-p1-ready")
+	var before: float = _body(1).position.x
+	await _wait(func() -> bool: return _body(1).position.x < before - 20.0, "P2 walking into P1 pushes it (Host physics)", 20000)
+	_check(_body(2).position.x - _body(1).position.x >= 29.0, "Side contact never overlaps the bodies")
+	await _sync("b3-pushed")
+	await _wait(func() -> bool: return _body(2).is_on_floor() and absf(_body(2).position.y - (_body(1).position.y - 30.0)) < 3.0 and absf(_body(2).position.x - _body(1).position.x) < 30.0, "P2 stands on P1's head", 20000)
+	var top_x: float = _body(2).position.x
+	var p1_start: float = _body(1).position.x
+	_hold(KEY_RIGHT, true)
+	await _ticks(5)
+	_hold(KEY_RIGHT, false)
+	_check(absf(_body(2).position.x - top_x) < 2.0 and _body(1).position.x > p1_start + 15.0, "Lower P1 walks out; P2 on its head is not carried (P2 %.1f→%.1f, P1 %.1f→%.1f)" % [top_x, _body(2).position.x, p1_start, _body(1).position.x])
+	await _sync("b3-head")
+
+func _b3_client() -> void:
+	# A/D/S/F are inventory slots in Adventure, never movement.
+	var x: float = _body(2).position.x
+	_hold(KEY_D, true)
+	await _ticks(12)
+	_hold(KEY_D, false)
+	_check(absf(_body(2).position.x - x) < 1.0, "D does not move in Adventure (arrows only)")
+	var inventory: RefCounted = _stage().get("inventory")
+	inventory.call("clear")
+	inventory.call("add", "gravity")
+	await _key(KEY_A)
+	_check(inventory.get("selected") == 0 and (_stage().get("slot_labels")[0] as Label).text.contains("gravity"), "A selects the first slot")
+	await _key(KEY_A)
+	_check(inventory.get("selected") == -1, "Same key clears the selection")
+	inventory.call("clear")
+	await _sync("b3-p1-ready")
+	_hold(KEY_LEFT, true) # From the right side, into P1.
+	await _wait(func() -> bool: return _marked_other("b3-pushed"), "Host saw the push", 20000)
+	_hold(KEY_LEFT, false)
+	await _sync("b3-pushed")
+	# Jump onto P1's head: hold ← for a few ticks, then stop over it.
+	_hold(KEY_UP, true)
+	_hold(KEY_LEFT, true)
+	await _ticks(2)
+	_hold(KEY_UP, false)
+	await _ticks(7)
+	_hold(KEY_LEFT, false)
+	await _sync("b3-head")
+
+func _marked_other(value: String) -> bool:
+	_mark(value)
+	return FileAccess.file_exists(MARKS + value + "-" + ("client" if transport.role == "host" else "host"))
+
 func _play_checks() -> void:
 	await _wait(func() -> bool: return transport.phase == "play" and _stage() != null and _stage().get_script() == load("res://scripts/adventure_stage.gd") and (_stage().get("players") as Dictionary).size() == 2, "Stage 1 → Adventure 1-1 PLAY")
 	_check("edit" not in phases_seen and "play_preparing" not in phases_seen and transport.graph_states.is_empty(), "No EDIT/PLAY preparation phase in Adventure")
 	var spawn: Vector2 = RULES.zone_layout("1-1")["spawn"]
-	_check(_body(1).position.distance_to(spawn) < 1.0 and _body(2).position.distance_to(spawn) < 1.0, "Both players start at the same zone spawn")
+	_check(_body(1).position.distance_to(spawn + Vector2(-20, 0)) < 1.0 and _body(2).position.distance_to(spawn + Vector2(20, 0)) < 1.0, "Both start at the zone spawn, side by side")
 	await _wait(func() -> bool: return _body(1).position.y > 600 and _body(2).position.y > 600 and absf(_body(1).velocity.y) < 1.0, "Both land on the real floor")
 	await _sync("landed")
 	# Each peer walks its own player right with the real key path.
 	var own: int = transport.local_slot()
 	var start: float = _body(own).position.x
-	_hold(KEY_D, true)
+	_hold(KEY_RIGHT, true)
 	await _ticks(40)
-	_hold(KEY_D, false)
+	_hold(KEY_RIGHT, false)
 	_check(_body(own).position.x > start + 100.0, "Own player walks right by real input")
 	await _sync("walked")
 	var partner: int = 3 - own

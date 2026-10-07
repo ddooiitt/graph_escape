@@ -34,9 +34,23 @@ static func zone_ids(stage: int) -> Array[String]:
 static func has_content(stage: int) -> bool:
 	return stage in CONTENT_STAGES
 
-## Placeholder zone layout (B1): a flat floor across the whole zone with side
-## walls, and one shared start position for both players (U04: 1-1 same spot).
+## Placeholder zone layout (B1/B2): a flat floor across the whole zone with
+## side walls, one shared start (U04: 1-1 same spot) and one edit point whose
+## Graph region starts at its own (0,0) origin (U12) on the floor.
 static func zone_layout(zone_id: String) -> Dictionary:
 	if zone_id != "1-1":
 		return {}
-	return {"floor_top": 640.0, "spawn": Vector2(200, 560), "wall": 40.0}
+	return {"floor_top": 640.0, "spawn": Vector2(200, 560), "wall": 40.0,
+		"edit_points": [{"id": "1-1/edit/0", "position": Vector2(400, 640), "origin": Vector2(900, 640), "x_max": 20.0, "y_max": 12.0}]}
+
+const MAX_FORMULA_LENGTH: int = 120
+
+## One Graph per edit point (U13): a formula the existing parser fully compiles.
+static func validate_formula(formula: String) -> String:
+	var text: String = formula.strip_edges()
+	if text.is_empty() or text.length() > MAX_FORMULA_LENGTH:
+		return "함수식이 완전하지 않습니다."
+	var parser: MathFormula = MathFormula.new()
+	if not parser.compile(text):
+		return "함수식이 완전하지 않습니다."
+	return ""

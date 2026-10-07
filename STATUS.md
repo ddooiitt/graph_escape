@@ -3,6 +3,55 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-08 — 멀티 모험 B3 플레이어 충돌·입력 (Claude 구현)
+
+**모험 모드에서 Player끼리 실제 충돌(옆은 벽처럼 막히되 밀 수 있음, 머리 위 올라서기, 실려 가지 않음, 아래 Player는 빠져나갈 수 있음), 방향키 전용 이동·↑/Space 점프·E·ASDF 별도 action, ASDF 인벤토리 4칸(UI+선택 규칙), 반투명 키 안내 틀을 구현했다. 모험 검사 headless·비-headless 1280×720 PASS, MP 13종·SP 5종 회귀 PASS(localhost). 플레이어 충돌이 Client 예측/보정에 영향을 주므로 두 PC(LAN) 확인이 필요하다. commit/push 없음.** 사용자 지정 Batch B3, Owner Claude, Review Codex.
+
+- 사용자 결정(2026-10-08): 옆 충돌은 “벽처럼 막히는데 밀 수 있게”(U23의 “밀리지 않음”을 대체, SYNTHESIS U23 갱신), 인벤토리는 칸 UI+선택 키만, 점프는 ↑와 Space, 시작은 같은 지점에서 좌우 40px 나란히.
+- Claude 기본안(사용자에게 알리고 진행): 밀기 = 옆으로 닿은 채 그 방향 키를 누르면 상대가 150px/s(걷기 60%)로 밀림, 지형에는 막힘, 마주 밀면 버팀, Host 실제 물리(`move_and_collide`)가 결정. 같은 슬롯 키 재입력 = 선택 해제. 사용 키는 Item이 생기는 B4/B5에서.
+- [coop_player.gd](scripts/coop_player.gd): `player_mask`(기본 1)·`remote_solid`(기본 false) 추가. 모험만 mask 1|2와 `platform_floor_layers = 1`(다른 Player를 밟아도 그 속도를 물려받지 않음), Client는 원격 P1을 최신 Host 위치의 고정 장애물로 둔다. 기존 Co-op은 기본값이라 동작 불변. B0의 부활 Collision 지연 함수도 같은 값을 쓴다.
+- [adventure_stage.gd](scripts/adventure_stage.gd): `adv_*` action 입력, 좌우 40px 시작, Host `_push_players`(옆 접촉 + 그 방향 입력일 때만), `_simulate`/`_rests_on`: 한 Player가 다른 Player 머리 위에 있을 때 **아래 Player의 이동 단계에서만** 위 Player와 충돌 예외(진단: 예외 없이는 아래 Player가 바닥과 위 Player 사이에 끼여 x가 고정됨). Client 예측(reconcile/simulate)에도 같은 규칙. 편집점 접촉 범위를 44→90px로 넓힘(두 Player가 같은 연필에 동시에 설 수 없어 상대가 옆에 서도 “사용 중”·재수정 가능). 키 안내 틀(왼쪽 아래 반투명: ← → 이동, ↑/Space 점프, E 편집점, A S D F 인벤토리, ESC 메뉴), ASDF 4칸(아래 가운데, 선택 칸 Navy 3px, 편집창이 열리면 숨김).
+- [adventure_inventory.gd](scripts/adventure_inventory.gd): 종류별 칸·개수, 처음 획득 순, 4종 초과 거부, 다른 키로 전환, 같은 키로 해제, 마지막 1개 사용 시 뒤 칸이 앞으로.
+- [project.godot](project.godot) InputMap: `adv_left`(←) `adv_right`(→) `adv_jump`(↑, Space) `adv_edit`(E) `adv_slot_1~4`(A S D F) 추가. 기존 `move_left/right`(A/D 포함)·`jump`·`restart`는 그대로라 퍼즐 모드 키 불변. 모험에는 R 재시작이 없다.
+- 검사 [online_adventure_validation.gd](tests/online_adventure_validation.gd): 이동 키를 방향키로 교체, 나란히 시작, D가 움직이지 않음, A 선택/재입력 해제(칸 표시), 인벤토리 규칙 단위 검사, P2가 P1을 옆에서 밀기(겹침 없음), P2가 실제 점프로 P1 머리 위에 서기, P1이 빠져나가도 P2가 실려 가지 않음. B2 흐름은 충돌에 맞춰 위치를 조정(P2는 연필 옆 x=440, 이후 그래프 아래 x=1400으로 비켜 섬).
+
+| 검증 (Godot 4.7.2, localhost, 검사 포트 17777) | 결과 |
+| --- | --- |
+| 변경 Script `--check-only` | 오류 없음 |
+| 모험 검사 headless / 비-headless 1280×720 / `-Capture` | 양쪽 PASS |
+| MP1, MP5, MP6, MP7, MP8A, MP8B1 physics·presentation, MP8B2 prediction·replay, MP9A, MP9B, MP9C, Co-op 규칙 | 양쪽 PASS |
+| SP `ui`·`current_fix --phase=6`·`esc_navigation`·`home`·`audio` | PASS |
+| `git diff --check` | PASS |
+
+- Codex Review(2026-10-08) 수정 필요 반영: ① 편집 중인 Player가 상대에게 밀리던 문제 → 밀기 대상이 편집자면 밀지 않음(정지한 편집자는 벽, Claude 기본안) ② Client replay가 위아래 예외를 보정 전 위치로 한 번만 판단하던 문제 → 판정을 [coop_player.gd](scripts/coop_player.gd) `simulate` 안(`stack_partner`, `_partner_on_top`)으로 옮겨 Host 매 step과 Client replay 매 step이 같은 규칙을 씀(Stage의 `_simulate`/`_rests_on` 제거) ③ CURRENT_PLAN B3 행 “비밀림”을 최신 결정으로 정정. 검사에 “상대가 편집자를 옆에서 밀어도 편집자 위치 불변” 추가. 재검증: 모험 검사 headless·비-headless PASS, MP8B1·MP8B2 prediction·replay·MP9B·Co-op 규칙 PASS. replay 경계(아래 Player가 빠져나가는 보정 구간)의 체감은 두 PC 확인 항목에 포함.
+- 두 PC 확인 요청(네트워크 동작 영향): Client 예측이 원격 P1을 장애물로 쓰고 Host 밀기·위아래 예외가 보정을 일으킨다. 확인 항목: ① 서로 옆에서 막힘과 밀기(양쪽 화면 흔들림 정도) ② 머리 위 올라서기·점프 ③ 아래 Player가 빠져나갈 때 위 Player가 실려 가지 않고 떨어짐 ④ 방향키 이동·↑/Space 점프, A/D가 움직이지 않음 ⑤ 편집 중 상대가 옆에 서 있을 때 “사용 중”과 재수정.
+- 알려진 한계: `_rests_on`은 아래 방향 중력 기준이다(중력 Item이 생기는 B4/B5에서 방향 반영 필요). 밀기·위아래 판정은 Host가 결정하므로 Client 화면에서 약간의 보정 흔들림이 있을 수 있다(U23 감수).
+- 근거: ignored `.godot/adventure/{b3e,b3f,b3f-native,b3cap}-*`, `.godot/adventure/play-*-1280.png`, `.godot/mp8b2/b3-*`.
+
+## 2026-10-08 — 멀티 모험 B2 편집점·편집창 (Claude 구현)
+
+**임시 1-1에 편집점 1곳을 두고 E 진입 → Host 확정 편집 잠금 → 편집창(입력줄+버튼) → `\` 확정 / ESC 취소 → 실제 Collision 그래프, 상대 재수정까지 구현했다. 새 검사 headless·비-headless 1280×720 PASS, 기존 MP 회귀 PASS(localhost). Codex Review·commit은 사용자 지침(2026-10-08)대로 작업이 더 쌓인 뒤 묶어서 요청한다. commit/push 없음.** 사용자 지정 Batch B2(사용자 부재 중 진행), Implementation Owner Claude, Review Codex.
+
+- 데이터 [adventure_rules.gd](scripts/adventure_rules.gd): 1-1 편집점 `1-1/edit/0` — 연필 위치 (400, 바닥), 그래프 영역 원점 (900,640) = 영역 왼쪽 끝 (0,0)(U12), x 0~20 · y 0~12 단위. `validate_formula`(기존 Parser가 완전히 compile해야 함, 120자 이내, 실패 문구 “함수식이 완전하지 않습니다.”).
+- Transport [online_transport.gd](scripts/online_transport.gd) 끝 절: `request_adventure_edit(open/draft/confirm/cancel)`, Host만 결정. open = 편집자 없음 + 요청자의 Host 실제 body가 연필 Area와 겹침(Stage가 준 `edit_contact`), 한 번에 1명. draft = 편집자의 완전한 식만(불완전하면 빈 값 → 미리보기 숨김). confirm = 완전한 식만 저장하고 편집 종료. cancel = 초안만 버리고 확정 그래프 유지. 상태 `adv_edit_state`(revision·owner·point·draft·graphs)를 reliable channel0로 보내고 Client가 형식·ID·수식을 검증. `_reset_play`에서 초기화(체크포인트 사망 시 그래프 유지 규칙은 B4). 기존 Co-op 패킷·phase·예측/보정/보간은 변경 없음.
+- 1-1 [adventure_stage.gd](scripts/adventure_stage.gd): 연필(실제 Area2D, mask=Player layer)과 위 반투명 안내 “E 수정하기” / “편집 사용 중입니다”, E = 편집 진입. 편집 중 두 화면 모두 구역 전체 줌아웃(편집자는 편집창 위 남는 영역에 맞춤), 편집자만 영역 좌표 격자·편집창, 상대는 배너 “P1 이름 편집 중 · 편집하는 동안 지켜 주세요”와 편집자 색 반투명 초안 미리보기(Collision 없음). 편집자는 정지(Host가 P2 입력도 0으로 강제), 상대는 계속 이동. 확정 그래프는 GraphPlatform 실제 SegmentShape Collision, 끝나면 각자 Camera 복귀. 구역 밖 여백은 Warm 색.
+- 편집창 [adventure_edit_window.gd](scripts/adventure_edit_window.gd): `y =` 입력줄(직접 입력), 버튼 7~0 . x + - × ÷ ^ ( ) sin cos tan √ abs exp log ← C(함수는 괄호 안으로 caret), 방향키+Enter·마우스, `\` 확정(입력줄에 들어가지 않음), ESC 취소, 제한 시간 없음, 재수정 시 확정식으로 시작.
+- 검사 [online_adventure_validation.gd](tests/online_adventure_validation.gd)에 B2 흐름 추가: 안내 문구, E 진입, 편집자 격자·줌아웃·입력 Focus, 편집자 정지·상대 이동, 사용 중 안내와 Client open 거부, 타이핑 초안 → 상대 미리보기(Collision 없음), 불완전 식 `\` → 경고·미확정·미리보기 숨김, ESC 취소(메뉴 안 열림), 버튼 Focus+Enter 입력, `\` 확정 → 양쪽 실제 Collision, Client 재수정 1 → 1.5, Host P1이 실제 점프로 y=1.5 그래프 위 착지(Client도 확인). runner에 `-TestPort`(검사 전용 17777, 배포 7777 불변), 1900 캡처는 `--capture-1900`일 때만.
+
+| 검증 (Godot 4.7.2, localhost) | 결과 |
+| --- | --- |
+| 변경·신규 Script `--check-only` | 오류 없음 |
+| `tests/run_online_adventure.ps1 -Headless -TestPort` / 비-headless 1280×720 / `-Capture`(1280) | 양쪽 `ADVENTURE B1 VALIDATION PASSED`(B1+B2 흐름), exit 0/0 |
+| `run_pair -Headless`(17777): MP1, MP5 carousel·coop_entry, MP6, MP7, MP8A, MP8B1 physics·presentation, MP8B2 prediction·replay, MP9A, MP9B, MP9C, Co-op 규칙 | 양쪽 PASS |
+| `git diff --check` | PASS |
+
+- 사용자 플레이 피드백 반영(2026-10-08, 사용자 선택): ① 편집창 버튼을 3줄×10칸(숫자 / x . + - × ÷ ^ ( ) ⌫ / sin cos tan √ abs exp log ◀ ▶ C)으로 낮춤 ② 방향키 사용자용 커서 이동 ◀ ▶ 추가(Focus 유지) ③ 공용 [coop_ui_theme.tres](themes/coop_ui_theme.tres)의 Button·LineEdit Focus를 Navy 3px 테두리 + 밝은 채움으로 변경(멀티 화면 전체: Lobby·모드 창·스테이지 선택·기존 Co-op·편집창) ④ 버튼 입력에 자동 `*`는 넣지 않고, 미완성 경고에 “곱셈은 *로 이어 주세요(예: x*log(x))” 안내 추가(기존 Parser는 `xlog`를 한 이름으로 읽어 거부, Parser 미수정). 검증: 모험 검사 headless·캡처 PASS(◀·⌫ 확인 추가), warm_ui·MP5 carousel/coop_entry·MP9C PASS, 1280 캡처로 Focus·배열 확인.
+- 실행 환경 메모: 작업 중 사용자의 게임 프로세스가 UDP 7777을 잡고 있어 MP·모험 검사를 검사 전용 포트 17777로 돌렸다. 비-headless에서 두 창을 1900×960으로 바꾸는 캡처는 이 PC에서 두 번 연속 연결 끊김을 일으켜(렌더 정지 추정, 캡처 없는 비-headless는 PASS) 1280 캡처만 확인했다. SP 검사는 B2가 SP 파일을 건드리지 않아 다시 돌리지 않았다.
+- 화면 확인(캡처 직접 확인 1280×720): 편집자 화면에서 구역 전체·영역 격자(0~20, 0~10 표시)·편집창이 겹치지 않음, 상대 화면 배너·줌아웃. 1900×960 편집자 화면은 레이아웃 수정 전 캡처만 있다(사용자 확인 필요).
+- 두 PC: 새 reliable 요청/상태 메시지와 Host 편집 잠금은 추가했지만 패킷 타이밍·예측/보정/보간은 바꾸지 않았다. 사용자 지침상 필수는 아니며 B3(플레이어 충돌·예측 보정)와 묶어 확인을 권한다.
+- 남은 범위: 체크포인트 사망 후 그래프 유지·영역 아래 함정(B4), 방향키 전용·별도 InputMap action(B3, 현재 E는 키 코드로 직접 읽음), 대포 편집창(B6).
+- 근거: ignored `.godot/adventure/{b2b,b2c,b2native,b2cap4}-*`, `.godot/adventure/edit-*.png`, `.godot/mp8b2/b2-*`.
+
 ## 2026-10-07 — 멀티 모험 B1 월드 모델·Home 구조 (Claude 구현)
 
 **Home 3버튼·싱글 퍼즐 모드 창, Lobby 뒤 Host 전용 멀티 모드 창, 모험 스테이지 선택(Host 해금 잠김), Stage 1 입장 시 임시 1-1 구역에서 EDIT 없이 바로 PLAY까지 구현했다. 새 pair 검사 headless·비-headless 1280×720 PASS, 기존 MP/SP 회귀 PASS(localhost, MP8B2 prediction은 기존부터 있던 간헐 실패 아래 참고). 두 PC 확인은 사용자 결정(2026-10-08)으로 생략한다(이번 변경은 reliable 상태 필드·phase 순서뿐이라 localhost와 같은 경로). Codex Review 전, commit/push 없음.** 사용자 지정 Batch B1, Implementation Owner Claude, Review Codex. 사용자 결정(2026-10-07): 기존 Co-op은 모드 창의 검증용 버튼으로 B10까지 유지, 입장 범위는 빈 1-1에서 PLAY까지, 구역 크기는 **2800×700**(Co-op Stage 1의 가로 2배, 50px/단위 → 56×14).

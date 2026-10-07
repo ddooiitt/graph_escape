@@ -31,6 +31,15 @@ var _restored_contact: bool = false
 var _replaying: bool = false
 # Physics frame from which a reset body takes part in collision queries again.
 var _collision_resume_frame: int = -1
+# Adventure (B3): players collide with each other (mask adds layer 2) and the
+# Client keeps the remote body as a solid obstacle at its latest Host position.
+# Defaults keep the legacy Co-op behaviour (no player-player collision).
+var player_mask: int = 1
+var remote_solid: bool = false
+# Adventure: the other player. While it rests on this body's head, this body's
+# own step ignores it so the lower player can walk out (decided per step, so
+# Host steps and Client replay steps use the same rule).
+var stack_partner: CharacterBody2D = null
 
 func _ready() -> void:
 	super._ready()
@@ -55,9 +64,12 @@ func _ready() -> void:
 	add_child(_label)
 	_display_visual()
 	gameplay_enabled = authoritative or predicted
-	player_shape.set_deferred("disabled", not gameplay_enabled)
-	set_deferred("collision_layer", 2 if gameplay_enabled else 0)
-	set_deferred("collision_mask", 1 if gameplay_enabled else 0)
+	player_shape.set_deferred("disabled", not (gameplay_enabled or remote_solid))
+	set_deferred("collision_layer", 2 if gameplay_enabled or remote_solid else 0)
+	set_deferred("collision_mask", player_mask if gameplay_enabled else 0)
+	if player_mask & 2:
+		platform_floor_layers = 1 # Standing on a player never carries (U23).
+
 
 func _physics_process(_delta: float) -> void:
 	pass # Stage owns the fixed physics steps on both peers; no SP lifecycle.
@@ -75,10 +87,20 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 			_collision_resume_frame = -1
 			_set_collision_enabled(true)
 		visual.rotation = simulation_rotation
+		var stacked: bool = _partner_on_top()
+		if stacked:
+			add_collision_exception_with(stack_partner)
 		_step_movement(delta, axis, jump_requested)
+		if stacked:
+			remove_collision_exception_with(stack_partner)
 		simulation_rotation = visual.rotation
 		_restored_contact = false # All subsequent contacts come from real physics.
 		_display_visual()
+
+## True when the partner rests on this head (30px bodies, 2px margin, gravity down).
+func _partner_on_top() -> bool:
+	return stack_partner != null and absf(stack_partner.position.x - position.x) < 30.0 and absf(position.y - stack_partner.position.y - 30.0) < 2.0
+
 
 func physical_state(sequence: int) -> Dictionary:
 	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
@@ -279,9 +301,10 @@ func _revive() -> void:
 ## Direct (non-deferred) switch: callers run in the Stage physics callback.
 func _set_collision_enabled(enabled: bool) -> void:
 	var active: bool = enabled and gameplay_enabled
-	collision_layer = 2 if active else 0
-	collision_mask = 1 if active else 0
-	player_shape.disabled = not active
+	var solid: bool = enabled and (gameplay_enabled or remote_solid)
+	collision_layer = 2 if solid else 0
+	collision_mask = player_mask if active else 0
+	player_shape.disabled = not solid
 
 
 ## Shared gravity from the Host world state; the visual target follows it.

@@ -6,6 +6,8 @@
 
 - (2026-10-06 갱신) SP 메뉴·Gameplay chrome·Pause/Clear·Audio Settings는 Co-op과 같은 Warm Cream/Soft Beige 배경·패널, Navy 본문, Teal 제목, Coral 주요 행동, Mint 보조 강조를 쓴다. SP Gameplay 좌표 공간은 Co-op과 같은 Ivory `#F4EFE3`·Grid `#DDD6C8`·Axis `#8C928F`·좌표 글자 `#4D5654`를 쓴다. SP Player는 Ivory 대비를 위해 Cyan `#37CFC8`이다. 고정 지형은 Warm(`#C4895A`, 밟는 윗면 `#E9C290`), 위험물은 `#E0604F`, Coin은 Coin Yellow에 진한 테두리를 쓴다. PLAY에서는 좌표 격자·축·숫자를 숨기고 World를 지도 영역 중앙에 표시만 이동한다(Item Workspace가 열리면 그 위 영역 기준). EDIT는 격자와 원래 위치를 유지한다. Stage Select 미니 Preview도 같은 Ivory·격자·Warm 지형·Cyan Player 팔레트를 쓴다. Graph·Player·Coin이 배경보다 명확히 읽혀야 한다.
 - 의미 색: Mint `#73E0CC`(정상/권장), Coin Yellow `#EDC76B`(Coin/초과 경고). Cream 위에서는 이 의미 색을 Navy chip 위에 표시해 대비를 유지한다. 본문 Navy `#21384F`, 보조 `#5F6B73`, 제목 Teal `#247B72`. 실제 값은 [stage_13_ui.gd](scripts/stage_13_ui.gd)와 [stage_13_entity_visual.gd](scripts/stage_13_entity_visual.gd)를 따른다.
+- (2026-10-08, B3) 모험 PLAY: 왼쪽 아래 반투명 키 안내 틀(이동·점프·E·ASDF·ESC, B5에서 방어 키 추가), 아래 가운데 ASDF 4칸(선택 칸 Navy 3px, 편집창이 열리면 숨김). 모험 이동은 방향키 전용(A/D는 인벤토리).
+- (2026-10-08) 멀티 화면 공용 [coop_ui_theme.tres](themes/coop_ui_theme.tres)의 Button·LineEdit Focus는 Navy 3px 테두리 + 밝은 채움이다(크림 배경에서 방향키·Tab 위치가 보이도록, 사용자 선택).
 - Focus는 화면별 현행 스타일을 보존한다. **Clear/Pause는 민트 2px 외곽선**, Home과 공통 Theme의 기본 Focus는 노란 계열이며, SP Gameplay chrome 버튼은 2px gold(`#D9A42E`)다. 모든 화면이 Mint Focus라고 가정하지 않는다.
 - Graph 수 등 **정상/권장 범위 상태는 기존 UI와 어울리는 초록·Mint 계열**, 점수 기준을 초과한 경고 상태는 Coin Yellow 계열을 사용한다. 위험/경고 의미가 아닌 상태에 불필요하게 빨간색을 사용하지 않는다.
 - 얇은 테두리·둥근 모서리·낮은 대비 격자를 사용한다. 과한 glow/장식을 추가하지 않는다.

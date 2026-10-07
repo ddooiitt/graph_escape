@@ -11,6 +11,7 @@ signal respawns_changed
 signal edit_requests_changed
 signal world_changed
 signal attempt_reset
+signal adventure_edit_changed
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -675,6 +676,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if data.get("kind") == "world":
 		_receive_world(id, data)
 		return
+	if data.get("kind") in ["adv_edit", "adv_edit_state"]:
+		if bytes.size() <= 4096:
+			_receive_adventure_edit(id, data)
+		return
 	if data.get("kind") == "item_request":
 		if bytes.size() <= 2048:
 			_receive_item_request(id, data)
@@ -926,6 +931,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 
 
 func _reset_play() -> void:
+	_reset_adventure_edit()
 	_reset_edit_requests()
 	_reset_world()
 	_reset_players()
@@ -1605,3 +1611,128 @@ func begin_joint_reset(reason: String) -> bool:
 	play_trace("joint_reset", {"attempt": attempt_id, "reason": reason})
 	attempt_reset.emit()
 	return true
+
+# ==========================================
+# Multiplayer Adventure edit points (B2): one Graph per point, Host-confirmed
+# ==========================================
+
+# Point IDs of the loaded zone, registered identically by both peers.
+var edit_point_ids: Array[String] = []
+# Host: Callable(slot: int, point: String) -> bool, a real Area contact check.
+var edit_contact: Callable
+var edit_owner: int = 0 # Slot editing now; 0 = free. One editor at a time.
+var edit_point: String = ""
+var edit_draft: String = "" # Editor's latest complete formula (partner preview).
+var edit_graphs: Dictionary[String, String] = {} # point -> confirmed formula
+var edit_revision: int = 0
+var _edit_action_sequence: int = 0
+var _edit_received_sequence: int = 0
+
+
+func register_edit_points(ids: Array[String]) -> void:
+	edit_point_ids = ids.duplicate()
+	_reset_adventure_edit()
+
+
+func _reset_adventure_edit() -> void:
+	edit_owner = 0
+	edit_point = ""
+	edit_draft = ""
+	edit_graphs.clear()
+	edit_revision = 0
+	_edit_action_sequence = 0
+	_edit_received_sequence = 0
+	adventure_edit_changed.emit()
+
+
+## Local intent: open / draft / confirm / cancel. The Host validates and decides.
+func request_adventure_edit(action: String, point: String, formula: String = "") -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure":
+		return ERR_UNAUTHORIZED
+	_edit_action_sequence += 1
+	var data: Dictionary = {"kind": "adv_edit", "load": load_id, "transition": transition_id, "sequence": _edit_action_sequence, "action": action, "point": point, "formula": formula}
+	if role == "client":
+		_send_mp(data)
+		return OK
+	return _accept_adventure_edit(1, data)
+
+
+func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing:
+		return ERR_UNAUTHORIZED
+	var point: Variant = data.get("point")
+	var formula: Variant = data.get("formula")
+	if not point is String or point not in edit_point_ids or not formula is String:
+		return ERR_INVALID_PARAMETER
+	match data.get("action"):
+		"open":
+			if edit_owner != 0 or not edit_contact.is_valid() or not edit_contact.call(slot, point):
+				return ERR_BUSY # Someone else edits, or the requester is not on the point.
+			edit_owner = slot
+			edit_point = point
+			edit_draft = edit_graphs.get(point, "")
+		"draft":
+			if edit_owner != slot or edit_point != point or (not formula.is_empty() and not ADVENTURE_RULES.validate_formula(formula).is_empty()):
+				return ERR_UNAUTHORIZED
+			if edit_draft == formula:
+				return OK
+			edit_draft = formula
+		"confirm":
+			if edit_owner != slot or edit_point != point or not ADVENTURE_RULES.validate_formula(formula).is_empty():
+				return ERR_UNAUTHORIZED # Incomplete formulas never close the editor.
+			edit_graphs[point] = formula.strip_edges()
+			edit_owner = 0
+			edit_point = ""
+			edit_draft = ""
+		"cancel":
+			if edit_owner != slot:
+				return ERR_UNAUTHORIZED
+			edit_owner = 0 # Only the draft is discarded; the confirmed Graph stays.
+			edit_point = ""
+			edit_draft = ""
+		_:
+			return ERR_INVALID_PARAMETER
+	_commit_adventure_edit()
+	return OK
+
+
+func _commit_adventure_edit() -> void:
+	edit_revision += 1
+	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owner": edit_owner, "point": edit_point, "draft": edit_draft, "graphs": edit_graphs.duplicate()})
+	play_trace("adventure_edit", {"owner": edit_owner, "point": edit_point, "draft": edit_draft, "graphs": edit_graphs.duplicate()})
+	adventure_edit_changed.emit()
+
+
+func _receive_adventure_edit(id: int, data: Dictionary) -> void:
+	if _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if role == "host":
+		if id != remote_id or data.get("kind") != "adv_edit" or not _whole_number(data.get("sequence")) or int(data["sequence"]) <= _edit_received_sequence:
+			return
+		_edit_received_sequence = int(data["sequence"])
+		_accept_adventure_edit(2, data)
+		return
+	if role != "client" or id != 1 or data.get("kind") != "adv_edit_state":
+		return
+	if not _whole_number(data.get("revision")) or int(data["revision"]) <= edit_revision or not _whole_number(data.get("owner")) or int(data["owner"]) not in [0, 1, 2]:
+		return
+	var point: Variant = data.get("point")
+	var draft: Variant = data.get("draft")
+	if not point is String or not draft is String or not data.get("graphs") is Dictionary:
+		return
+	if (int(data["owner"]) == 0) != point.is_empty() or (not point.is_empty() and point not in edit_point_ids):
+		return
+	if not draft.is_empty() and not ADVENTURE_RULES.validate_formula(draft).is_empty():
+		return
+	var graphs: Dictionary[String, String] = {}
+	for key: Variant in data["graphs"]:
+		var value: Variant = data["graphs"][key]
+		if not key is String or key not in edit_point_ids or not value is String or not ADVENTURE_RULES.validate_formula(value).is_empty():
+			return
+		graphs[key] = value
+	edit_revision = int(data["revision"])
+	edit_owner = int(data["owner"])
+	edit_point = point
+	edit_draft = draft
+	edit_graphs = graphs
+	adventure_edit_changed.emit()
