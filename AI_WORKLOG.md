@@ -672,3 +672,14 @@
 - Validation: 모험 검사 headless·비-headless PASS, MP 14종 PASS. 자동 보완 2회(검사 배열 타입, MP8B2 반환값 비교).
 - Human Verification: 없음. 두 PC 확인 항목은 STATUS B5 절.
 - Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
+
+## 2026-10-09 — 멀티 모험 B6a 개발자 모드·3-1·3-2
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python / Edge headless(이해도 이미지 렌더)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B6, B6a 먼저). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: adventure_rules(3-1·3-2·3-3 임시, 대포 함수 목록), adventure_stage(구역 폭·고정 화면·어두운 배경·창 배경·창 가시·대포·대포 창·회전·개발자 모드 표시·ESC 메뉴 스위치), adventure_stage_select(개발자 모드 스위치), online_transport(dev 상태, 대포 설정·adv_cannon, 입력 turn), online_transport_screen, 모험 검사. 문서 STATUS·CURRENT_PLAN·SYNTHESIS(U34)·AI_WORKLOG.
+- Main Changes: 위 STATUS B6a 절. 사용자와 B6 설계 질의 2회, 이해도 이미지(B6_이해도.png) 제공.
+- Validation: 모험 headless·캡처 PASS, MP 14종 PASS. 자동 보완: 창 사이 검사 위치(검사 코드), 천장 가시 그림·벽 가장자리 선(화면).
+- Human Verification: 없음. 두 PC 확인 항목은 STATUS B6a 절.
+- Notes: B6b(3-3 보스전)는 다음. commit/push 없음.

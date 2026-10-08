@@ -9,6 +9,7 @@ signal selection_requested(stage: int)
 signal enter_requested
 signal mode_requested(mode: String)
 signal disconnect_requested
+signal dev_mode_requested(on: bool)
 
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
@@ -22,6 +23,7 @@ var strip_view: Control # Clipped window the cards slide in.
 var enter_button: Button
 var mode_button: Button
 var close_button: Button
+var dev_toggle: CheckButton
 var notice: Label
 var selected: int = 1
 var unlocked: int = 1
@@ -99,6 +101,14 @@ func _ready() -> void:
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
 	mode_button = _button(actions, "모드 선택으로", func() -> void: mode_requested.emit(""))
+	# Developer mode: Host only, mouse (user decision 2026-10-09).
+	dev_toggle = CheckButton.new()
+	dev_toggle.text = "개발자 모드 (피격 무적)"
+	dev_toggle.focus_mode = Control.FOCUS_NONE
+	dev_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_toggle.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dev_toggle.toggled.connect(func(on: bool) -> void: dev_mode_requested.emit(on))
+	actions.add_child(dev_toggle)
 	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
 	refresh(false, 1, false, 1)
 	visibility_changed.connect(_snap) # Shown again: start on the selection, no slide.
@@ -154,6 +164,11 @@ func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error
 		notice.text = "카드를 끌어서 고르고 입장을 누르세요."
 	if not error.is_empty():
 		notice.text = error
+
+
+func show_dev_mode(on: bool, is_host: bool) -> void:
+	dev_toggle.set_pressed_no_signal(on)
+	dev_toggle.disabled = not is_host
 
 
 func can_enter(stage: int) -> bool:

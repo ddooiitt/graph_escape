@@ -142,7 +142,8 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
 	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
-	_check(RULES.has_content(1) and RULES.has_content(2) and not RULES.has_content(3) and RULES.zone_layout("3-1").is_empty(), "B5 content: Stages 1 and 2")
+	_check(RULES.has_content(1) and RULES.has_content(2) and RULES.has_content(3) and RULES.zone_layout("4-1").is_empty(), "B6a content: Stages 1-3")
+	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
 	_defense_checks()
@@ -885,9 +886,20 @@ func _b5_host() -> void:
 	_check(transport.adventure_deaths == 1 and int((_stage().get("defend_masks") as Dictionary)[2]) == 0b110000, "No death while P2 guards; Host sees P2's T+Y")
 	await _capture("shield")
 	await _sync("b5-blocked")
+	# Developer mode (Host only): the next arrow at P1 does not kill.
+	_check(transport.set_dev_mode(true) == OK and (_stage().get("dev_badge") as Control).visible, "Host turns developer mode on; badge shown")
+	await _sync("b5-dev-on")
+	var hits_before: int = transport.adventure_deaths
+	var blocks_before: int = int(_stage().get("arrow_blocks"))
+	await _wait(func() -> bool: return (_stage().get("arrows") as Dictionary).is_empty() == false, "An arrow flies at P1", 10000)
+	await _ticks(260)
+	_check(transport.adventure_deaths == hits_before and int(_stage().get("arrow_blocks")) == blocks_before, "Developer mode: unshielded arrow hits never kill")
+	transport.set_dev_mode(false)
+	await _sync("b5-dev-off")
 	_check(transport.request_flow("stage_select") == OK, "Leave Stage 2")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select")
 	await _sync("b5-done")
+	await _b6a_host()
 
 func _b5_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("2-1"), "Client: 2-1", 20000)
@@ -914,5 +926,82 @@ func _b5_client() -> void:
 	await _sync("b5-blocked")
 	_hold(KEY_T, false)
 	_hold(KEY_Y, false)
+	await _wait(func() -> bool: return transport.dev_mode and (_stage().get("dev_badge") as Control).visible and ((_stage().get("menu_dev") as CheckButton).disabled), "Client sees developer mode (view only)")
+	_check(transport.set_dev_mode(false) == ERR_UNAUTHORIZED, "Client cannot change developer mode")
+	await _sync("b5-dev-on")
+	await _sync("b5-dev-off")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select")
 	await _sync("b5-done")
+	await _b6a_client()
+
+## B6a: 3-1 spears (timetable, peek never kills), 3-2 cannons (function by
+## the button window, Shift+→ on the lever turns it, synced), kept into 3-3,
+## reset by leaving the Stage.
+func _b6a_host() -> void:
+	transport.set("adventure_unlocked", 3) # Fixture: Stage 2 Clear is not walked here.
+	_check(transport.select_stage(3) == OK and transport.request_stage_enter() == OK, "Enter Stage 3")
+	await _wait(func() -> bool: return _zone_ready("3-1"), "Stage 3 → 3-1", 20000)
+	var stage: Control = _stage()
+	_check((stage.get("spears") as Array).size() == 12, "3-1: four spear groups of three")
+	_check(is_zero_approx(stage.call("_spear_extension", 290, 0)) and float(stage.call("_spear_extension", 10, 0)) < 0.2 and is_equal_approx(float(stage.call("_spear_extension", 80, 0)), 1.0), "Spear timetable: down, peek, out (5 s cycle)")
+	var dummy: CharacterBody2D = CharacterBody2D.new()
+	var spear: Dictionary = (stage.get("spears") as Array)[0]
+	dummy.position = Vector2(float(spear["x"]), 615.0)
+	stage.call("_step_spears", 10) # Peek.
+	_check(not stage.call("_spear_hits", dummy), "The warning peek does not kill")
+	stage.call("_step_spears", 80) # Out.
+	_check(stage.call("_spear_hits", dummy), "An extended spear kills a body above it")
+	dummy.position.x += 250.0 # Between two spear groups.
+	_check(not stage.call("_spear_hits", dummy), "Between spear groups is safe")
+	dummy.free()
+	stage.call("_step_spears", 80)
+	await _capture("spears")
+	await _sync("b6-3-1")
+	transport.call("_begin_zone_load", 2) # Test shortcut (the 3-1 door path).
+	await _wait(func() -> bool: return _zone_ready("3-2"), "3-2 loads", 20000)
+	_check(bool(_stage().get("fixed_view")) and (_stage().get("cannons") as Dictionary).size() == 3, "3-2: fixed screen, three cannons")
+	await _sync("b6-3-2")
+	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2", "Client's cannon 1 function confirmed by the Host", 20000)
+	await _sync("b6-fn")
+	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) > 200.0, "Client's Shift+→ turns cannon 1 clockwise (Host)", 20000)
+	await _sync("b6-turned")
+	await _capture("cannons")
+	transport.call("_begin_zone_load", 3)
+	await _wait(func() -> bool: return _zone_ready("3-3"), "3-3 loads", 20000)
+	_check(transport.cannon_settings[1]["fn"] == "x^2" and float(transport.cannon_settings[1]["angle"]) > 200.0, "Cannon settings are kept into 3-3")
+	await _sync("b6-3-3")
+	_check(transport.request_flow("stage_select") == OK, "Leave Stage 3")
+	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.cannon_settings[1]["fn"] == "", "Leaving the Stage resets the cannons")
+	await _sync("b6-done")
+
+func _b6a_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("3-1"), "Client: 3-1", 20000)
+	await _sync("b6-3-1")
+	await _wait(func() -> bool: return _zone_ready("3-2"), "Client: 3-2", 20000)
+	await _sync("b6-3-2")
+	var point: String = "3-2/cannon/1"
+	await _walk_to(190.0) # Cannon 1 edit icon.
+	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible, "Cannon edit hint")
+	await _key(KEY_E)
+	var window: Control = _stage().get("cannon_window") as Control
+	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == 2 and window.visible, "E opens the cannon window")
+	for button: Button in window.find_children("*", "Button", true, false):
+		if button.text == "y = x²":
+			await _click(button)
+	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2" and not window.visible and ((_stage().get("cannons") as Dictionary)[1]["path"] as Line2D).visible, "A function button confirms at once; the blue path shows")
+	await _sync("b6-fn")
+	await _walk_to(310.0) # The lever.
+	var x: float = _body(2).position.x
+	_hold(KEY_SHIFT, true)
+	_hold(KEY_RIGHT, true)
+	await _ticks(70)
+	_hold(KEY_RIGHT, false)
+	_hold(KEY_SHIFT, false)
+	_check(absf(_body(2).position.x - x) < 1.0, "Shift held: no walking while turning (U22)")
+	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) > 200.0, "Client sees cannon 1 turned")
+	await _sync("b6-turned")
+	await _wait(func() -> bool: return _zone_ready("3-3"), "Client: 3-3", 20000)
+	_check(transport.cannon_settings[1]["fn"] == "x^2", "Client keeps the cannon settings into 3-3")
+	await _sync("b6-3-3")
+	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.cannon_settings[1]["fn"] == "" and is_zero_approx(float(transport.cannon_settings[1]["angle"])), "Client: leaving the Stage resets the cannons")
+	await _sync("b6-done")

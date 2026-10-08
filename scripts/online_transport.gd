@@ -14,6 +14,7 @@ signal attempt_reset
 signal adventure_edit_changed
 signal adventure_zone_changed
 signal arrow_blocked(id: int)
+signal adventure_cannons_changed
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -46,6 +47,7 @@ var last_input_sequence: int = 0
 var _input_sequence: int = 0
 var _input_axis: float = 0.0
 var _input_defend: int = 0 # Adventure defense mask held by the Client (B5).
+var _input_turn: int = 0 # Adventure cannon turn (-1, 0, 1) held by the Client (B6).
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
@@ -451,6 +453,9 @@ func _reset_selection() -> void:
 	game_mode = ""
 	adventure_unlocked = 1
 	adventure_zone = 1
+	dev_mode = false # A new room starts with developer mode off.
+	cannon_revision = 0
+	_reset_cannons()
 	enter_count = 0
 	transition_id = 0
 	_mp_revision = 0
@@ -477,7 +482,7 @@ func _confirm_mp() -> void:
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
 		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
-		"mode": game_mode, "unlocked": adventure_unlocked, "zone": adventure_zone,
+		"mode": game_mode, "unlocked": adventure_unlocked, "zone": adventure_zone, "dev": dev_mode,
 		"play_snapshot": play_snapshot, "play_revisions": play_revisions,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
@@ -514,6 +519,8 @@ func _advance_barrier() -> void:
 		next = "play"
 	if not next.is_empty():
 		_set_phase(next)
+	if next == "play" and game_mode == "adventure":
+		_commit_cannons() # The Client's zone starts with the current cannons.
 
 
 ## Host only: pick Adventure / legacy Co-op, or return to the mode window ("").
@@ -561,6 +568,7 @@ func _begin_stage_load() -> void:
 	enter_count += 1
 	_reset_graphs()
 	adventure_zone = 1 # Every entry starts at the Stage's first checkpoint (U03).
+	_reset_cannons()
 	if game_mode != "adventure":
 		graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
 	load_id += 1
@@ -575,6 +583,7 @@ func _begin_stage_load() -> void:
 func _return_to_stage_select() -> void:
 	_reset_graphs()
 	adventure_zone = 1 # Leaving resets the checkpoint (U03).
+	_reset_cannons()
 	_adventure_clear_deadline = 0
 	load_id += 1
 	transition_id += 1
@@ -699,6 +708,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if data.get("kind") == "adv_zone":
 		if bytes.size() <= 1024:
 			_receive_adventure_zone(id, data)
+		return
+	if data.get("kind") == "adv_cannon":
+		if bytes.size() <= 1024:
+			_receive_cannons(id, data)
 		return
 	if data.get("kind") == "adv_block":
 		if bytes.size() <= 512:
@@ -828,6 +841,8 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	play_revisions = incoming_play_revisions
 	if new_phase not in ["play_preparing", "play"]:
 		_reset_play()
+	if new_phase in ["lobby", "stage_select"]:
+		_reset_cannons() # Same as the Host's Stage Select return; zone loads keep them.
 	_mp_revision = revision
 	if load_id != int(data["load"]) or new_phase == "lobby":
 		_reset_graphs()
@@ -843,6 +858,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	game_mode = incoming_mode
 	adventure_unlocked = int(data["unlocked"])
 	adventure_zone = int(incoming_zone)
+	dev_mode = data.get("dev", false) == true # The Host decides.
 	enter_count = int(data["enter"])
 	play_trace("phase_received", {"phase": phase})
 	changed.emit()
@@ -1243,10 +1259,10 @@ func objective_trace(event: String, details: Dictionary = {}) -> void:
 		print("OBJECTIVE_TRACE " + JSON.stringify(state))
 
 
-func submit_player_input(axis: float, jump: bool, defend: int = 0) -> Error:
+func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0) -> Error:
 	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear or coop_paused:
 		return ERR_UNAUTHORIZED
-	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend):
+	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend) or turn not in [-1, 0, 1]:
 		return ERR_INVALID_PARAMETER
 	# Never discard an unacknowledged jump to make room. Two seconds without ACK
 	# ends this session explicitly rather than silently dropping an input edge.
@@ -1259,7 +1275,7 @@ func submit_player_input(axis: float, jump: bool, defend: int = 0) -> Error:
 		return ERR_OUT_OF_MEMORY
 	_input_sequence += 1
 	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump})
-	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "defend": defend}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "defend": defend, "turn": turn}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 	if jump or _input_sequence % 30 == 0:
 		physics_trace("input_sent", {"input_seq": _input_sequence, "axis": axis, "jump": jump, "unacked_count": input_history.size()})
 	return OK
@@ -1274,10 +1290,12 @@ func acknowledge_inputs(sequence: int) -> void:
 func take_client_input() -> Dictionary:
 	if exited[2] or coop_clear or coop_paused:
 		_input_defend = 0
+		_input_turn = 0
 		return {"axis": 0.0, "jump": false}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
 		_input_defend = 0 # A silent sender holds no shield.
+		_input_turn = 0
 		# Preserve each reliable edge for recovery, but do not run queued movement
 		# while the sender is silent. ACK never claims these steps were simulated.
 		return {"axis": 0.0, "jump": false}
@@ -1286,6 +1304,7 @@ func take_client_input() -> Dictionary:
 		last_input_sequence = int(input["sequence"])
 		_input_axis = float(input["axis"])
 		_input_defend = int(input["defend"])
+		_input_turn = int(input["turn"])
 		return {"axis": _input_axis, "jump": input["jump"]}
 	return {"axis": _input_axis, "jump": false}
 
@@ -1294,6 +1313,11 @@ func take_client_input() -> Dictionary:
 ## take_client_input() (kept out of its legacy return shape).
 func client_defend() -> int:
 	return _input_defend
+
+
+## Host: the Client's held cannon turn (-1, 0, 1), same timing as client_defend().
+func client_turn() -> int:
+	return _input_turn
 
 
 func publish_players(states: Array) -> Error:
@@ -1334,14 +1358,14 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return
-		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)):
+		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)) or data.get("turn", 0) not in [-1, 0, 1, -1.0, 0.0, 1.0]:
 			physics_trace("packet_ignored", {"reason": "input_shape"})
 			return
 		if _host_inputs.size() >= MAX_INPUT_HISTORY:
 			physics_trace("packet_ignored", {"reason": "input_queue_limit"})
 			return
 		_received_input_sequence = int(data["sequence"])
-		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "defend": int(data.get("defend", 0))})
+		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "defend": int(data.get("defend", 0)), "turn": int(data.get("turn", 0))})
 		_input_received_ms = Time.get_ticks_msec()
 		if data["jump"] or _received_input_sequence % 30 == 0:
 			physics_trace("input_accepted", {"input_seq": _received_input_sequence, "host_applied_seq": last_input_sequence})
@@ -1741,6 +1765,11 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 		"confirm":
 			if not mine or not ADVENTURE_RULES.validate_formula(formula).is_empty():
 				return ERR_UNAUTHORIZED # Incomplete formulas never close the editor.
+			if point.contains("/cannon/"):
+				if formula not in ADVENTURE_RULES.cannon_formulas():
+					return ERR_UNAUTHORIZED # Cannons take only their button functions.
+				cannon_settings[int(point.get_slice("/", 2))]["fn"] = formula
+				_commit_cannons()
 			edit_graphs[point] = formula.strip_edges()
 			edit_owners.erase(point)
 			edit_drafts.erase(point)
@@ -1808,6 +1837,18 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 # ==========================================
 
 const ADVENTURE_CLEAR_MS: int = 3000 # Stage Clear banner before Stage Select.
+# Developer mode (user decision 2026-10-09): the Host alone turns it on/off;
+# hits (arrows, lasers) never kill, falls and spikes still do. Not saved.
+var dev_mode: bool = false
+
+
+func set_dev_mode(value: bool) -> Error:
+	if role != "host" or _closing:
+		return ERR_UNAUTHORIZED
+	if dev_mode != value:
+		dev_mode = value
+		_confirm_mp()
+	return OK
 var adventure_zone: int = 1 # Checkpoint zone of selected_stage (1..3).
 var adventure_deaths: int = 0 # Joint checkpoint respawns in this zone.
 var adventure_clear: bool = false
@@ -1918,3 +1959,64 @@ func _receive_arrow_block(id: int, data: Dictionary) -> void:
 	if not _whole_number(data.get("id")):
 		return
 	arrow_blocked.emit(int(data["id"]))
+
+# ==========================================
+# Multiplayer Adventure cannons (B6): function + angle per cannon, kept from
+# 3-2 into 3-3 for the whole Stage run; the Host decides and broadcasts.
+# ==========================================
+
+var cannon_settings: Dictionary[int, Dictionary] = {1: {"fn": "", "angle": 0.0}, 2: {"fn": "", "angle": 0.0}, 3: {"fn": "", "angle": 0.0}}
+var cannon_revision: int = 0
+
+
+func _reset_cannons() -> void:
+	for cannon: int in [1, 2, 3]:
+		cannon_settings[cannon] = {"fn": "", "angle": 0.0}
+	adventure_cannons_changed.emit()
+
+
+## Host: rotate a cannon (degrees, math direction). Only with a function set
+## and while nobody edits it (U32); the Stage checks the lever contact.
+func turn_cannon(cannon: int, degrees: float) -> bool:
+	if role != "host" or phase != "play" or game_mode != "adventure" or not cannon_settings.has(cannon) or str(cannon_settings[cannon]["fn"]).is_empty():
+		return false
+	for point: String in edit_owners:
+		if point.ends_with("/cannon/%d" % cannon):
+			return false
+	cannon_settings[cannon]["angle"] = fposmod(float(cannon_settings[cannon]["angle"]) + degrees, 360.0)
+	adventure_cannons_changed.emit()
+	return true
+
+
+func _commit_cannons() -> void:
+	if role != "host":
+		return
+	cannon_revision += 1
+	var settings: Array = []
+	for cannon: int in [1, 2, 3]:
+		settings.append({"fn": cannon_settings[cannon]["fn"], "angle": cannon_settings[cannon]["angle"]})
+	_send_mp({"kind": "adv_cannon", "load": load_id, "transition": transition_id, "revision": cannon_revision, "settings": settings})
+	adventure_cannons_changed.emit()
+
+
+## Host: send the angles while a lever is turned (the Stage calls it at 20 Hz).
+func commit_cannons() -> void:
+	_commit_cannons()
+
+
+func _receive_cannons(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if not _whole_number(data.get("revision")) or int(data["revision"]) <= cannon_revision or not data.get("settings") is Array or data["settings"].size() != 3:
+		return
+	var next: Dictionary[int, Dictionary] = {}
+	for index: int in range(3):
+		var entry: Variant = data["settings"][index]
+		if not entry is Dictionary or not entry.get("fn") is String or not (entry.get("angle") is float or entry.get("angle") is int) or not is_finite(float(entry["angle"])):
+			return
+		if not str(entry["fn"]).is_empty() and entry["fn"] not in ADVENTURE_RULES.cannon_formulas():
+			return
+		next[index + 1] = {"fn": entry["fn"], "angle": fposmod(float(entry["angle"]), 360.0)}
+	cannon_revision = int(data["revision"])
+	cannon_settings = next
+	adventure_cannons_changed.emit()

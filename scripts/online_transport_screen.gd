@@ -123,6 +123,7 @@ func _ready() -> void:
 	adventure_select.enter_requested.connect(transport.request_stage_enter)
 	adventure_select.mode_requested.connect(func(mode: String) -> void: transport.select_mode(mode))
 	adventure_select.disconnect_requested.connect(transport.close_session)
+	adventure_select.dev_mode_requested.connect(func(on: bool) -> void: transport.set_dev_mode(on))
 	fade = ColorRect.new()
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.color = Color(0.018, 0.043, 0.058, 0)
@@ -224,6 +225,7 @@ func _refresh() -> void:
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
 		mode_screen.call("refresh", transport.role == "host", transport.phase == "stage_select")
 		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.adventure_unlocked, transport.load_error)
+	adventure_select.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	_update_phase()
 	# The Host may switch the mode inside the same stage_select phase.
 	if transport.phase == "stage_select" and not _select_view().visible:

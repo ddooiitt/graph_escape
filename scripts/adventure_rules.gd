@@ -10,8 +10,14 @@ const ZONES_PER_STAGE: int = 3
 const STAGES_PER_WORLD: int = 3
 const STAGE_COUNT: int = 3 # World 1 only (beta scope).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
-# Stages with playable content in this build (B4: Stage 1, B5: Stage 2).
-const CONTENT_STAGES: Array[int] = [1, 2]
+# Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
+# B6a: Stage 3 with 3-1, 3-2 and a temporary 3-3 until the boss (B6b)).
+const CONTENT_STAGES: Array[int] = [1, 2, 3]
+# Cannon functions (U33, button = instant confirm, no tan): label → formula.
+# Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
+const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
+const CANNON_RANGE_PX: float = 600.0 # Laser/path length along the curve.
+const CANNON_TURN_SPEED: float = 90.0 # Degrees per second (U32).
 # Below this y a body has fallen into the void under a Graph region (U12).
 const FALL_DEATH_Y: float = 730.0
 # Shown world bottom: a little below the zone so a body standing on a Graph
@@ -112,7 +118,54 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				# exit ledge from the right wall (U).
 				"launchers": [{"position": Vector2(8, 110), "angle": -30.0, "period": 160, "offset": 200, "speed": 380.0},
 					{"position": Vector2(2792, 315), "angle": 180.0, "period": 180, "offset": 260, "speed": 400.0}]}
+		# Stage 3 (B6a). 3-1: the road to the castle. Spears thrust up from the
+		# spike pit every 5 s (staggered groups, different heights); a spiked
+		# ceiling caps how high a Graph can go, so the tallest spears always
+		# need timing while a wave-shaped Graph skips the lower ones.
+		"3-1":
+			return {"dark": true, "spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 500, 60), Rect2(2300, 640, 500, 60), Rect2(500, 0, 1800, 400)],
+				"traps": [Rect2(500, 660, 1800, 40), Rect2(500, 400, 1800, 20)],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				# Intended limit: the spiked ceiling (y_max 4).
+				"edit_points": [{"id": "3-1/edit/0", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 36.0, "y_max": 4.0}],
+				# Spear x = a pit spike center (500 + 20k + 10): a retracted spear
+				# looks exactly like the spike it replaces (no overlap).
+				"spears": [{"x": 810.0, "count": 3, "height": 2.0, "phase": 0},
+					{"x": 1210.0, "count": 3, "height": 4.2, "phase": 100},
+					{"x": 1610.0, "count": 3, "height": 1.2, "phase": 200},
+					{"x": 1950.0, "count": 3, "height": 3.0, "phase": 50}]}
+		# 3-2: inside the castle, one fixed screen (U31): wall end - cannon 1 -
+		# cannon 2 - cannon 3 - door to the boss yard. Each cannon has an edit
+		# icon (E, button window) and a lever (Shift+←/→ while standing on it).
+		"3-2":
+			# A big window looks out on the boss yard (user decision 2026-10-09):
+			# the cannon paths are designed against the boss outside.
+			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 560), "wall": 40.0,
+				"window": Rect2(40, 60, 1160, 380), # Panoramic: any aim looks outward.
+				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
+				"door": {"position": Vector2(1190, 640), "final": false},
+				"edit_points": [],
+				"cannons": [{"id": 1, "position": Vector2(250, 640)}, {"id": 2, "position": Vector2(580, 640)}, {"id": 3, "position": Vector2(910, 640)}]}
+		# 3-3: temporary yard until the boss fight (B6b); its exit clears Stage 3.
+		"3-3":
+			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
+				"door": {"position": Vector2(1150, 640), "final": true},
+				"edit_points": [], "placeholder": "3-3 보스전은 다음 작업(B6b)에서 만듭니다"}
 	return {}
+
+
+## Cannon edit point id (uses the edit-point lock protocol).
+static func cannon_point(zone_id: String, cannon: int) -> String:
+	return "%s/cannon/%d" % [zone_id, cannon]
+
+
+static func cannon_formulas() -> Array[String]:
+	var formulas: Array[String] = []
+	for entry: Array in CANNON_FUNCTIONS:
+		formulas.append(entry[1])
+	return formulas
 
 const MAX_FORMULA_LENGTH: int = 120
 
