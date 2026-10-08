@@ -46,6 +46,16 @@ var partner_frozen: bool = false
 # Presentation only: while riding the remote partner on the Client, follow its
 # interpolated visual so the pair is drawn together.
 var ride_offset: Vector2 = Vector2.ZERO
+# Presentation only: the zone-entry slide out of the wall (B4).
+var entry_offset: Vector2 = Vector2.ZERO
+# Adventure (B4, user decision 2026-10-08): while walking, a terrain/Graph
+# ledge up to this height (px) is climbed instead of blocking. 0 = off
+# (puzzle mode and legacy Co-op). Runs inside simulate(), so Host steps and
+# Client replay use the same rule. Assumes downward gravity (Stage 1).
+var step_height: float = 0.0
+# Adventure: this body is editing. It hangs where it is, without gravity, as a
+# solid structure the partner can stand on (user decision 2026-10-08).
+var edit_frozen: bool = false
 
 func _ready() -> void:
 	super._ready()
@@ -89,9 +99,12 @@ func _play_jump_sound() -> void:
 
 func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 	if gameplay_enabled:
-		if _collision_resume_frame >= 0 and Engine.get_physics_frames() >= _collision_resume_frame:
-			_collision_resume_frame = -1
-			_set_collision_enabled(true)
+		resume_collision()
+		if edit_frozen:
+			velocity = Vector2.ZERO
+			_restored_contact = false
+			_display_visual()
+			return
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
 		if stacked and partner_frozen:
@@ -102,9 +115,47 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 		_step_movement(delta, axis, jump_requested)
 		if stacked:
 			remove_collision_exception_with(stack_partner)
+		_try_step_up(delta, axis)
 		simulation_rotation = visual.rotation
 		_restored_contact = false # All subsequent contacts come from real physics.
 		_display_visual()
+
+## A small ledge blocked this walking step: lift onto it if the space above
+## and ahead is free (never onto another player; a partner on the head blocks).
+func _try_step_up(delta: float, axis: float) -> void:
+	if step_height <= 0.0 or is_zero_approx(axis) or not is_on_floor():
+		return
+	var blocked: bool = false
+	for index: int in range(get_slide_collision_count()):
+		var contact: KinematicCollision2D = get_slide_collision(index)
+		var normal: Vector2 = contact.get_normal()
+		if not contact.get_collider() is CharacterBody2D and absf(normal.dot(up_direction)) < 0.3 and signf(normal.x) == -signf(axis):
+			blocked = true
+	if not blocked:
+		return
+	var lift: Vector2 = up_direction * (step_height + 0.5) # Margin: a ledge of exactly step_height passes.
+	var ahead: Vector2 = Vector2(signf(axis) * maxf(MOVE_SPEED * absf(axis) * delta, 2.0), 0.0)
+	if test_move(global_transform, lift) or test_move(global_transform.translated(lift), ahead):
+		return # Too high, or something above / ahead.
+	position += lift
+	move_and_collide(ahead)
+	move_and_collide(-lift) # Settle onto the ledge top.
+
+
+## Re-enables collision one physics frame after a reset (see reset_for_respawn).
+## The Adventure Client also calls it for the solid remote body, which never
+## runs simulate().
+func resume_collision() -> void:
+	if _collision_resume_frame >= 0 and Engine.get_physics_frames() >= _collision_resume_frame:
+		_collision_resume_frame = -1
+		_set_collision_enabled(true)
+
+
+## A reset body sits out Area checks until its collision is back: the Areas'
+## overlap lists still hold the pre-reset spot until the next physics step.
+func collision_pending() -> bool:
+	return _collision_resume_frame >= 0
+
 
 ## Moves this body up with the player below it (blocked by ceilings).
 func lift_by(dy: float, below: CharacterBody2D) -> void:
@@ -227,7 +278,7 @@ func _interpolate_remote(delta: float) -> void:
 	_display_visual()
 
 func _display_visual() -> void:
-	visual.position = correction_offset + ride_offset
+	visual.position = correction_offset + ride_offset + entry_offset
 	visual.rotation = simulation_rotation + correction_rotation
 	_label.position = label_anchor() - _label.size * Vector2(0.5, 1.0) + label_nudge
 
@@ -270,7 +321,7 @@ func set_display_name(value: String) -> void:
 
 ## Bottom-center of the name tag in body space, following the displayed visual.
 func label_anchor() -> Vector2:
-	return Vector2(0, -21) + correction_offset + ride_offset
+	return Vector2(0, -21) + correction_offset + ride_offset + entry_offset
 
 
 func label_size() -> Vector2:

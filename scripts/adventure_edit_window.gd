@@ -1,7 +1,9 @@
 extends PanelContainer
 ## Adventure edit window (1-x / 2-x type, U13): a formula line plus number /
-## function / operator buttons. Mouse, arrow keys + Enter and direct typing
-## all work. `\` confirms; ESC cancels only the draft. No time limit.
+## function / operator buttons. Typing always goes to the formula line (it
+## keeps focus); the buttons are mouse-only and never take focus (user
+## decision 2026-10-08). Enter or `\` confirms; ESC cancels only the draft.
+## No time limit.
 
 signal draft_changed(formula: String)
 signal confirm_requested(formula: String)
@@ -9,12 +11,13 @@ signal cancel_requested
 
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 # Button label → inserted text. A trailing "()" puts the caret inside.
+# Labels show exactly what is typed (*, /, sqrt …) so keyboard users learn it.
 # Three wide rows (numbers / operators / functions + caret) keep the window low.
 const COLUMNS: int = 10
 const KEYS: Array[Array] = [
 	["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"],
-	["x", "x"], [".", "."], ["+", "+"], ["-", "-"], ["×", "*"], ["÷", "/"], ["^", "^"], ["(", "("], [")", ")"], ["⌫", "back"],
-	["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["√", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["◀", "left"], ["▶", "right"], ["C", "clear"],
+	["x", "x"], [".", "."], ["+", "+"], ["-", "-"], ["*", "*"], ["/", "/"], ["^", "^"], ["(", "("], [")", ")"], ["⌫", "back"],
+	["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["◀", "left"], ["▶", "right"], ["C", "clear"],
 ]
 const MULTIPLY_HINT: String = " 곱셈은 *로 이어 주세요(예: x*log(x))."
 var formula_input: LineEdit
@@ -37,19 +40,19 @@ func _ready() -> void:
 	box.add_child(row)
 	var prefix: Label = Label.new()
 	prefix.text = "y ="
-	prefix.add_theme_font_size_override("font_size", 22)
+	prefix.add_theme_font_size_override("font_size", 26)
 	row.add_child(prefix)
 	formula_input = LineEdit.new()
-	formula_input.custom_minimum_size = Vector2(420, 44)
+	formula_input.custom_minimum_size = Vector2(420, 52)
 	formula_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	formula_input.max_length = RULES.MAX_FORMULA_LENGTH
 	formula_input.placeholder_text = "예: 0.5x+1"
-	formula_input.add_theme_font_size_override("font_size", 22)
+	formula_input.add_theme_font_size_override("font_size", 26)
 	formula_input.text_changed.connect(_on_text_changed)
-	formula_input.caret_force_displayed = true # Visible while ◀ ▶ buttons have focus.
+	formula_input.caret_force_displayed = true # Always visible while editing.
 	formula_input.add_theme_constant_override("caret_width", 2) # Same color, thicker.
 	row.add_child(formula_input)
-	confirm_button = _action(row, "확정  \\", func() -> void: try_confirm())
+	confirm_button = _action(row, "확정  Enter", func() -> void: try_confirm())
 	confirm_button.theme_type_variation = &"CoralButton"
 	cancel_button = _action(row, "취소  ESC", func() -> void: cancel_requested.emit())
 	error_label = Label.new()
@@ -58,23 +61,25 @@ func _ready() -> void:
 	box.add_child(error_label)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = COLUMNS
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL # Buttons share the full width.
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
 	for entry: Array in KEYS:
 		var button: Button = Button.new()
 		button.text = entry[0]
-		button.custom_minimum_size = Vector2(64, 38)
-		button.add_theme_font_size_override("font_size", 17)
+		button.custom_minimum_size = Vector2(64, 46)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 20)
+		button.focus_mode = Control.FOCUS_NONE # Mouse only: the caret stays in the line.
 		button.pressed.connect(_insert.bind(String(entry[1])))
 		grid.add_child(button)
 		buttons.append(button)
-	formula_input.focus_neighbor_bottom = formula_input.get_path_to(buttons[0])
-	for index: int in range(COLUMNS):
-		buttons[index].focus_neighbor_top = buttons[index].get_path_to(formula_input)
+	formula_input.focus_neighbor_top = NodePath(".") # Arrows never leave the line.
+	formula_input.focus_neighbor_bottom = NodePath(".")
 	var hint: Label = Label.new()
-	hint.text = "직접 입력 · 방향키+Enter 또는 마우스로 버튼(◀ ▶ 커서 이동) · \\ 확정 · ESC 취소(확정된 그래프는 유지)"
-	hint.add_theme_font_size_override("font_size", 14)
+	hint.text = "키보드로 입력 · 버튼은 마우스(◀ ▶ 커서 이동) · Enter 또는 \\ 확정 · ESC 취소(확정된 그래프는 유지)"
+	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
 	box.add_child(hint)
 	hide()
@@ -83,7 +88,9 @@ func _ready() -> void:
 func _action(parent: Node, text: String, callback: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(120, 44)
+	button.custom_minimum_size = Vector2(150, 52)
+	button.add_theme_font_size_override("font_size", 20)
+	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -95,7 +102,15 @@ func open(formula: String) -> void:
 	formula_input.caret_column = formula.length()
 	error_label.text = ""
 	show()
+	_focus_line()
+
+
+## Focus alone may leave the LineEdit out of edit mode (caret drawn, keys
+## ignored); start editing explicitly so typing works at once.
+func _focus_line() -> void:
 	formula_input.grab_focus()
+	if not formula_input.is_editing():
+		formula_input.edit()
 
 
 func close() -> void:
@@ -124,7 +139,6 @@ func _insert(token: String) -> void:
 			text = text.left(caret - 1) + text.substr(caret)
 			caret -= 1
 	elif token in ["left", "right"]:
-		# Caret only; focus stays on the button so Enter can repeat.
 		formula_input.caret_column = clampi(caret + (-1 if token == "left" else 1), 0, text.length())
 		return
 	else:
@@ -148,8 +162,10 @@ func _on_text_changed(text: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if not formula_input.has_focus() or not formula_input.is_editing():
+		_focus_line() # Typing always lands in the formula line.
 	# Before the LineEdit: `\` would otherwise be typed into the formula.
-	if event.keycode == KEY_BACKSLASH or event.unicode == 92:
+	if event.keycode in [KEY_BACKSLASH, KEY_ENTER, KEY_KP_ENTER] or event.unicode == 92:
 		get_viewport().set_input_as_handled()
 		try_confirm()
 	elif event.keycode == KEY_ESCAPE:

@@ -382,6 +382,8 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	if coop_stage == null:
 		transport.report_stage_loaded(session, attempt, token, false)
 		return
+	if adventure:
+		coop_stage.set("zone_id", transport.adventure_zone_id()) # Before _ready builds it.
 	add_child(coop_stage)
 	move_child(fade, get_child_count() - 1)
 	if not adventure:

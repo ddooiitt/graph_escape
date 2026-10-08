@@ -1,7 +1,9 @@
 extends Control
-## Multiplayer Adventure zone. B1: the placeholder 1-1 (flat floor, side walls,
-## one shared start) entered straight into PLAY without an EDIT phase.
+## Multiplayer Adventure checkpoint zone (B4: Stage 1 = 1-1 ~ 1-3), entered
+## straight into PLAY without an EDIT phase. Real terrain, one edit point, a
+## void or spike trap under the Graph region and a door (exit in x-3).
 ## Movement reuses the Co-op Host-authority / prediction / interpolation loop.
+## The Host alone decides deaths (fall / trap Area) and door entries.
 
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
@@ -41,6 +43,20 @@ var zone_label: Label
 var menu: PanelContainer
 var menu_resume: Button
 var menu_leave: Button
+# B4: door / traps (real Areas the Host checks), presentation labels.
+var door_area: Area2D
+var door_final: bool = false
+var trap_areas: Array[Area2D] = []
+var title_label: Label
+var status_label: Label
+var clear_panel: PanelContainer
+var _title_tween: Tween
+var _seen_deaths: int = 0
+var _death_pending: bool = false
+var _death_reason: String = ""
+var _pending_respawns: Dictionary[int, Dictionary] = {}
+const ENTRY_SECONDS: float = 0.5
+const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10-08.
 
 
 func _ready() -> void:
@@ -48,7 +64,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var margin_fill: ColorRect = ColorRect.new() # Outside the zone when zoomed out.
 	margin_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin_fill.color = Color("e6dccb")
+	margin_fill.color = Color("a9a091") # Clearly not play space (user 2026-10-08).
 	margin_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin_fill)
 	view = SubViewportContainer.new()
@@ -67,7 +83,7 @@ func _ready() -> void:
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = roundi(RULES.ZONE_SIZE.x)
-	camera.limit_bottom = roundi(RULES.ZONE_SIZE.y)
+	camera.limit_bottom = roundi(RULES.VIEW_BOTTOM)
 	viewport.add_child(camera)
 	_build_zone()
 	_build_hud()
@@ -81,19 +97,110 @@ func _ready() -> void:
 func _build_zone() -> void:
 	var layout: Dictionary = RULES.zone_layout(zone_id)
 	assert(not layout.is_empty(), "Adventure zone layout must exist")
-	var floor_top: float = layout["floor_top"]
 	var wall: float = layout["wall"]
 	spawn_position = layout["spawn"]
 	var background: ColorRect = ColorRect.new()
-	background.size = RULES.ZONE_SIZE
+	background.size = Vector2(RULES.ZONE_SIZE.x, RULES.VIEW_BOTTOM)
 	background.color = PALETTE.WORLD
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world.add_child(background)
-	_add_solid("Floor", Rect2(0, floor_top, RULES.ZONE_SIZE.x, RULES.ZONE_SIZE.y - floor_top), Color("c9b79c"))
+	for rect: Rect2 in layout.get("voids", []):
+		_add_void(rect)
+	var index: int = 0
+	for rect: Rect2 in layout["solids"]:
+		if rect.end.y >= RULES.ZONE_SIZE.y:
+			rect.size.y += RULES.VIEW_BOTTOM - RULES.ZONE_SIZE.y # Ground reaches the shown bottom.
+		_add_solid("Ground%d" % index, rect, Color("c9b79c"))
+		index += 1
 	_add_solid("LeftWall", Rect2(-wall, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), Color("21384f"))
 	_add_solid("RightWall", Rect2(RULES.ZONE_SIZE.x, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), Color("21384f"))
+	for rect: Rect2 in layout.get("traps", []):
+		_add_trap(rect)
+	_add_door(layout["door"])
 	for point: Dictionary in layout.get("edit_points", []):
 		_add_edit_point(point)
+
+
+## Fall gap under a Graph region (U12): no body; falling below FALL_DEATH_Y dies.
+func _add_void(rect: Rect2) -> void:
+	var pit: ColorRect = ColorRect.new()
+	pit.position = rect.position
+	pit.size = rect.size + Vector2(0, 40)
+	pit.color = PALETTE.WORLD # Same as the background (user 2026-10-08).
+	pit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world.add_child(pit)
+
+
+## Spike strip: a real Area (mask = Player layer) the Host checks; no body, so
+## a player touching it never stands on it.
+func _add_trap(rect: Rect2) -> void:
+	var area: Area2D = Area2D.new()
+	area.name = "Trap%d" % trap_areas.size()
+	area.position = rect.get_center()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	area.add_child(shape)
+	var base: ColorRect = ColorRect.new()
+	base.position = Vector2(-rect.size.x * 0.5, 0)
+	base.size = Vector2(rect.size.x, rect.size.y * 0.5 + RULES.VIEW_BOTTOM - RULES.ZONE_SIZE.y + 40)
+	base.color = Color("5a3a35")
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(base)
+	var spikes: Polygon2D = Polygon2D.new()
+	var points: PackedVector2Array = PackedVector2Array()
+	var left: float = -rect.size.x * 0.5
+	var count: int = maxi(1, roundi(rect.size.x / 20.0))
+	var step: float = rect.size.x / count
+	points.append(Vector2(left, 0))
+	for spike: int in range(count):
+		points.append(Vector2(left + step * (spike + 0.5), -rect.size.y * 0.5))
+		points.append(Vector2(left + step * (spike + 1), 0))
+	spikes.polygon = points
+	spikes.color = Color("b8473a")
+	area.add_child(spikes)
+	world.add_child(area)
+	trap_areas.append(area)
+
+
+## Door to the next zone (x-1, x-2) or the Stage exit (x-3, U02). Both players
+## must enter it (U03); the Host checks real overlaps.
+func _add_door(door: Dictionary) -> void:
+	door_final = door["final"]
+	door_area = Area2D.new()
+	door_area.name = "Exit" if door_final else "Door"
+	door_area.position = (door["position"] as Vector2) + Vector2(0, -45)
+	door_area.collision_layer = 0
+	door_area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 90)
+	shape.shape = box
+	door_area.add_child(shape)
+	var frame: ColorRect = ColorRect.new()
+	frame.position = Vector2(-34, -49)
+	frame.size = Vector2(68, 94)
+	frame.color = Color("21384f")
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	door_area.add_child(frame)
+	var panel: ColorRect = ColorRect.new()
+	panel.position = Vector2(-28, -43)
+	panel.size = Vector2(56, 88)
+	panel.color = Color("247b72") if door_final else Color("a8774f")
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	door_area.add_child(panel)
+	var label: Label = Label.new()
+	label.text = "탈출구" if door_final else "문"
+	label.position = Vector2(-60, -84)
+	label.size = Vector2(120, 30)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", Color("21384f"))
+	door_area.add_child(label)
+	world.add_child(door_area)
 
 
 ## Pencil spot on the floor: a real Area (mask = Player layer) the Host checks.
@@ -134,7 +241,14 @@ func _add_edit_point(point: Dictionary) -> void:
 	var origin: Vector2 = point["origin"]
 	edit_graphs[id] = _new_graph(origin, float(point["x_max"]), GRAPH_COLOR)
 	edit_previews[id] = _new_graph(origin, float(point["x_max"]), Color(GRAPH_COLOR, 0.45))
-	edit_grids[id] = _new_grid(origin, float(point["x_max"]), float(point["y_max"]))
+	# Negative y is shown down to the zone bottom so a curve dipping below the
+	# axis still has a grid under it (user decision 2026-10-08).
+	# Down to the lowest Graph a body can still stand on above FALL_DEATH_Y.
+	var y_min: float = -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)
+	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, float(point["y_max"]))
+	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
+		graph.clip_y_min = y_min # Nothing is drawn or solid outside the grid.
+		graph.clip_y_max = float(point["y_max"])
 
 
 func _new_graph(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
@@ -152,18 +266,19 @@ func _new_graph(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
 
 
 ## Coordinate grid of a point's region, shown only on the editor's screen.
-func _new_grid(origin: Vector2, x_max: float, y_max: float) -> Node2D:
+func _new_grid(origin: Vector2, x_max: float, y_min: float, y_max: float) -> Node2D:
 	var grid: Node2D = Node2D.new()
 	grid.position = origin
 	var unit: float = RULES.PIXELS_PER_UNIT
 	for x: int in range(0, int(x_max) + 1):
-		_grid_line(grid, Vector2(x * unit, 0), Vector2(x * unit, -y_max * unit), x == 0)
-	for y: int in range(0, int(y_max) + 1):
+		_grid_line(grid, Vector2(x * unit, -y_min * unit), Vector2(x * unit, -y_max * unit), x == 0)
+	for y: int in range(int(y_min), int(y_max) + 1):
 		_grid_line(grid, Vector2(0, -y * unit), Vector2(x_max * unit, -y * unit), y == 0)
 	for x: int in range(0, int(x_max) + 1, 5):
 		_grid_number(grid, str(x), Vector2(x * unit - 20, 6))
-	for y: int in range(5, int(y_max) + 1, 5):
-		_grid_number(grid, str(y), Vector2(-48, -y * unit - 16))
+	for y: int in range(int(y_min), int(y_max) + 1):
+		if y != 0 and y % 5 == 0:
+			_grid_number(grid, str(y), Vector2(-48, -y * unit - 16))
 	grid.hide()
 	world.add_child(grid)
 	return grid
@@ -208,14 +323,15 @@ func _build_edit_ui() -> void:
 	edit_banner.hide()
 	add_child(edit_banner)
 	edit_window = EDIT_WINDOW.new() as PanelContainer
-	edit_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	edit_window.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	edit_window.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	edit_window.offset_left = 48 # Spans the play width (user 2026-10-08).
+	edit_window.offset_right = -48
 	edit_window.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	edit_window.offset_bottom = -16
 	add_child(edit_window)
-	edit_window.draft_changed.connect(func(formula: String) -> void: transport.request_adventure_edit("draft", transport.edit_point, formula))
-	edit_window.confirm_requested.connect(func(formula: String) -> void: transport.request_adventure_edit("confirm", transport.edit_point, formula))
-	edit_window.cancel_requested.connect(func() -> void: transport.request_adventure_edit("cancel", transport.edit_point))
+	edit_window.draft_changed.connect(func(formula: String) -> void: transport.request_adventure_edit("draft", transport.editing_point(owner_slot), formula))
+	edit_window.confirm_requested.connect(func(formula: String) -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
+	edit_window.cancel_requested.connect(func() -> void: transport.request_adventure_edit("cancel", transport.editing_point(owner_slot)))
 
 
 func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
@@ -258,16 +374,97 @@ func _build_hud() -> void:
 		names.add_child(label)
 		name_labels[slot] = label
 	zone_label = Label.new()
-	zone_label.text = "%s · 임시 구역" % zone_id
+	zone_label.text = zone_id
 	zone_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	zone_label.offset_top = 16
 	zone_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	zone_label.add_theme_font_size_override("font_size", 22)
 	zone_label.add_theme_color_override("font_color", Color("21384f"))
 	add_child(zone_label)
+	status_label = Label.new()
+	status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	status_label.offset_top = 96
+	status_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	status_label.add_theme_font_size_override("font_size", 18)
+	status_label.add_theme_color_override("font_color", Color("21384f"))
+	status_label.add_theme_stylebox_override("normal", _note_style(Color("247b72")))
+	status_label.hide()
+	add_child(status_label)
+	# U05: the zone title appears and fades out at the start (and on a restart).
+	title_label = Label.new()
+	title_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	title_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	title_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	title_label.offset_top = -120
+	title_label.offset_bottom = -120
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.add_theme_font_size_override("font_size", 72)
+	title_label.add_theme_color_override("font_color", Color("21384f"))
+	title_label.add_theme_color_override("font_outline_color", Color("fff3df"))
+	title_label.add_theme_constant_override("outline_size", 12)
+	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_label.modulate.a = 0.0
+	add_child(title_label)
+	_build_clear_panel()
 	_build_key_guide()
 	_build_inventory_hud()
 	set_participants("", "")
+
+
+func _note_style(border: Color) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color("fff3df")
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 4
+	style.content_margin_bottom = 6
+	return style
+
+
+## Stage Clear notice; the Host returns both to Stage Select shortly after.
+func _build_clear_panel() -> void:
+	clear_panel = PanelContainer.new()
+	clear_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	clear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	clear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	clear_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = _note_style(Color("e2725b"))
+	style.set_border_width_all(3)
+	style.content_margin_left = 40
+	style.content_margin_right = 40
+	style.content_margin_top = 20
+	style.content_margin_bottom = 24
+	clear_panel.add_theme_stylebox_override("panel", style)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	clear_panel.add_child(box)
+	var title: Label = Label.new()
+	title.text = "STAGE %s CLEAR" % zone_id.get_slice("-", 0)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Color("21384f"))
+	box.add_child(title)
+	var note: Label = Label.new()
+	note.text = "잠시 후 스테이지 선택으로 돌아갑니다"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 18)
+	note.add_theme_color_override("font_color", Color("21384f"))
+	box.add_child(note)
+	clear_panel.hide()
+	add_child(clear_panel)
+
+
+func _show_title(text: String) -> void:
+	title_label.text = text
+	title_label.modulate.a = 1.0
+	if _title_tween != null:
+		_title_tween.kill()
+	_title_tween = create_tween()
+	_title_tween.tween_interval(1.0)
+	_title_tween.tween_property(title_label, "modulate:a", 0.0, 0.8)
 
 
 ## Translucent key guide frame (U21 adds the defense keys here in B5).
@@ -403,10 +600,10 @@ func _set_overview(enabled: bool) -> void:
 		camera.limit_left = 0
 		camera.limit_top = 0
 		camera.limit_right = roundi(RULES.ZONE_SIZE.x)
-		camera.limit_bottom = roundi(RULES.ZONE_SIZE.y)
+		camera.limit_bottom = roundi(RULES.VIEW_BOTTOM)
 		_fit_camera()
 		if players.has(owner_slot):
-			camera.position = players[owner_slot].position
+			camera.position = _camera_target(owner_slot)
 			camera.position_smoothing_enabled = true
 		camera.reset_smoothing()
 
@@ -419,9 +616,10 @@ func _apply_overview() -> void:
 	if edit_window.visible:
 		bottom = size.y - edit_window.get_combined_minimum_size().y - 28.0
 	var area: Rect2 = Rect2(12.0, top, size.x - 24.0, maxf(bottom - top, 80.0))
-	var zoom: float = minf(area.size.x / RULES.ZONE_SIZE.x, area.size.y / RULES.ZONE_SIZE.y)
+	var shown: Vector2 = Vector2(RULES.ZONE_SIZE.x, RULES.VIEW_BOTTOM)
+	var zoom: float = minf(area.size.x / shown.x, area.size.y / shown.y)
 	camera.zoom = Vector2.ONE * zoom
-	camera.position = RULES.ZONE_SIZE * 0.5 - (area.get_center() - size * 0.5) / zoom
+	camera.position = shown * 0.5 - (area.get_center() - size * 0.5) / zoom
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
@@ -439,6 +637,8 @@ func bind_transport(value: Node) -> void:
 	owner_slot = transport.local_slot()
 	transport.players_changed.connect(_apply_players)
 	transport.adventure_edit_changed.connect(_apply_edit)
+	transport.adventure_zone_changed.connect(_apply_zone)
+	transport.respawns_changed.connect(_queue_respawns)
 	var ids: Array[String] = []
 	ids.assign(edit_points.keys())
 	transport.register_edit_points(ids)
@@ -446,8 +646,14 @@ func bind_transport(value: Node) -> void:
 
 
 ## Host: the requester's authoritative body really overlaps the pencil Area.
+## Mid-air works too: the editor then hangs there like a structure (user
+## decision 2026-10-08, see coop_player edit_frozen).
+## A body waiting in the door or just reset (stale overlaps of its old spot,
+## e.g. a delayed open after a joint respawn) never counts (Codex review).
 func _edit_contact(slot: int, point: String) -> bool:
-	return players.has(slot) and edit_points.has(point) and edit_points[point].overlaps_body(players[slot])
+	if not _active(slot) or players[slot].call("collision_pending"):
+		return false
+	return edit_points.has(point) and edit_points[point].overlaps_body(players[slot])
 
 
 ## Presents the Host-confirmed edit state: Graphs (real collision), the
@@ -455,7 +661,8 @@ func _edit_contact(slot: int, point: String) -> bool:
 func _apply_edit() -> void:
 	if transport == null:
 		return
-	var editing: bool = transport.phase == "play" and transport.edit_owner != 0
+	var editing: bool = transport.phase == "play" and not transport.edit_owners.is_empty()
+	var my_point: String = transport.editing_point(owner_slot) if editing else ""
 	for id: String in edit_points:
 		var graph: GraphPlatform = edit_graphs[id]
 		var formula: String = transport.edit_graphs.get(id, "")
@@ -469,19 +676,19 @@ func _apply_edit() -> void:
 				graph.graph_label.hide()
 				graph.show()
 		var preview: GraphPlatform = edit_previews[id]
-		var draft: String = transport.edit_draft if editing and transport.edit_point == id else ""
+		var draft: String = transport.edit_drafts.get(id, "") if editing else ""
 		if draft.is_empty() or draft == formula or not preview.try_set_formula(draft):
 			preview.hide()
 		else:
-			preview.graph_color = Color(PALETTE.owner_color(transport.edit_owner), 0.5)
+			preview.graph_color = Color(PALETTE.owner_color(transport.edit_owners.get(id, 1)), 0.5)
 			preview.build_graph()
 			preview.set_preview_mode()
 			preview.graph_label.hide()
 			preview.show()
-		edit_grids[id].visible = editing and transport.edit_point == id and transport.edit_owner == owner_slot
-	var mine: bool = editing and transport.edit_owner == owner_slot
+		edit_grids[id].visible = id == my_point
+	var mine: bool = not my_point.is_empty()
 	if mine and not edit_window.visible:
-		edit_window.call("open", transport.edit_graphs.get(transport.edit_point, ""))
+		edit_window.call("open", transport.edit_graphs.get(my_point, ""))
 		if _overview:
 			_apply_overview()
 	elif not mine and edit_window.visible:
@@ -490,9 +697,13 @@ func _apply_edit() -> void:
 			_apply_overview()
 	edit_banner.visible = editing
 	slot_panels[0].get_parent().visible = not edit_window.visible # Window owns the bottom.
+	key_guide.visible = not edit_window.visible
 	if editing:
-		var editor_name: String = display_names.get(transport.edit_owner, "")
-		edit_banner.text = "P%d %s 편집 중 · %s" % [transport.edit_owner, editor_name, "\\ 확정 · ESC 취소" if mine else "편집하는 동안 지켜 주세요"]
+		var editors: Array[String] = []
+		for slot: int in [1, 2]:
+			if transport.is_editing(slot) and (slot == owner_slot) == mine:
+				editors.append("P%d %s" % [slot, display_names.get(slot, "")])
+		edit_banner.text = "%s 편집 중 · %s" % [", ".join(editors), "Enter 확정 · ESC 취소" if mine else "편집하는 동안 지켜 주세요"]
 	_set_overview(editing)
 
 
@@ -518,21 +729,108 @@ func _spawn_players() -> void:
 		# U23: players collide; the Client keeps the remote body solid.
 		player.set("player_mask", 3)
 		player.set("remote_solid", transport.role == "client" and slot == 1)
-		player.position = spawn_position + Vector2(SPAWN_GAP * (-0.5 if slot == 1 else 0.5), 0)
+		player.set("step_height", STEP_HEIGHT)
+		player.position = _spawn_of(slot)
 		world.add_child(player)
 		players[slot] = player
 		player.call("set_display_name", display_names.get(slot, ""))
 		player.call("apply_shared_gravity", Vector2.DOWN)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 12.0
-	camera.position = players[owner_slot].position
+	camera.position = _camera_target(owner_slot)
 	camera.reset_smoothing()
 	transport.physics_trace("adventure_spawn", {"zone": zone_id, "position": str(spawn_position)})
+	_seen_deaths = transport.adventure_deaths
+	_show_title(zone_id)
+	if not zone_id.ends_with("-1"):
+		_play_entry() # U03: the next zone starts with both popping out of the wall.
 	# Lower/upper stacking rule lives in each body's own step (Host and replay).
 	players[1].set("stack_partner", players[2])
 	players[2].set("stack_partner", players[1])
 	if not transport.player_states.is_empty():
 		_apply_players()
+
+
+## Presentation only. The zoom shows the zone height; the view rests on the
+## zone top and follows a body down below the start-floor level (y=640), so
+## a player standing low on a Graph stays visible (user decision 2026-10-08).
+func _camera_target(slot: int) -> Vector2:
+	var body: Vector2 = players[slot].position
+	return Vector2(body.x, body.y - (640.0 - RULES.ZONE_SIZE.y * 0.5))
+
+
+## Presentation only: each visual slides out of the left wall onto its body.
+func _play_entry() -> void:
+	for player: CharacterBody2D in players.values():
+		var from: Vector2 = Vector2(-(player.position.x + 40.0), 0)
+		player.set("entry_offset", from)
+		player.call("_display_visual")
+		var tween: Tween = player.create_tween() # Dies with the body.
+		tween.tween_method(func(value: Vector2) -> void:
+			player.set("entry_offset", value)
+			player.call("_display_visual"), from, Vector2.ZERO, ENTRY_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _spawn_of(slot: int) -> Vector2:
+	return spawn_position + Vector2(SPAWN_GAP * (-0.5 if slot == 1 else 0.5), 0)
+
+
+## Host-confirmed door/death/Clear state: a body in the door waits hidden;
+## a death brings both back (through the respawn packets); Clear shows a notice.
+func _apply_zone() -> void:
+	if transport == null:
+		return
+	for slot: int in players:
+		var body: CharacterBody2D = players[slot]
+		if transport.exited.get(slot, false) and body.get("stage_active"):
+			body.call("finish_exit")
+			body.hide()
+	if transport.adventure_deaths > _seen_deaths:
+		_seen_deaths = transport.adventure_deaths
+		_show_title(zone_id) # U04: same checkpoint, Graphs kept.
+	var waiting: Array[int] = []
+	for slot: int in [1, 2]:
+		if transport.exited.get(slot, false):
+			waiting.append(slot)
+	status_label.visible = waiting.size() == 1 and transport.phase == "play"
+	if status_label.visible:
+		status_label.text = "P%d %s %s 통과 · 둘 다 들어가야 합니다" % [waiting[0], display_names.get(waiting[0], ""), "탈출구" if door_final else "문"]
+	clear_panel.visible = transport.adventure_clear
+
+
+func _queue_respawns() -> void:
+	if transport.respawn_states.is_empty():
+		_pending_respawns.clear()
+		return
+	if transport.role != "client":
+		return
+	for slot: int in transport.respawn_states:
+		if players.has(slot) and int(players[slot].get("respawn_generation")) < transport.respawn_generations[slot]:
+			_pending_respawns[slot] = transport.respawn_states[slot].duplicate(true)
+
+
+## Client: Host respawns are applied inside the fixed physics callback.
+func _apply_respawns() -> void:
+	for slot: int in _pending_respawns:
+		if transport.exited[slot] or not players.has(slot):
+			continue
+		var packet: Dictionary = _pending_respawns[slot]
+		var state: Dictionary = packet["state"]
+		players[slot].call("reset_for_respawn", Vector2(state["position"][0], state["position"][1]), int(packet["generation"]), int(packet["tick"]))
+	_pending_respawns.clear()
+
+
+## Host: both bodies back to this zone's start with a new generation.
+func _respawn_slot(slot: int) -> void:
+	var generation: int = transport.respawn_generations[slot] + 1
+	players[slot].call("reset_for_respawn", _spawn_of(slot), generation, transport.player_tick + 1)
+	var state: Dictionary = players[slot].call("physical_state", 0 if slot == 2 else transport.player_tick + 1)
+	state["grounded"] = false # Airborne reset, whatever the old floor cache says.
+	transport.publish_respawn(slot, state)
+
+
+func _active(slot: int) -> bool:
+	return players.has(slot) and not transport.exited.get(slot, false) and bool(players[slot].get("stage_active"))
 
 
 func _clear_players() -> void:
@@ -560,26 +858,58 @@ func _physics_process(delta: float) -> void:
 	# Adventure-only actions: arrows move, ↑/Space jump; puzzle-mode keys unchanged.
 	var axis: float = Input.get_axis("adv_left", "adv_right")
 	var jump: bool = Input.is_action_just_pressed("adv_jump")
-	if menu.visible or transport.edit_owner == owner_slot:
+	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
 	for slot: int in [1, 2]:
-		players[slot].set("partner_frozen", transport.edit_owner == 3 - slot)
+		players[slot].set("partner_frozen", transport.is_editing(3 - slot))
+		players[slot].set("edit_frozen", transport.is_editing(slot))
 	if transport.role == "client":
-		players[2].call("reconcile", transport)
-		if transport.submit_player_input(axis, jump) == OK:
-			players[2].call("simulate", delta, axis, jump)
+		_apply_respawns()
+		players[1].call("resume_collision") # Solid remote body after a reset.
+		if _active(2):
+			players[2].call("reconcile", transport)
+			if transport.submit_player_input(axis, jump) == OK:
+				players[2].call("simulate", delta, axis, jump)
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		return
+	if _death_pending:
+		# Joint checkpoint reset on the tick after the death, outside any step.
+		_death_pending = false
+		if transport.begin_adventure_death(_death_reason):
+			for slot: int in [1, 2]:
+				_respawn_slot(slot)
 	var intent: Dictionary = transport.take_client_input()
-	if transport.edit_owner == 2:
+	if transport.is_editing(2):
 		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor.
-	players[1].call("simulate", delta, axis, jump)
-	players[2].call("simulate", delta, intent["axis"], intent["jump"])
+	if _active(1):
+		players[1].call("simulate", delta, axis, jump)
+	if _active(2):
+		players[2].call("simulate", delta, intent["axis"], intent["jump"])
 	_push_players(delta, {1: axis, 2: float(intent["axis"])})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
+	var entered: Array[int] = []
+	for slot: int in [1, 2]:
+		if not _active(slot) or _death_pending or players[slot].call("collision_pending"):
+			continue # Just reset: stale overlaps of the old spot (B0 rule).
+		var body: CharacterBody2D = players[slot]
+		if body.position.y > RULES.FALL_DEATH_Y:
+			_death_pending = true
+			_death_reason = "fall"
+		for trap: Area2D in trap_areas:
+			if trap.overlaps_body(body):
+				_death_pending = true
+				_death_reason = "trap"
+		if door_area.overlaps_body(body):
+			entered.append(slot)
 	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+	if _death_pending:
+		return # A death outranks a door entered in the same tick.
+	for slot: int in entered:
+		transport.accept_adventure_exit(slot)
+		if transport.phase != "play":
+			return # Both inside: the next zone is loading (players are gone).
 
 
 ## After both steps: a lower player that rose (jump) leaves the one on its head
@@ -587,8 +917,11 @@ func _physics_process(delta: float) -> void:
 ## step. Lift the upper body back onto the head with a real move (ceilings
 ## still block). Vertical only: this never carries anyone sideways (U23).
 func _settle_stack(top: CharacterBody2D, low: CharacterBody2D) -> void:
-	if transport.edit_owner != 0 and players.get(transport.edit_owner) == top:
-		return # The frozen editor is never lifted.
+	for slot: int in [1, 2]:
+		if players.get(slot) == top and transport.is_editing(slot):
+			return # A frozen editor is never lifted.
+	if not top.get("stage_active") or not low.get("stage_active"):
+		return # A body waiting in the door is not there.
 	var gap: float = low.position.y - top.position.y
 	if absf(top.position.x - low.position.x) < 30.0 and gap > 15.0 and gap < 30.0:
 		top.call("lift_by", gap - 30.0, low)
@@ -600,14 +933,14 @@ func _settle_stack(top: CharacterBody2D, low: CharacterBody2D) -> void:
 func _push_players(delta: float, axes: Dictionary) -> void:
 	for slot: int in [1, 2]:
 		var axis: float = axes[slot]
-		if is_zero_approx(axis):
+		if is_zero_approx(axis) or not _active(slot) or not _active(3 - slot):
 			continue
 		var body: CharacterBody2D = players[slot]
 		var other: CharacterBody2D = players[3 - slot]
 		for index: int in range(body.get_slide_collision_count()):
 			var contact: KinematicCollision2D = body.get_slide_collision(index)
 			if contact.get_collider() == other and absf(contact.get_normal().x) > 0.7 and signf(contact.get_normal().x) == -signf(axis):
-				if transport.edit_owner == 3 - slot:
+				if transport.is_editing(3 - slot):
 					break # The frozen editor (U11) is a wall, never pushed.
 				other.move_and_collide(Vector2(signf(axis) * PUSH_SPEED * delta, 0))
 				break
@@ -616,7 +949,9 @@ func _push_players(delta: float, axes: Dictionary) -> void:
 func _process(_delta: float) -> void:
 	if players.has(owner_slot) and not _overview:
 		# Presentation only: never writes body/World position or velocity.
-		camera.position = players[owner_slot].position
+		# While our player waits in the door, follow the partner.
+		var target: int = owner_slot if _active(owner_slot) or not _active(3 - owner_slot) else 3 - owner_slot
+		camera.position = _camera_target(target)
 	_follow_ride()
 	_separate_name_tags()
 	_update_edit_hints()
@@ -629,7 +964,7 @@ func _follow_ride() -> void:
 		return
 	var top: CharacterBody2D = players[2]
 	var low: CharacterBody2D = players[1]
-	var riding: bool = absf(top.position.x - low.position.x) < 30.0 and absf(low.position.y - top.position.y - 30.0) < 3.0
+	var riding: bool = _active(1) and _active(2) and absf(top.position.x - low.position.x) < 30.0 and absf(low.position.y - top.position.y - 30.0) < 3.0
 	var offset: Vector2 = Vector2(0, (low.get("correction_offset") as Vector2).y) if riding else Vector2.ZERO
 	if top.get("ride_offset") != offset:
 		top.set("ride_offset", offset)
@@ -643,8 +978,8 @@ func _update_edit_hints() -> void:
 	var standing: String = _standing_point()
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
-		hint.visible = id == standing and transport.edit_owner != owner_slot
-		hint.text = "E 수정하기" if transport.edit_owner == 0 else "편집 사용 중입니다"
+		hint.visible = id == standing and not transport.is_editing(owner_slot)
+		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else "E 수정하기"
 
 
 func _standing_point() -> String:
@@ -697,7 +1032,7 @@ func _input(event: InputEvent) -> void:
 		var point: String = _standing_point()
 		if not point.is_empty():
 			get_viewport().set_input_as_handled()
-			if transport.edit_owner == 0:
+			if not transport.edit_owners.has(point) and not transport.is_editing(owner_slot):
 				transport.request_adventure_edit("open", point)
 		return
 	if event.keycode == KEY_ESCAPE:

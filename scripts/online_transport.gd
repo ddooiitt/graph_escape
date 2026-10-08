@@ -12,6 +12,7 @@ signal edit_requests_changed
 signal world_changed
 signal attempt_reset
 signal adventure_edit_changed
+signal adventure_zone_changed
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -119,6 +120,11 @@ func _process(_delta: float) -> void:
 			_cancel_play("PLAY 준비 중 Graph/session 상태 변경")
 		return
 	var now: int = Time.get_ticks_msec()
+	if role == "host" and _adventure_clear_deadline > 0 and now >= _adventure_clear_deadline:
+		_adventure_clear_deadline = 0
+		if phase == "play" and adventure_clear:
+			_return_to_stage_select() # Stage Clear shown; both return together.
+			return
 	if role == "host" and _transition_deadline > 0 and now >= _transition_deadline:
 		if phase == "play_preparing":
 			_cancel_play("PLAY 준비 ACK 시간 초과")
@@ -248,6 +254,7 @@ func _peer_disconnected(id: int) -> void:
 		lobby.erase(id)
 		player_names.erase(id)
 		game_mode = "" # A new partner starts again from the mode window.
+		adventure_zone = 1
 		if phase != "lobby":
 			_reset_graphs()
 			load_id += 1
@@ -440,6 +447,7 @@ func _reset_selection() -> void:
 	selected_stage = 1
 	game_mode = ""
 	adventure_unlocked = 1
+	adventure_zone = 1
 	enter_count = 0
 	transition_id = 0
 	_mp_revision = 0
@@ -466,7 +474,7 @@ func _confirm_mp() -> void:
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
 		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
-		"mode": game_mode, "unlocked": adventure_unlocked,
+		"mode": game_mode, "unlocked": adventure_unlocked, "zone": adventure_zone,
 		"play_snapshot": play_snapshot, "play_revisions": play_revisions,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
@@ -549,6 +557,7 @@ func request_stage_enter() -> Error:
 func _begin_stage_load() -> void:
 	enter_count += 1
 	_reset_graphs()
+	adventure_zone = 1 # Every entry starts at the Stage's first checkpoint (U03).
 	if game_mode != "adventure":
 		graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
 	load_id += 1
@@ -562,6 +571,8 @@ func _begin_stage_load() -> void:
 ## Host: leave EDIT/PLAY for the shared Stage Select; the connection stays.
 func _return_to_stage_select() -> void:
 	_reset_graphs()
+	adventure_zone = 1 # Leaving resets the checkpoint (U03).
+	_adventure_clear_deadline = 0
 	load_id += 1
 	transition_id += 1
 	loaded.clear()
@@ -629,6 +640,8 @@ func request_lobby_return() -> Error:
 	load_error = ""
 	selected_stage = 1
 	game_mode = ""
+	adventure_zone = 1
+	_adventure_clear_deadline = 0
 	enter_count = 0
 	_barrier.clear()
 	_transition_deadline = 0
@@ -679,6 +692,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		return
 	if data.get("kind") == "world":
 		_receive_world(id, data)
+		return
+	if data.get("kind") == "adv_zone":
+		if bytes.size() <= 1024:
+			_receive_adventure_zone(id, data)
 		return
 	if data.get("kind") in ["adv_edit", "adv_edit_state"]:
 		if bytes.size() <= 4096:
@@ -762,6 +779,9 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or not ADVENTURE_RULES.valid_stage(int(data["unlocked"])):
 		return
 	var adventure: bool = incoming_mode == "adventure"
+	var incoming_zone: Variant = data.get("zone", 1)
+	if not _whole_number(incoming_zone) or int(incoming_zone) < 1 or int(incoming_zone) > ADVENTURE_RULES.ZONES_PER_STAGE:
+		return
 	if not mode_valid_stage(int(data["stage"]), incoming_mode) or int(data["transition"]) < 0 or int(data["enter"]) < 0:
 		return
 	if int(data["load"]) < load_id or not data.get("error") is String:
@@ -815,6 +835,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	selected_stage = int(data["stage"])
 	game_mode = incoming_mode
 	adventure_unlocked = int(data["unlocked"])
+	adventure_zone = int(incoming_zone)
 	enter_count = int(data["enter"])
 	play_trace("phase_received", {"phase": phase})
 	changed.emit()
@@ -942,6 +963,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 
 func _reset_play() -> void:
 	_reset_adventure_edit()
+	_reset_adventure_zone()
 	_reset_edit_requests()
 	_reset_world()
 	_reset_players()
@@ -1630,9 +1652,10 @@ func begin_joint_reset(reason: String) -> bool:
 var edit_point_ids: Array[String] = []
 # Host: Callable(slot: int, point: String) -> bool, a real Area contact check.
 var edit_contact: Callable
-var edit_owner: int = 0 # Slot editing now; 0 = free. One editor at a time.
-var edit_point: String = ""
-var edit_draft: String = "" # Editor's latest complete formula (partner preview).
+# One editor per point; both players may edit different points at once (B4,
+# user decision 2026-10-08). point -> editing slot / its latest complete draft.
+var edit_owners: Dictionary[String, int] = {}
+var edit_drafts: Dictionary[String, String] = {}
 var edit_graphs: Dictionary[String, String] = {} # point -> confirmed formula
 var edit_revision: int = 0
 var _edit_action_sequence: int = 0
@@ -1645,14 +1668,25 @@ func register_edit_points(ids: Array[String]) -> void:
 
 
 func _reset_adventure_edit() -> void:
-	edit_owner = 0
-	edit_point = ""
-	edit_draft = ""
+	edit_owners.clear()
+	edit_drafts.clear()
 	edit_graphs.clear()
 	edit_revision = 0
 	_edit_action_sequence = 0
 	_edit_received_sequence = 0
 	adventure_edit_changed.emit()
+
+
+## The point this slot is editing, or "" (a player edits one point at a time).
+func editing_point(slot: int) -> String:
+	for point: String in edit_owners:
+		if edit_owners[point] == slot:
+			return point
+	return ""
+
+
+func is_editing(slot: int) -> bool:
+	return not editing_point(slot).is_empty()
 
 
 ## Local intent: open / draft / confirm / cancel. The Host validates and decides.
@@ -1674,32 +1708,30 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 	var formula: Variant = data.get("formula")
 	if not point is String or point not in edit_point_ids or not formula is String:
 		return ERR_INVALID_PARAMETER
+	var mine: bool = edit_owners.get(point, 0) == slot
 	match data.get("action"):
 		"open":
-			if edit_owner != 0 or not edit_contact.is_valid() or not edit_contact.call(slot, point):
-				return ERR_BUSY # Someone else edits, or the requester is not on the point.
-			edit_owner = slot
-			edit_point = point
-			edit_draft = edit_graphs.get(point, "")
+			if edit_owners.has(point) or is_editing(slot) or not edit_contact.is_valid() or not edit_contact.call(slot, point):
+				return ERR_BUSY # Point in use, already editing, or not on the point.
+			edit_owners[point] = slot
+			edit_drafts[point] = edit_graphs.get(point, "")
 		"draft":
-			if edit_owner != slot or edit_point != point or (not formula.is_empty() and not ADVENTURE_RULES.validate_formula(formula).is_empty()):
+			if not mine or (not formula.is_empty() and not ADVENTURE_RULES.validate_formula(formula).is_empty()):
 				return ERR_UNAUTHORIZED
-			if edit_draft == formula:
+			if edit_drafts.get(point, "") == formula:
 				return OK
-			edit_draft = formula
+			edit_drafts[point] = formula
 		"confirm":
-			if edit_owner != slot or edit_point != point or not ADVENTURE_RULES.validate_formula(formula).is_empty():
+			if not mine or not ADVENTURE_RULES.validate_formula(formula).is_empty():
 				return ERR_UNAUTHORIZED # Incomplete formulas never close the editor.
 			edit_graphs[point] = formula.strip_edges()
-			edit_owner = 0
-			edit_point = ""
-			edit_draft = ""
+			edit_owners.erase(point)
+			edit_drafts.erase(point)
 		"cancel":
-			if edit_owner != slot:
+			if not mine:
 				return ERR_UNAUTHORIZED
-			edit_owner = 0 # Only the draft is discarded; the confirmed Graph stays.
-			edit_point = ""
-			edit_draft = ""
+			edit_owners.erase(point) # Only the draft is discarded; the confirmed Graph stays.
+			edit_drafts.erase(point)
 		_:
 			return ERR_INVALID_PARAMETER
 	_commit_adventure_edit()
@@ -1708,8 +1740,8 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 
 func _commit_adventure_edit() -> void:
 	edit_revision += 1
-	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owner": edit_owner, "point": edit_point, "draft": edit_draft, "graphs": edit_graphs.duplicate()})
-	play_trace("adventure_edit", {"owner": edit_owner, "point": edit_point, "draft": edit_draft, "graphs": edit_graphs.duplicate()})
+	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate()})
+	play_trace("adventure_edit", {"owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate()})
 	adventure_edit_changed.emit()
 
 
@@ -1724,16 +1756,24 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 		return
 	if role != "client" or id != 1 or data.get("kind") != "adv_edit_state":
 		return
-	if not _whole_number(data.get("revision")) or int(data["revision"]) <= edit_revision or not _whole_number(data.get("owner")) or int(data["owner"]) not in [0, 1, 2]:
+	if not _whole_number(data.get("revision")) or int(data["revision"]) <= edit_revision:
 		return
-	var point: Variant = data.get("point")
-	var draft: Variant = data.get("draft")
-	if not point is String or not draft is String or not data.get("graphs") is Dictionary:
+	if not data.get("owners") is Dictionary or not data.get("drafts") is Dictionary or not data.get("graphs") is Dictionary:
 		return
-	if (int(data["owner"]) == 0) != point.is_empty() or (not point.is_empty() and point not in edit_point_ids):
-		return
-	if not draft.is_empty() and not ADVENTURE_RULES.validate_formula(draft).is_empty():
-		return
+	var owners: Dictionary[String, int] = {}
+	var slots: Array[int] = []
+	for key: Variant in data["owners"]:
+		var value: Variant = data["owners"][key]
+		if not key is String or key not in edit_point_ids or not _whole_number(value) or int(value) not in [1, 2] or int(value) in slots:
+			return # Unknown point, bad slot, or one player on two points.
+		slots.append(int(value))
+		owners[key] = int(value)
+	var drafts: Dictionary[String, String] = {}
+	for key: Variant in data["drafts"]:
+		var value: Variant = data["drafts"][key]
+		if not key is String or not owners.has(key) or not value is String or (not value.is_empty() and not ADVENTURE_RULES.validate_formula(value).is_empty()):
+			return
+		drafts[key] = value
 	var graphs: Dictionary[String, String] = {}
 	for key: Variant in data["graphs"]:
 		var value: Variant = data["graphs"][key]
@@ -1741,8 +1781,101 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 			return
 		graphs[key] = value
 	edit_revision = int(data["revision"])
-	edit_owner = int(data["owner"])
-	edit_point = point
-	edit_draft = draft
+	edit_owners = owners
+	edit_drafts = drafts
 	edit_graphs = graphs
 	adventure_edit_changed.emit()
+
+# ==========================================
+# Multiplayer Adventure zones (B4): doors, checkpoint deaths, Stage Clear
+# ==========================================
+
+const ADVENTURE_CLEAR_MS: int = 3000 # Stage Clear banner before Stage Select.
+var adventure_zone: int = 1 # Checkpoint zone of selected_stage (1..3).
+var adventure_deaths: int = 0 # Joint checkpoint respawns in this zone.
+var adventure_clear: bool = false
+var adventure_zone_revision: int = 0
+var _adventure_clear_deadline: int = 0
+
+
+func adventure_zone_id() -> String:
+	return "%d-%d" % [selected_stage, adventure_zone]
+
+
+func _reset_adventure_zone() -> void:
+	adventure_deaths = 0
+	adventure_clear = false
+	adventure_zone_revision = 0
+	_adventure_clear_deadline = 0
+	adventure_zone_changed.emit()
+
+
+## Host: a body really entered the door Area. It waits inside; when both are
+## in (U03), the next zone loads behind a fade, or x-3 clears the Stage.
+func accept_adventure_exit(slot: int) -> bool:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing or remote_id == 0 or slot not in [1, 2] or exited[slot] or adventure_clear:
+		return false
+	exited[slot] = true
+	var both: bool = exited[1] and exited[2]
+	if both and adventure_zone >= ADVENTURE_RULES.ZONES_PER_STAGE:
+		adventure_clear = true
+		adventure_unlocked = ADVENTURE_PROGRESS.record_clear(selected_stage, adventure_progress_path)
+		_adventure_clear_deadline = Time.get_ticks_msec() + ADVENTURE_CLEAR_MS
+	_commit_adventure_zone("exit")
+	if both and not adventure_clear:
+		_begin_zone_load(adventure_zone + 1)
+	return true
+
+
+## Host joint death (fall / trap): both restart at this zone's start, the one
+## waiting in the door too (U04). Confirmed Graphs stay; an open edit closes
+## (its draft is discarded like a cancel). The Stage then publishes respawns.
+func begin_adventure_death(reason: String) -> bool:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing or remote_id == 0 or adventure_clear:
+		return false
+	exited = {1: false, 2: false}
+	adventure_deaths += 1
+	if not edit_owners.is_empty():
+		edit_owners.clear() # Open edits close; drafts are discarded like a cancel.
+		edit_drafts.clear()
+		_commit_adventure_edit()
+	_commit_adventure_zone(reason) # Reaches the Client before the respawns.
+	return true
+
+
+## Host: next checkpoint zone through the same fade/load barrier as entry.
+func _begin_zone_load(zone: int) -> void:
+	adventure_zone = zone
+	load_id += 1
+	transition_id += 1
+	loaded.clear()
+	load_error = ""
+	_set_phase("stage_fade_out")
+
+
+func _commit_adventure_zone(event: String) -> void:
+	adventure_zone_revision += 1
+	_send_mp({"kind": "adv_zone", "load": load_id, "transition": transition_id, "revision": adventure_zone_revision, "zone": adventure_zone,
+		"p1_exited": exited[1], "p2_exited": exited[2], "deaths": adventure_deaths, "clear": adventure_clear})
+	play_trace("adventure_zone", {"event": event, "zone": adventure_zone, "exited": exited.duplicate(), "deaths": adventure_deaths, "clear": adventure_clear})
+	adventure_zone_changed.emit()
+
+
+func _receive_adventure_zone(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if not _whole_number(data.get("revision")) or int(data["revision"]) <= adventure_zone_revision or not _whole_number(data.get("zone")) or int(data["zone"]) != adventure_zone:
+		return
+	if not data.get("p1_exited") is bool or not data.get("p2_exited") is bool or not data.get("clear") is bool or not _whole_number(data.get("deaths")) or int(data["deaths"]) < adventure_deaths:
+		return
+	var died: bool = int(data["deaths"]) > adventure_deaths
+	# Exits only end through a death; Clear needs both inside the last zone.
+	if not died and ((exited[1] and not data["p1_exited"]) or (exited[2] and not data["p2_exited"])):
+		return
+	if data["clear"] != (data["p1_exited"] and data["p2_exited"] and adventure_zone >= ADVENTURE_RULES.ZONES_PER_STAGE) or (adventure_clear and not data["clear"]):
+		return
+	adventure_zone_revision = int(data["revision"])
+	adventure_deaths = int(data["deaths"])
+	exited = {1: data["p1_exited"], 2: data["p2_exited"]}
+	adventure_clear = data["clear"]
+	adventure_zone_changed.emit()

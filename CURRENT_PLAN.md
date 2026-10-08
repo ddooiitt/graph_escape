@@ -10,7 +10,7 @@
 
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
-근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review는 작업이 쌓인 뒤 묶어서, 사실은 STATUS 2026-10-08 B2 절)**이다. **B3도 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review·두 PC 확인 잔여, STATUS 2026-10-08 B3 절)**이며 나머지(B4~B10)는 CANDIDATE다. Active Batch는 없다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2·B3는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review PASS·commit/push 완료, B3 두 PC 사용자 확인 정상, 사실은 STATUS 2026-10-08 B2·B3 절)**이다. **B4는 2026-10-08 사용자 지시(사용자 부재 중 진행)로 ACTIVE 지정 후 IMPLEMENTED(자동 검증 PASS, Codex Review·두 PC 확인 전, 사실은 STATUS 2026-10-08 B4 절)**이며 나머지(B5~B10)는 CANDIDATE다. 현재 진행 중인 Batch는 없다(B5 자동 진행 없음).** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
 
 | Batch | 목표 | 범위 요약 | 제외 | 완료 기준 요약 |
 | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 | B1 | 모험 월드 모델·Home 구조 | **IMPLEMENTED(2026-10-07).** 월드/스테이지/체크포인트 데이터, Home 3버튼, 싱글(퍼즐만) 창, 멀티 모드 창(모험 + 기존 Co-op 검증용 버튼, B10까지), 호스트만 선택, Host 해금 저장(`user://adventure_progress.cfg`, Clear 호출은 B4), 임시 1-1에서 EDIT 없이 PLAY | 기존 맵 삭제, 콘텐츠 | 호스팅→모드→스테이지 선택→입장(달성) |
 | B2 | 편집점·편집창(1-x형) | 연필 지점·E 진입·“편집 사용 중”, 편집자 정지, 양쪽 전체 맵 줌아웃/복귀, 입력+버튼 편집창, `\` 확정, 취소는 초안만 폐기, 실제 Collision, 재수정 | 대포·화살 | 두 인스턴스 확정·취소·재수정 |
 | B3 | 플레이어 충돌·입력 변경 | 올라서기·옆은 막히되 밀 수 있음(2026-10-08 사용자 정정)·비실림, 방향키 전용 이동, ASDF 인벤토리 4칸, 재시작 제거(새 모드 한정, 별도 action), 반투명 키 안내 틀 | SP 키 변경 | 충돌·입력·예측 회귀 |
-| B4 | Stage 1(1-1~1-3) | 지형·탈출구·구역 전환 연출(페이드+벽 등장)·체크포인트 사망 규칙·제목 연출. **구역 크기 2800×700(56×14 단위, 2026-10-07 사용자 결정, `adventure_rules.gd` ZONE_SIZE)**. B1 임시 1-1을 실제 배치로 교체하고 Exit Clear에서 `adventure_progress.record_clear` 호출 | 위협 | 1월드 첫 베타 플레이 가능 |
+| B4 | Stage 1(1-1~1-3) | **IMPLEMENTED(2026-10-08, Review 전).** 지형·탈출구·구역 전환 연출(페이드+벽 등장)·체크포인트 사망 규칙·제목 연출. **구역 크기 2800×700(56×14 단위, 2026-10-07 사용자 결정, `adventure_rules.gd` ZONE_SIZE)**. B1 임시 1-1을 실제 배치로 교체하고 Exit Clear에서 `adventure_progress.record_clear` 호출 | 위협 | 1월드 첫 베타 플레이 가능 |
 | B5 | Stage 2(화살+방어) | Host tick 화살, 방어 Q~U(최대 2키), 키 안내 표시, 1회 피격 패배 | 보스 | 방어 가능/불가 방향 검증 |
 | B6 | Stage 3 | 3-1 방해 1종, 3-2 대포 편집창(버튼식·즉시 확정)·회전(Shift, 90°/초)·레이저·이펙트, 3-3 보스 최소 패턴 1개. **보스 구상 확정 후 착수** | 다중 패턴 | World 1 끝까지 플레이 |
 | B7 | 한글화·UI 정리 | 모험·Home·설정·정지 메뉴 한글(키 이름은 영어). 언어 선택 항목 없음 | 언어 전환 | 화면 확인 |
@@ -99,9 +99,9 @@
 | MP9C | DONE / Claude Review PASS | Codex | Claude |
 | 멀티 모험 B0 부활 재접촉 수정 | IMPLEMENTED / 두 PC LAN 사용자 확인 정상 · Codex Review PASS | Claude | Codex |
 | 멀티 모험 B1 월드 모델·Home 구조 | IMPLEMENTED / Codex Review PASS | Claude | Codex |
-| 멀티 모험 B2 편집점·편집창 | IMPLEMENTED / Codex Review 잔여(묶음) | Claude | Codex |
-| 멀티 모험 B3 플레이어 충돌·입력 | IMPLEMENTED / Codex Review·두 PC 확인 잔여 | Claude | Codex |
-| 멀티 모험 B4 Stage 1 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B2 편집점·편집창 | IMPLEMENTED / Codex Review PASS | Claude | Codex |
+| 멀티 모험 B3 플레이어 충돌·입력 | IMPLEMENTED / Codex Review PASS · 두 PC 사용자 확인 정상 | Claude | Codex |
+| 멀티 모험 B4 Stage 1 | IMPLEMENTED (Codex Review·두 PC 확인 전) | Claude | Codex |
 | 멀티 모험 B5 Stage 2 화살·방어 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B6 Stage 3 대포·보스 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B7 한글화·UI | CANDIDATE (사용자 지정 대기) | Claude | Codex |

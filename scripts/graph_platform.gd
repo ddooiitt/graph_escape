@@ -33,6 +33,10 @@ extends Node2D
 @export var max_segment_jump_pixels: float = 300.0
 
 @export var max_abs_y_units: float = 50.0
+# Optional vertical window (Adventure grids): points outside are neither drawn
+# nor solid. Defaults keep the SP puzzle behaviour unchanged.
+var clip_y_min: float = -INF
+var clip_y_max: float = INF
 
 
 @onready var graph_line: Line2D = $Line2D
@@ -190,6 +194,8 @@ func build_graph() -> void:
 		if (
 			not is_finite(y)
 			or absf(y) > max_abs_y_units
+			or y < clip_y_min
+			or y > clip_y_max
 		):
 			_draw_visual_segment(
 				segment_points

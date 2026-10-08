@@ -650,3 +650,14 @@
 - Review follow-up (2026-10-08): Codex 지적(편집자 밀림, replay 예외 판정 불일치, CURRENT_PLAN 문구) 반영. 위아래 예외를 coop_player.simulate 매 step으로 이동. 재검증 PASS. commit/push 없음.
 - Two-PC follow-up (2026-10-08): 사용자 인터넷 두 PC 확인에서 나온 버전 불일치(Host pull 중단)·BACK 오류·커서 표시·점프 들어 올림 비대칭을 수정(들어 올림은 사용자 결정). 원인은 로그·좌표로 확인. 재검증 PASS. commit/push 없음.
 - B3 polish (2026-10-08): 사용자 두 PC 피드백 반영(Client 기본 Focus 제거·연결 해제 구석 배치, BACK/연결 종료 위치 교환, 연결 전 로비 표시, 커서 2px, 편집자 위 아래 점프 차단, Client 탑승 표시 ride_offset). 사용자 선택: 아래 점프 차단, 먼저 따로 진행. 재검증 PASS. commit/push 없음.
+
+## 2026-10-08 — 멀티 모험 B4 Stage 1(1-1~1-3)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B4, 사용자 부재 중 자율 진행). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: adventure_rules(Stage 1 지형 데이터), adventure_stage(지형·함정·문·사망/부활·연출), online_transport(구역 번호·adv_zone 패킷·문/사망/Clear·해금 저장 호출), coop_player(표시 전용 entry_offset, resume_collision·collision_pending), online_transport_screen(구역 지정 로드), 모험 검사·runner. 문서 STATUS·CURRENT_PLAN·AI_WORKLOG.
+- Main Changes: 임시 1-1을 1-1~1-3 실제 구역으로 교체. 둘 다 문 진입 시 페이드 장벽으로 다음 구역, 1-3 탈출구에서 Stage Clear와 Host 해금 저장. 낙사·가시 사망 시 둘 다 현재 구역 시작점 부활(대기자 포함, 확정 그래프 유지). 제목 페이드·벽 등장·Clear 안내.
+- Validation: 모험 검사 headless·비-headless·캡처 PASS, MP 14종·SP 3종 회귀 PASS. 자동 보완 2회: 가시 이중 사망(코드 수정), 비-headless 키 해제(검사 안정화).
+- Human Verification: 없음. 두 PC 확인 항목은 STATUS B4 절.
+- Notes: 사용자 부재 중 정한 선택(구역 설계, 벽 등장 해석, 편집 중 사망 처리, Clear 후 자동 복귀 등)은 완료 보고에 정리. commit/push 없음, B5 자동 진행 없음.

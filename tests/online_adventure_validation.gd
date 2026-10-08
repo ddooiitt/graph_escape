@@ -3,6 +3,9 @@ extends SceneTree
 ## mode window → Adventure Stage Select (Host progress locks) → Stage 1 enters
 ## the placeholder 1-1 straight into PLAY (no EDIT) → both players move with
 ## real input/physics → menu back to Stage Select → mode window → Lobby.
+## B4: Stage 1 zones — door waiting, joint fall/trap deaths at the checkpoint
+## (Graphs kept), both-in-door zone change, re-entry from 1-1, 1-3 exit Clear
+## with the Host's unlock save.
 
 const MARKS: String = "res://.godot/adventure/"
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
@@ -30,6 +33,8 @@ func _run() -> void:
 	transport = screen.get_node("Transport")
 	# Never read or write the real player's progress file during checks.
 	transport.set("adventure_progress_path", MARKS + "missing-progress.cfg")
+	if "--host" in OS.get_cmdline_user_args() and FileAccess.file_exists(MARKS + "missing-progress.cfg"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(MARKS + "missing-progress.cfg")) # Last run's Clear.
 	transport.changed.connect(func() -> void:
 		if phases_seen.is_empty() or phases_seen.back() != transport.phase:
 			phases_seen.append(transport.phase)
@@ -39,6 +44,7 @@ func _run() -> void:
 	if "--host" in OS.get_cmdline_user_args():
 		_rules_checks()
 		await _stack_physics_checks()
+		await _step_up_checks()
 		_inventory_checks()
 		_progress_checks()
 		transport.host_session("호스트")
@@ -136,7 +142,13 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
 	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
-	_check(RULES.has_content(1) and not RULES.has_content(2) and not RULES.zone_layout("1-1").is_empty(), "B1 content: placeholder 1-1 only")
+	_check(RULES.has_content(1) and not RULES.has_content(2) and RULES.zone_layout("2-1").is_empty(), "B4 content: Stage 1 only")
+	var finals: Array[bool] = []
+	for zone: String in RULES.zone_ids(1):
+		var layout: Dictionary = RULES.zone_layout(zone)
+		finals.append(bool(layout["door"]["final"]))
+		_check(layout["edit_points"].size() == (2 if zone == "1-2" else 1) and layout["spawn"] == Vector2(200, 560), zone + ": edit points (1-2 split at the pillar), shared start")
+	_check(finals == [false, false, true], "Only x-3 has the exit; x-1/x-2 have doors (U02)")
 
 ## Offline real-physics check of the stacking rules on a StaticBody floor.
 func _stack_physics_checks() -> void:
@@ -182,6 +194,34 @@ func _stack_physics_checks() -> void:
 			_check(start_y - bodies[0].position.y > 30.0 and top_start - bodies[1].position.y > 30.0, "Lower player's jump lifts a non-editor on its head")
 	lab.queue_free()
 	await process_frame
+
+## Offline real physics: a 5px ledge is walked up, a 10px one still blocks
+## (adventure step_height); the puzzle-mode default (0) never steps.
+func _step_up_checks() -> void:
+	for case: Array in [[5.0, 5.0, true], [10.0, 5.0, false], [5.0, 0.0, false]]:
+		var lab: Node2D = Node2D.new()
+		root.add_child(lab)
+		for rect: Rect2 in [Rect2(0, 650, 400, 100), Rect2(400, 650 - float(case[0]), 400, 100)]:
+			var body: StaticBody2D = StaticBody2D.new()
+			body.position = rect.get_center()
+			var shape: CollisionShape2D = CollisionShape2D.new()
+			var box: RectangleShape2D = RectangleShape2D.new()
+			box.size = rect.size
+			shape.shape = box
+			body.add_child(shape)
+			lab.add_child(body)
+		var player: CharacterBody2D = (load("res://scenes/coop_player.tscn") as PackedScene).instantiate() as CharacterBody2D
+		player.set("slot", 1)
+		player.set("authoritative", true)
+		player.set("step_height", case[1])
+		player.position = Vector2(340, 630)
+		lab.add_child(player)
+		for step: int in range(60):
+			await physics_frame
+			player.call("simulate", 1.0 / 60.0, 1.0 if step > 10 else 0.0, false)
+		_check((player.position.x > 450.0) == case[2], "Ledge %dpx with step %dpx: %s (x=%.1f)" % [int(case[0]), int(case[1]), "walks up" if case[2] else "blocks", player.position.x])
+		lab.queue_free()
+		await process_frame
 
 func _inventory_checks() -> void:
 	var inventory: RefCounted = load("res://scripts/adventure_inventory.gd").new()
@@ -257,9 +297,11 @@ func _host() -> void:
 	_check(not transport.coop_paused and transport.phase == "play", "Adventure ignores the legacy shared pause request")
 	await _edit_host()
 	await _b3_host()
+	await _b4_host()
 	await _sync("moved")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible and transport.game_mode == "adventure", "Client menu → shared Adventure Stage Select")
 	await _sync("returned")
+	await _b4_clear_host()
 	_check(transport.select_mode("") == OK, "Back to the mode window")
 	await _wait(func() -> bool: return _view("mode_screen").visible, "Mode window again")
 	(_view("mode_screen").get("back_button") as Button).pressed.emit()
@@ -288,6 +330,7 @@ func _client() -> void:
 	await _sync("pause-sent")
 	await _edit_client()
 	await _b3_client()
+	await _b4_client()
 	# Local menu: ESC → 스테이지 선택으로 (Client requests, Host executes).
 	await _key(KEY_ESCAPE)
 	var menu: Control = _stage().get("menu") as Control
@@ -296,10 +339,12 @@ func _client() -> void:
 	(_stage().get("menu_leave") as Button).pressed.emit()
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _stage() == null and _view("adventure_select").visible, "Client back on Adventure Stage Select")
 	await _sync("returned")
+	await _b4_clear_client()
 	await _wait(func() -> bool: return transport.phase == "lobby" and transport.game_mode == "", "Client follows to Lobby")
 	await _sync("lobby")
 
 const POINT: String = "1-1/edit/0"
+const PENCIL_X: float = 830.0 # Beside the 1-1 region origin (900).
 
 func _window() -> Control:
 	return _stage().get("edit_window") as Control
@@ -341,45 +386,64 @@ func _type_replace(text: String) -> void:
 	await _key(KEY_BACKSPACE)
 	await _type(text)
 
-## Focus a keypad button by its label and activate it with Enter.
+## Click a keypad button by its label with the mouse (buttons never take focus).
 func _press_button(label: String) -> void:
 	for button: Button in _window().get("buttons"):
 		if button.text == label:
-			button.grab_focus()
-	await _key(KEY_ENTER)
+			var at: Vector2 = button.get_global_rect().get_center()
+			for pressed: bool in [true, false]:
+				var click: InputEventMouseButton = InputEventMouseButton.new()
+				click.button_index = MOUSE_BUTTON_LEFT
+				click.pressed = pressed
+				click.position = at
+				click.global_position = at
+				root.push_input(click, true)
+				await process_frame
 
 func _edit_host() -> void:
 	await _sync("edit-start")
-	await _walk_to(400.0)
+	await _walk_to(PENCIL_X)
 	await _wait(func() -> bool: return _hint().visible and _hint().text == "E 수정하기", "Hint E 수정하기 on the pencil")
+	# Jump + E: the editor hangs in the air without gravity (user decision 2026-10-08).
+	_hold(KEY_UP, true)
+	await _ticks(6)
+	_hold(KEY_UP, false)
 	await _key(KEY_E)
-	await _wait(func() -> bool: return transport.edit_owner == 1 and _window().visible, "E opens the editor after Host confirmation")
-	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and bool(_stage().get("_overview")) and _formula().has_focus(), "Editor: own grid, whole-zone view, typing focus")
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "Jump + E opens the editor mid-air")
+	var hang_y: float = _body(1).position.y
+	await _ticks(30)
+	_check(not _body(1).is_on_floor() and absf(_body(1).position.y - hang_y) < 0.5, "The mid-air editor hangs still (no gravity)")
+	await _key(KEY_ESCAPE)
+	await _wait(func() -> bool: return transport.edit_owners.is_empty() and not _window().visible, "ESC closes the mid-air editor")
+	await _wait(func() -> bool: return _body(1).is_on_floor(), "Gravity returns after editing")
+	await _key(KEY_E)
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "E opens the editor after Host confirmation")
+	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and bool(_stage().get("_overview")) and _formula().has_focus() and _formula().is_editing(), "Editor: own grid, whole-zone view, typing focus in edit mode")
 	var x: float = _body(1).position.x
 	_hold(KEY_RIGHT, true)
 	await _ticks(15)
 	_hold(KEY_RIGHT, false)
 	_check(absf(_body(1).position.x - x) < 1.0, "Editor stands still")
 	await _type("0.5x+1")
-	await _wait(func() -> bool: return transport.edit_draft == "0.5x+1", "Draft for the screenshots")
+	await _wait(func() -> bool: return transport.edit_drafts.get(POINT, "") == "0.5x+1", "Draft for the screenshots")
 	await _capture("edit-editor")
 	await _type_replace("")
-	await _wait(func() -> bool: return transport.edit_draft == "", "Empty line clears the draft")
+	await _wait(func() -> bool: return transport.edit_drafts.get(POINT, "") == "", "Empty line clears the draft")
 	await _sync("p1-editing")
 	await _sync("p2-busy-checked")
 	_check(absf(_body(1).position.x - x) < 1.0 and _body(2).position.x - _body(1).position.x >= 29.0, "The frozen editor is a wall: the partner cannot push it")
 	await _type("1")
-	await _wait(func() -> bool: return transport.edit_draft == "1", "Typed draft reaches the Host state")
+	await _wait(func() -> bool: return transport.edit_drafts.get(POINT, "") == "1", "Typed draft reaches the Host state")
 	await _sync("draft-seen")
 	await _type_replace("sin(")
 	await _key(KEY_BACKSLASH)
-	_check(transport.edit_owner == 1 and transport.edit_graphs.is_empty() and (_window().get("error_label") as Label).text.contains("완전하지") and not _formula().text.contains("\\"), "Incomplete formula: warning, editor stays open, nothing confirmed")
-	await _wait(func() -> bool: return transport.edit_draft == "", "Incomplete text clears the partner preview")
+	_check(transport.edit_owners.get(POINT, 0) == 1 and transport.edit_graphs.is_empty() and (_window().get("error_label") as Label).text.contains("완전하지") and not _formula().text.contains("\\"), "Incomplete formula: warning, editor stays open, nothing confirmed")
+	await _wait(func() -> bool: return transport.edit_drafts.get(POINT, "") == "", "Incomplete text clears the partner preview")
 	await _key(KEY_ESCAPE)
-	await _wait(func() -> bool: return transport.edit_owner == 0 and not _window().visible and not bool(_stage().get("_overview")), "ESC cancels the draft; camera returns")
+	await _wait(func() -> bool: return not transport.edit_owners.has(POINT) and not _window().visible and not bool(_stage().get("_overview")), "ESC cancels the draft; camera returns")
 	_check(transport.edit_graphs.is_empty() and not _graph().visible and not (_stage().get("menu") as Control).visible, "Cancel keeps no Graph; ESC did not open the menu")
 	await _key(KEY_E)
-	await _wait(func() -> bool: return transport.edit_owner == 1 and _window().visible, "Re-open the editor")
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "Re-open the editor")
 	_check(_formula().text.is_empty(), "No confirmed formula yet → empty line")
 	await _press_button("1")
 	_check(_formula().text == "1", "Focused button + Enter inserts the token")
@@ -388,28 +452,26 @@ func _edit_host() -> void:
 	_check(_formula().text == "21", "◀ moves the caret left before inserting")
 	await _press_button("⌫")
 	_check(_formula().text == "1", "⌫ deletes before the caret")
+	_check(_formula().has_focus() and (_window().get("buttons") as Array).all(func(button: Button) -> bool: return button.focus_mode == Control.FOCUS_NONE), "Mouse buttons keep the typing focus in the line")
+	await _key(KEY_DOWN)
+	_check(_formula().has_focus(), "↓ never leaves the formula line")
+	_check((_window().get("buttons") as Array).any(func(button: Button) -> bool: return button.text == "*") and (_window().get("buttons") as Array).any(func(button: Button) -> bool: return button.text == "/"), "Multiply / divide labels are * and /")
 	await _capture("edit-buttons")
-	await _key(KEY_BACKSLASH)
-	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and transport.edit_owner == 0 and _graph().visible and _graph().collision_active, "Confirm key closes the editor with a real-collision Graph")
+	await _key(KEY_ENTER) # Enter confirms too (user decision 2026-10-08).
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and not transport.edit_owners.has(POINT) and _graph().visible and _graph().collision_active, "Confirm key closes the editor with a real-collision Graph")
 	await _sync("p1-confirmed")
 	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1.5" and _graph().formula == "1.5", "Client re-edit confirmed by the Host")
 	await _sync("p2-confirmed")
 	await _sync("p2-cleared") # P2 waits under the Graph's far end (B3 collision).
 	# Real collision: run and jump onto y = 1.5 (75px above the floor).
-	await _walk_to(820.0)
-	_hold(KEY_RIGHT, true)
-	_hold(KEY_UP, true)
-	await _ticks(2)
-	_hold(KEY_UP, false)
-	await _ticks(45)
-	_hold(KEY_RIGHT, false)
+	await _hop_onto_graph()
 	await _wait(func() -> bool: return _body(1).is_on_floor() and _body(1).position.x > 905.0 and absf(_body(1).position.y - (640.0 - 75.0 - 15.0)) < 4.0, "P1 stands on the confirmed Graph (real collision)")
 	await _sync("on-graph")
 
 func _edit_client() -> void:
 	await _sync("edit-start")
 	await _sync("p1-editing")
-	await _wait(func() -> bool: return transport.edit_owner == 1 and (_stage().get("edit_banner") as Control).visible and bool(_stage().get("_overview")), "Partner: banner and whole-zone view while P1 edits")
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and (_stage().get("edit_banner") as Control).visible and bool(_stage().get("_overview")), "Partner: banner and whole-zone view while P1 edits")
 	_check(not _window().visible and not (_stage().get("edit_grids")[POINT] as Node2D).visible, "Partner has no edit window or grid")
 	var x: float = _body(2).position.x
 	_hold(KEY_RIGHT, true)
@@ -417,12 +479,12 @@ func _edit_client() -> void:
 	_hold(KEY_RIGHT, false)
 	_check(_body(2).position.x > x + 10.0, "Partner keeps moving while P1 edits")
 	await _capture("edit-partner")
-	await _walk_to(440.0) # Beside the editor: players collide (B3).
+	await _walk_to(PENCIL_X + 30.0) # Beside the editor: players collide (B3).
 	await _wait(func() -> bool: return _hint().visible and _hint().text == "편집 사용 중입니다", "Busy hint on the pencil")
 	await _key(KEY_E)
 	_check(transport.request_adventure_edit("open", POINT) == OK, "Client may still send an open request")
 	await _ticks(10)
-	_check(transport.edit_owner == 1 and not _window().visible, "Host keeps one editor at a time")
+	_check(transport.edit_owners.get(POINT, 0) == 1 and not _window().visible, "One editor per point")
 	_hold(KEY_LEFT, true) # Walk into the editor from the side.
 	await _ticks(20)
 	_hold(KEY_LEFT, false)
@@ -433,13 +495,14 @@ func _edit_client() -> void:
 	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and _graph().visible and _graph().collision_active and not bool(_stage().get("_overview")) and not preview.visible, "Confirmed Graph on the Client; camera back")
 	await _sync("p1-confirmed")
 	await _key(KEY_E)
-	await _wait(func() -> bool: return transport.edit_owner == 2 and _window().visible, "Anyone can re-edit (Client)")
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 2 and _window().visible, "Anyone can re-edit (Client)")
 	_check(_formula().text == "1", "Re-edit starts from the confirmed formula")
 	await _type_replace("1.5")
 	await _key(KEY_BACKSLASH)
-	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1.5" and transport.edit_owner == 0 and _graph().formula == "1.5", "Client re-edit confirmed")
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1.5" and not transport.edit_owners.has(POINT) and _graph().formula == "1.5", "Client re-edit confirmed")
 	await _sync("p2-confirmed")
-	await _walk_to(1400.0) # Walks under the y=1.5 Graph, out of P1's way.
+	await _hop_onto_graph() # Out of P1's way, over the void on the y=1.5 Graph.
+	await _walk_to(1400.0)
 	await _sync("p2-cleared")
 	await _sync("on-graph")
 	await _wait(func() -> bool: return _body(1).position.y < 560.0, "Client sees P1 on the Graph")
@@ -539,3 +602,172 @@ func _play_checks() -> void:
 	_check(is_equal_approx(zoom, maxf(_stage().size.y / RULES.ZONE_SIZE.y, 0.25)), "Camera shows the full zone height")
 	await _capture("play")
 	await _sync("captured")
+
+
+## Run and jump from the 1-1 floor onto the y = 1.5 Graph (75px up).
+func _hop_onto_graph() -> void:
+	await _walk_to(820.0)
+	_hold(KEY_RIGHT, true)
+	_hold(KEY_UP, true)
+	await _ticks(2)
+	_hold(KEY_UP, false)
+	await _ticks(45)
+	_hold(KEY_RIGHT, false)
+
+## Hold → (tapping ↑ when blocked) until the own player is in the door/exit.
+func _run_to_door() -> void:
+	var own: int = transport.local_slot()
+	var last_x: float = _body(own).position.x
+	var stall: int = 0
+	_hold(KEY_RIGHT, true)
+	for step: int in range(1800):
+		await _ticks(1)
+		if transport.phase != "play" or _stage() == null or transport.exited[own]:
+			break
+		if not Input.is_action_pressed("adv_right"):
+			_hold(KEY_RIGHT, true) # A window focus change releases held keys.
+		var x: float = _body(own).position.x
+		stall = stall + 1 if x - last_x < 0.5 else 0
+		last_x = x
+		if stall > 8:
+			_hold(KEY_UP, true)
+			await _ticks(2)
+			_hold(KEY_UP, false)
+			stall = 0
+	_hold(KEY_RIGHT, false)
+
+func _at_spawn(slot: int) -> bool:
+	var spawn: Vector2 = RULES.zone_layout(_stage().get("zone_id"))["spawn"]
+	return _body(slot).visible and absf(_body(slot).position.x - (spawn.x + (-20.0 if slot == 1 else 20.0))) < 10.0 # A held key may add one tick. and _body(slot).position.y < 641.0
+
+func _zone_ready(zone: String) -> bool:
+	return transport.phase == "play" and _stage() != null and _stage().get("zone_id") == zone and (_stage().get("players") as Dictionary).size() == 2
+
+func _b4_host() -> void:
+	await _sync("b4-start")
+	_check(transport.adventure_zone == 1 and _stage().get("zone_id") == "1-1" and not bool(_stage().get("door_final")), "1-1 has a door, not the exit")
+	# P1 alone in the door waits hidden; the zone does not change (U03).
+	await _hop_onto_graph()
+	await _run_to_door()
+	await _wait(func() -> bool: return transport.exited[1] and not _body(1).visible, "P1 enters the door and waits hidden")
+	_check(transport.request_adventure_edit("open", POINT) == ERR_BUSY, "A body waiting in the door cannot open an edit point")
+	_check(transport.phase == "play" and transport.adventure_zone == 1 and (_stage().get("status_label") as Label).visible, "One player alone keeps the zone (waiting notice)")
+	await _sync("p1-in-door")
+	# P2 falls into the void → both restart at the 1-1 start (U04).
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "P2's fall is a joint death")
+	await _wait(func() -> bool: return not transport.exited[1] and _at_spawn(1) and _at_spawn(2), "Both respawn at the 1-1 start, the waiting P1 too")
+	await _ticks(10)
+	_check(transport.respawn_generations == {1: 1, 2: 1} and transport.adventure_deaths == 1 and _stage().get("_death_reason") == "fall", "Fall death: one death, one new generation per player")
+	_check(transport.edit_graphs.get(POINT) == "1.5" and _graph().visible and _graph().collision_active, "Confirmed Graph kept after the death")
+	await _sync("respawned")
+	# P2 (right of P1) goes in first; then P1 → both in → 1-2.
+	await _sync("p2-in-door")
+	_check(transport.exited[2] and not _body(2).visible, "P2 waits in the door")
+	await _capture("door-wait")
+	await _hop_onto_graph()
+	await _run_to_door()
+	await _wait(func() -> bool: return _zone_ready("1-2"), "Both in the door → 1-2 behind a fade", 20000)
+	_check(transport.adventure_zone == 2 and transport.edit_graphs.is_empty() and transport.adventure_deaths == 0 and not transport.exited[1] and not transport.exited[2], "1-2 starts clean (new edit point, no exits)")
+	_check(phases_seen.slice(-4) == ["stage_fade_out", "stage_loading", "edit_fade_in", "play"], "Zone change runs the fade/load barrier")
+	_check((_stage().get("title_label") as Label).text == "1-2", "Title 1-2 shown")
+	await _ticks(4)
+	_check(_body(1).get("entry_offset") != Vector2.ZERO, "Players slide out of the wall (presentation)")
+	await _wait(func() -> bool: return _body(1).get("entry_offset") == Vector2.ZERO and _at_spawn(1) and _at_spawn(2), "Entry slide ends at the 1-2 start")
+	await _capture("zone-2")
+	await _sync("zone-2")
+	# P2 runs into the spikes: a trap death restarts both at 1-2, not 1-1.
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Trap death", 20000)
+	_check(_stage().get("_death_reason") == "trap", "Spike Area (not a fall) killed")
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Both restart at the 1-2 checkpoint")
+	await _ticks(10)
+	_check(transport.adventure_zone == 2 and _stage().get("zone_id") == "1-2" and transport.adventure_deaths == 1, "Checkpoint stays 1-2; one trap contact is one death")
+	await _sync("trap-death")
+	# Test fixture: the Host's contact check passes, so the pillar pencil need
+	# not be reached; the per-point ownership protocol is what is checked.
+	transport.edit_contact = func(_slot: int, _point: String) -> bool: return true
+	_check(transport.request_adventure_edit("open", "1-2/edit/0") == OK, "P1 opens 1-2 point A")
+	await _sync("a-open")
+	await _wait(func() -> bool: return transport.edit_owners == {"1-2/edit/0": 1, "1-2/edit/1": 2} and _window().visible, "Both edit their own point at once")
+	_check(transport.request_adventure_edit("open", "1-2/edit/1") == ERR_BUSY, "A point in use cannot be taken; one point per player")
+	await _type("0.3x")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.edit_graphs.get("1-2/edit/0") == "0.3x" and transport.edit_owners == {"1-2/edit/1": 2}, "P1 confirms A while P2 still edits B")
+	await _sync("a-confirmed")
+	await _wait(func() -> bool: return transport.edit_graphs.get("1-2/edit/1") == "-0.3x" and transport.edit_owners.is_empty(), "P2 confirms B")
+	await _sync("b-confirmed")
+
+func _b4_client() -> void:
+	await _sync("b4-start")
+	await _sync("p1-in-door")
+	await _wait(func() -> bool: return transport.exited[1] and not _body(1).visible, "Client: P1 waits hidden in the door")
+	_hold(KEY_RIGHT, true) # Under the Graph and off the floor edge into the void.
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: joint death after the fall")
+	_hold(KEY_RIGHT, false)
+	await _wait(func() -> bool: return not transport.exited[1] and _at_spawn(1) and _at_spawn(2), "Client: both back at the 1-1 start")
+	_check(_graph().visible and _graph().collision_active, "Client keeps the confirmed Graph")
+	await _sync("respawned")
+	await _hop_onto_graph()
+	await _run_to_door()
+	await _wait(func() -> bool: return transport.exited[2] and not _body(2).visible, "Client P2 in the door")
+	await _sync("p2-in-door")
+	await _wait(func() -> bool: return _zone_ready("1-2"), "Client follows to 1-2", 20000)
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Client: both at the 1-2 start")
+	await _sync("zone-2")
+	_hold(KEY_RIGHT, true)
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: trap death", 20000)
+	_hold(KEY_RIGHT, false)
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Client: both restart at 1-2")
+	await _sync("trap-death")
+	await _sync("a-open")
+	await _wait(func() -> bool: return transport.edit_owners.get("1-2/edit/0", 0) == 1, "Client sees P1 on point A")
+	transport.request_adventure_edit("open", "1-2/edit/1")
+	await _wait(func() -> bool: return transport.edit_owners.get("1-2/edit/1", 0) == 2 and _window().visible and (_stage().get("edit_grids")["1-2/edit/1"] as Node2D).visible and not (_stage().get("edit_grids")["1-2/edit/0"] as Node2D).visible, "Client edits B with its own grid")
+	await _capture("dual-edit")
+	await _sync("a-confirmed")
+	await _type("-0.3x")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.edit_graphs.get("1-2/edit/1") == "-0.3x" and transport.edit_graphs.get("1-2/edit/0") == "0.3x", "Client has both 1-2 Graphs")
+	await _sync("b-confirmed")
+
+const POINT_3: String = "1-3/edit/0"
+
+func _b4_clear_host() -> void:
+	_check(transport.adventure_zone == 1, "Stage Select resets the checkpoint (U03)")
+	_check(transport.request_stage_enter() == OK, "Re-enter Stage 1")
+	await _wait(func() -> bool: return _zone_ready("1-1"), "Re-entry starts at 1-1", 20000)
+	await _sync("reentered")
+	# Test shortcut: the Host's own zone loader (the door path) jumps to 1-3.
+	transport.call("_begin_zone_load", 3)
+	await _wait(func() -> bool: return _zone_ready("1-3"), "Host loads 1-3", 20000)
+	_check(bool(_stage().get("door_final")), "1-3 has the exit")
+	await _sync("zone-3")
+	await _sync("p2-confirmed-3")
+	_check(transport.edit_graphs.get(POINT_3) == "x/6", "Client's 1-3 Graph confirmed by the Host")
+	await _sync("p2-in-exit")
+	_check(transport.exited[2] and not transport.adventure_clear, "One player in the exit is not a Clear")
+	await _run_to_door()
+	await _wait(func() -> bool: return transport.adventure_clear and (_stage().get("clear_panel") as Control).visible, "Both through the exit → Stage 1 Clear")
+	_check(transport.adventure_unlocked == 2 and PROGRESS.load_unlocked(MARKS + "missing-progress.cfg") == 2, "Host saves Stage 2 unlocked")
+	await _capture("clear")
+	await _wait(func() -> bool: return transport.phase == "stage_select" and _view("adventure_select").visible, "Clear → shared Stage Select", 10000)
+	await _sync("cleared")
+
+func _b4_clear_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("1-1"), "Client re-enters 1-1", 20000)
+	await _sync("reentered")
+	await _wait(func() -> bool: return _zone_ready("1-3"), "Client follows to 1-3", 20000)
+	await _sync("zone-3")
+	await _walk_to(440.0) # The 1-3 pencil beside its origin.
+	await _wait(func() -> bool: return (_stage().get("edit_hints")[POINT_3] as Label).visible, "1-3 pencil hint")
+	await _key(KEY_E)
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT_3, 0) == 2 and _window().visible, "Client edits 1-3")
+	await _type("x/6")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT_3) == "x/6" and transport.edit_owners.is_empty(), "1-3 Graph y = x/6 confirmed")
+	await _sync("p2-confirmed-3")
+	await _run_to_door() # Along x/6 under the ceiling onto the 6-unit ledge.
+	await _wait(func() -> bool: return transport.exited[2], "Client P2 through the exit, waiting")
+	await _sync("p2-in-exit")
+	await _wait(func() -> bool: return transport.adventure_clear and (_stage().get("clear_panel") as Control).visible, "Client sees Stage 1 Clear")
+	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_unlocked == 2, "Client: Stage Select with Stage 2 unlocked", 10000)
+	await _sync("cleared")

@@ -10,8 +10,13 @@ const ZONES_PER_STAGE: int = 3
 const STAGES_PER_WORLD: int = 3
 const STAGE_COUNT: int = 3 # World 1 only (beta scope).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
-# Stages with playable content in this build. B1 has only the placeholder 1-1.
+# Stages with playable content in this build (B4: Stage 1 = 1-1 ~ 1-3).
 const CONTENT_STAGES: Array[int] = [1]
+# Below this y a body has fallen into the void under a Graph region (U12).
+const FALL_DEATH_Y: float = 730.0
+# Shown world bottom: a little below the zone so a body standing on a Graph
+# just above FALL_DEATH_Y stays in view (camera, grid and background).
+const VIEW_BOTTOM: float = 760.0
 
 static func valid_stage(stage: int) -> bool:
 	return stage >= 1 and stage <= STAGE_COUNT
@@ -34,14 +39,39 @@ static func zone_ids(stage: int) -> Array[String]:
 static func has_content(stage: int) -> bool:
 	return stage in CONTENT_STAGES
 
-## Placeholder zone layout (B1/B2): a flat floor across the whole zone with
-## side walls, one shared start (U04: 1-1 same spot) and one edit point whose
-## Graph region starts at its own (0,0) origin (U12) on the floor.
+## Stage 1 zones (B4). Each has real solid rects, one edit point whose Graph
+## region starts at its (0,0) origin (U12), a void or spike trap under the
+## region, one shared start (U04) and a door; only x-3 has the exit (U02).
+## Units: 50px. Each Graph's y=0 is the height of its own pencil, which sits
+## right beside the region's origin (user decision 2026-10-08).
+##   1-1: 20-unit void; the far ledge is 3 units up (e.g. y=0.15x, y=x/5).
+##   1-2: spikes and a 4-unit pillar rising from them, so two edit points:
+##        start → pillar top (e.g. y=0.3x) and, from a pencil on the pillar
+##        (y=0 = pillar top), pillar → far floor at y=-4 (e.g. y=-0.3x).
+##   1-3: 36-unit spikes, a ceiling 6 units up over x=16~20, a ledge 6 units
+##        up (e.g. y=x/6, y=x/4); steep lines such as y=x/3 hit the ceiling.
 static func zone_layout(zone_id: String) -> Dictionary:
-	if zone_id != "1-1":
-		return {}
-	return {"floor_top": 640.0, "spawn": Vector2(200, 560), "wall": 40.0,
-		"edit_points": [{"id": "1-1/edit/0", "position": Vector2(400, 640), "origin": Vector2(900, 640), "x_max": 20.0, "y_max": 12.0}]}
+	match zone_id:
+		"1-1":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
+				"traps": [], "voids": [Rect2(900, 640, 1000, 60)],
+				"door": {"position": Vector2(2700, 490), "final": false},
+				"edit_points": [{"id": "1-1/edit/0", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 20.0, "y_max": 8.0}]}
+		"1-2":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 700, 60), Rect2(1350, 440, 100, 260), Rect2(2100, 640, 700, 60)],
+				"traps": [Rect2(700, 660, 650, 40), Rect2(1450, 660, 650, 40)],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [{"id": "1-2/edit/0", "position": Vector2(640, 640), "origin": Vector2(700, 640), "x_max": 13.0, "y_max": 8.0},
+					{"id": "1-2/edit/1", "position": Vector2(1415, 440), "origin": Vector2(1450, 440), "x_max": 13.0, "y_max": 5.0}]}
+		"1-3":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 500, 60), Rect2(1300, 0, 200, 340), Rect2(2300, 340, 500, 360)],
+				"traps": [Rect2(500, 660, 1800, 40)],
+				"door": {"position": Vector2(2650, 340), "final": true},
+				"edit_points": [{"id": "1-3/edit/0", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 36.0, "y_max": 12.0}]}
+	return {}
 
 const MAX_FORMULA_LENGTH: int = 120
 

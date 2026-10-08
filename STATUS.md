@@ -3,6 +3,40 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-08 — 멀티 모험 B4 Stage 1(1-1~1-3) (Claude 구현, 사용자 부재 중)
+
+**임시 1-1을 실제 Stage 1 세 구역(1-1·1-2·1-3)으로 바꿨다. 구역마다 편집점 1곳, 그래프 영역 아래 공허(1-1) 또는 가시 함정(1-2·1-3), 문(1-1·1-2)과 탈출구(1-3)가 있다. 둘 다 문에 들어가야 다음 구역(페이드 + 벽에서 튀어나오는 등장), 사망(낙사·함정)은 둘 다 현재 구역 시작점에서 부활(문 안에서 기다리던 Player 포함, 확정 그래프 유지), 구역 시작 시 제목 페이드, 1-3 탈출 시 Stage 1 Clear와 Host 해금 저장. 모험 검사 headless·비-headless PASS, MP 14종·SP 3종 회귀 PASS(localhost). Codex Review·두 PC 확인 전, commit/push 없음.** 사용자 지정 Batch B4, Owner Claude, Review Codex.
+
+- 지형([adventure_rules.gd](scripts/adventure_rules.gd) `zone_layout`, 1단위 50px, 시작 바닥 윗면 y=640이 그래프 y=0):
+  - 1-1: 시작 바닥 0~900, 영역 원점 (900,640)·20단위 공허, 건너편 바닥은 3단위 위. 풀이 예: y=0.15x, y=x/5(y=1.5+점프도 가능).
+  - 1-2: 영역 원점 (700,640)·28단위, 아래 가시, 가운데 4단위 기둥(x=13~15). 풀이 예: y=5sin(x/9), y=x/3.
+  - 1-3: 영역 원점 (500,640)·36단위 가시, x=16~20 위 6단위 높이 천장, 6단위 높이 탈출구 바닥. 풀이 예: y=x/6, y=x/4. y=x/3은 천장에 막힌다.
+  - 오프라인 실제 물리(점프 없이 걷기)로 확인: 위 풀이는 모두 문 도달, y=0(1-1)·y=0.25x(1-2)·y=x/3(1-3)은 막힘(죽지 않고 되돌아갈 수 있음).
+- 문·탈출구: Host가 실제 Area 겹침으로 판정한다. 들어간 Player는 숨겨져 기다리고 화면에 “P1 ○○ 문 통과 · 둘 다 들어가야 합니다”가 뜬다. 둘 다 들어가면 Host가 기존 페이드/로드 장벽(`stage_fade_out → stage_loading → edit_fade_in → play`)으로 다음 구역을 연다([online_transport.gd](scripts/online_transport.gd) `accept_adventure_exit`, `_begin_zone_load`). 현재 구역 번호는 상태 패킷 `zone`으로 보낸다.
+- 사망: Host가 실제 가시 Area 겹침 또는 공허 낙하(y>730)를 판정하고 다음 tick에 둘 다 부활시킨다(`begin_adventure_death` → 기존 `publish_respawn`). 새 신뢰 패킷 `adv_zone`(문 대기·사망 수·Clear)이 부활 패킷보다 먼저 가서 Client도 같은 순서로 처리한다. 편집 중 사망하면 편집이 닫히고 초안만 버려진다(확정 그래프 유지).
+- 버그 수정(자동 보완 1회차): 가시 사망 직후 이전 위치의 Area 겹침이 한 tick 남아 사망이 두 번 집계됨(로그 deaths 1→2, 21ms). 리셋 직후 Collision 복귀를 기다리는 몸은 판정에서 뺀다(B0와 같은 원리, [coop_player.gd](scripts/coop_player.gd) `collision_pending`). 검사에 “한 번 닿으면 사망 1회” 추가.
+- 연출: 구역 시작마다 가운데 제목(“1-1” 등)이 1초 뒤 0.8초 동안 사라짐, 부활 때 “1-2 다시 시작”. 1-2·1-3 시작 시 두 Player의 그림이 왼쪽 벽에서 0.5초 동안 튀어나옴(표시 전용 `entry_offset`, 물리 위치 불변). Clear 시 “STAGE 1 CLEAR · 잠시 후 스테이지 선택으로 돌아갑니다” 3초 뒤 Host가 둘 다 Stage Select로 보낸다.
+- Clear·저장: 1-3 탈출구에 둘 다 들어가면 Host가 `adventure_progress.record_clear`를 호출하고 해금값을 보낸다. Stage Select·로비로 나가거나 다시 입장하면 1-1부터(U03).
+- Client 원격 P1은 실제 장애물이므로, 부활 후 Collision 복귀를 Client에서도 처리한다(`resume_collision`). 기존 Co-op 동작은 기본값이라 불변.
+- 검사 [online_adventure_validation.gd](tests/online_adventure_validation.gd)(runner 제한 300초): P1 혼자 문 → 구역 유지·대기 표시 → P2 공허 낙사 → 둘 다(대기하던 P1 포함) 1-1 시작점, 확정 그래프 유지, 사망 1회 → 둘 다 문 → 1-2(페이드 장벽 순서·제목·벽 등장) → P2 가시 사망 → 1-2 시작점 → 메뉴로 Stage Select(구역 초기화) → 재입장 1-1 → (검사 전용 단축: Host `_begin_zone_load(3)`) 1-3에서 Client가 y=x/6 확정 → 둘 다 실제로 걸어 탈출구 → Clear·해금 2 저장 → 자동 Stage Select. 1-1 공허 때문에 B2 흐름의 P2 대기 위치를 그래프 위로 바꿨다.
+- 검사 안정화(자동 보완 2회차): 비-headless에서 창 Focus가 바뀌면 누르고 있던 → 키가 풀려 P2가 멈춘 실패 1회(예측·Host 위치가 같은 x에서 멈추고 ↑만 반응, 같은 조건 재실행 2회 PASS). 검사가 매 tick → 키를 다시 누르게 했다. 게임 코드 문제 아님.
+
+| 검증 (Godot 4.7.2, localhost, 검사 포트 17777) | 결과 |
+| --- | --- |
+| 변경 Script `--check-only` | 오류 없음 |
+| 모험 검사 headless / 비-headless / `-Capture`(1280) | 양쪽 PASS |
+| `run_pair -Headless`: transport, carousel, coop_entry, stage_load, graph_edit, edit_request, play_phase, player_physics, presentation, prediction, prediction_replay, objectives, respawn_camera, Co-op 규칙 | 14종 양쪽 PASS |
+| SP `home`·`esc_navigation`·`audio` | PASS |
+| `git diff --check` | PASS |
+
+- 사용자 로컬 확인 후 수정(2026-10-08, 사용자 결정): ① 편집창 버튼은 마우스 전용(Focus 없음), 입력줄이 항상 Focus, 입력줄에서 ↑↓도 벗어나지 않음, **Enter도 확정**(`\`와 함께), 버튼 표기 `*` `/` `sqrt`(입력되는 글자 그대로) ② 부활 제목은 “1-1”처럼 구역 이름만 ③ 공허는 배경과 같은 색 ④ 1-2를 편집점 2개로 나눔(A: 시작 바닥→기둥 위, 13단위 / B: 기둥 위 연필, 원점은 도착 바닥 높이 (1450,640), 13단위) ⑤ **편집점마다 편집자 1명, 두 Player가 서로 다른 편집점을 동시에 편집**(Host가 `edit_owners`/`edit_drafts`를 편집점별로 관리, `adv_edit_state`에 owners·drafts 전송, Client는 한 Player가 두 편집점을 가진 상태를 거부). 오프라인 물리: 1-2 `0.32x`+`4-0.3x` 도착, `0.2x`는 기둥에 막힘. **B는 y=0(바닥 높이 다리)으로도 통과해 쉽다 → 플레이 후 조정 후보(도착 바닥을 높이는 등).** 검사: 마우스 클릭 버튼 후에도 입력줄 Focus, ↓ 유지, Enter 확정, 1-2 동시 편집(검사 전용으로 Host 접촉 판정을 통과시켜 기둥 위 연필 도달은 생략)·한 Player 두 편집점 거부.
+- 사용자 로컬 확인 후 2차 수정(2026-10-08, 사용자 결정): ① 걷다가 만난 **5px(0.1단위) 이하 턱은 자동으로 올라섬**(모험만, [coop_player.gd](scripts/coop_player.gd) `step_height`·`_try_step_up`, simulate 안이라 Host와 Client replay 동일, 다른 Player 위로는 안 올라섬, 아래 중력 가정). 오프라인 실제 물리 검사: 5px 올라섬, 10px 막힘, 퍼즐 기본값 0은 안 올라섬. ② 편집점(연필)을 각 그래프 원점 바로 옆으로 이동(1-1 x=830, 1-2 A x=640, 1-2 B 기둥 위 x=1415, 1-3 x=440) ③ **그래프 y=0은 연필 높이**: 1-2 B 원점은 기둥 윗면 (1450,440), 도착 바닥은 y=-4(풀이 예 y=-0.3x) ④ 좌표 그리드에 음수 y를 구역 바닥까지 표시(가로는 1스테이지에서 x≥0만). 오프라인: 1-2 `0.3x`(턱 5px)+`-0.3x` 도착, `0.29x`(턱 약 11px)는 막힘. 1-2 B는 여전히 y=0(기둥 높이 수평선)으로도 통과 → 플레이 후 조정 후보. 편집 확장 아이디어 6가지는 SYNTHESIS §10-9에 미구현 후보로 기록.
+- 사용자 로컬 확인 후 3차 수정(2026-10-08): ① 점프 중 E로 편집에 들어가 편집자가 떨어지던 문제 → **사용자 결정: 공중에서도 편집 진입 가능, 편집하는 동안 편집자는 그 자리에 멈추고 중력을 받지 않는 구조물**(상대가 밟을 수 있음, 확정·취소 후 중력 복귀, [coop_player.gd](scripts/coop_player.gd) `edit_frozen`). 한때 넣은 “바닥에서만” 제한은 사용자 확인 후 철회. 공중 편집 종료 직후 Client 짧은 위치 보정 가능성(replay 기록에 멈춤 구간 정보 없음)은 두 PC 확인 항목 ② 편집창이 열려도 키보드 입력을 바로 받지 않던 문제 → 원인 후보는 LineEdit이 Focus만 받고 편집 모드가 아닌 상태(자동 검사로는 재현 안 됨, 사용자 확인 필요). 열 때와 키 입력 시 `edit()`로 편집 모드를 명시. 검사: 점프+E로 공중 편집 진입·30 tick 동안 높이 불변·ESC 후 중력 복귀, 열자마자 편집 모드.
+- 사용자 로컬 확인 후 마지막 수정(2026-10-08): ① 그리드 음수 y를 “서 있을 수 있는 가장 낮은 높이”까지 표시(낙사 기준 y=730 위, 1-1·1-3은 -2, 1-2 B는 -6) ② 그리드 밖(y_min 아래, y_max 위) 그래프는 그리지도 충돌하지도 않음([graph_platform.gd](scripts/graph_platform.gd) `clip_y_min/max`, 기본값 무제한이라 SP 불변) ③ 카메라: 확대는 구역 높이 그대로, 플레이어가 시작 바닥 높이보다 내려가면 화면이 따라 내려감(보이는 바닥 760, `VIEW_BOTTOM`) ④ 플레이 영역 밖 배경을 회갈색(#a9a091)으로 구분 ⑤ 편집창을 화면 좌우로 넓히고(양옆 48px) 입력줄·버튼 글자·높이 확대, 편집 중 키 안내 숨김. SP `stage_layout`·`stage_curve_layout`·`fix` 회귀 PASS.
+- Codex Review(2026-10-08) 수정 필요 1건 반영: 부활 직후 이전 위치의 편집점 겹침이 한 tick 남아, 지연된 Client `open` 요청이 시작점의 Player로 원격 편집점을 열 수 있던 경계 → `_edit_contact`가 문 대기 중·Collision 복귀 대기 중 Player를 거부(문·함정 판정과 같은 `collision_pending` 규칙). 검사에 Host 직접 확인 추가(문 대기 중인 Player의 open 거부). 다음 작업으로 미룸(사용자 결정): 전체 화면에서 양쪽 가장자리에 생기는 테두리.
+- 사용자 확인 필요(두 PC 권장): 새 패킷 `adv_zone`과 부활이 Client 예측을 리셋하므로 ① 낙사·가시 사망 후 두 화면에서 같은 시작점·버벅임 없음 ② 한 명 문 대기 중 상대 사망 시 대기자 재등장 ③ 둘 다 문 → 두 화면 동시에 페이드 후 1-2 ④ 1-3 Clear 후 Host 해금 저장, 다시 입장 시 1-1. ⑤ 1-2에서 두 사람이 각자 다른 편집점을 동시에 편집·확정(서로의 미리보기, 둘 다 정지). ⑥ 5px 턱 올라서기 시 두 화면 버벅임 없음 ⑦ 공중 편집(멈춤·상대가 밟기·종료 후 낙하) 시 Client 보정 크기. 1900×960 화면과 퍼즐 난이도도 확인 필요.
+- 남은 것: U05의 화면 밖 상대 방향 표시·톱니바퀴 설정은 B4 범위 밖(미구현). 1-2 풀이는 오프라인 물리로만 확인(페어 검사는 1-1·1-3을 실제로 걸음).
+
 ## 2026-10-08 — 멀티 모험 B3 플레이어 충돌·입력 (Claude 구현)
 
 **모험 모드에서 Player끼리 실제 충돌(옆은 벽처럼 막히되 밀 수 있음, 머리 위 올라서기, 실려 가지 않음, 아래 Player는 빠져나갈 수 있음), 방향키 전용 이동·↑/Space 점프·E·ASDF 별도 action, ASDF 인벤토리 4칸(UI+선택 규칙), 반투명 키 안내 틀을 구현했다. 모험 검사 headless·비-headless 1280×720 PASS, MP 13종·SP 5종 회귀 PASS(localhost). 플레이어 충돌이 Client 예측/보정에 영향을 주므로 두 PC(LAN) 확인이 필요하다. commit/push 없음.** 사용자 지정 Batch B3, Owner Claude, Review Codex.
@@ -26,6 +60,7 @@
 - Codex Review(2026-10-08) 수정 필요 반영: ① 편집 중인 Player가 상대에게 밀리던 문제 → 밀기 대상이 편집자면 밀지 않음(정지한 편집자는 벽, Claude 기본안) ② Client replay가 위아래 예외를 보정 전 위치로 한 번만 판단하던 문제 → 판정을 [coop_player.gd](scripts/coop_player.gd) `simulate` 안(`stack_partner`, `_partner_on_top`)으로 옮겨 Host 매 step과 Client replay 매 step이 같은 규칙을 씀(Stage의 `_simulate`/`_rests_on` 제거) ③ CURRENT_PLAN B3 행 “비밀림”을 최신 결정으로 정정. 검사에 “상대가 편집자를 옆에서 밀어도 편집자 위치 불변” 추가. 재검증: 모험 검사 headless·비-headless PASS, MP8B1·MP8B2 prediction·replay·MP9B·Co-op 규칙 PASS. replay 경계(아래 Player가 빠져나가는 보정 구간)의 체감은 두 PC 확인 항목에 포함.
 - 사용자 두 PC 확인(2026-10-08, 인터넷 IP 접속) 후 수정: ① Host PC가 `project.godot` 로컬 변경으로 pull이 중단돼 B1 이전 코드로 실행 → Client가 `mode` 없는 상태 패킷을 버려 Lobby 이름이 비고 READY가 막힘(원인 확인). Client에 “Host와 게임 버전이 다릅니다” 안내 추가, BACK 시 트리 밖 화면 갱신 오류(`get_viewport()` null) 보호 추가. ② 편집창 ◀ ▶로 버튼 Focus일 때 입력줄 커서가 안 보임 → `caret_force_displayed`. ③ 점프 비대칭(Client가 아래에서 점프하면 위 Host가 따라 올라가지만, Host가 아래에서 점프하면 위 Client가 끼인 듯 버벅임) → 사용자 결정: **아래 Player의 점프는 머리 위 Player를 들어 올린다**. 원인: 움직인 body의 위치가 다음 물리 단계에야 서버에 반영돼, 위 Player가 아래 Player의 이전 위치로 떨어져 겹침. 수정: 두 Player가 움직인 뒤 `_settle_stack`이 겹친 위 Player를 실제 `move_and_collide`로 머리 위까지 올림(세로만, 천장에 막힘, 가로로 실어 나르지 않음). Client도 자기 P2가 원격 P1 위에 있으면 같은 처리. 검사에 “Host P1 점프 → P2가 Host·Client 양쪽에서 40px 넘게 상승, 착지 후 다시 머리 위” 추가. 재검증: 모험 검사 headless·비-headless PASS, MP1·MP5·MP8B1·MP8B2·MP9B·Co-op 규칙 PASS. 반대 경우(Client P2가 아래에서 점프)는 자동 검사 없이 두 PC 확인 항목.
 - B3 마무리(2026-10-08, 사용자 두 PC 피드백·선택): ① Client는 모드 창·모험 선택·기존 Co-op 선택에서 기본 Focus 없음(Enter로 실수 연결 해제 방지), 연결 해제/방 종료는 패널 오른쪽 아래 작은 버튼. ② 접속 화면: BACK은 연결 칸(PING 옆), 연결 종료는 로비 칸(READY 아래)으로 맞바꿈, 접속 후 Focus를 연결 종료에 두지 않음, 연결 전에는 로비 칸을 “P1/P2 · 연결 전”으로 표시. ③ 편집창 커서 두께 2px(색 유지, 사용자 요청). ④ 사용자 선택: 편집 중인 Player가 머리 위에 있으면 아래 Player의 점프가 막힘(옆으로는 빠져나갈 수 있음), 편집자는 들어 올리지 않음(`partner_frozen`, `_settle_stack` 제외). ⑤ Client P2가 원격 P1 위에 타고 있을 때 P1의 보간 표시(100ms 지연) 높이를 따라 그리는 표시 전용 `ride_offset`(두 PC에서 P2 쪽만 살짝 버벅이던 문제 완화 시도, 효과는 두 PC 확인 필요). 검사: 오프라인 실제 물리로 “편집자 위에서는 아래 점프 불가 / 일반은 들어 올림”, Client 모드 창 Focus 없음 추가. 재검증: 모험 검사 headless·캡처 PASS, MP1·MP5 coop_entry·carousel·MP6·MP8A·MP8B1·MP8B2·MP9B·MP9C·Co-op 규칙 PASS.
+- 사용자 두 PC 확인(2026-10-08): B3 마무리분 Codex 리뷰·commit/push 후 두 PC에서 “잘 됨” 보고(항목별 세부 미기재). 아래 요청 항목은 이 보고로 확인된 것으로 기록한다. 인터넷 장시간·패킷 손실 조건은 미검증.
 - 두 PC 확인 요청(네트워크 동작 영향): Client 예측이 원격 P1을 장애물로 쓰고 Host 밀기·위아래 예외가 보정을 일으킨다. 확인 항목: ① 서로 옆에서 막힘과 밀기(양쪽 화면 흔들림 정도) ② 머리 위 올라서기·점프 ③ 아래 Player가 빠져나갈 때 위 Player가 실려 가지 않고 떨어짐 ④ 방향키 이동·↑/Space 점프, A/D가 움직이지 않음 ⑤ 편집 중 상대가 옆에 서 있을 때 “사용 중”과 재수정.
 - 알려진 한계: `_rests_on`은 아래 방향 중력 기준이다(중력 Item이 생기는 B4/B5에서 방향 반영 필요). 밀기·위아래 판정은 Host가 결정하므로 Client 화면에서 약간의 보정 흔들림이 있을 수 있다(U23 감수).
 - 근거: ignored `.godot/adventure/{b3e,b3f,b3f-native,b3cap}-*`, `.godot/adventure/play-*-1280.png`, `.godot/mp8b2/b3-*`.
