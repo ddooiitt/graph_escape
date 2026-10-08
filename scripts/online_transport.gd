@@ -13,6 +13,7 @@ signal world_changed
 signal attempt_reset
 signal adventure_edit_changed
 signal adventure_zone_changed
+signal arrow_blocked(id: int)
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -44,6 +45,7 @@ var player_tick: int = 0
 var last_input_sequence: int = 0
 var _input_sequence: int = 0
 var _input_axis: float = 0.0
+var _input_defend: int = 0 # Adventure defense mask held by the Client (B5).
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
@@ -74,6 +76,7 @@ var phase: String = "lobby"
 var selected_stage: int = 1
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const ADVENTURE_PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
+const ADVENTURE_DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
 const GAME_MODES: Array[String] = ["", "coop", "adventure"]
 # Host-chosen mode of the shared Stage Select ("" = the mode window).
 var game_mode: String = ""
@@ -697,6 +700,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if bytes.size() <= 1024:
 			_receive_adventure_zone(id, data)
 		return
+	if data.get("kind") == "adv_block":
+		if bytes.size() <= 512:
+			_receive_arrow_block(id, data)
+		return
 	if data.get("kind") in ["adv_edit", "adv_edit_state"]:
 		if bytes.size() <= 4096:
 			_receive_adventure_edit(id, data)
@@ -1236,10 +1243,10 @@ func objective_trace(event: String, details: Dictionary = {}) -> void:
 		print("OBJECTIVE_TRACE " + JSON.stringify(state))
 
 
-func submit_player_input(axis: float, jump: bool) -> Error:
+func submit_player_input(axis: float, jump: bool, defend: int = 0) -> Error:
 	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear or coop_paused:
 		return ERR_UNAUTHORIZED
-	if not is_finite(axis) or absf(axis) > 1.0:
+	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend):
 		return ERR_INVALID_PARAMETER
 	# Never discard an unacknowledged jump to make room. Two seconds without ACK
 	# ends this session explicitly rather than silently dropping an input edge.
@@ -1252,7 +1259,7 @@ func submit_player_input(axis: float, jump: bool) -> Error:
 		return ERR_OUT_OF_MEMORY
 	_input_sequence += 1
 	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump})
-	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "defend": defend}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 	if jump or _input_sequence % 30 == 0:
 		physics_trace("input_sent", {"input_seq": _input_sequence, "axis": axis, "jump": jump, "unacked_count": input_history.size()})
 	return OK
@@ -1266,9 +1273,11 @@ func acknowledge_inputs(sequence: int) -> void:
 
 func take_client_input() -> Dictionary:
 	if exited[2] or coop_clear or coop_paused:
+		_input_defend = 0
 		return {"axis": 0.0, "jump": false}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
+		_input_defend = 0 # A silent sender holds no shield.
 		# Preserve each reliable edge for recovery, but do not run queued movement
 		# while the sender is silent. ACK never claims these steps were simulated.
 		return {"axis": 0.0, "jump": false}
@@ -1276,8 +1285,15 @@ func take_client_input() -> Dictionary:
 		var input: Dictionary = _host_inputs.pop_front()
 		last_input_sequence = int(input["sequence"])
 		_input_axis = float(input["axis"])
+		_input_defend = int(input["defend"])
 		return {"axis": _input_axis, "jump": input["jump"]}
 	return {"axis": _input_axis, "jump": false}
+
+
+## Host: the Client's held Adventure defense mask, as of the last
+## take_client_input() (kept out of its legacy return shape).
+func client_defend() -> int:
+	return _input_defend
 
 
 func publish_players(states: Array) -> Error:
@@ -1318,14 +1334,14 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return
-		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool:
+		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)):
 			physics_trace("packet_ignored", {"reason": "input_shape"})
 			return
 		if _host_inputs.size() >= MAX_INPUT_HISTORY:
 			physics_trace("packet_ignored", {"reason": "input_queue_limit"})
 			return
 		_received_input_sequence = int(data["sequence"])
-		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"]})
+		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "defend": int(data.get("defend", 0))})
 		_input_received_ms = Time.get_ticks_msec()
 		if data["jump"] or _received_input_sequence % 30 == 0:
 			physics_trace("input_accepted", {"input_seq": _received_input_sequence, "host_applied_seq": last_input_sequence})
@@ -1358,6 +1374,7 @@ func _reset_p2_inputs() -> void:
 	input_history.clear()
 	_host_inputs.clear()
 	_input_axis = 0.0
+	_input_defend = 0
 	_input_sequence = 0
 	_received_input_sequence = 0
 	last_input_sequence = 0
@@ -1879,3 +1896,25 @@ func _receive_adventure_zone(id: int, data: Dictionary) -> void:
 	exited = {1: data["p1_exited"], 2: data["p2_exited"]}
 	adventure_clear = data["clear"]
 	adventure_zone_changed.emit()
+
+
+# ==========================================
+# Multiplayer Adventure arrows (B5): Host-decided shield blocks
+# ==========================================
+
+## Host: a defender's shield stopped this arrow. Arrows themselves follow the
+## shared Host-tick timetable on both peers; only blocks need a message (hits
+## arrive as a joint death through adv_zone + respawn).
+func publish_arrow_block(arrow_id: int) -> void:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing or remote_id == 0:
+		return
+	_send_mp({"kind": "adv_block", "load": load_id, "transition": transition_id, "id": arrow_id})
+	arrow_blocked.emit(arrow_id)
+
+
+func _receive_arrow_block(id: int, data: Dictionary) -> void:
+	if role != "client" or id != 1 or _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if not _whole_number(data.get("id")):
+		return
+	arrow_blocked.emit(int(data["id"]))

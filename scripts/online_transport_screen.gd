@@ -96,13 +96,10 @@ func _ready() -> void:
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby_box.add_child(log_label)
 	_select_mode("host")
-	var controls: Array[Control] = [mode_host, mode_join, player_name, address, host_button, join_button, ping_button, back_button, ready_button, close_button]
-	for index: int in range(controls.size()):
-		var control: Control = controls[index]
-		control.focus_next = control.get_path_to(controls[(index + 1) % controls.size()])
-		control.focus_previous = control.get_path_to(controls[posmod(index - 1, controls.size())])
-		control.focus_neighbor_bottom = control.focus_next
-		control.focus_neighbor_top = control.focus_previous
+	# Lobby buttons are mouse only (user decision 2026-10-08); only the name and
+	# address fields take keyboard focus, for typing.
+	for button: Button in [mode_host, mode_join, host_button, join_button, ping_button, back_button, ready_button, close_button]:
+		button.focus_mode = Control.FOCUS_NONE
 	stage_select_screen = STAGE_SELECT.instantiate() as Control
 	add_child(stage_select_screen)
 	stage_select_screen.hide()
@@ -133,7 +130,6 @@ func _ready() -> void:
 	add_child(fade)
 	transport.changed.connect(_refresh)
 	transport.message.connect(_message)
-	address.text_submitted.connect(func(_text: String) -> void: _join())
 	_refresh()
 	player_name.grab_focus()
 
@@ -236,14 +232,8 @@ func _refresh() -> void:
 		coop_stage.call("present_phase", transport.phase)
 	# Move focus off disabled Host/Join and the hidden Ready button on transition.
 	var focused: Control = get_viewport().gui_get_focus_owner()
-	if focused == host_button or focused == join_button:
-		if not idle:
-			if ready_button.disabled:
-				focused.release_focus() # Never park focus on leaving the room.
-			else:
-				ready_button.grab_focus()
-	elif focused == ready_button and not lobby_box.visible:
-		player_name.grab_focus()
+	if focused == address and not idle:
+		focused.release_focus() # Connected: no typing target left in the lobby.
 
 
 func _local_id() -> int:
@@ -273,8 +263,7 @@ func _input(event: InputEvent) -> void:
 		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
 			transport.request_lobby_return()
 			return
-		if transport.phase == "lobby":
-			_back()
+		# The lobby is mouse only: ESC never leaves it (BACK button does).
 
 
 func _back() -> void:

@@ -1,6 +1,7 @@
 extends Control
 ## Multiplayer mode window shown after the Lobby. The Host decides; the Client
 ## only sees the choice. The legacy Co-op entry stays until it is removed (B10).
+## Mouse only (user decision 2026-10-08): no keys, no button focus.
 
 signal mode_requested(mode: String)
 signal lobby_requested
@@ -52,13 +53,8 @@ func _ready() -> void:
 	box.add_child(actions)
 	back_button = _button(actions, "로비로", func() -> void: lobby_requested.emit())
 	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
-	var order: Array[Button] = [adventure_button, legacy_button, back_button, close_button]
-	for index: int in range(order.size()):
-		var button: Button = order[index]
-		button.focus_neighbor_bottom = button.get_path_to(order[(index + 1) % order.size()])
-		button.focus_neighbor_top = button.get_path_to(order[posmod(index - 1, order.size())])
-		button.focus_next = button.focus_neighbor_bottom
-		button.focus_previous = button.focus_neighbor_top
+	for button: Button in [adventure_button, legacy_button, back_button, close_button]:
+		button.focus_mode = Control.FOCUS_NONE
 	refresh(false, false)
 
 
@@ -80,18 +76,14 @@ func refresh(is_host: bool, active: bool) -> void:
 	back_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
-	notice.text = "↑/↓ · Enter로 모드를 고르세요. 모드와 맵은 Host가 정합니다." if is_host else "Host가 모드를 고르는 중입니다."
+	notice.text = "클릭으로 모드를 고르세요. 모드와 맵은 Host가 정합니다." if is_host else "Host가 모드를 고르는 중입니다."
 
 
-## The Client has nothing to choose: no default focus, so Enter cannot
-## disconnect by accident (arrow keys still bring focus back).
+## Nothing takes keyboard focus here (mouse only); clear any leftover focus.
 func focus_default() -> void:
-	if _host:
-		adventure_button.grab_focus()
-	else:
-		var focused: Control = get_viewport().gui_get_focus_owner()
-		if focused != null:
-			focused.release_focus()
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
 
 ## Leaving the room is a small corner action, never the default focus.
 func _corner_button(parent: Node, text: String, action: Callable) -> Button:
@@ -105,12 +97,3 @@ func _corner_button(parent: Node, text: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	row.add_child(button)
 	return button
-
-
-
-func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not _active or not event is InputEventKey or not event.pressed or event.echo:
-		return
-	if event.keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
-		lobby_requested.emit()

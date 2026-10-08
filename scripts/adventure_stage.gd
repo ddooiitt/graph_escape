@@ -56,6 +56,19 @@ var _death_pending: bool = false
 var _death_reason: String = ""
 var _pending_respawns: Dictionary[int, Dictionary] = {}
 const ENTRY_SECONDS: float = 0.5
+const OUTSIDE_COLOR: Color = Color("a9a091")
+# B5: arrows and defense (U21, U30). Arrows follow the shared Host-tick
+# timetable on both peers (I11); only the Host decides blocks and hits.
+const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
+const ARROW_LENGTH: float = 30.0
+var launchers: Array[Dictionary] = [] # {position, direction, period, offset, speed, node}
+var arrows: Dictionary[int, Dictionary] = {} # id -> {position, direction, speed, node}
+var _arrows_gone: Dictionary[int, bool] = {} # Removed ids are never respawned on a resync.
+var _arrow_tick: int = 0
+var arrow_blocks: int = 0 # Shield blocks seen in this zone (feedback/tests).
+var defend_masks: Dictionary[int, int] = {1: 0, 2: 0}
+var shields: Dictionary[int, Node2D] = {}
+var _defend_order: Array[int] = [] # Held defense keys, oldest first.
 const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10-08.
 
 
@@ -64,7 +77,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var margin_fill: ColorRect = ColorRect.new() # Outside the zone when zoomed out.
 	margin_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin_fill.color = Color("a9a091") # Clearly not play space (user 2026-10-08).
+	margin_fill.color = OUTSIDE_COLOR # Clearly not play space (user 2026-10-08).
 	margin_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin_fill)
 	view = SubViewportContainer.new()
@@ -112,13 +125,192 @@ func _build_zone() -> void:
 			rect.size.y += RULES.VIEW_BOTTOM - RULES.ZONE_SIZE.y # Ground reaches the shown bottom.
 		_add_solid("Ground%d" % index, rect, Color("c9b79c"))
 		index += 1
-	_add_solid("LeftWall", Rect2(-wall, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), Color("21384f"))
-	_add_solid("RightWall", Rect2(RULES.ZONE_SIZE.x, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), Color("21384f"))
+	# Side walls take the outside color: no dark frame at the zone edges when
+	# the whole zone is shown (user report 2026-10-08).
+	_add_solid("LeftWall", Rect2(-wall, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), OUTSIDE_COLOR)
+	_add_solid("RightWall", Rect2(RULES.ZONE_SIZE.x, -RULES.ZONE_SIZE.y, wall, RULES.ZONE_SIZE.y * 2.0), OUTSIDE_COLOR)
 	for rect: Rect2 in layout.get("traps", []):
 		_add_trap(rect)
 	_add_door(layout["door"])
 	for point: Dictionary in layout.get("edit_points", []):
 		_add_edit_point(point)
+	for launcher: Dictionary in layout.get("launchers", []):
+		_add_launcher(launcher, layout)
+
+
+## Arrow launcher: fixed direction, or aimed at the editor on a pencil.
+func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
+	var at: Vector2 = data["position"]
+	var direction: Vector2 = Vector2.from_angle(-deg_to_rad(float(data.get("angle", 0.0))))
+	if data.has("aim"):
+		for point: Dictionary in layout["edit_points"]:
+			if point["id"] == data["aim"]:
+				direction = ((point["position"] as Vector2) + Vector2(0, -DEFENSE.BODY_HALF) - at).normalized()
+	var node: Node2D = Node2D.new()
+	node.position = at
+	node.rotation = direction.angle()
+	var box: Polygon2D = Polygon2D.new()
+	box.polygon = PackedVector2Array([Vector2(-14, -12), Vector2(10, -12), Vector2(18, 0), Vector2(10, 12), Vector2(-14, 12)])
+	box.color = Color("21384f")
+	node.add_child(box)
+	world.add_child(node)
+	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node})
+
+
+## Every arrow at this Host tick (both peers, same timetable, I11). A position
+## is computed from its launch tick, never accumulated, so a Client clock that
+## jumps back or forward never moves an arrow twice (Codex review). Terrain and
+## confirmed Graphs (layer 1) stop arrows: a Graph can be used as a shield.
+func _step_arrows(tick: int) -> void:
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	var bounds: Rect2 = Rect2(-60, -60, RULES.ZONE_SIZE.x + 120, RULES.VIEW_BOTTOM + 120)
+	var live: Dictionary[int, bool] = {}
+	for index: int in range(launchers.size()):
+		var launcher: Dictionary = launchers[index]
+		var period: int = launcher["period"]
+		var since: int = tick - int(launcher["offset"])
+		# Warning flash in the half second before a shot.
+		var until: int = posmod(-since, period) if since >= -30 else 999
+		(launcher["node"] as Node2D).modulate = Color(1.6, 0.6, 0.5) if until <= 30 else Color.WHITE
+		if since < 0:
+			continue
+		var lifetime: int = ceili((RULES.ZONE_SIZE.x + 400.0) / float(launcher["speed"]) * Engine.physics_ticks_per_second)
+		var fired: int = tick - posmod(since, period)
+		while fired >= int(launcher["offset"]) and tick - fired <= lifetime:
+			var id: int = index * 1000000 + fired
+			if not _arrows_gone.has(id):
+				live[id] = true
+				if not arrows.has(id):
+					_spawn_arrow(id, launcher, fired)
+			fired -= period
+	for id: int in arrows.keys():
+		if not live.has(id):
+			# Not launched yet at this (rewound) tick: drop it, it may come back.
+			(arrows[id]["node"] as Node2D).queue_free()
+			arrows.erase(id)
+			continue
+		var arrow: Dictionary = arrows[id]
+		var age: int = tick - int(arrow["fired"])
+		var origin: Vector2 = arrow["origin"]
+		var travel: Vector2 = (arrow["direction"] as Vector2) * float(arrow["speed"]) / float(Engine.physics_ticks_per_second)
+		var previous: Vector2 = origin + travel * maxi(age - 1, 0)
+		var next: Vector2 = origin + travel * age
+		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, 1)
+		if not bounds.has_point(next) or (age > 0 and not space.intersect_ray(query).is_empty()):
+			_remove_arrow(id)
+			continue
+		arrow["previous"] = previous
+		arrow["position"] = next
+		(arrow["node"] as Node2D).position = next
+		if transport.role == "host":
+			_judge_arrow(id)
+
+
+func _spawn_arrow(id: int, launcher: Dictionary, fired: int) -> void:
+	var node: Node2D = Node2D.new()
+	node.position = launcher["position"]
+	node.rotation = (launcher["direction"] as Vector2).angle()
+	var shaft: Line2D = Line2D.new()
+	shaft.points = PackedVector2Array([Vector2(-ARROW_LENGTH, 0), Vector2(0, 0)])
+	shaft.width = 4.0
+	shaft.default_color = Color("5a3a35")
+	node.add_child(shaft)
+	var head: Polygon2D = Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(6, 0), Vector2(-4, -6), Vector2(-4, 6)])
+	head.color = Color("b8473a")
+	node.add_child(head)
+	world.add_child(node)
+	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node}
+
+
+func _remove_arrow(id: int) -> void:
+	if arrows.has(id):
+		(arrows[id]["node"] as Node2D).queue_free()
+		arrows.erase(id)
+	_arrows_gone[id] = true
+
+
+func _clear_arrows() -> void:
+	for id: int in arrows.keys():
+		_remove_arrow(id)
+
+
+## Host: a shield arc (any defender's, so a partner close by is covered too)
+## stops the arrow first; otherwise touching a body is a joint death (U04).
+func _judge_arrow(id: int) -> void:
+	var arrow: Dictionary = arrows[id]
+	for slot: int in [1, 2]:
+		if _active(slot) and DEFENSE.blocks(defend_masks[slot], players[slot].position, arrow["previous"], arrow["position"]):
+			_remove_arrow(id)
+			arrow_blocks += 1
+			transport.publish_arrow_block(id)
+			return
+	for slot: int in [1, 2]:
+		if _active(slot) and not players[slot].call("collision_pending") and DEFENSE.hits_body(players[slot].position, arrow["position"]):
+			_remove_arrow(id)
+			if not _death_pending:
+				_death_pending = true
+				_death_reason = "arrow"
+			return
+
+
+## Local defense keys (U21): held, at most two, none while editing / in a menu.
+func _local_defend() -> int:
+	if launchers.is_empty() or menu.visible or transport.is_editing(owner_slot) or not _active(owner_slot):
+		_defend_order.clear()
+		return 0
+	var pressed: Array[bool] = []
+	for key: Key in DEFENSE.KEYS:
+		pressed.append(Input.is_physical_key_pressed(key))
+	DEFENSE.update_order(_defend_order, pressed)
+	return DEFENSE.mask_from_order(_defend_order)
+
+
+## Shield arcs (all seven, shown per held key) and, for the own player, the
+## faint Q~U guide drawn on the play map (U21).
+func _new_shield(slot: int) -> Node2D:
+	var node: Node2D = Node2D.new()
+	for index: int in range(DEFENSE.KEYS.size()):
+		var arc: Line2D = Line2D.new()
+		var center: float = DEFENSE.sector_center(index)
+		for step: int in range(7):
+			var angle: float = deg_to_rad(center - 15.0 + step * 5.0)
+			arc.add_point(Vector2(cos(angle), -sin(angle)) * DEFENSE.SHIELD_RADIUS)
+		arc.width = 6.0
+		arc.default_color = Color(PALETTE.owner_color(slot), 0.85)
+		arc.visible = false
+		arc.name = "Arc%d" % index
+		node.add_child(arc)
+		if slot == owner_slot:
+			var label: Label = Label.new()
+			label.text = DEFENSE.LETTERS[index]
+			var at: Vector2 = Vector2(cos(deg_to_rad(center)), -sin(deg_to_rad(center))) * (DEFENSE.SHIELD_RADIUS + 22.0)
+			label.position = at - Vector2(10, 12)
+			label.size = Vector2(20, 24)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.add_theme_font_size_override("font_size", 16)
+			label.add_theme_color_override("font_color", Color("21384f"))
+			label.modulate.a = 0.35
+			label.name = "Key%d" % index
+			node.add_child(label)
+	world.add_child(node)
+	return node
+
+
+func _update_shields() -> void:
+	for slot: int in shields:
+		var node: Node2D = shields[slot]
+		node.visible = _active(slot)
+		if not node.visible:
+			continue
+		var body: CharacterBody2D = players[slot]
+		node.position = body.position + (body.get("correction_offset") as Vector2) + (body.get("ride_offset") as Vector2)
+		var mask: int = defend_masks[slot]
+		for index: int in range(DEFENSE.KEYS.size()):
+			var held: bool = (mask >> index) & 1 == 1
+			(node.get_node("Arc%d" % index) as Line2D).visible = held
+			if slot == owner_slot:
+				(node.get_node("Key%d" % index) as Label).modulate.a = 0.95 if held else 0.35
 
 
 ## Fall gap under a Graph region (U12): no body; falling below FALL_DEATH_Y dies.
@@ -146,7 +338,7 @@ func _add_trap(rect: Rect2) -> void:
 	area.add_child(shape)
 	var base: ColorRect = ColorRect.new()
 	base.position = Vector2(-rect.size.x * 0.5, 0)
-	base.size = Vector2(rect.size.x, rect.size.y * 0.5 + RULES.VIEW_BOTTOM - RULES.ZONE_SIZE.y + 40)
+	base.size = Vector2(rect.size.x, RULES.VIEW_BOTTOM - rect.get_center().y) # Ends at the shown bottom.
 	base.color = Color("5a3a35")
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(base)
@@ -244,11 +436,13 @@ func _add_edit_point(point: Dictionary) -> void:
 	# Negative y is shown down to the zone bottom so a curve dipping below the
 	# axis still has a grid under it (user decision 2026-10-08).
 	# Down to the lowest Graph a body can still stand on above FALL_DEATH_Y.
-	var y_min: float = -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)
-	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, float(point["y_max"]))
+	# Up to the zone top. Both only narrower where the layout says so.
+	var y_min: float = float(point.get("y_min", -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)))
+	var y_max: float = float(point.get("y_max", floorf(origin.y / RULES.PIXELS_PER_UNIT)))
+	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, y_max)
 	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
 		graph.clip_y_min = y_min # Nothing is drawn or solid outside the grid.
-		graph.clip_y_max = float(point["y_max"])
+		graph.clip_y_max = y_max
 
 
 func _new_graph(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
@@ -470,10 +664,10 @@ func _show_title(text: String) -> void:
 ## Translucent key guide frame (U21 adds the defense keys here in B5).
 func _build_key_guide() -> void:
 	key_guide = PanelContainer.new()
-	key_guide.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	# Top-left under the names: the zone start (bottom-left) stays visible.
+	key_guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	key_guide.offset_left = 16
-	key_guide.offset_bottom = -16
-	key_guide.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	key_guide.offset_top = 84
 	key_guide.modulate.a = 0.72
 	key_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style: StyleBoxFlat = StyleBoxFlat.new()
@@ -488,6 +682,8 @@ func _build_key_guide() -> void:
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
 	text.text = "← →  이동\n↑ / Space  점프\nE  편집점\nA S D F  인벤토리\nESC  메뉴"
+	if not launchers.is_empty():
+		text.text += "\nQ W E R T Y U  방어(최대 2키)"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", Color("21384f"))
 	key_guide.add_child(text)
@@ -639,6 +835,10 @@ func bind_transport(value: Node) -> void:
 	transport.adventure_edit_changed.connect(_apply_edit)
 	transport.adventure_zone_changed.connect(_apply_zone)
 	transport.respawns_changed.connect(_queue_respawns)
+	transport.arrow_blocked.connect(func(id: int) -> void:
+		if transport.role == "client":
+			_remove_arrow(id)
+			arrow_blocks += 1)
 	var ids: Array[String] = []
 	ids.assign(edit_points.keys())
 	transport.register_edit_points(ids)
@@ -741,6 +941,9 @@ func _spawn_players() -> void:
 	camera.reset_smoothing()
 	transport.physics_trace("adventure_spawn", {"zone": zone_id, "position": str(spawn_position)})
 	_seen_deaths = transport.adventure_deaths
+	if not launchers.is_empty():
+		for slot: int in [1, 2]:
+			shields[slot] = _new_shield(slot)
 	_show_title(zone_id)
 	if not zone_id.ends_with("-1"):
 		_play_entry() # U03: the next zone starts with both popping out of the wall.
@@ -787,6 +990,7 @@ func _apply_zone() -> void:
 			body.hide()
 	if transport.adventure_deaths > _seen_deaths:
 		_seen_deaths = transport.adventure_deaths
+		_clear_arrows()
 		_show_title(zone_id) # U04: same checkpoint, Graphs kept.
 	var waiting: Array[int] = []
 	for slot: int in [1, 2]:
@@ -834,6 +1038,10 @@ func _active(slot: int) -> bool:
 
 
 func _clear_players() -> void:
+	for node: Node2D in shields.values():
+		node.queue_free()
+	shields.clear()
+	_clear_arrows()
 	for player: CharacterBody2D in players.values():
 		player.call("reset_prediction")
 		player.set_physics_process(false)
@@ -864,14 +1072,22 @@ func _physics_process(delta: float) -> void:
 	for slot: int in [1, 2]:
 		players[slot].set("partner_frozen", transport.is_editing(3 - slot))
 		players[slot].set("edit_frozen", transport.is_editing(slot))
+	var defend: int = _local_defend()
+	defend_masks[owner_slot] = defend
 	if transport.role == "client":
 		_apply_respawns()
 		players[1].call("resume_collision") # Solid remote body after a reset.
 		if _active(2):
 			players[2].call("reconcile", transport)
-			if transport.submit_player_input(axis, jump) == OK:
+			if transport.submit_player_input(axis, jump, defend) == OK:
 				players[2].call("simulate", delta, axis, jump)
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
+		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
+		if not launchers.is_empty():
+			_arrow_tick += 1
+			if absi(transport.player_tick - _arrow_tick) > 3:
+				_arrow_tick = transport.player_tick # Positions follow the tick directly.
+			_step_arrows(_arrow_tick)
 		return
 	if _death_pending:
 		# Joint checkpoint reset on the tick after the death, outside any step.
@@ -882,6 +1098,7 @@ func _physics_process(delta: float) -> void:
 	var intent: Dictionary = transport.take_client_input()
 	if transport.is_editing(2):
 		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor.
+	defend_masks[2] = transport.client_defend() if _active(2) and not transport.is_editing(2) else 0
 	if _active(1):
 		players[1].call("simulate", delta, axis, jump)
 	if _active(2):
@@ -889,6 +1106,9 @@ func _physics_process(delta: float) -> void:
 	_push_players(delta, {1: axis, 2: float(intent["axis"])})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
+	if not launchers.is_empty() and not _death_pending:
+		_arrow_tick = transport.player_tick
+		_step_arrows(_arrow_tick)
 	var entered: Array[int] = []
 	for slot: int in [1, 2]:
 		if not _active(slot) or _death_pending or players[slot].call("collision_pending"):
@@ -903,7 +1123,10 @@ func _physics_process(delta: float) -> void:
 				_death_reason = "trap"
 		if door_area.overlaps_body(body):
 			entered.append(slot)
-	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
+	states[0]["defend"] = defend_masks[1] # Shields shown on the Client.
+	states[1]["defend"] = defend_masks[2]
+	transport.publish_players(states)
 	if _death_pending:
 		return # A death outranks a door entered in the same tick.
 	for slot: int in entered:
@@ -953,6 +1176,7 @@ func _process(_delta: float) -> void:
 		var target: int = owner_slot if _active(owner_slot) or not _active(3 - owner_slot) else 3 - owner_slot
 		camera.position = _camera_target(target)
 	_follow_ride()
+	_update_shields()
 	_separate_name_tags()
 	_update_edit_hints()
 
@@ -1017,6 +1241,10 @@ func _separate_name_tags() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and not event.echo and DEFENSE.KEYS.has(event.physical_keycode):
+		# Real press/release order, even within one physics frame (Codex review);
+		# _local_defend() only corrects it with the held state.
+		DEFENSE.note_key(_defend_order, DEFENSE.KEYS.find(event.physical_keycode), event.pressed)
 	if transport == null or transport.phase != "play" or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if edit_window.visible:

@@ -142,7 +142,10 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
 	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
-	_check(RULES.has_content(1) and not RULES.has_content(2) and RULES.zone_layout("2-1").is_empty(), "B4 content: Stage 1 only")
+	_check(RULES.has_content(1) and RULES.has_content(2) and not RULES.has_content(3) and RULES.zone_layout("3-1").is_empty(), "B5 content: Stages 1 and 2")
+	for zone: String in RULES.zone_ids(2):
+		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
+	_defense_checks()
 	var finals: Array[bool] = []
 	for zone: String in RULES.zone_ids(1):
 		var layout: Dictionary = RULES.zone_layout(zone)
@@ -262,14 +265,21 @@ func _host() -> void:
 	await _mode_window_checks(true)
 	await _capture("mode")
 	await _sync("mode-window")
-	# Keyboard: Enter on the focused 모험 모드 button.
-	_check((_view("mode_screen").get("adventure_button") as Button).has_focus(), "Host focus on 모험 모드")
+	# Mouse only (user decision 2026-10-08): no focus, Enter/ESC do nothing.
+	_check(screen.get_viewport().gui_get_focus_owner() == null, "Host mode window has no keyboard focus")
 	await _key(KEY_ENTER)
-	await _wait(func() -> bool: return transport.game_mode == "adventure" and _view("adventure_select").visible, "Host picks Adventure")
+	await _key(KEY_ESCAPE)
+	await _ticks(4)
+	_check(transport.game_mode == "" and transport.phase == "stage_select", "Enter / ESC do nothing in the mode window")
+	await _click(_view("mode_screen").get("adventure_button") as Control)
+	await _wait(func() -> bool: return transport.game_mode == "adventure" and _view("adventure_select").visible, "Host clicks 모험 모드")
 	_check(transport.adventure_unlocked == 1 and transport.selected_stage == 1, "Fresh Host progress: Stage 1 open")
 	var select: Control = _view("adventure_select")
 	await _key(KEY_RIGHT)
-	await _wait(func() -> bool: return transport.selected_stage == 2, "→ selects Stage 2")
+	await _ticks(4)
+	_check(transport.selected_stage == 1, "Arrow keys do nothing on Stage Select")
+	await _drag(select.get("strip_view") as Control, -260.0)
+	await _wait(func() -> bool: return transport.selected_stage == 2, "Dragging the strip left snaps to Stage 2")
 	_check((select.get("enter_button") as Button).disabled and transport.request_stage_enter() == ERR_UNAVAILABLE, "Locked Stage 2 cannot be entered")
 	_check(transport.select_stage(4) == ERR_UNAUTHORIZED, "Only World 1 Stages")
 	await _capture("select-locked")
@@ -277,20 +287,25 @@ func _host() -> void:
 	await _sync("client-requested")
 	await _ticks(10)
 	_check(transport.selected_stage == 2 and transport.phase == "stage_select", "Client select/enter requests are ignored in Adventure")
-	# ESC returns to the mode window; picking Adventure again starts at Stage 1.
+	# 모드 선택으로 (click) returns to the mode window; Adventure again starts at Stage 1.
 	await _key(KEY_ESCAPE)
-	await _wait(func() -> bool: return transport.game_mode == "" and _view("mode_screen").visible, "ESC → mode window")
+	await _ticks(4)
+	_check(transport.game_mode == "adventure", "ESC does nothing on Stage Select")
+	await _click(select.get("mode_button") as Control)
+	await _wait(func() -> bool: return transport.game_mode == "" and _view("mode_screen").visible, "모드 선택으로 → mode window")
 	await _sync("back-to-mode")
 	_check(transport.select_mode("adventure") == OK, "Host re-picks Adventure")
 	await _wait(func() -> bool: return transport.selected_stage == 1 and _view("adventure_select").visible, "Stage 1 selected again")
 	await _sync("adventure-again")
-	# Enter acts on the focused button: 모드 선택으로 must not enter Stage 1.
-	(select.get("mode_button") as Button).grab_focus()
+	await _drag(select.get("strip_view") as Control, -260.0)
+	await _wait(func() -> bool: return transport.selected_stage == 2, "Drag to Stage 2 again")
+	var middle: float = (select.get("strip_view") as Control).size.x * 0.5
+	await _click(select.get("strip_view") as Control, Vector2(middle - 340.0, 120.0))
+	await _wait(func() -> bool: return transport.selected_stage == 1, "Clicking the left card selects Stage 1")
 	await _key(KEY_ENTER)
-	await _wait(func() -> bool: return transport.game_mode == "" and transport.phase == "stage_select", "Enter on focused 모드 선택으로 → mode window, no entry")
-	_check(transport.select_mode("adventure") == OK, "Host picks Adventure for entry")
-	await _wait(func() -> bool: return _view("adventure_select").visible and (select.get("enter_button") as Button).has_focus(), "입장 has default focus")
-	await _key(KEY_ENTER)
+	await _ticks(4)
+	_check(transport.phase == "stage_select", "Enter does not enter")
+	await _click(select.get("enter_button") as Control)
 	await _play_checks()
 	await _sync("pause-sent")
 	await _ticks(10)
@@ -315,7 +330,10 @@ func _client() -> void:
 	_check(transport.select_mode("adventure") == ERR_UNAUTHORIZED, "Client cannot choose the mode")
 	await _sync("mode-window")
 	await _wait(func() -> bool: return transport.game_mode == "adventure" and transport.selected_stage == 2 and _view("adventure_select").visible, "Client mirrors Adventure / Stage 2")
-	_check((_view("adventure_select").get("enter_button") as Button).disabled and (_view("adventure_select").get("right_button") as Button).disabled, "Client Adventure select is view-only")
+	_check((_view("adventure_select").get("enter_button") as Button).disabled, "Client Adventure select is view-only")
+	await _drag(_view("adventure_select").get("strip_view") as Control, 260.0)
+	await _ticks(6)
+	_check(transport.selected_stage == 2, "Client drag changes nothing")
 	await _sync("stage-2-selected")
 	_check(transport.select_stage(1) == ERR_UNAUTHORIZED, "Client cannot change the Stage directly")
 	transport.request_flow("select", 1)
@@ -385,6 +403,42 @@ func _type_replace(text: String) -> void:
 	_formula().select_all()
 	await _key(KEY_BACKSPACE)
 	await _type(text)
+
+## Real mouse press/release at a point inside a control (its center by default).
+func _click(control: Control, local: Vector2 = Vector2(-1, -1)) -> void:
+	var at: Vector2 = control.get_global_rect().get_center() if local.x < 0.0 else control.get_global_transform() * local
+	for pressed: bool in [true, false]:
+		var click: InputEventMouseButton = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		root.push_input(click, true)
+		await process_frame
+
+## Real mouse drag across a control by dx pixels.
+func _drag(control: Control, dx: float) -> void:
+	var start: Vector2 = control.get_global_rect().get_center()
+	var press: InputEventMouseButton = InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = start
+	press.global_position = start
+	root.push_input(press, true)
+	await process_frame
+	for step: int in range(1, 11):
+		var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+		motion.position = start + Vector2(dx * step / 10.0, 0)
+		motion.global_position = motion.position
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(motion, true)
+		await process_frame
+	var release: InputEventMouseButton = press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	release.position = start + Vector2(dx, 0)
+	release.global_position = release.position
+	root.push_input(release, true)
+	await process_frame
 
 ## Click a keypad button by its label with the mouse (buttons never take focus).
 func _press_button(label: String) -> void:
@@ -751,6 +805,7 @@ func _b4_clear_host() -> void:
 	await _capture("clear")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _view("adventure_select").visible, "Clear → shared Stage Select", 10000)
 	await _sync("cleared")
+	await _b5_host()
 
 func _b4_clear_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("1-1"), "Client re-enters 1-1", 20000)
@@ -771,3 +826,89 @@ func _b4_clear_client() -> void:
 	await _wait(func() -> bool: return transport.adventure_clear and (_stage().get("clear_panel") as Control).visible, "Client sees Stage 1 Clear")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_unlocked == 2, "Client: Stage Select with Stage 2 unlocked", 10000)
 	await _sync("cleared")
+	await _b5_client()
+
+const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
+
+## U21 sectors, two-key limit, shield arc crossing and the open lower half.
+func _defense_checks() -> void:
+	var sectors: Array[int] = []
+	for angle: float in [180.0, 150.0, 120.0, 90.0, 60.0, 30.0, 0.0, 194.0, -14.0, 200.0, 270.0, -20.0]:
+		sectors.append(DEFENSE.sector_of(angle))
+	_check(sectors == [0, 1, 2, 3, 4, 5, 6, 0, 6, -1, -1, -1], "Q..U cover 195°..-15°, the lower half is open (%s)" % str(sectors))
+	var order: Array[int] = []
+	var held: Array[bool] = [true, true, false, false, false, false, false] # Q, W
+	DEFENSE.update_order(order, held)
+	held[2] = true # + E: the newest two are W, E.
+	DEFENSE.update_order(order, held)
+	var newest: int = DEFENSE.mask_from_order(order)
+	held[0] = false # Q released: still W, E.
+	held[2] = false # E released: W alone.
+	DEFENSE.update_order(order, held)
+	held[6] = true # + U: W, U.
+	DEFENSE.update_order(order, held)
+	_check(newest == 0b110 and DEFENSE.mask_from_order(order) == 0b1000010, "Newest two keys win; releases keep press order (%s)" % str(order))
+	var events: Array[int] = []
+	for index: int in [6, 4, 0]: # U → T → Q within one frame: newest are T, Q.
+		DEFENSE.note_key(events, index, true)
+	var mask: int = DEFENSE.mask_from_order(events)
+	DEFENSE.note_key(events, 6, false)
+	DEFENSE.note_key(events, 6, true) # U again: newest are Q, U.
+	_check(mask == 0b10001 and DEFENSE.mask_from_order(events) == 0b1000001, "Event order wins within a frame; a re-press is newest")
+	_check(DEFENSE.valid_mask(3) and not DEFENSE.valid_mask(7) and not DEFENSE.valid_mask(128) and not DEFENSE.valid_mask(1.5), "Mask validation (≤2 bits, 7 keys)")
+	var center: Vector2 = Vector2(500, 500)
+	_check(DEFENSE.blocks(1, center, Vector2(425, 500), Vector2(431, 500)), "Q blocks an arrow from the left at the arc")
+	_check(not DEFENSE.blocks(1 << 6, center, Vector2(425, 500), Vector2(431, 500)), "U does not block an arrow from the left")
+	_check(not DEFENSE.blocks(0b1111111, center, Vector2(500, 575), Vector2(500, 569)), "Nothing blocks an arrow from below")
+	_check(not DEFENSE.blocks(1, center, Vector2(450, 500), Vector2(456, 500)), "Only the inward crossing of the arc counts")
+	_check(DEFENSE.blocks(1, Vector2(220, 625), Vector2(145, 615), Vector2(151.7, 615)) and not DEFENSE.hits_body(Vector2(180, 625), Vector2(151.7, 615)), "A shield 40px away covers the partner before the arrow reaches it")
+
+## Stage 2 (B5): the 2-1 launcher shoots at the pencil. P1 on it is hit (a
+## joint death); then P2 beside it holds T+Y and its shield also covers P1.
+func _b5_host() -> void:
+	_check(transport.select_stage(2) == OK and transport.request_stage_enter() == OK, "Stage 2 unlocked and entered")
+	await _wait(func() -> bool: return _zone_ready("2-1"), "Stage 2 → 2-1", 20000)
+	_check((_stage().get("launchers") as Array).size() == 1, "2-1: one launcher, aimed at the pencil")
+	await _sync("b5-start")
+	await _walk_to(PENCIL_X)
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Undefended arrow at the pencil → joint death", 15000)
+	_check(_stage().get("_death_reason") == "arrow", "Death reason arrow")
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Both back at the 2-1 start")
+	await _sync("b5-respawned")
+	await _sync("b5-guard-ready") # P2 stands beside the pencil with T+Y held.
+	await _walk_to(PENCIL_X)
+	await _wait(func() -> bool: return int(_stage().get("arrow_blocks")) >= 2, "P2's shield blocks two arrows aimed at P1 (Host)", 20000)
+	_check(transport.adventure_deaths == 1 and int((_stage().get("defend_masks") as Dictionary)[2]) == 0b110000, "No death while P2 guards; Host sees P2's T+Y")
+	await _capture("shield")
+	await _sync("b5-blocked")
+	_check(transport.request_flow("stage_select") == OK, "Leave Stage 2")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select")
+	await _sync("b5-done")
+
+func _b5_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("2-1"), "Client: 2-1", 20000)
+	await _sync("b5-start")
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: arrow death", 15000)
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Client: both back at the 2-1 start")
+	await _sync("b5-respawned")
+	_hold(KEY_T, true)
+	_hold(KEY_Y, true)
+	await _walk_to(PENCIL_X + 30.0) # Right of the pencil, toward the launcher.
+	_check(int((_stage().get("defend_masks") as Dictionary)[2]) == 0b110000 and ((_stage().get("shields") as Dictionary)[2] as Node2D).get_node("Arc5").visible, "T+Y show the own shield arcs")
+	# Clock jumps (late/lost snapshots) never move an arrow twice (Codex review).
+	await _wait(func() -> bool: return not (_stage().get("arrows") as Dictionary).is_empty(), "An arrow is in flight", 10000)
+	var flying: Dictionary = (_stage().get("arrows") as Dictionary).values()[0]
+	var fired: int = int(flying["fired"])
+	_stage().call("_step_arrows", fired + 5)
+	var at_five: Vector2 = flying["position"]
+	_stage().call("_step_arrows", fired + 20)
+	_stage().call("_step_arrows", fired + 5)
+	var expected: Vector2 = (flying["origin"] as Vector2) + (flying["direction"] as Vector2) * float(flying["speed"]) * 5.0 / 60.0
+	_check(at_five.distance_to(expected) < 0.01 and (flying["position"] as Vector2).distance_to(expected) < 0.01, "Arrow position follows its launch tick after a clock rewind")
+	await _sync("b5-guard-ready")
+	await _wait(func() -> bool: return int(_stage().get("arrow_blocks")) >= 2, "Client sees the blocks", 20000)
+	await _sync("b5-blocked")
+	_hold(KEY_T, false)
+	_hold(KEY_Y, false)
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select")
+	await _sync("b5-done")

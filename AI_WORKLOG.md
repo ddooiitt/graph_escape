@@ -661,3 +661,14 @@
 - Validation: 모험 검사 headless·비-headless·캡처 PASS, MP 14종·SP 3종 회귀 PASS. 자동 보완 2회: 가시 이중 사망(코드 수정), 비-headless 키 해제(검사 안정화).
 - Human Verification: 없음. 두 PC 확인 항목은 STATUS B4 절.
 - Notes: 사용자 부재 중 정한 선택(구역 설계, 벽 등장 해석, 편집 중 사망 처리, Clear 후 자동 복귀 등)은 완료 보고에 정리. commit/push 없음, B5 자동 진행 없음.
+
+## 2026-10-08 — 멀티 모험 B5 Stage 2 화살·방어
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B5). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: 신규 adventure_defense, adventure_rules(2-1~2-3), adventure_stage(발사대·화살·방어·안내·테두리·키 안내 위치), online_transport(입력 defend·client_defend·adv_block), 모험 검사. 문서 STATUS·CURRENT_PLAN·SYNTHESIS(§10-10 보스 레이저)·AI_WORKLOG. 같은 날 B4 후속(그래프 세로 범위 기본값=플레이 공간)도 포함.
+- Main Changes: Host tick 시간표 화살, Host 판정 막힘/피격, 방어 7키 최대 2키·주변 보호 호, 2-1 편집점 조준 화살, 1회 피격 공동 부활.
+- Validation: 모험 검사 headless·비-headless PASS, MP 14종 PASS. 자동 보완 2회(검사 배열 타입, MP8B2 반환값 비교).
+- Human Verification: 없음. 두 PC 확인 항목은 STATUS B5 절.
+- Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
