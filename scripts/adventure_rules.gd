@@ -86,9 +86,11 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"traps": [], "voids": [Rect2(900, 640, 1000, 60)],
 				"door": {"position": Vector2(2700, 540), "final": false},
 				"edit_points": [{"id": "2-1/edit/0", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 20.0}],
-				# Only the pencil is shot at (none at the start, user 2026-10-08):
-				# the editor needs a partner's shield (T/Y).
-				"launchers": [{"position": Vector2(1600, 8), "aim": "2-1/edit/0", "period": 200, "offset": 260, "speed": 350.0}]}
+				# No arrow ever crosses the start area (user 2026-10-08). The pencil
+				# is shot at (partner shields with T/Y); a ceiling launcher drops
+				# arrows on the Graph path over the void (R).
+				"launchers": [{"position": Vector2(1600, 8), "aim": "2-1/edit/0", "period": 200, "offset": 260, "speed": 350.0},
+					{"position": Vector2(1400, 8), "angle": -90.0, "period": 200, "offset": 330, "speed": 350.0}]}
 		"2-2":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
 				"solids": [Rect2(0, 640, 700, 60), Rect2(1350, 440, 100, 260), Rect2(2100, 640, 700, 60)],
@@ -96,19 +98,20 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"door": {"position": Vector2(2700, 640), "final": false},
 				"edit_points": [{"id": "2-2/edit/0", "position": Vector2(640, 640), "origin": Vector2(700, 640), "x_max": 13.0},
 					{"id": "2-2/edit/1", "position": Vector2(1415, 440), "origin": Vector2(1450, 440), "x_max": 13.0}],
-				# Local-test placement (user 2026-10-08): high above every path for
-				# now; aiming at the pencils comes back after playtests.
-				"launchers": [{"position": Vector2(8, 250), "angle": 0.0, "period": 170, "offset": 180, "speed": 400.0},
-					{"position": Vector2(2792, 250), "angle": 180.0, "period": 190, "offset": 240, "speed": 400.0}]}
+				# Pencil A from the upper right (T); the editor on the pillar from
+				# the right wall (U). Nothing crosses the start area.
+				"launchers": [{"position": Vector2(1100, 8), "aim": "2-2/edit/0", "period": 170, "offset": 180, "speed": 400.0},
+					{"position": Vector2(2792, 415), "angle": 180.0, "period": 190, "offset": 240, "speed": 400.0}]}
 		"2-3":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
 				"solids": [Rect2(0, 640, 500, 60), Rect2(1300, 0, 200, 340), Rect2(2300, 340, 500, 360)],
 				"traps": [Rect2(500, 660, 1800, 40)],
 				"door": {"position": Vector2(2650, 340), "final": true},
 				"edit_points": [{"id": "2-3/edit/0", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 36.0}],
-				# Local-test placement: both stop on the ceiling block, high up.
-				"launchers": [{"position": Vector2(8, 110), "angle": 0.0, "period": 160, "offset": 200, "speed": 380.0},
-					{"position": Vector2(2792, 200), "angle": 180.0, "period": 180, "offset": 260, "speed": 400.0}]}
+				# Down the slope from the upper left, far above the start (W); the
+				# exit ledge from the right wall (U).
+				"launchers": [{"position": Vector2(8, 110), "angle": -30.0, "period": 160, "offset": 200, "speed": 380.0},
+					{"position": Vector2(2792, 315), "angle": 180.0, "period": 180, "offset": 260, "speed": 400.0}]}
 	return {}
 
 const MAX_FORMULA_LENGTH: int = 120

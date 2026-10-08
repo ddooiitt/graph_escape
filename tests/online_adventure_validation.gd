@@ -868,7 +868,11 @@ func _defense_checks() -> void:
 func _b5_host() -> void:
 	_check(transport.select_stage(2) == OK and transport.request_stage_enter() == OK, "Stage 2 unlocked and entered")
 	await _wait(func() -> bool: return _zone_ready("2-1"), "Stage 2 → 2-1", 20000)
-	_check((_stage().get("launchers") as Array).size() == 1, "2-1: one launcher, aimed at the pencil")
+	_check((_stage().get("launchers") as Array).size() == 2, "2-1: pencil-aimed and ceiling launchers")
+	for zone: String in RULES.zone_ids(2):
+		for launcher: Dictionary in RULES.zone_layout(zone)["launchers"]:
+			var horizontal: bool = launcher.has("angle") and absf(sin(deg_to_rad(float(launcher["angle"])))) < 0.1
+			_check(not (horizontal and absf(float((launcher["position"] as Vector2).y) - 615.0) < 60.0 and float((launcher["position"] as Vector2).x) < 100.0), zone + ": no arrow sweeps the start area")
 	await _sync("b5-start")
 	await _walk_to(PENCIL_X)
 	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Undefended arrow at the pencil → joint death", 15000)
