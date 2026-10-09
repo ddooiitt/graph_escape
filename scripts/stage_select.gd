@@ -171,7 +171,7 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 		var button: Button = stage_buttons[stage_index]
 		button.set_meta("locked", stage_index > highest_unlocked_stage)
 		if cleared_stages.has(stage_index):
-			button.text = "%02d   ✓\nCOINS %d/%d   ·   %d PT" % [
+			button.text = "%02d   ✓\n코인 %d/%d   ·   %d점" % [
 				stage_index + 1,
 				best_coins[stage_index],
 				coin_totals[stage_index],
@@ -182,7 +182,7 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 			button.text = "%02d\n—" % (stage_index + 1)
 			button.disabled = false
 		else:
-			button.text = "%02d\nLOCKED" % (stage_index + 1)
+			button.text = "%02d\n잠김" % (stage_index + 1)
 			# Locked stages remain selectable for their preview, but cannot be entered.
 			button.disabled = false
 	_preview_stage(clampi(highest_unlocked_stage, 0, stage_buttons.size() - 1))
@@ -202,10 +202,10 @@ func _preview_stage(index: int) -> void:
 	for node: Node in stage.find_children("*", "Area2D", true, false):
 		if node.get_script() == preload("res://scripts/coin.gd"):
 			coin_total += int(node.get("value"))
-	$StageDetail/Content/Number.text = "STAGE %02d" % (index + 1)
+	$StageDetail/Content/Number.text = "스테이지 %d" % (index + 1)
 	$StageDetail/Content/Name.text = stage.data.stage_title.get_slice(" · ", 1)
-	$StageDetail/Content/State.text = "LOCKED" if locked else ("CLEARED" if cleared.has(index) else "READY")
-	$StageDetail/Content/Records.text = "BEST COINS    %d / %d\nBEST SCORE    %d" % [
+	$StageDetail/Content/State.text = "잠김" if locked else ("클리어" if cleared.has(index) else "도전 가능")
+	$StageDetail/Content/Records.text = "최고 코인    %d / %d\n최고 점수    %d" % [
 		best_coins[index], coin_total, best_scores[index],
 	]
 	$StageDetail/Content/PlayButton.disabled = locked

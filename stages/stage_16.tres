@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-stage_title = "Stage 16 · 양쪽 준비와 중앙 귀환"
+stage_title = "스테이지 16 · 양쪽 준비와 중앙 귀환"
 hint = "좌우 수집 순서를 선택하고 중앙 발판으로 돌아오세요. 왼쪽 G로 UP, 오른쪽 G로 DOWN 전환해 중앙 상단 출구로 귀환합니다. 원형 궤도와 A→B→C의 경고를 관찰하고 안전 발판에서 다음 주기를 기다릴 수 있습니다."
 recommended_graph_count = 3
 max_graph_count = 4

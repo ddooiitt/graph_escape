@@ -93,18 +93,18 @@ func configure(editor: Node, enabled: bool) -> void:
 		var formula_panel: PanelContainer = editor.get("editor_panel") as PanelContainer
 		formula_panel.offset_right = -352.0
 		formula_panel.offset_top = -248.0
-		(editor.get("save_button") as Button).text = "APPLY"
+		(editor.get("save_button") as Button).text = "확정  Enter"
 		_icon(editor.get("save_button") as Button, CHECK)
 		_icon(editor.get("start_button") as Button, NEXT)
 		var cancel: Button = (editor.get("save_button") as Button).get_parent().get_child(1) as Button
-		cancel.text = "CANCEL"
+		cancel.text = "취소  ESC"
 		_icon(cancel, CROSS)
-		(editor.get("domain_toggle") as CheckBox).text = "DOMAIN"
+		(editor.get("domain_toggle") as CheckBox).text = "x 범위"
 		var delete: Button = editor.get("context_delete_button") as Button
 		_icon(delete, CROSS)
-		delete.text = "DEL"
+		delete.text = "삭제"
 		delete.custom_minimum_size = Vector2(72, 34)
-		delete.tooltip_text = "DELETE GRAPH"
+		delete.tooltip_text = "그래프 삭제"
 		for pair: Array in [["context_move_left_button", PREVIOUS], ["context_move_right_button", NEXT]]:
 			var button: Button = editor.get(pair[0]) as Button
 			button.text = ""
@@ -274,7 +274,7 @@ func update(editor: Node) -> void:
 	top_stage.add_theme_color_override("font_color", ACCENT_TEXT)
 	top_stage.tooltip_text = "%s\n%s" % [data.stage_title, data.hint]
 	var coin_label: Label = editor.get("coin_hud_label") as Label
-	coin_label.text = "COINS  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
+	coin_label.text = "코인  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
 	coin_label.add_theme_font_size_override("font_size", 20)
 	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
 	_chip(coin_label, true) # Keep Coin Yellow readable on the cream top bar.
@@ -282,11 +282,11 @@ func update(editor: Node) -> void:
 	mode.add_theme_font_size_override("font_size", 16)
 	mode.add_theme_color_override("font_color", ACCENT_TEXT)
 	mode.visible = playing
-	mode.text = "STATUS"
+	mode.text = "현재 상태"
 	(editor.get("stage_title_label") as Label).hide()
 	var hint: Label = editor.get("stage_hint_label") as Label
 	hint.visible = playing
-	hint.text = "OBJECTIVE\nReach the Exit" if playing else ""
+	hint.text = "목표\n탈출구에 도착하기" if playing else ""
 	hint.add_theme_font_size_override("font_size", 18)
 	hint.add_theme_color_override("font_color", TEXT)
 	var rules: Label = editor.get("stage_rules_label") as Label
@@ -306,16 +306,16 @@ func update(editor: Node) -> void:
 	var full_score_count: int = maxi(1, data.recommended_graph_count)
 	controls.add_theme_color_override("font_color", MUTED if playing else (
 		PRIMARY if graph_count <= full_score_count else Color("#edc76b")))
-	controls.text = "R  EDIT" if playing else "Graphs %d / %d" % [graph_count, full_score_count]
+	controls.text = "R  편집으로" if playing else "그래프 %d / %d" % [graph_count, full_score_count]
 	_chip(controls, not playing) # Mint/Coin Yellow count semantics need a dark chip on cream.
-	controls.tooltip_text = "" if playing else "전체 Coin 수집 시 Graph 효율 만점 기준입니다. 추가 가능 최대 수: %d" % data.max_graph_count
+	controls.tooltip_text = "" if playing else "코인을 모두 모았을 때 그래프 효율 만점 기준입니다. 최대 %d개까지 추가할 수 있습니다." % data.max_graph_count
 	controls.visible = true
-	(editor.get("add_button") as Button).text = "ADD GRAPH [G]"
-	(editor.get("context_edit_button") as Button).text = "EDIT [E]"
+	(editor.get("add_button") as Button).text = "+  그래프 추가"
+	(editor.get("context_edit_button") as Button).text = "수정"
 	var actions: Control = (editor.get("context_edit_button") as Control).get_parent()
 	actions.visible = not playing and int(editor.get("selected_graph_index")) >= 0
 	var help_button: Button = box.get_child(box.get_child_count() - 1) as Button
-	help_button.text = "H  HELP"
+	help_button.text = "도움말  H"
 	help_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	help_button.add_theme_font_size_override("font_size", 14)
 	for state: StringName in [&"normal", &"disabled"]:
@@ -329,7 +329,7 @@ func update(editor: Node) -> void:
 			var graph_button: Button = graph_buttons[index] as Button
 			graph_button.modulate = Color.WHITE
 			graph_button.theme_type_variation = &"SelectedStage" if index == int(editor.get("selected_graph_index")) else &"StageTile"
-			graph_button.text = "%s   y = %s" % [graphs[index].graph_name.trim_prefix("Graph "), graphs[index].formula]
+			graph_button.text = "%s   y = %s" % [graphs[index].graph_name.trim_prefix("그래프 "), graphs[index].formula]
 			graph_button.custom_minimum_size = Vector2(220, 42)
 			graph_button.add_theme_color_override("font_color", graphs[index].graph_color)
 			graph_button.add_theme_font_size_override("font_size", 16)
@@ -340,7 +340,7 @@ func update(editor: Node) -> void:
 			graph_button.expand_icon = true
 			graph_button.add_theme_constant_override("icon_max_width", 14)
 		elif graph_buttons[index] is Label:
-			(graph_buttons[index] as Label).text = "NO GRAPHS"
+			(graph_buttons[index] as Label).text = "그래프 없음"
 			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 14)
 	(editor.get("editor_title") as Label).add_theme_color_override("font_color", ACCENT_TEXT)
 	(editor.get("editor_title") as Label).add_theme_font_size_override("font_size", 16)
@@ -576,23 +576,23 @@ func _content_rect(stage: EscapeStage) -> Rect2:
 
 func _update_help(editor: Node, playing: bool) -> void:
 	var labels: Array[Node] = (editor.get("help_panel") as Control).find_children("*", "Label", true, false)
-	(labels[0] as Label).text = "PLAY HELP" if playing else "FORMULA HELP"
+	(labels[0] as Label).text = "실행 도움말" if playing else "수식 도움말"
 	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
 	var data: StageData = stage.data
 	var lines: PackedStringArray = PackedStringArray()
 	if playing:
-		lines.append_array(PackedStringArray(["MOVE  ← → / A D", "JUMP  Space / ↑", "R  EDIT · H  HELP"]))
+		lines.append_array(PackedStringArray(["이동  ← →", "점프  ↑ / Space", "R  편집으로 · H  도움말", "ESC  메뉴"]))
 		if not data.allowed_items.is_empty():
-			lines.append("\nITEMS  1–9")
-			if data.allowed_items.has("differentiate"): lines.append("↻  d/dx  DIFFERENTIATE")
-			if data.allowed_items.has("integrate"): lines.append("□  ∫  INTEGRATE + C")
-			if data.allowed_items.has("gravity"): lines.append("↓  GRAVITY  ↑ ↓ ← →")
-			lines.append("\nSELECT → PREVIEW → APPLY")
-			lines.append("Esc  CANCEL")
+			lines.append("\n아이템  A S D F")
+			if data.allowed_items.has("differentiate"): lines.append("↻  d/dx  미분")
+			if data.allowed_items.has("integrate"): lines.append("□  ∫  적분 + C")
+			if data.allowed_items.has("gravity"): lines.append("↓  중력  ↑ ↓ ← →")
+			lines.append("\n그래프 고르기 → 미리보기 → 적용(클릭)")
+			lines.append("ESC  취소")
 	else:
-		lines.append_array(PackedStringArray(["G  ADD GRAPH · E  EDIT", "P  PLAY · H  HELP", "Tab  FOCUS · Enter  APPLY", "", "OPERATORS  + - * / % ^", "IMPLICIT  2x · 3(x+1)", "\nFUNCTIONS", "sin · cos · tan · sqrt", "abs · exp · log"]))
-		lines.append("CONSTANTS  pi · e")
-		lines.append("DOMAIN  optional min ~ max")
+		lines.append_array(PackedStringArray(["버튼은 마우스로 누릅니다", "P  실행 · H  도움말", "Enter  수식 확정 · ESC  닫기", "", "연산  + - * / % ^", "곱셈 생략  2x · 3(x+1)", "\n함수", "sin · cos · tan · sqrt", "abs · exp · log"]))
+		lines.append("상수  pi · e")
+		lines.append("x 범위  선택: 최소 ~ 최대")
 	(labels[1] as Label).text = "\n".join(lines)
 
 

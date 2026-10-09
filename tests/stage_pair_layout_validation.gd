@@ -32,7 +32,7 @@ func _low_route() -> void:
 	_check(bool(stage.get_node("Coins/Coin3").get("collected")), "Low Coin collected before Hazard jump")
 	var jump_ticks: int = 0
 	var previous_x: float = hazard.position.x
-	Input.action_press("move_right")
+	Input.action_press("adv_right")
 	var reached: bool = false
 	for tick: int in range(420):
 		var approach_distance: float = 95.0 if hazard.position.x < previous_x else 70.0
@@ -51,7 +51,7 @@ func _low_route() -> void:
 		if int(editor.get("attempt_serial")) != start_serial:
 			break
 	Input.action_release("jump")
-	Input.action_release("move_right")
+	Input.action_release("adv_right")
 	await _ticks(12)
 	_check(reached, "Lower route passes horizontal Hazard")
 
@@ -108,7 +108,7 @@ func _shortcut(stage_number: int, formula: String) -> void:
 	player.connect("coin_count_changed", func(count: int) -> void: peak_coins[0] = maxi(peak_coins[0], count))
 	# Repeated forward jumps are the old easy bypass. Ceiling/Hazard must matter.
 	for tick: int in range(360):
-		Input.action_press("move_right")
+		Input.action_press("adv_right")
 		if player.is_on_floor() and tick % 24 == 0:
 			Input.action_press("jump")
 		else:
@@ -118,7 +118,7 @@ func _shortcut(stage_number: int, formula: String) -> void:
 			break
 	_check(peak_coins[0] < 4, "Stage %d easy one-Graph bypass reduced: %s" % [stage_number, formula])
 	print("SHORTCUT Stage ", stage_number, " formula=", formula, " peak coins=", peak_coins[0], "/4")
-	Input.action_release("move_right")
+	Input.action_release("adv_right")
 	Input.action_release("jump")
 	await _ticks(12)
 	paused = false

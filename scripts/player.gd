@@ -86,13 +86,14 @@ func _physics_process(delta: float) -> void:
 		die()
 		return
 
+	# Arrows only, like Adventure (user decision 2026-10-09: A S D F are items).
 	var direction: float = Input.get_axis(
-		"move_left",
-		"move_right"
+		"adv_left",
+		"adv_right"
 	)
 	if absf(gravity_direction.x) > 0.5:
-		# Sideways gravity: Up/Down follow the vertical floor; A/D stay available.
-		direction = clampf(Input.get_axis("ui_up", "ui_down") + Input.get_axis("move_left", "move_right"), -1.0, 1.0)
+		# Sideways gravity: Up/Down follow the vertical floor; ← → stay available.
+		direction = clampf(Input.get_axis("ui_up", "ui_down") + Input.get_axis("adv_left", "adv_right"), -1.0, 1.0)
 	_step_movement(delta, direction, Input.is_action_just_pressed("jump") or (absf(gravity_direction.y) > 0.5 and Input.is_action_just_pressed("ui_up")))
 
 

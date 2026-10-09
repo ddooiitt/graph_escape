@@ -105,11 +105,11 @@ func _states() -> void:
 	await _ticks(8)
 	_check(not paused and orbit.position != at, "Preview Cancel resumes")
 	# Walk into the moving Area2D through ordinary Player input; no teleport.
-	Input.action_press(&"move_right")
+	Input.action_press(&"adv_right")
 	for tick: int in range(65):
 		await physics_frame
 		if player.position.x >= 420.0 or int(editor.get("attempt_serial")) != start_serial: break
-	Input.action_release(&"move_right")
+	Input.action_release(&"adv_right")
 	for tick: int in range(400):
 		await physics_frame
 		if int(editor.get("attempt_serial")) != start_serial: break

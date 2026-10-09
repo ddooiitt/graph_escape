@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-stage_title = "Stage 5 · 위험물과 미분"
+stage_title = "스테이지 5 · 위험물과 미분"
 hint = "보라색 d/dx로 Graph를 이동하기 좋은 경사로 바꿀 수 있습니다. 위험물 앞 발판에서 이동 방향을 관찰하고, 높은 Coin을 수집한 뒤 마지막 발판에서 출구로 건너가세요."
 max_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")

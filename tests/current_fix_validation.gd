@@ -102,9 +102,9 @@ func _key(code: Key) -> InputEventKey:
 
 
 func _validate_input() -> void:
-	_check(InputMap.event_is_action(_key(KEY_LEFT), "move_left"), "Left Arrow movement binding")
-	_check(InputMap.event_is_action(_key(KEY_RIGHT), "move_right"), "Right Arrow movement binding")
-	_check(InputMap.event_is_action(_key(KEY_A), "move_left"), "A fallback binding")
+	_check(InputMap.event_is_action(_key(KEY_LEFT), "adv_left"), "Left Arrow movement binding")
+	_check(InputMap.event_is_action(_key(KEY_RIGHT), "adv_right"), "Right Arrow movement binding")
+	_check(not InputMap.event_is_action(_key(KEY_A), "adv_left"), "A is an item key, not movement (B9a)")
 	_check(InputMap.event_is_action(_key(KEY_SPACE), "jump"), "Space jump binding")
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	var editor: Node = main.get_node("GraphEditor")
@@ -128,7 +128,7 @@ func _validate_input() -> void:
 	formula.release_focus()
 	editor.call("_unhandled_input", _key(KEY_P))
 	_check(bool(editor.get("game_started")), "P reuses PLAY callback")
-	_check((editor.get("start_button") as Button).text.contains("[P]"), "PLAY shortcut hint")
+	_check((editor.get("start_button") as Button).text.contains("P"), "PLAY shortcut hint")
 	editor.call("_finish_return_to_edit")
 	root.remove_child(main)
 	main.free()
@@ -235,7 +235,7 @@ func _validate_calculus_workspace() -> void:
 	graph.try_set_formula("abs(x)")
 	editor.call("collect_math_item", &"integrate")
 	editor.call("_open_item_targets", &"integrate")
-	_check((editor.get("calculus_apply_button") as Button).disabled and (editor.get("calculus_preview_label") as Label).text.contains("NOT SUPPORTED"), "Unsupported disables Apply")
+	_check((editor.get("calculus_apply_button") as Button).disabled and (editor.get("calculus_preview_label") as Label).text.contains("적용할 수 없음"), "Unsupported disables Apply")
 	_check(editor.get("transform_preview") == null, "Unsupported has no Preview")
 	editor.call("_input", _key(KEY_ESCAPE))
 	_check(not paused and not (editor.get("inventory_order") as Array).is_empty(), "Esc closes without consuming")
@@ -410,7 +410,7 @@ func _validate_integrated_stage_13() -> void:
 	await process_frame
 	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
 	_check(graphs[1].formula.contains("cos"), "Keyboard Differentiation Apply")
-	editor.call("_unhandled_input", _key(KEY_1))
+	editor.call("_unhandled_input", _key(KEY_A))
 	(item_target(editor, 1) as Button).mouse_entered.emit()
 	_check(int(editor.get("calculus_graph_index")) == 1, "Mouse Hover uses same preview selection")
 	editor.call("_apply_calculus_workspace")
@@ -418,7 +418,7 @@ func _validate_integrated_stage_13() -> void:
 	editor.call("_update_integration_preview", "-3")
 	editor.call("_input", _key(KEY_ENTER))
 	_check(graphs[1].formula.contains("sin") and graphs[1].formula.contains("-3"), "Integration and C Apply")
-	editor.call("_unhandled_input", _key(KEY_1))
+	editor.call("_unhandled_input", _key(KEY_A))
 	_check(paused, "Reindexed Gravity shortcut opens Overlay")
 	player.call("reset_to_start_position")
 	player.set_physics_process(true)

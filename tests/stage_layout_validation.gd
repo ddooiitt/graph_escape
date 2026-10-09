@@ -53,7 +53,7 @@ func _open(stage_number: int, formulas: Array[String]) -> void:
 
 func _move_to(target_x: float, limit: int = 420) -> void:
 	var direction: float = signf(target_x - player.position.x)
-	var action: StringName = &"move_right" if direction > 0.0 else &"move_left"
+	var action: StringName = &"adv_right" if direction > 0.0 else &"adv_left"
 	Input.action_press(action)
 	var reached: bool = false
 	for tick: int in range(limit):
@@ -71,7 +71,7 @@ func _move_to(target_x: float, limit: int = 420) -> void:
 func _jump(direction: float = 0.0, moving_ticks: int = 0) -> void:
 	await _ticks(8)
 	_check(player.is_on_floor(), "Jump has real floor support")
-	var action: StringName = &"move_right" if direction > 0.0 else &"move_left"
+	var action: StringName = &"adv_right" if direction > 0.0 else &"adv_left"
 	if direction != 0.0:
 		Input.action_press(action)
 	Input.action_press("jump")
@@ -95,8 +95,8 @@ func _finish(label: String, total: int) -> void:
 	var actual_score: int = int((editor.get("last_score") as Dictionary).get("total", -1))
 	_check(actual_score == expected_score, label + " score matches recommendation (" + str(expected_score) + ")")
 	print(label, " coins=", player.get("coin_count"), "/", total, " clear=", editor.get("stage_cleared"), " score=", actual_score)
-	Input.action_release("move_left")
-	Input.action_release("move_right")
+	Input.action_release("adv_left")
+	Input.action_release("adv_right")
 	Input.action_release("jump")
 	paused = false
 	root.remove_child(main)

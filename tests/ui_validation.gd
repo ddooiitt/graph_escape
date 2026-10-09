@@ -51,9 +51,9 @@ func _validate_stage_select() -> void:
 	fixture["coin_totals_by_stage"] = totals
 	menu.call("_apply_progress_ui", fixture)
 	menu.call("_preview_stage", 4)
-	_check(buttons[4].text.contains("3/5") and buttons[4].text.contains("78 PT"), "Coin and score records")
+	_check(buttons[4].text.contains("3/5") and buttons[4].text.contains("78점"), "Coin and score records")
 	_check(buttons[4].theme_type_variation == &"SelectedStage", "Selection accent")
-	_check(menu.get_node("StageDetail/Content/State").text == "CLEARED", "Clear status")
+	_check(menu.get_node("StageDetail/Content/State").text == "클리어", "Clear status")
 	_check(not play.disabled, "Unlocked PLAY")
 	menu.call("_preview_stage", 12)
 	if render_ui:
@@ -82,7 +82,7 @@ func _validate_stage_select() -> void:
 		root.push_input(release, true)
 		await process_frame
 		_check(current_scene == menu and int(menu.get("selected_stage_index")) == 5, "Mouse card click only selects")
-		_check((menu.get_node("StageDetail/Content/Number") as Label).text == "STAGE 06", "Mouse selection refreshes detail")
+		_check((menu.get_node("StageDetail/Content/Number") as Label).text == "스테이지 6", "Mouse selection refreshes detail")
 	# Cards select; only PLAY enters. Cover the new required Stage entry samples.
 	for index: int in [0, 5, 11, 12]:
 		menu.call("_apply_progress_ui", fixture)
@@ -267,7 +267,7 @@ func _validate_stage_13() -> void:
 	editor.call("_on_save_pressed")
 	_check(graphs.size() == 2, "Multiple graphs")
 	editor.call("_on_delete_pressed", 1)
-	_check(graphs.size() == 1 and graphs[0].graph_name == "Graph A", "Delete reindexes graphs")
+	_check(graphs.size() == 1 and graphs[0].graph_name == "그래프 A", "Delete reindexes graphs")
 	graphs[0].set_domain(false, -6.0, 22.0)
 	if render_ui:
 		await _capture("stage-13-edit")
@@ -295,8 +295,8 @@ func _validate_stage_13() -> void:
 	await process_frame
 	await process_frame
 	_check(not bottom.visible and map.size.y == 864.0, "PLAY map expansion")
-	_check(context.text.contains("ACTIVE GRAPHS") and context.text.contains("0.3x"), "Active graph status")
-	_check((editor.get("coin_hud_label") as Label).text == "COINS  0 / 7", "Minimal top bar")
+	_check(context.text.contains("사용 중인 그래프") and context.text.contains("0.3x"), "Active graph status")
+	_check((editor.get("coin_hud_label") as Label).text == "코인  0 / 7", "Minimal top bar")
 	_check(bool(editor.get("stage_13_ui").get("active")), "Stage 13 PLAY skin")
 	_check((editor.get("mini_hud") as Control).size.y < 440.0, "Compact PLAY status HUD")
 	if render_ui:
@@ -336,7 +336,7 @@ func _validate_stage_13() -> void:
 	await process_frame
 	_check(not paused and order.size() == 1, "Integration apply/consume")
 	var number: InputEventKey = InputEventKey.new()
-	number.keycode = KEY_1
+	number.keycode = KEY_A
 	number.pressed = true
 	editor.call("_unhandled_input", number)
 	_check((editor.get("gravity_panel") as Control).visible and paused, "Reindexed item shortcut")
@@ -359,7 +359,7 @@ func _validate_stage_13() -> void:
 	await process_frame
 	_check(bool(editor.get("stage_cleared")) and (editor.get("clear_overlay") as Control).visible, "Exit to Result")
 	var clear_details: Label = editor.get("clear_details") as Label
-	_check(clear_details.text.contains("SCORE"), "Result score")
+	_check(clear_details.text.contains("점수"), "Result score")
 	_check((editor.get("clear_overlay") as Control).theme.resource_path == "res://themes/prototype_ui_theme.tres", "Result uses Gameplay palette")
 	var saved: Dictionary = PROGRESS.load_progress("res://.godot/ui-progress-fixture.cfg")
 	_check((saved["cleared_stages"] as PackedInt32Array).has(12), "Clear progress saved in fixture")
@@ -414,7 +414,7 @@ func _validate_regression() -> void:
 			_check(lower_coin.position.y - upper_coin.position.y > jump_height + player_shape.size.y + 2.0 * coin_shape.radius, "Stage 7 alternating Coins exceed one flat Graph's jump reach")
 		if index == 4:
 			_check(stage.get_node("Hazard").has_node("WorldVisual") and stage.get_node("MovingHazardH").has_node("WorldVisual"), "Stage 5 static/moving Hazard Visual")
-		_check((editor.get("context_delete_button") as Button).text == "DEL", "Stage %d Delete label" % (index + 1))
+		_check((editor.get("context_delete_button") as Button).text == "삭제", "Stage %d Delete label" % (index + 1))
 		_check((editor.get("inventory_box") as Control).get_child_count() == mini(3, data.allowed_items.size()), "Stage %d only shows available Item slots" % (index + 1))
 		var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
 		editor.call("toggle_help")
@@ -422,8 +422,8 @@ func _validate_regression() -> void:
 		var help: Control = editor.get("help_panel") as Control
 		var help_labels: Array[Node] = help.find_children("*", "Label", true, false)
 		var formula_help: String = (help_labels[1] as Label).text
-		_check(formula_help.contains("OPERATORS") and formula_help.contains("CONSTANTS  pi · e"), "Stage %d Formula Help" % (index + 1))
-		_check(formula_help.contains("FUNCTIONS") and formula_help.contains("sin · cos") and formula_help.contains("DOMAIN"), "Stage %d unrestricted Formula Help" % (index + 1))
+		_check(formula_help.contains("연산") and formula_help.contains("상수  pi · e"), "Stage %d Formula Help" % (index + 1))
+		_check(formula_help.contains("함수") and formula_help.contains("sin · cos") and formula_help.contains("x 범위"), "Stage %d unrestricted Formula Help" % (index + 1))
 		_check((editor.get("map_host") as Control).get_global_rect() == map_rect, "Stage %d EDIT Help keeps Map" % (index + 1))
 		_check(root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d EDIT Help fits 1280x720" % (index + 1))
 		editor.call("toggle_help")
@@ -475,8 +475,8 @@ func _validate_regression() -> void:
 		_check(not (editor.get("bottom_panel") as Control).visible, "Stage %d PLAY hides Workspace" % (index + 1))
 		if render_ui and index in [0, 4, 6, 11]:
 			await _capture("stage-%d-play" % (index + 1))
-		_check((editor.get("context_graph_label") as Label).text.contains("ACTIVE GRAPHS"), "Stage %d PLAY status" % (index + 1))
-		_check((editor.get("coin_hud_label") as Label).text.begins_with("COINS"), "Stage %d Coin HUD" % (index + 1))
+		_check((editor.get("context_graph_label") as Label).text.contains("사용 중인 그래프"), "Stage %d PLAY status" % (index + 1))
+		_check((editor.get("coin_hud_label") as Label).text.begins_with("코인"), "Stage %d Coin HUD" % (index + 1))
 		_check(inventory_bar(editor).size.y <= 72.0, "Stage %d PLAY Top HUD" % (index + 1))
 		# On-screen map rect: PLAY shifts only the World canvas; the map backdrop stays fixed.
 		var play_map: Control = editor.get("map_host") as Control
@@ -484,7 +484,7 @@ func _validate_regression() -> void:
 		editor.call("toggle_help")
 		await process_frame
 		var play_help: String = (help_labels[1] as Label).text
-		_check(play_help.contains("ITEMS  1–9") == not data.allowed_items.is_empty(), "Stage %d Item Help restriction" % (index + 1))
+		_check(play_help.contains("아이템  A S D F") == not data.allowed_items.is_empty(), "Stage %d Item Help restriction" % (index + 1))
 		_check(play_help.contains("GRAVITY  ↑ ↓ ← →") == data.allowed_items.has("gravity"), "Stage %d Gravity Help restriction" % (index + 1))
 		_check(root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d PLAY Help fits 1280x720" % (index + 1))
 		editor.call("toggle_help")

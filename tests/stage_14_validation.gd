@@ -128,11 +128,11 @@ func _states14() -> void:
 	_check(paused and player.position == stopped_player and hazard.position == stopped_hazard, "Pause freezes Player / Hazard")
 	editor.call("_close_pause")
 	# Contact StaticHazard through normal rightward movement, with no rescue jump.
-	Input.action_press(&"move_right")
+	Input.action_press(&"adv_right")
 	for tick: int in range(200):
 		await physics_frame
 		if int(editor.get("attempt_serial")) != start_serial: break
-	Input.action_release(&"move_right")
+	Input.action_release(&"adv_right")
 	await _ticks(3)
 	_check(int(editor.get("attempt_serial")) != start_serial and bool(editor.call("is_play_active")), "Hazard death physically respawns in PLAY")
 	_check(int(player.get("coin_count")) == 0 and (editor.get("inventory") as Dictionary).is_empty(), "Death resets contact Coins/Inventory")

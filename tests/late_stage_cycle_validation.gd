@@ -2,8 +2,8 @@ extends "res://tests/stage_pair_layout_validation.gd"
 ## Difficulty witnesses and limited bypass samples; no forced body/pickup/clear state.
 
 func _close_cycle() -> void:
-	Input.action_release(&"move_right")
-	Input.action_release(&"move_left")
+	Input.action_release(&"adv_right")
+	Input.action_release(&"adv_left")
 	Input.action_release(&"jump")
 	paused=false
 	root.remove_child(main)
@@ -99,7 +99,7 @@ func _probe_cycle(number: int, formula: String) -> void:
 	var peak: Array[int]=[int(player.get("coin_count"))]
 	player.connect("coin_count_changed",func(count: int) -> void: peak[0]=maxi(peak[0],count))
 	for tick: int in range(600):
-		Input.action_press(&"move_right")
+		Input.action_press(&"adv_right")
 		if player.is_on_floor() and tick%24==0: Input.action_press(&"jump")
 		else: Input.action_release(&"jump")
 		await physics_frame

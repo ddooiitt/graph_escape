@@ -143,7 +143,7 @@ func _states() -> void:
 	if render_audio:
 		await _capture_audio("e-settings-pause")
 	await _gui_key(KEY_ESCAPE)
-	_check(paused and not settings_panel.visible and (editor.get("pause_overlay") as Control).visible and settings_button.has_focus(), "Settings BACK keeps Pause and restores focus")
+	_check(paused and not settings_panel.visible and (editor.get("pause_overlay") as Control).visible and not settings_button.has_focus(), "Settings BACK keeps Pause (puzzle buttons are mouse-only, B9a)")
 	await _gui_key(KEY_ESCAPE)
 	_check(not paused, "Pause ESC resumes after Settings closed")
 	await _ticks(3)

@@ -141,11 +141,11 @@ func _overlap() -> void:
 	_check(int(editor.get("attempt_serial"))==start_serial,"Hidden stale signal ignored")
 	# A second real contact enters an already active shape.
 	await _wait_phase(2)
-	Input.action_press(&"move_right")
+	Input.action_press(&"adv_right")
 	for tick: int in range(95):
 		await physics_frame
 		if int(editor.get("attempt_serial"))!=start_serial:break
-	Input.action_release(&"move_right")
+	Input.action_release(&"adv_right")
 	_check(int(editor.get("attempt_serial"))!=start_serial,"Actual entry into active shape Death")
 	await _ticks(5)
 	await _close()

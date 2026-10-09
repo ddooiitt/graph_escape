@@ -91,12 +91,12 @@ func _item_resume() -> void:
 		_check(bool(player.get("gameplay_enabled")) and bool(hazard.get("gameplay_enabled")) and player.can_process() and hazard.can_process(), "Stage %d Player/Hazard process immediately" % (index + 1))
 		var start_x: float = player.position.x
 		var hazard_position: Vector2 = hazard.position
-		Input.action_press("move_right")
+		Input.action_press("adv_right")
 		if paused:
 			await create_timer(0.1).timeout
 		else:
 			for tick: int in range(6): await physics_frame
-		Input.action_release("move_right")
+		Input.action_release("adv_right")
 		_check(player.position.x > start_x + 10, "Stage %d actual movement after derivative without ESC" % (index + 1))
 		_check(hazard.position != hazard_position, "Stage %d MovingHazard advances after derivative without ESC" % (index + 1))
 		Input.action_press("jump")
@@ -166,29 +166,22 @@ func _edit_shortcuts() -> void:
 	input.text = "0"
 	editor.call("_on_formula_text_changed", "0")
 	(editor.get("domain_toggle") as CheckBox).button_pressed = false
-	apply.grab_focus()
-	await _send_ui_key(KEY_D)
-	_check(panel.visible and graphs.is_empty() and actions.is_empty(), "D cannot delete uncommitted Add preview")
-	await _send_ui_key(KEY_A)
-	_check(not panel.visible and graphs.size() == 1 and actions == ["apply"], "A emits existing Apply signal")
+	# B9a (user decision 2026-10-09): letter shortcuts A/C/D/G/E are gone;
+	# buttons are mouse-only. Outside a text field those keys do nothing.
+	root.get_viewport().gui_release_focus()
+	for code: Key in [KEY_A, KEY_C, KEY_D, KEY_G, KEY_E]:
+		await _send_ui_key(code)
+	_check(panel.visible and graphs.is_empty() and actions.is_empty(), "A/C/D/G/E no longer act in EDIT")
+	_check(apply.focus_mode == Control.FOCUS_NONE and cancel.focus_mode == Control.FOCUS_NONE, "Editor buttons are mouse-only")
+	apply.pressed.emit()
+	_check(not panel.visible and graphs.size() == 1 and actions == ["apply"], "Apply button confirms")
 	editor.call("_on_edit_pressed", 0)
 	input.text = "x"
 	editor.call("_on_formula_text_changed", "x")
-	cancel.grab_focus()
-	await _send_ui_key(KEY_C)
-	_check(not panel.visible and graphs[0].formula == "0" and actions[-1] == "cancel", "C emits Cancel and preserves original Graph")
-	editor.call("_on_edit_pressed", 0)
-	input.text = "x^2"
-	editor.call("_on_formula_text_changed", "x^2")
-	apply.grab_focus()
-	await _send_ui_key(KEY_D)
-	_check(not panel.visible and graphs.is_empty() and editor.get("editing_graph") == null and actions.slice(-2) == ["cancel", "delete"], "D discards edit preview and emits existing Delete signal")
-	editor.call("_on_add_pressed")
-	input.text = "0"
-	editor.call("_on_save_pressed")
-	(editor.get("context_edit_button") as Button).grab_focus()
-	await _send_ui_key(KEY_D)
-	_check(graphs.is_empty() and actions[-1] == "delete", "EDIT Graph Context D reuses Delete")
+	cancel.pressed.emit()
+	_check(not panel.visible and graphs[0].formula == "0" and actions[-1] == "cancel", "Cancel button keeps the original Graph")
+	(editor.get("context_delete_button") as Button).pressed.emit()
+	_check(graphs.is_empty() and actions[-1] == "delete", "Delete button removes the Graph")
 	editor.call("_on_add_pressed")
 	input.text = "0"
 	editor.call("_on_save_pressed")
@@ -196,12 +189,12 @@ func _edit_shortcuts() -> void:
 	for tick: int in range(12): await physics_frame
 	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
 	var start_x: float = player.position.x
-	var event: InputEventKey = _key(KEY_A)
+	var event: InputEventKey = _key(KEY_LEFT)
 	Input.parse_input_event(event)
 	for tick: int in range(3): await physics_frame
 	event.pressed = false
 	Input.parse_input_event(event)
-	_check(player.position.x < start_x - 5, "PLAY A still moves Player left")
+	_check(player.position.x < start_x - 5, "PLAY ← moves Player left")
 	start_x = player.position.x
 	event = _key(KEY_D)
 	Input.parse_input_event(event)
@@ -209,7 +202,7 @@ func _edit_shortcuts() -> void:
 	event.pressed = false
 	Input.parse_input_event(event)
 	await _send_ui_key(KEY_C)
-	_check(player.position.x > start_x + 5 and graphs.size() == 1 and bool(editor.call("is_play_active")) and not panel.visible, "PLAY D movement and C do not dispatch EDIT shortcuts")
+	_check(absf(player.position.x - start_x) < 5 and graphs.size() == 1 and bool(editor.call("is_play_active")) and not panel.visible, "PLAY D (item key) does not move; C does nothing")
 	root.remove_child(main)
 	main.free()
 	await process_frame
@@ -248,7 +241,7 @@ func _stage_select_focus() -> void:
 		fixture["cleared_stages"] = PackedInt32Array([4])
 		menu.call("_apply_progress_ui", fixture)
 		buttons[4].grab_focus()
-		_check((menu.get_node("StageDetail/Content/State") as Label).text == "CLEARED" and not play.disabled, "Cleared Card state preserved")
+		_check((menu.get_node("StageDetail/Content/State") as Label).text == "클리어" and not play.disabled, "Cleared Card state preserved")
 		buttons[15].grab_focus()
 		await _send_ui_key(KEY_RIGHT)
 		_check(root.gui_get_focus_owner() == play and int(menu.get("selected_stage_index")) == 15, "Card to PLAY keeps Stage selection")
@@ -363,7 +356,7 @@ func _graph_index() -> void:
 	left.pressed.emit()
 	_check(int(editor.get("selected_graph_index")) == 0, "First Graph left boundary")
 	right.pressed.emit()
-	_check(int(editor.get("selected_graph_index")) == 1 and graphs[1].graph_name == "Graph B" and graphs[1].graph_color == editor.call("get_graph_color", 1), "Graph right movement reindexes name and color")
+	_check(int(editor.get("selected_graph_index")) == 1 and graphs[1].graph_name == "그래프 B" and graphs[1].graph_color == editor.call("get_graph_color", 1), "Graph right movement reindexes name and color")
 
 	editor.call("_on_edit_pressed", 1)
 	_check(int(editor.get("selected_graph_index")) == 1 and not help.visible, "Edit keeps committed selection and Context")
@@ -404,27 +397,13 @@ func _pause_navigation() -> void:
 	var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
 	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
 	var player_position: Vector2 = player.global_position
-	_check(root.gui_get_focus_owner() == buttons[0], "Pause opens with Resume focused")
-	_check((buttons[0] as Button).get_theme_stylebox("focus") is StyleBoxFlat, "Pause has visible focus style")
+	# B9a (user decision 2026-10-09): pause buttons are mouse-only.
+	_check(buttons.all(func(button: Node) -> bool: return (button as Button).focus_mode == Control.FOCUS_NONE), "Pause buttons are mouse-only")
 	_check(overlay.theme.resource_path == "res://themes/prototype_ui_theme.tres", "Pause uses Stage 13 palette")
-	await _send_ui_key(KEY_DOWN)
-	_check(root.gui_get_focus_owner() == buttons[1], "Pause Down focuses Restart")
-	await _send_ui_key(KEY_DOWN)
-	_check(root.gui_get_focus_owner() == buttons[2], "Pause Down focuses Audio Settings")
-	await _send_ui_key(KEY_DOWN)
-	_check(root.gui_get_focus_owner() == buttons[3], "Pause Down focuses Stage Select")
-	await _send_ui_key(KEY_UP)
-	_check(root.gui_get_focus_owner() == buttons[2], "Pause Up focuses Audio Settings")
-	await _send_ui_key(KEY_UP)
-	_check(root.gui_get_focus_owner() == buttons[1], "Pause Up focuses Restart")
-	await _send_ui_key(KEY_LEFT)
-	_check(root.gui_get_focus_owner() == buttons[0], "Pause Left focuses Resume")
-	await _send_ui_key(KEY_RIGHT)
-	_check(root.gui_get_focus_owner() == buttons[1], "Pause Right focuses Restart")
 	var graph_count: int = (editor.get("graphs") as Array).size()
 	await _send_ui_key(KEY_G)
 	await _send_ui_key(KEY_P)
-	await _send_ui_key(KEY_1)
+	await _send_ui_key(KEY_A)
 	await _send_ui_key(KEY_H)
 	await _send_ui_key(KEY_D)
 	_check(paused and graph_count == (editor.get("graphs") as Array).size() and not (editor.get("editor_panel") as Control).visible, "Pause blocks Gameplay shortcuts")
@@ -432,15 +411,17 @@ func _pause_navigation() -> void:
 	_check(not (editor.get("help_panel") as Control).visible, "Pause blocks H Help shortcut")
 	_check(player.global_position == player_position, "Pause blocks Player movement")
 	_check((editor.get("map_host") as Control).get_global_rect() == map_rect, "Pause keeps Map layout")
-	await _send_ui_key(KEY_ENTER)
-	_check(not paused and not overlay.visible and not bool(editor.get("game_started")), "Enter executes focused Restart")
+	(buttons[1] as Button).pressed.emit()
+	await process_frame
+	_check(not paused and not overlay.visible and not bool(editor.get("game_started")), "Restart button (click) restarts")
 	editor.call("_on_add_pressed")
 	editor.call("_on_save_pressed")
 	editor.call("_on_start_pressed")
 	editor.call("_toggle_pause")
 	await process_frame
-	await _send_ui_key(KEY_SPACE)
-	_check(not paused and not overlay.visible and bool(editor.get("game_started")), "Space executes focused Resume")
+	(buttons[0] as Button).pressed.emit()
+	await process_frame
+	_check(not paused and not overlay.visible and bool(editor.get("game_started")), "Resume button (click) resumes")
 	editor.call("_toggle_pause")
 	await _send_ui_key(KEY_ESCAPE)
 	_check(not paused and not overlay.visible, "ESC resumes Pause")
@@ -494,42 +475,24 @@ func _clear_navigation() -> void:
 	var next: Button = editor.get("next_button") as Button
 	var select: Button = editor.get("clear_stage_select_button") as Button
 	var details: String = (editor.get("clear_details") as Label).text
-	_check(overlay.visible and root.gui_get_focus_owner() == retry, "Clear opens with Retry focused")
+	_check(overlay.visible and retry.focus_mode == Control.FOCUS_NONE and next.focus_mode == Control.FOCUS_NONE and select.focus_mode == Control.FOCUS_NONE, "Clear buttons are mouse-only (B9a)")
 	_check(next.visible and not next.disabled and overlay.find_children("*", "Button", true, false).size() == 3, "Clear keeps exactly the existing three actions")
-	var style: StyleBoxFlat = retry.get_theme_stylebox("focus") as StyleBoxFlat
-	_check(style != null and style.border_color == Color("#73e0cc") and style.border_width_left == 2, "Clear has explicit Mint focus border")
 	await _capture("clear-retry-focus")
-	await _send_ui_key(KEY_RIGHT)
-	_check(root.gui_get_focus_owner() == next, "Clear Right follows horizontal row")
-	await _send_ui_key(KEY_DOWN)
-	_check(root.gui_get_focus_owner() == select, "Clear Down reaches Stage Select")
-	await _send_ui_key(KEY_LEFT)
-	_check(root.gui_get_focus_owner() == next, "Clear Left returns to Next")
-	await _send_ui_key(KEY_UP)
-	_check(root.gui_get_focus_owner() == retry, "Clear Up returns to Retry")
-	await _send_ui_key(KEY_LEFT)
-	_check(root.gui_get_focus_owner() == select, "Clear navigation wraps inside menu")
-	for code: Key in [KEY_H, KEY_G, KEY_E, KEY_P, KEY_ESCAPE, KEY_1]:
+	for code: Key in [KEY_H, KEY_G, KEY_E, KEY_P, KEY_ESCAPE, KEY_A]:
 		await _send_ui_key(code)
 	_check(overlay.visible and not bool(editor.get("help_mode")) and not paused and not bool(editor.call("is_play_active")), "Clear blocks Gameplay/Help/Pause shortcuts")
 	_check((editor.get("clear_details") as Label).text == details and (editor.get("graphs") as Array).size() == 1, "Clear navigation preserves result and Graph data")
-	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
-	motion.position = next.get_global_rect().get_center()
-	root.push_input(motion, true)
+	next.pressed.emit()
 	await process_frame
-	_check(root.gui_get_focus_owner() == next, "Keyboard to Mouse hover transfers focus")
-	await _send_ui_key(KEY_LEFT)
-	_check(root.gui_get_focus_owner() == retry, "Mouse to Keyboard resumes from hovered button")
-	await _send_ui_key(KEY_RIGHT)
-	await _send_ui_key(KEY_ENTER)
-	_check(int(editor.get("current_stage_index")) == 1 and not overlay.visible and (editor.get("add_button") as Button).has_focus(), "Enter executes Next and returns focus to EDIT")
+	_check(int(editor.get("current_stage_index")) == 1 and not overlay.visible and not bool(editor.get("game_started")), "Next button (click) loads the next Stage in EDIT")
 	editor.call("_on_add_pressed")
 	editor.call("_on_save_pressed")
 	editor.call("_on_start_pressed")
 	editor.call("clear_stage")
 	await process_frame
-	await _send_ui_key(KEY_SPACE)
-	_check(not overlay.visible and not bool(editor.get("game_started")) and (editor.get("graphs") as Array).size() == 1 and (editor.get("add_button") as Button).has_focus(), "Space executes Retry preserving Graphs and restoring EDIT focus")
+	retry.pressed.emit()
+	await process_frame
+	_check(not overlay.visible and not bool(editor.get("game_started")) and (editor.get("graphs") as Array).size() == 1, "Retry button (click) keeps Graphs and returns to EDIT")
 	editor.call("load_stage", 15)
 	editor.call("_on_add_pressed")
 	editor.call("_on_save_pressed")
@@ -537,10 +500,7 @@ func _clear_navigation() -> void:
 	editor.call("clear_stage")
 	await process_frame
 	await process_frame
-	_check(not next.visible and root.gui_get_focus_owner() == retry, "Final Stage hides Next and focuses Retry")
-	for code: Key in [KEY_RIGHT, KEY_LEFT, KEY_DOWN, KEY_UP]:
-		await _send_ui_key(code)
-		_check(root.gui_get_focus_owner() == (select if code in [KEY_RIGHT, KEY_DOWN] else retry), "Final Stage arrow %d skips hidden Next" % code)
+	_check(not next.visible, "Final Stage hides Next")
 	await _capture("clear-final-stage")
 	var click: InputEventMouseButton = InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
@@ -569,14 +529,16 @@ func _shortcuts() -> void:
 	await process_frame
 
 	await process_frame
-	editor.call("_unhandled_input", _key(KEY_E))
-	_check((editor.get("status_label") as Label).visible, "E without selection shows existing status")
+	# B9a (user decision 2026-10-09): only P stays; G/E no longer act.
 	editor.call("_unhandled_input", _key(KEY_G))
+	editor.call("_unhandled_input", _key(KEY_E))
+	_check(not (editor.get("editor_panel") as Control).visible and (editor.get("graphs") as Array).is_empty(), "G/E are not shortcuts any more")
+	editor.call("_on_add_pressed")
 	var input: LineEdit = editor.get("formula_input") as LineEdit
-	_check(input.has_focus() and (editor.get("editor_panel") as Control).visible, "G opens existing editor with formula focus")
+	_check(input.has_focus() and (editor.get("editor_panel") as Control).visible, "Add button opens the editor with formula focus")
 	for code: Key in [KEY_G, KEY_E, KEY_P]:
 		editor.call("_unhandled_input", _key(code))
-	_check(not bool(editor.get("game_started")) and (editor.get("graphs") as Array).is_empty(), "Typing shortcut letters cannot create/edit/play")
+	_check(not bool(editor.get("game_started")) and (editor.get("graphs") as Array).is_empty(), "Typing letters cannot create/edit/play")
 	input.text = ""
 	for character: String in "exp(x)+e".split(""):
 		var event: InputEventKey = _key(KEY_E if character == "e" else (KEY_P if character == "p" else KEY_NONE))
@@ -585,18 +547,15 @@ func _shortcuts() -> void:
 		await process_frame
 		event.pressed = false
 		Input.parse_input_event(event)
-	_check(input.text == "exp(x)+e" and not bool(editor.get("game_started")), "Actual text events prioritize exp(x) and e over shortcuts")
-	await _send(KEY_TAB)
-	_check(get_root().gui_get_focus_owner() != null and get_root().gui_get_focus_owner() != input and not bool(editor.get("game_started")), "Native Tab focus remains operable")
-	input.grab_focus()
+	_check(input.text == "exp(x)+e" and not bool(editor.get("game_started")), "Actual text events keep exp(x) and e")
 	input.text = "exp(x) + e"
 	editor.call("_on_formula_text_changed", input.text)
 	_check(bool(editor.get("formula_valid")), "exp(x) and e accepted")
 	input.text_submitted.emit(input.text)
 	_check(not (editor.get("editor_panel") as Control).visible, "Enter uses existing Apply")
 	editor.call("_select_graph", 0)
-	editor.call("_unhandled_input", _key(KEY_E))
-	_check(input.has_focus() and (editor.get("editor_panel") as Control).visible, "E opens selected graph")
+	(editor.get("context_edit_button") as Button).pressed.emit()
+	_check(input.has_focus() and (editor.get("editor_panel") as Control).visible, "Edit button opens selected graph")
 	var domain: LineEdit = editor.get("domain_min_input") as LineEdit
 	domain.grab_focus()
 	editor.call("_unhandled_input", _key(KEY_P))
@@ -606,7 +565,7 @@ func _shortcuts() -> void:
 	_check(bool(editor.get("game_started")), "P uses existing PLAY")
 	editor.call("_unhandled_input", _key(KEY_G))
 	_check(not (editor.get("editor_panel") as Control).visible, "G unavailable in PLAY")
-	_check((editor.get("add_button") as Button).text.contains("[G]") and (editor.get("context_edit_button") as Button).text.contains("[E]"), "Stage 13 hints")
+	_check((editor.get("add_button") as Button).text.contains("그래프 추가") and (editor.get("context_edit_button") as Button).text == "수정", "Korean button labels")
 	root.remove_child(main)
 	main.free()
 	await process_frame
@@ -625,7 +584,7 @@ func _help() -> void:
 	for repeat: int in range(3):
 		editor.call("_unhandled_input", _key(KEY_H))
 		await process_frame
-		_check(help.visible and (labels[1] as Label).text.contains("CONSTANTS  pi · e"), "EDIT formula help")
+		_check(help.visible and (labels[1] as Label).text.contains("상수  pi · e"), "EDIT formula help")
 		_check(map.get_global_rect() == map_rect, "EDIT H keeps map size")
 		editor.call("_unhandled_input", _key(KEY_H))
 		_check(not help.visible and (editor.get("context_normal_box") as Control).visible, "H restores Context")
@@ -643,13 +602,15 @@ func _help() -> void:
 	editor.call("_on_cancel_pressed")
 	await process_frame
 	_check(not help.visible and context.visible and (editor.get("graphs") as Array).is_empty(), "Add Cancel restores Graph Context")
-	await _send(KEY_G)
-	_check(help.visible and formula.has_focus(), "G automatically opens Formula Help")
+	editor.call("_on_add_pressed")
+	await process_frame
+	_check(help.visible and formula.has_focus(), "Add automatically opens Formula Help")
 	formula.text = "0"
 	editor.call("_on_save_pressed")
 	await process_frame
 	_check(not help.visible and context.visible and (editor.get("graphs") as Array).size() == 1, "Add Apply restores Graph Context")
-	await _send(KEY_E)
+	editor.call("_edit_selected_graph")
+	await process_frame
 	_check((editor.get("editor_panel") as Control).visible and not help.visible and context.visible, "Edit keeps Graph Context")
 	var edit_map_rect: Rect2 = map.get_global_rect()
 	await _send(KEY_H, "h".unicode_at(0))
@@ -661,7 +622,7 @@ func _help() -> void:
 	map_rect = map.get_global_rect()
 	editor.call("_unhandled_input", _key(KEY_H))
 	await process_frame
-	_check(help.visible and (labels[1] as Label).text.contains("ITEMS  1–9"), "PLAY item help")
+	_check(help.visible and (labels[1] as Label).text.contains("아이템  A S D F"), "PLAY item help")
 	_check(map.get_global_rect() == map_rect, "PLAY H keeps map size")
 	editor.call("collect_math_item", &"integrate")
 	editor.call("_open_item_targets", &"integrate")
@@ -673,7 +634,7 @@ func _help() -> void:
 	await process_frame
 	if help.visible: editor.call("toggle_help")
 	editor.call("toggle_help")
-	_check((labels[0] as Label).text == "FORMULA HELP", "R returns EDIT help")
+	_check((labels[0] as Label).text == "수식 도움말", "R returns EDIT help")
 	root.remove_child(main)
 	main.free()
 	await process_frame
@@ -882,15 +843,17 @@ func _integrated() -> void:
 	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
 	await process_frame
 	await process_frame
-	await _send(KEY_G)
+	(editor.get("add_button") as Button).pressed.emit()
+	await process_frame
 	var input: LineEdit = editor.get("formula_input") as LineEdit
-	_check(input.has_focus(), "Actual G event opens formula input")
+	_check(input.has_focus(), "Add button opens formula input")
 	input.text = "sin(2x)"
 	input.text_changed.emit(input.text)
 	input.text_submitted.emit(input.text)
 	editor.call("_select_graph", 0)
-	await _send(KEY_E)
-	_check((editor.get("editor_panel") as Control).visible and input.text == "sin(2x)", "Actual E edits selected graph")
+	(editor.get("context_edit_button") as Button).pressed.emit()
+	await process_frame
+	_check((editor.get("editor_panel") as Control).visible and input.text == "sin(2x)", "Edit button edits selected graph")
 	input.text_submitted.emit(input.text)
 	var initial_graph: GraphPlatform = (editor.get("graphs") as Array)[0] as GraphPlatform
 	initial_graph.set_domain(true, -2, 2)
@@ -902,9 +865,9 @@ func _integrated() -> void:
 	_check(bool(editor.get("game_started")), "Actual P starts PLAY")
 	for tick: int in range(12): await physics_frame
 	var start: Vector2 = player.position
-	Input.action_press("move_right")
+	Input.action_press("adv_right")
 	for tick: int in range(5): await physics_frame
-	Input.action_release("move_right")
+	Input.action_release("adv_right")
 	_check(player.position.x > start.x + 10, "Integrated movement")
 	Input.action_press("jump")
 	await physics_frame
@@ -922,13 +885,13 @@ func _integrated() -> void:
 		player.global_position = (stage.get_node(path) as Node2D).global_position
 		for tick: int in range(4): await physics_frame
 		_check(bool(stage.get_node(path).get("collected")), "Integrated actual item pickup: " + path)
-	await _send(KEY_1)
+	await _send(KEY_A) # First item slot (B9a: A S D F).
 	await _capture("derivative-preview")
 	await _send(KEY_ENTER)
 	await process_frame
 	var graph: GraphPlatform = (editor.get("graphs") as Array)[0] as GraphPlatform
 	_check(graph.formula.contains("cos") and not paused, "Integrated derivative applied")
-	await _send(KEY_1)
+	await _send(KEY_A) # First item slot (B9a: A S D F).
 	await _send(KEY_ENTER)
 	var constant: LineEdit = editor.get("integration_constant_input") as LineEdit
 	constant.text = "2"
@@ -936,7 +899,7 @@ func _integrated() -> void:
 	await _capture("integral-constant")
 	await _send(KEY_ENTER)
 	_check(graph.formula.contains("sin") and not paused, "Integrated integral + C applied")
-	await _send(KEY_1)
+	await _send(KEY_A) # First item slot (B9a: A S D F).
 	await _send(KEY_UP)
 	_check((player.call("get_gravity_direction") as Vector2) == Vector2.UP and not paused, "Integrated gravity applied")
 	# Gravity UP lands under sin(2x)'s peak, the inverted valley of the same graph.
@@ -1012,9 +975,9 @@ func _legacy_movement() -> void:
 		for tick: int in range(12): await physics_frame
 		_check(player.is_on_floor(), "Legacy normal floor: %d" % (index+1))
 		var start_x: float = player.position.x
-		Input.action_press("move_right")
+		Input.action_press("adv_right")
 		for tick: int in range(5): await physics_frame
-		Input.action_release("move_right")
+		Input.action_release("adv_right")
 		_check(player.position.x > start_x+10, "Legacy actual movement: %d" % (index+1))
 		Input.action_press("jump")
 		await physics_frame

@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-stage_title = "Stage 6 · 절댓값과 제곱근"
+stage_title = "스테이지 6 · 절댓값과 제곱근"
 hint = "선반 아래 Coin과 높은 이동 경로를 나누어 살펴보세요. 오른쪽에서 위층으로 돌아오고 합류 지점의 위험물을 넘을 수 있게 두 경로를 연결해 보세요."
 max_graph_count = 2
 allowed_functions = PackedStringArray("abs", "sqrt")

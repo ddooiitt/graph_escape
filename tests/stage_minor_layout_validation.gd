@@ -90,18 +90,18 @@ func _edit_count_ui() -> void:
 	await process_frame
 	await process_frame
 	var label: Label = editor.get("context_status_label") as Label
-	_check(label.text == "Graphs 1 / 1" and label.is_visible_in_tree(), "Stage recommendation shown in EDIT")
+	_check(label.text == "그래프 1 / 1" and label.is_visible_in_tree(), "Stage recommendation shown in EDIT")
 	for count: int in [2, 3]:
 		editor.call("_on_add_pressed")
 		(editor.get("formula_input") as LineEdit).text = str(count)
 		editor.call("_on_save_pressed")
-		_check(label.text == "Graphs %d / 1" % count, "Add updates count immediately")
+		_check(label.text == "그래프 %d / 1" % count, "Add updates count immediately")
 		_check(label.get_theme_color("font_color").is_equal_approx(Color("#73e0cc") if count <= 1 else Color("#edc76b")), "Threshold color transition")
 	editor.call("_on_delete_pressed", 2)
-	_check(label.text == "Graphs 2 / 1" and label.get_theme_color("font_color").is_equal_approx(Color("#edc76b")), "Delete preserves exceeded warning color")
+	_check(label.text == "그래프 2 / 1" and label.get_theme_color("font_color").is_equal_approx(Color("#edc76b")), "Delete preserves exceeded warning color")
 	editor.call("_on_delete_pressed", 1)
 	editor.call("_on_delete_pressed", 0)
-	_check(label.text == "Graphs 0 / 1", "Empty count updates immediately")
+	_check(label.text == "그래프 0 / 1", "Empty count updates immediately")
 	var focus: Control = root.gui_get_focus_owner()
 	if focus != null:
 		focus.release_focus()
@@ -119,7 +119,7 @@ func _edit_count_ui() -> void:
 		_check(label.is_visible_in_tree() == not expected, "Count hides/restores with H overlay")
 	editor.call("load_stage", 4)
 	await process_frame
-	_check(label.text == "Graphs 0 / 1" and label.get_theme_color("font_color").is_equal_approx(Color("#73e0cc")), "Stage change resets recommendation and color")
+	_check(label.text == "그래프 0 / 1" and label.get_theme_color("font_color").is_equal_approx(Color("#73e0cc")), "Stage change resets recommendation and color")
 	for viewport_size: Vector2i in [Vector2i(1280, 720), Vector2i(1900, 960)]:
 		root.size = viewport_size
 		await process_frame

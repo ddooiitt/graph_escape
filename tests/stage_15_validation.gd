@@ -30,7 +30,7 @@ func _hop(direction: float, delay: int, ticks: int) -> void:
 	await _ticks(1)
 	Input.action_release(&"jump")
 	await _ticks(delay)
-	var action: StringName = &"move_right" if direction>0 else &"move_left"
+	var action: StringName = &"adv_right" if direction>0 else &"adv_left"
 	Input.action_press(action)
 	await _ticks(ticks)
 	Input.action_release(action)
@@ -136,8 +136,8 @@ func _integrate() -> void:
 	_mark("TRANSFORMED / G")
 
 func _close() -> void:
-	Input.action_release(&"move_left")
-	Input.action_release(&"move_right")
+	Input.action_release(&"adv_left")
+	Input.action_release(&"adv_right")
 	Input.action_release(&"jump")
 	paused=false
 	root.remove_child(main)
@@ -177,11 +177,11 @@ func _states() -> void:
 	_check(paused and orbit.position==at, "Pause freezes Orbit")
 	editor.call("_close_pause")
 	# Intentional death: do not use the no-death route helper for this contact.
-	Input.action_press(&"move_left")
+	Input.action_press(&"adv_left")
 	for tick: int in range(300):
 		await physics_frame
 		if int(editor.get("attempt_serial"))!=start_serial: break
-	Input.action_release(&"move_left")
+	Input.action_release(&"adv_left")
 	_check(int(editor.get("attempt_serial"))!=start_serial, "Physical Hazard death")
 	_check(orbit.position.distance_to(Vector2(1080,455))<7.0 and float(orbit.get("elapsed"))<0.1, "Death resets Orbit start phase")
 	await _ticks(5)

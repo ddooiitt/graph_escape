@@ -89,7 +89,7 @@ func _shortcut(stage_number: int, formula: String, total: int) -> void:
 	var peak: Array[int] = [int(player.get("coin_count"))]
 	player.connect("coin_count_changed", func(count: int) -> void: peak[0] = maxi(peak[0], count))
 	for tick: int in range(380):
-		Input.action_press("move_right")
+		Input.action_press("adv_right")
 		if player.is_on_floor() and tick % 24 == 0:
 			Input.action_press("jump")
 		else:
@@ -99,7 +99,7 @@ func _shortcut(stage_number: int, formula: String, total: int) -> void:
 			break
 	_check(peak[0] < total, "Sample constant plus jump bypass does not collect all Coins")
 	print("SHORTCUT Stage ", stage_number, " formula=", formula, " peak=", peak[0], "/", total)
-	Input.action_release("move_right")
+	Input.action_release("adv_right")
 	Input.action_release("jump")
 	# Let a pending deferred respawn finish before removing its editor instance.
 	await _ticks(20)

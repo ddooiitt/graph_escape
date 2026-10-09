@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-stage_title = "Stage 1 · 첫 번째 그래프"
+stage_title = "스테이지 1 · 첫 번째 그래프"
 hint = "수식 입력창에 0을 입력해 수평 그래프를 만든 뒤 게임을 시작하세요. 코인을 모아 초록색 출구까지 이동하세요."
 max_graph_count = 1
 allowed_functions = PackedStringArray()

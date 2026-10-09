@@ -105,7 +105,7 @@ func close_panel() -> void:
 	get_node("/root/GameAudio").play_sound(&"ui")
 	hide()
 	closed.emit()
-	if is_instance_valid(return_focus):
+	if is_instance_valid(return_focus) and return_focus.focus_mode != Control.FOCUS_NONE: # Puzzle buttons are mouse-only.
 		return_focus.grab_focus()
 
 

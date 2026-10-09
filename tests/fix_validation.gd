@@ -205,13 +205,13 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	# EDIT now includes the approved Graph Count row in the existing context.
 	var count_label: Label = editor.get("context_status_label") as Label
 	var count_row_height: float = count_label.get_combined_minimum_size().y + 12.0
-	if count_label.text != "Graphs 0 / 1" or not count_label.is_visible_in_tree():
+	if count_label.text != "그래프 0 / 1" or not count_label.is_visible_in_tree():
 		failures.append("Stage 13 EDIT Graph Count is missing")
 	if right_context.offset_top != 88.0 or right_context.size.y > 200.0 + count_row_height:
 		failures.append("Stage 13 empty Right Context is not compact")
 	var top_stage_label: Label = editor.get("top_stage_label") as Label
 	var coin_summary: Label = editor.get("coin_hud_label") as Label
-	if top_stage_label.text != "STAGE 13" or not coin_summary.text.contains("COINS"):
+	if top_stage_label.text != "스테이지 13" or not coin_summary.text.contains("코인"):
 		failures.append("Top Bar is missing the Stage 13 or coin summary")
 	if top_inventory.get_child_count() != 3:
 		failures.append("Empty Top Bar inventory is missing its three visual slots")
@@ -229,9 +229,9 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	if inventory_order != [&"differentiate", &"integrate", &"gravity"]:
 		failures.append("Inventory did not preserve pickup order")
 	var number_event: InputEventKey = InputEventKey.new()
-	number_event.keycode = KEY_2
+	number_event.keycode = KEY_S
 	if int(editor.call("_inventory_slot_for_key", number_event)) != 1:
-		failures.append("Inventory number shortcut mapping failed")
+		failures.append("Inventory A S D F shortcut mapping failed")
 	editor.call("_consume_inventory_item", &"integrate")
 	inventory_order = editor.get("inventory_order") as Array[StringName]
 	if inventory_order != [&"differentiate", &"gravity"]:
@@ -301,7 +301,7 @@ func _validate_stage_13(failures: Array[String]) -> void:
 		failures.append("PLAY Active Graphs did not follow EDIT reorder")
 	editor.call("_on_delete_pressed", 0)
 	var reindexed_graphs_text: String = String(editor.call("_get_active_graphs_text"))
-	if editor_graphs.size() != 1 or restore_graph.graph_name != "Graph A" or reindexed_graphs_text.contains("Graph B"):
+	if editor_graphs.size() != 1 or restore_graph.graph_name != "그래프 A" or reindexed_graphs_text.contains("그래프 B"):
 		failures.append("PLAY Active Graphs did not preserve delete reindexing")
 	var stage_13_player: Node2D = main.get_node("Player") as Node2D
 	var stage_13_player_position: Vector2 = stage_13_player.position
@@ -498,14 +498,14 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var context_status: Label = editor.get("context_status_label") as Label
 	var context_box: Control = editor.get("context_normal_box") as Control
 	var help_action: Button = context_box.get_child(context_box.get_child_count() - 1) as Button
-	if not play_hint.text.contains("OBJECTIVE"):
+	if not play_hint.text.contains("목표"):
 		failures.append("PLAY Right Status is missing the objective")
-	for status_name: String in ["COINS", "GRAPHS", "SCORE", "GRAVITY"]:
+	for status_name: String in ["코인", "그래프", "점수", "중력"]:
 		if not play_rules.text.contains(status_name):
 			failures.append("PLAY Right Status is missing %s" % status_name)
-	if not play_context.text.contains("ACTIVE GRAPHS") or not play_context.text.contains("A  y = 0"):
+	if not play_context.text.contains("사용 중인 그래프") or not play_context.text.contains("A  y = 0"):
 		failures.append("PLAY Active Graphs list is missing Graph A")
-	if not context_status.text.contains("R  EDIT") or help_action.text != "H  HELP":
+	if not context_status.text.contains("R  편집으로") or help_action.text != "도움말  H":
 		failures.append("PLAY Right Status is missing control guidance")
 	var context_edit_button: Button = editor.get("context_edit_button") as Button
 	var context_delete_button: Button = editor.get("context_delete_button") as Button
@@ -551,7 +551,7 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	editor.call("_finish_clear")
 	var clear_overlay: Control = editor.get("clear_overlay") as Control
 	var clear_details: Label = editor.get("clear_details") as Label
-	if not clear_overlay.visible or not clear_details.text.contains("SCORE"):
+	if not clear_overlay.visible or not clear_details.text.contains("점수"):
 		failures.append("Clear Result did not show the current run score")
 	if bottom_workspace.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
 		failures.append("Clear Result did not preserve the PLAY layout")

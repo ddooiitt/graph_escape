@@ -113,10 +113,10 @@ func _validate_player_physics(editor: Node, player: CharacterBody2D) -> void:
 		await physics_frame
 	_check(player.is_on_floor(), "Player stands on original Ground collision")
 	var start_x: float = player.global_position.x
-	Input.action_press("move_right")
+	Input.action_press("adv_right")
 	for frame: int in range(6):
 		await physics_frame
-	Input.action_release("move_right")
+	Input.action_release("adv_right")
 	_check(player.global_position.x > start_x + 15.0, "Player moves with visual attached")
 	Input.action_press("jump")
 	await physics_frame

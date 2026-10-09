@@ -727,3 +727,14 @@
 - Validation: SP 22/22, MP 14종, MP5, 모험 3/3 PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 두 PC 확인 보류 유지(사용자 결정). 다음 Batch 자동 진행 없음.
+
+## 2026-10-09 — B9 퍼즐 모드 계획 + B9a 조작·한글
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python / WebSearch(퍼즐·교육 게임 재미 요소)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9). Review Codex(요청 예정). 서브에이전트 1회: Explore(sonnet) — 싱글 퍼즐 화면 구조 조사(읽기 전용), 핵심 주장은 코드로 재확인.
+- Scope: graph_editor.gd, stage_13_ui.gd, player.gd, stage_select.gd/.tscn, audio_settings.gd(Focus 반환 조건), stages/*.tres 제목, SP 검사 16개.
+- Main Changes: STATUS B9a 절. 사용자 질의 2회(B9 범위·방향, 조작키·단축키·재미 요소·순서). B9 하위 단계 계획(B9a~B9d)을 CURRENT_PLAN에 기록.
+- Validation: SP 22/22 PASS, 싱글 화면 렌더 2해상도. 자동 보완: 검사 기대값 갱신 2회(1차 회귀 중 파일 수정으로 회귀 재시작, 이후 실패 3종 기대값 갱신).
+- Human Verification: 없음.
+- Notes: commit/push 없음. B9b 자동 진행 없음.

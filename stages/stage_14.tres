@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-stage_title = "Stage 14 · 분리된 천장"
+stage_title = "스테이지 14 · 분리된 천장"
 hint = "아래 Coin과 선반 위 Coin을 연결하고 G 발판에서 위쪽 착지를 계획하세요. 천장 사이의 Coin은 Graph 구간과 점프를 조합해 회수할 수 있습니다. 미분/적분은 선택 가능한 경로 변형입니다."
 recommended_graph_count = 2
 max_graph_count = 3
