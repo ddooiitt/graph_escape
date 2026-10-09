@@ -683,3 +683,25 @@
 - Validation: 모험 headless·캡처 PASS, MP 14종 PASS. 자동 보완: 창 사이 검사 위치(검사 코드), 천장 가시 그림·벽 가장자리 선(화면).
 - Human Verification: 없음. 두 PC 확인 항목은 STATUS B6a 절.
 - Notes: B6b(3-3 보스전)는 다음. commit/push 없음.
+
+## 2026-10-09 — 멀티 모험 B6b 3-3 보스전
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B6). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: 신규 adventure_boss, adventure_rules(3-3), adventure_stage(마왕성·경로·보스·레이저·Host 판정·HUD·사망 선택 창), online_transport(adv_boss·adv_fire·3-2 복귀), 모험 검사.
+- Main Changes: 위 STATUS B6b 절. 사용자 부재 중 기본안(처치 후 탈출구, 사망 즉시 부활 후 선택, 아군 레이저는 상대만, 보스 레이저는 세로 파형, 시작 3초 유예)은 완료 보고에 정리.
+- Validation: 모험 headless PASS, MP 14종 PASS, 3-3 오프라인 렌더 확인. 자동 보완 1회(Client 보스 상태 정수 검사).
+- Human Verification: 없음. 두 PC 확인 항목은 STATUS B6b 절.
+- Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
+
+## 2026-10-09 — 멀티 모험 B6b 사용자 플레이 후 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python / WebSearch(보스 설계 자료조사)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B6). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: adventure_boss(무작위 공격·페이즈·예고 시간표), adventure_rules(3-2 발판·통로), adventure_stage(매단 대포·경로 자르기·아래로 내려오는 레이저·다운/부활·H 키·조준 화살 그래프 통과·개발자 구역 이동), online_transport(대포 기본 270°, 보스 상태 phase2/downed/hit, dev_jump, 개발자 잠금 무시), online_transport_screen, 모험 검사.
+- Main Changes: STATUS B6b 절 "사용자 로컬 플레이 후 수정". 사용자 질의 2회(경로 처리·화살/그래프·방어 범위·보스 강화, 대포 배치 확인).
+- Validation: 모험 headless PASS, MP 14종 PASS, 3-2·3-3 렌더·발판 오르기 오프라인 물리 확인. 자동 보완 1회(배열 타입).
+- Human Verification: 사용자 로컬 1차 플레이(수정 전). 두 PC 확인 항목은 STATUS B6b 절.
+- Notes: commit/push 없음.

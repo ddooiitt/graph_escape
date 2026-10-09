@@ -81,6 +81,7 @@ var _spear_slots: Array[float] = [] # Pit spike centers taken by spears.
 var cannons: Dictionary[int, Dictionary] = {} # id -> nodes and pivots
 var cannon_edit_areas: Dictionary[String, Area2D] = {} # cannon point id -> edit icon
 var cannon_window: PanelContainer
+var door_lock_note: Label # 3-2: why the door stays shut.
 var _cannons_dirty: bool = false
 const CANNON_BLUE: Color = Color("2f7cff")
 # B5: arrows and defense (U21, U30). Arrows follow the shared Host-tick
@@ -95,6 +96,30 @@ var arrow_blocks: int = 0 # Shield blocks seen in this zone (feedback/tests).
 var defend_masks: Dictionary[int, int] = {1: 0, 2: 0}
 var shields: Dictionary[int, Node2D] = {}
 var _defend_order: Array[int] = [] # Held defense keys, oldest first.
+const BOSS: GDScript = preload("res://scripts/adventure_boss.gd")
+const DOWNED_TINT: Color = Color(0.55, 0.55, 0.6)
+var boss: Node2D # 3-3 only (B6b).
+var boss_paths: Dictionary[int, PackedVector2Array] = {} # 3-2 cannon paths, start → far end
+var boss_path_lines: Dictionary[int, Line2D] = {}
+var boss_muzzles: Dictionary[int, Node2D] = {}
+var boss_wave: Line2D
+var boss_hud: HBoxContainer
+var boss_hp_cells: Array[ColorRect] = []
+var boss_keys: Dictionary[int, Control] = {}
+var boss_choice: PanelContainer
+var boss_choice_buttons: HBoxContainer
+var boss_choice_note: Label
+var _shot_lines: Dictionary[String, Line2D] = {}
+var _shot_reached: Dictionary[String, int] = {} # Host: next path index to judge
+var _boss_tick: int = 0
+var _boss_seen_hp: int = BOSS.HP
+var _boss_seen_state: String = ""
+var _boss_on_path: Dictionary[int, bool] = {}
+var _boss_seen_phase2: int = 0
+var _boss_seen_hits: Array[int] = [0, 0]
+var _boss_attack_key: String = ""
+var _show_keys: bool = false # H: the Q~U letters around our player (off by default).
+var menu_jump: VBoxContainer # Developer mode: zone jump (Host).
 const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10-08.
 
 
@@ -153,6 +178,8 @@ func _build_zone() -> void:
 	world.add_child(background)
 	if layout.has("window"):
 		_add_window(layout["window"])
+	if layout.get("boss", false):
+		_add_castle()
 	for rect: Rect2 in layout.get("voids", []):
 		_add_void(rect)
 	var index: int = 0
@@ -179,15 +206,18 @@ func _build_zone() -> void:
 		_add_launcher(launcher, layout)
 	for cannon: Dictionary in layout.get("cannons", []):
 		_add_cannon(cannon)
-	if layout.has("placeholder"):
-		var note: Label = Label.new()
-		note.text = layout["placeholder"]
-		note.position = Vector2(zone_size.x * 0.5 - 300, 300)
-		note.size = Vector2(600, 40)
-		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		note.add_theme_font_size_override("font_size", 24)
-		note.add_theme_color_override("font_color", Color("21384f"))
-		world.add_child(note)
+	if not cannons.is_empty():
+		door_lock_note = Label.new()
+		door_lock_note.text = "대포 3대의 경로를 모두 정해야 열립니다"
+		door_lock_note.position = Vector2(-300, -130)
+		door_lock_note.size = Vector2(340, 28)
+		door_lock_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		door_lock_note.add_theme_font_size_override("font_size", 18)
+		door_lock_note.add_theme_color_override("font_color", Color("21384f"))
+		door_lock_note.hide()
+		door_area.add_child(door_lock_note)
+	if layout.get("boss", false):
+		_add_boss()
 
 
 ## 3-1 spears: a row thrusting up from the spike pit like spears, on the
@@ -319,16 +349,13 @@ func _add_cannon(data: Dictionary) -> void:
 	knob.color = Color("e2725b")
 	stick.add_child(knob)
 	lever_area.add_child(stick)
-	# Carriage with two wheels, a round turret and a banded, tapered barrel.
-	var pivot: Vector2 = base + Vector2(0, -40)
-	var carriage: Polygon2D = Polygon2D.new()
-	carriage.polygon = PackedVector2Array([Vector2(-26, -14), Vector2(26, -14), Vector2(20, 0), Vector2(-20, 0)])
-	carriage.position = base + Vector2(0, -12)
-	carriage.color = Color("5b4636")
-	world.add_child(carriage)
-	for wheel_x: float in [-16.0, 16.0]:
-		world.add_child(_disc(base + Vector2(wheel_x, -10), 10.0, Color("2e2a33")))
-		world.add_child(_disc(base + Vector2(wheel_x, -10), 4.0, Color("c9a227")))
+	# Hung under the catwalk: a bracket, a round turret and a banded barrel.
+	var pivot: Vector2 = hang_pivot(base)
+	var bracket: Polygon2D = Polygon2D.new()
+	bracket.polygon = PackedVector2Array([Vector2(-22, 16), Vector2(22, 16), Vector2(8, 34), Vector2(-8, 34)])
+	bracket.position = base
+	bracket.color = Color("5b4636")
+	world.add_child(bracket)
 	var barrel: Node2D = Node2D.new()
 	barrel.position = pivot
 	var tube: Polygon2D = Polygon2D.new()
@@ -346,7 +373,7 @@ func _add_cannon(data: Dictionary) -> void:
 	barrel.add_child(mouth)
 	world.add_child(barrel)
 	world.add_child(_disc(pivot, 15.0, Color("3a4a5c")))
-	var end_mark: Line2D = Line2D.new() # Path end = where the 3-3 muzzle will be.
+	var end_mark: Line2D = Line2D.new() # Path end = where the 3-3 laser lands.
 	for step: int in range(17):
 		end_mark.add_point(Vector2.from_angle(TAU * step / 16.0) * 9.0)
 	end_mark.width = 3.0
@@ -359,9 +386,9 @@ func _add_cannon(data: Dictionary) -> void:
 	path.hide()
 	world.add_child(path)
 	var label: Label = Label.new()
-	label.position = base + Vector2(-60, -150)
-	label.size = Vector2(120, 26)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.position = base + Vector2(-176, 22) # Left of the hanging cannon (the lever tilts right).
+	label.size = Vector2(146, 26)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.add_theme_font_size_override("font_size", 17)
 	label.add_theme_color_override("font_color", Color("21384f"))
 	world.add_child(label)
@@ -393,6 +420,17 @@ func _cannon_area(at: Vector2) -> Area2D:
 	return area
 
 
+## 3-3: the exit opens when the boss falls. 3-2: the door opens only when all
+## three cannons have a path (user decision 2026-10-09).
+func _door_open() -> bool:
+	if boss != null:
+		return transport.boss_state.get("state") == "defeated"
+	for id: int in cannons:
+		if (cannons[id]["path"] as Line2D).points.size() < 2 or str(transport.cannon_settings.get(id, {}).get("fn", "")).is_empty():
+			return false
+	return true
+
+
 ## Host-confirmed function + angle: barrel, lever tilt and the blue path.
 func _apply_cannons() -> void:
 	if transport == null:
@@ -407,23 +445,38 @@ func _apply_cannons() -> void:
 		for entry: Array in RULES.CANNON_FUNCTIONS:
 			if entry[1] == setting["fn"]:
 				label_text += " · y=%s" % entry[0]
-		(parts["label"] as Label).text = label_text
 		var path: Line2D = parts["path"]
 		path.points = cannon_path(setting, cannon_muzzle(id))
+		if not str(setting["fn"]).is_empty() and path.points.size() < 2:
+			label_text += " · 경로 막힘" # Aimed straight out of the screen.
+		(parts["label"] as Label).text = label_text
 		path.visible = not str(setting["fn"]).is_empty()
 		var end_mark: Line2D = parts["end_mark"]
 		end_mark.visible = path.visible and path.points.size() > 1
 		if end_mark.visible:
 			end_mark.position = path.points[path.points.size() - 1]
+	if not cannons.is_empty():
+		door_area.modulate = Color.WHITE if _door_open() else Color(0.6, 0.6, 0.65) # Locked look.
 
 
 func cannon_muzzle(id: int) -> Vector2:
 	var angle: float = float(transport.cannon_settings.get(id, {"angle": 0.0})["angle"])
-	return (cannons[id]["pivot"] as Vector2) + Vector2.from_angle(-deg_to_rad(angle)) * 46.0
+	return muzzle_at(cannons[id]["pivot"], angle)
+
+
+## Barrel tip: 46px from the pivot along the aim.
+static func muzzle_at(pivot: Vector2, angle: float) -> Vector2:
+	return pivot + Vector2.from_angle(-deg_to_rad(angle)) * 46.0
+
+
+## The turret hangs 44px below the catwalk top it is mounted on (3-2 layout).
+static func hang_pivot(base: Vector2) -> Vector2:
+	return base + Vector2(0, 44)
 
 
 ## The cannon curve y = f(x), x ≥ 0 from the muzzle, rotated to the cannon's
-## angle, cut at CANNON_RANGE_PX along the curve (U33).
+## angle, cut at CANNON_RANGE_PX along the curve (U33) and where it reaches
+## the floor or leaves the screen (user decision 2026-10-09).
 static func cannon_path(setting: Dictionary, muzzle: Vector2) -> PackedVector2Array:
 	var points: PackedVector2Array = PackedVector2Array()
 	if str(setting["fn"]).is_empty():
@@ -444,7 +497,10 @@ static func cannon_path(setting: Dictionary, muzzle: Vector2) -> PackedVector2Ar
 		var local: Vector2 = Vector2(x, -y) * RULES.PIXELS_PER_UNIT
 		length += local.distance_to(previous)
 		previous = local
-		points.append(muzzle + local.rotated(turn))
+		var point: Vector2 = muzzle + local.rotated(turn)
+		if not BOSS.PATH_BOUNDS.has_point(point):
+			break
+		points.append(point)
 	return points
 
 
@@ -503,7 +559,7 @@ func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
 	box.color = Color("21384f")
 	node.add_child(box)
 	world.add_child(node)
-	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node})
+	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node, "aimed": data.has("aim")})
 
 
 ## Every arrow at this Host tick (both peers, same timetable, I11). A position
@@ -532,6 +588,12 @@ func _step_arrows(tick: int) -> void:
 				if not arrows.has(id):
 					_spawn_arrow(id, launcher, fired)
 			fired -= period
+	for entry: Dictionary in (transport.boss_state.get("arrows", []) if boss != null else []):
+		var id: int = entry["id"]
+		if tick >= int(entry["tick"]) and not _arrows_gone.has(id):
+			live[id] = true
+			if not arrows.has(id):
+				_spawn_arrow(id, {"position": Vector2(entry["origin"][0], entry["origin"][1]), "direction": Vector2(entry["direction"][0], entry["direction"][1]), "speed": BOSS.ARROW_SPEED}, int(entry["tick"]))
 	for id: int in arrows.keys():
 		if not live.has(id):
 			# Not launched yet at this (rewound) tick: drop it, it may come back.
@@ -545,6 +607,8 @@ func _step_arrows(tick: int) -> void:
 		var previous: Vector2 = origin + travel * maxi(age - 1, 0)
 		var next: Vector2 = origin + travel * age
 		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, 1)
+		if arrow.get("aimed", false):
+			query.exclude = _graph_rids() # Shots at the editor are not stopped by Graphs (user decision 2026-10-09).
 		if not bounds.has_point(next) or (age > 0 and not space.intersect_ray(query).is_empty()):
 			_remove_arrow(id)
 			continue
@@ -569,14 +633,21 @@ func _spawn_arrow(id: int, launcher: Dictionary, fired: int) -> void:
 	head.color = Color("b8473a")
 	node.add_child(head)
 	world.add_child(node)
-	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node}
+	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node, "aimed": launcher.get("aimed", false)}
 
 
 ## Developer-mode hit: a short white flash instead of a death.
 func _flash_hit(slot: int) -> void:
 	var body: CharacterBody2D = players[slot]
 	body.modulate = Color(3, 3, 3)
-	body.create_tween().tween_property(body, "modulate", Color.WHITE, 0.25)
+	body.create_tween().tween_property(body, "modulate", DOWNED_TINT if _downed(slot) else Color.WHITE, 0.25)
+
+
+func _graph_rids() -> Array[RID]:
+	var rids: Array[RID] = []
+	for graph: GraphPlatform in edit_graphs.values():
+		rids.append(graph.collision_body.get_rid())
+	return rids
 
 
 func _remove_arrow(id: int) -> void:
@@ -602,8 +673,11 @@ func _judge_arrow(id: int) -> void:
 			transport.publish_arrow_block(id)
 			return
 	for slot: int in [1, 2]:
-		if _active(slot) and not players[slot].call("collision_pending") and DEFENSE.hits_body(players[slot].position, arrow["position"]):
+		if _alive(slot) and not players[slot].call("collision_pending") and DEFENSE.hits_body(players[slot].position, arrow["position"]):
 			_remove_arrow(id)
+			if boss != null:
+				_boss_hit_player(slot, "arrow")
+				return
 			if transport.dev_mode:
 				_flash_hit(slot) # Developer mode: hits never kill.
 				return
@@ -635,7 +709,7 @@ func _turn_cannons(delta: float, turns: Dictionary) -> void:
 
 
 func _local_defend() -> int:
-	if launchers.is_empty() or menu.visible or transport.is_editing(owner_slot) or not _active(owner_slot):
+	if (launchers.is_empty() and boss == null) or menu.visible or transport.is_editing(owner_slot) or not _alive(owner_slot):
 		_defend_order.clear()
 		return 0
 	var pressed: Array[bool] = []
@@ -689,7 +763,9 @@ func _update_shields() -> void:
 			var held: bool = (mask >> index) & 1 == 1
 			(node.get_node("Arc%d" % index) as Line2D).visible = held
 			if slot == owner_slot:
-				(node.get_node("Key%d" % index) as Label).modulate.a = 0.95 if held else 0.35
+				var letter: Label = node.get_node("Key%d" % index) as Label
+				letter.visible = _show_keys
+				letter.modulate.a = 0.95 if held else 0.35
 
 
 ## 3-2 backdrop: a castle window onto the boss yard, the boss drifting
@@ -743,7 +819,9 @@ func make_boss(radius: float) -> Node2D:
 		boss.add_child(ring)
 	boss.add_child(_disc(Vector2.ZERO, radius * 1.06, Color("6a3fc2")))
 	boss.add_child(_disc(Vector2.ZERO, radius, Color("17121f")))
-	boss.add_child(_disc(Vector2(0, -radius * 0.05), radius * 0.48, Color("f3eee2")))
+	var eye: Polygon2D = _disc(Vector2(0, -radius * 0.05), radius * 0.48, Color("f3eee2"))
+	eye.name = "Eye" # Glows red before an arrow (3-3).
+	boss.add_child(eye)
 	var pupil: Node2D = Node2D.new()
 	pupil.name = "Pupil"
 	pupil.position = Vector2(0, -radius * 0.05)
@@ -1085,6 +1163,7 @@ func _refresh_dev() -> void:
 	dev_badge.visible = transport.dev_mode
 	menu_dev.set_pressed_no_signal(transport.dev_mode)
 	menu_dev.disabled = transport.role != "host"
+	menu_jump.visible = transport.dev_mode and transport.role == "host"
 
 
 func _note_style(border: Color) -> StyleBoxFlat:
@@ -1164,8 +1243,10 @@ func _build_key_guide() -> void:
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
 	text.text = "← →  이동\n↑ / Space  점프\nE  편집점\nA S D F  인벤토리\nESC  메뉴"
-	if not launchers.is_empty():
-		text.text += "\nQ W E R T Y U  방어(최대 2키)"
+	if not launchers.is_empty() or boss != null:
+		text.text += "\nQ W E R T Y U  방어(최대 2키)\nH  방어 키 표시"
+	if boss != null:
+		text.text += "\n1 2 3  대포 발사(재장전 4초)"
 	if not cannons.is_empty():
 		text.text += "\nShift + ← →  대포 회전(레버 위)"
 	text.add_theme_font_size_override("font_size", 15)
@@ -1249,6 +1330,28 @@ func _build_menu() -> void:
 		if transport != null and transport.role == "host":
 			transport.set_dev_mode(on))
 	box.add_child(menu_dev)
+	menu_jump = VBoxContainer.new()
+	var jump_title: Label = Label.new()
+	jump_title.text = "개발자 · 구역 이동 (3-3은 3-2에서)"
+	jump_title.add_theme_font_size_override("font_size", 16)
+	menu_jump.add_child(jump_title)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 4
+	menu_jump.add_child(grid)
+	for stage: int in RULES.CONTENT_STAGES:
+		for zone: int in range(1, RULES.ZONES_PER_STAGE + 1):
+			if zone == RULES.ZONES_PER_STAGE and RULES.is_boss_stage(stage):
+				continue # The boss needs the cannons set in 3-2.
+			var jump: Button = Button.new()
+			jump.text = "%d-%d" % [stage, zone]
+			jump.custom_minimum_size = Vector2(64, 36)
+			jump.focus_mode = Control.FOCUS_NONE
+			jump.pressed.connect(func() -> void:
+				_close_menu()
+				transport.dev_jump(stage, zone))
+			grid.add_child(jump)
+	menu_jump.hide()
+	box.add_child(menu_jump)
 	menu_resume.focus_neighbor_bottom = menu_resume.get_path_to(menu_leave)
 	menu_resume.focus_neighbor_top = menu_resume.focus_neighbor_bottom
 	menu_leave.focus_neighbor_top = menu_leave.get_path_to(menu_resume)
@@ -1342,6 +1445,12 @@ func bind_transport(value: Node) -> void:
 	ids.append_array(cannon_edit_areas.keys())
 	transport.adventure_cannons_changed.connect(_apply_cannons)
 	_apply_cannons()
+	if boss != null:
+		transport.adventure_cannons_changed.connect(_apply_boss_paths)
+		transport.adventure_boss_changed.connect(_apply_boss)
+		transport.boss_fire_requested.connect(_try_fire)
+		_apply_boss_paths()
+		_apply_boss()
 	transport.register_edit_points(ids)
 	transport.edit_contact = _edit_contact
 
@@ -1449,9 +1558,11 @@ func _spawn_players() -> void:
 	camera.reset_smoothing()
 	transport.physics_trace("adventure_spawn", {"zone": zone_id, "position": str(spawn_position)})
 	_seen_deaths = transport.adventure_deaths
-	if not launchers.is_empty():
+	if not launchers.is_empty() or boss != null:
 		for slot: int in [1, 2]:
 			shields[slot] = _new_shield(slot)
+	if boss != null and transport.role == "host":
+		transport.reset_boss(transport.player_tick + 1) # Fresh fight, 3 s grace.
 	_show_title(zone_id)
 	if not zone_id.ends_with("-1"):
 		_play_entry() # U03: the next zone starts with both popping out of the wall.
@@ -1533,9 +1644,9 @@ func _apply_respawns() -> void:
 
 
 ## Host: both bodies back to this zone's start with a new generation.
-func _respawn_slot(slot: int) -> void:
+func _respawn_slot(slot: int, at: Vector2 = Vector2.INF) -> void:
 	var generation: int = transport.respawn_generations[slot] + 1
-	players[slot].call("reset_for_respawn", _spawn_of(slot), generation, transport.player_tick + 1)
+	players[slot].call("reset_for_respawn", _spawn_of(slot) if at == Vector2.INF else at, generation, transport.player_tick + 1)
 	var state: Dictionary = players[slot].call("physical_state", 0 if slot == 2 else transport.player_tick + 1)
 	state["grounded"] = false # Airborne reset, whatever the old floor cache says.
 	transport.publish_respawn(slot, state)
@@ -1585,6 +1696,10 @@ func _physics_process(delta: float) -> void:
 		turn = int(signf(axis)) # Shift+←/→ turns a cannon; no walking meanwhile (U22).
 		axis = 0.0
 		jump = false
+	if _downed(owner_slot):
+		axis = 0.0 # Lies still as a hard body (gravity only).
+		jump = false
+		turn = 0
 	var defend: int = _local_defend()
 	defend_masks[owner_slot] = defend
 	if transport.role == "client":
@@ -1596,10 +1711,12 @@ func _physics_process(delta: float) -> void:
 				players[2].call("simulate", delta, axis, jump)
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
-		if not launchers.is_empty() or not spears.is_empty():
+		if not launchers.is_empty() or not spears.is_empty() or boss != null:
 			_arrow_tick += 1
 			if absi(transport.player_tick - _arrow_tick) > 3:
 				_arrow_tick = transport.player_tick # Positions follow the tick directly.
+			if boss != null:
+				_step_boss(_arrow_tick)
 			_step_arrows(_arrow_tick)
 			_step_spears(_arrow_tick)
 		return
@@ -1609,10 +1726,17 @@ func _physics_process(delta: float) -> void:
 		if transport.begin_adventure_death(_death_reason):
 			for slot: int in [1, 2]:
 				_respawn_slot(slot)
+			if boss != null and transport.boss_state.get("state") == "fight":
+				# U34: the fight stops; the Host picks 3-2 or here (HP resets).
+				transport.boss_state["state"] = "choice"
+				transport.boss_state["shots"] = []
+				transport.boss_state["arrows"] = []
+				transport.boss_state["downed"] = []
+				transport.commit_boss()
 	var intent: Dictionary = transport.take_client_input()
-	if transport.is_editing(2):
-		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor.
-	defend_masks[2] = transport.client_defend() if _active(2) and not transport.is_editing(2) else 0
+	if transport.is_editing(2) or _downed(2):
+		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor / downed body.
+	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
 		players[1].call("simulate", delta, axis, jump)
 	if _active(2):
@@ -1622,8 +1746,10 @@ func _physics_process(delta: float) -> void:
 	_settle_stack(players[2], players[1])
 	if not cannons.is_empty():
 		_turn_cannons(delta, {1: turn, 2: transport.client_turn()})
-	if (not launchers.is_empty() or not spears.is_empty()) and not _death_pending:
+	if (not launchers.is_empty() or not spears.is_empty() or boss != null) and not _death_pending:
 		_arrow_tick = transport.player_tick
+		if boss != null:
+			_step_boss(_arrow_tick)
 		_step_arrows(_arrow_tick)
 		_step_spears(_arrow_tick)
 	var entered: Array[int] = []
@@ -1641,8 +1767,8 @@ func _physics_process(delta: float) -> void:
 		if _spear_hits(body):
 			_death_pending = true
 			_death_reason = "spear"
-		if door_area.overlaps_body(body):
-			entered.append(slot)
+		if door_area.overlaps_body(body) and _door_open():
+			entered.append(slot) # 3-3: when the boss falls; 3-2: with all three paths.
 	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
 	states[0]["defend"] = defend_masks[1] # Shields shown on the Client.
 	states[1]["defend"] = defend_masks[2]
@@ -1683,8 +1809,8 @@ func _push_players(delta: float, axes: Dictionary) -> void:
 		for index: int in range(body.get_slide_collision_count()):
 			var contact: KinematicCollision2D = body.get_slide_collision(index)
 			if contact.get_collider() == other and absf(contact.get_normal().x) > 0.7 and signf(contact.get_normal().x) == -signf(axis):
-				if transport.is_editing(3 - slot):
-					break # The frozen editor (U11) is a wall, never pushed.
+				if transport.is_editing(3 - slot) or _downed(3 - slot):
+					break # The frozen editor (U11) / a downed body is a wall, never pushed.
 				other.move_and_collide(Vector2(signf(axis) * PUSH_SPEED * delta, 0))
 				break
 
@@ -1699,6 +1825,12 @@ func _process(_delta: float) -> void:
 		var t: float = Time.get_ticks_msec() / 1000.0
 		window_boss.position = _window_center + Vector2(sin(t * 0.5) * _window_swing.x, sin(t * 1.1) * _window_swing.y)
 		_animate_boss(window_boss, t)
+	if boss != null:
+		_animate_boss(boss, Time.get_ticks_msec() / 1000.0)
+		var blink: bool = posmod(Time.get_ticks_msec(), 320) < 160
+		for id: int in boss_keys:
+			boss_keys[id].modulate = Color(1.5, 1.5, 1.5) if _boss_on_path.get(id, false) and blink else Color.WHITE
+			boss_keys[id].queue_redraw()
 	if transport != null and not cannons.is_empty():
 		_update_lever_hints()
 	_follow_ride()
@@ -1734,6 +1866,7 @@ func _update_edit_hints() -> void:
 
 ## "Shift + ←→ 방향 조절" while our player stands on a lever (not editing).
 func _update_lever_hints() -> void:
+	door_lock_note.visible = not _door_open() and players.has(owner_slot) and _active(owner_slot) and door_area.overlaps_body(players[owner_slot])
 	for id: int in cannons:
 		var hint: Label = cannons[id]["lever_hint"]
 		hint.visible = players.has(owner_slot) and _active(owner_slot) and not transport.is_editing(owner_slot) and (cannons[id]["lever"] as Area2D).overlaps_body(players[owner_slot])
@@ -1790,6 +1923,17 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			transport.request_adventure_edit("cancel", transport.editing_point(owner_slot))
 		return
+	if event.physical_keycode == KEY_H and not menu.visible and not shields.is_empty():
+		get_viewport().set_input_as_handled()
+		_show_keys = not _show_keys
+		return
+	if _downed(owner_slot):
+		get_viewport().set_input_as_handled()
+		return # Downed: no menu, attack or defense until the boss falls.
+	if boss != null and not menu.visible and event.physical_keycode in [KEY_1, KEY_2, KEY_3]:
+		get_viewport().set_input_as_handled()
+		transport.request_fire(event.physical_keycode - KEY_0) # Keys 1·2·3 = cannons (U34).
+		return
 	if not menu.visible:
 		for index: int in range(SLOT_KEYS.size()):
 			if event.is_action_pressed("adv_slot_%d" % (index + 1)):
@@ -1811,3 +1955,475 @@ func _input(event: InputEvent) -> void:
 		else:
 			menu.show()
 			menu_resume.grab_focus()
+
+
+# ==========================================
+# 3-3 boss fight (B6b, U34)
+# ==========================================
+
+## Boss yard backdrop: dusk sky, the Demon King's castle on the horizon; the
+## cannon muzzles sit in its wall where the 3-2 cannons hung. Decoration only.
+func _add_castle() -> void:
+	var sky: Polygon2D = Polygon2D.new()
+	sky.polygon = PackedVector2Array([Vector2(0, 0), Vector2(zone_size.x, 0), Vector2(zone_size.x, 640), Vector2(0, 640)])
+	sky.vertex_colors = PackedColorArray([Color("3b3150"), Color("3b3150"), Color("a79cbd"), Color("a79cbd")])
+	world.add_child(sky)
+	var castle: Polygon2D = Polygon2D.new()
+	castle.polygon = PackedVector2Array([Vector2(250, 350), Vector2(250, 170), Vector2(300, 170), Vector2(300, 120), Vector2(340, 70), Vector2(380, 120), Vector2(380, 170),
+		Vector2(470, 170), Vector2(470, 90), Vector2(520, 30), Vector2(570, 90), Vector2(570, 150), Vector2(620, 150), Vector2(620, 60), Vector2(680, 0), Vector2(740, 60),
+		Vector2(740, 150), Vector2(790, 150), Vector2(790, 90), Vector2(840, 30), Vector2(890, 90), Vector2(890, 170), Vector2(980, 170), Vector2(980, 120), Vector2(1020, 70),
+		Vector2(1060, 120), Vector2(1060, 170), Vector2(1110, 170), Vector2(1110, 350)])
+	castle.color = Color("2a2238")
+	world.add_child(castle)
+	for light: Vector2 in [Vector2(340, 150), Vector2(520, 110), Vector2(680, 90), Vector2(840, 110), Vector2(1020, 150), Vector2(600, 220), Vector2(840, 220)]:
+		var window: ColorRect = ColorRect.new()
+		window.position = light - Vector2(5, 9)
+		window.size = Vector2(10, 18)
+		window.color = Color("e8b04a")
+		window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		world.add_child(window)
+	var haze: ColorRect = ColorRect.new() # The yard between the castle and us.
+	haze.position = Vector2(0, 350)
+	haze.size = Vector2(zone_size.x, 290)
+	haze.color = Color(0.66, 0.61, 0.74, 0.35)
+	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world.add_child(haze)
+
+
+## The cannon paths (3-2 settings, same screen spots) running down from the
+## castle muzzles, the boss and its laser wave.
+func _add_boss() -> void:
+	for id: int in [1, 2, 3]:
+		var line: Line2D = Line2D.new()
+		line.width = 8.0
+		line.default_color = Color(CANNON_BLUE, 0.45)
+		world.add_child(line)
+		boss_path_lines[id] = line
+		var muzzle: Node2D = Node2D.new()
+		muzzle.add_child(_disc(Vector2.ZERO, 16.0, Color("c9a227")))
+		muzzle.add_child(_disc(Vector2.ZERO, 11.0, Color("1c232d")))
+		var number: Label = Label.new()
+		number.text = str(id)
+		number.position = Vector2(-20, -46)
+		number.size = Vector2(40, 26)
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number.add_theme_font_size_override("font_size", 18)
+		number.add_theme_color_override("font_color", Color("fff3df"))
+		muzzle.add_child(number)
+		muzzle.hide()
+		world.add_child(muzzle)
+		boss_muzzles[id] = muzzle
+	boss = make_boss(BOSS.RADIUS)
+	boss.position = BOSS.position(0)
+	world.add_child(boss)
+	boss_wave = Line2D.new()
+	boss_wave.hide()
+	world.add_child(boss_wave)
+	door_area.hide() # Opens when the boss falls.
+
+
+## Boss HUD under the zone title: HP cells and the 1·2·3 cannon keys whose
+## dark sector shrinks while reloading (U34); the death choice panel.
+func _build_boss_hud() -> void:
+	boss_hud = HBoxContainer.new()
+	boss_hud.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	boss_hud.offset_top = 50
+	boss_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_hud.add_theme_constant_override("separation", 6)
+	boss_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(boss_hud)
+	var name_label: Label = Label.new()
+	name_label.text = "마왕"
+	name_label.add_theme_font_size_override("font_size", 18)
+	name_label.add_theme_color_override("font_color", Color("fff3df"))
+	boss_hud.add_child(name_label)
+	for index: int in range(BOSS.HP):
+		var cell: ColorRect = ColorRect.new()
+		cell.custom_minimum_size = Vector2(34, 16)
+		cell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boss_hud.add_child(cell)
+		boss_hp_cells.append(cell)
+	var gap: Control = Control.new()
+	gap.custom_minimum_size = Vector2(24, 0)
+	boss_hud.add_child(gap)
+	for id: int in [1, 2, 3]:
+		var key: Control = Control.new()
+		key.custom_minimum_size = Vector2(44, 44)
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		key.draw.connect(_draw_boss_key.bind(id))
+		boss_hud.add_child(key)
+		boss_keys[id] = key
+	status_label.offset_top = 112 # Below the boss HUD.
+	boss_choice = PanelContainer.new()
+	boss_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	boss_choice.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	boss_choice.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var style: StyleBoxFlat = _note_style(Color("e2725b"))
+	style.set_border_width_all(3)
+	style.content_margin_left = 32
+	style.content_margin_right = 32
+	style.content_margin_top = 18
+	style.content_margin_bottom = 20
+	boss_choice.add_theme_stylebox_override("panel", style)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	boss_choice.add_child(box)
+	var title: Label = Label.new()
+	title.text = "보스전에서 둘 다 쓰러졌습니다"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color("21384f"))
+	box.add_child(title)
+	boss_choice_note = Label.new()
+	boss_choice_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_choice_note.add_theme_font_size_override("font_size", 18)
+	boss_choice_note.add_theme_color_override("font_color", Color("21384f"))
+	box.add_child(boss_choice_note)
+	boss_choice_buttons = HBoxContainer.new()
+	boss_choice_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	boss_choice_buttons.add_theme_constant_override("separation", 12)
+	box.add_child(boss_choice_buttons)
+	for entry: Array in [["3-2로 돌아가기", func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]:
+		var button: Button = Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(220, 52)
+		button.focus_mode = Control.FOCUS_NONE # Mouse only (no PLAY key clash).
+		button.add_theme_font_size_override("font_size", 20)
+		button.pressed.connect(entry[1])
+		boss_choice_buttons.add_child(button)
+	boss_choice.hide()
+	add_child(boss_choice)
+
+
+func _draw_boss_key(id: int) -> void:
+	var key: Control = boss_keys[id]
+	var center: Vector2 = key.size * 0.5
+	var ready_color: Color = CANNON_BLUE if boss_paths.get(id, PackedVector2Array()).size() > 1 else Color("6b6478")
+	key.draw_circle(center, 21.0, Color("21384f"))
+	key.draw_circle(center, 18.0, ready_color)
+	var ready: Array = transport.boss_state.get("ready", []) if transport != null else []
+	if ready.size() == 3:
+		var left: float = clampf(float(int(ready[id - 1]) - _boss_tick) / BOSS.RELOAD, 0.0, 1.0)
+		if left > 0.0: # Reloading: a dark sector that shrinks clockwise.
+			var fan: PackedVector2Array = PackedVector2Array([center])
+			for step: int in range(25):
+				fan.append(center + Vector2.from_angle(-PI * 0.5 + TAU * (1.0 - left) + TAU * left * step / 24.0) * 18.0)
+			key.draw_colored_polygon(fan, Color(0.05, 0.05, 0.1, 0.7))
+	key.draw_string(key.get_theme_default_font(), center + Vector2(-6, 7), str(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("fff3df"))
+
+
+## Paths from the confirmed 3-2 cannons, drawn where they hung in 3-2: thin
+## at the castle muzzle (top, far), thicker as they come down (near).
+func _apply_boss_paths() -> void:
+	for cannon: Dictionary in RULES.zone_layout("3-2")["cannons"]:
+		var id: int = cannon["id"]
+		var setting: Dictionary = transport.cannon_settings.get(id, {"fn": "", "angle": 270.0})
+		var path: PackedVector2Array = cannon_path(setting, muzzle_at(hang_pivot(cannon["position"]), float(setting["angle"])))
+		boss_paths[id] = path
+		var line: Line2D = boss_path_lines[id]
+		line.points = path
+		line.visible = path.size() > 1
+		boss_muzzles[id].visible = path.size() > 1
+		if path.size() > 1:
+			line.width_curve = _perspective_curve(path, path.size() - 1, 0.3)
+			boss_muzzles[id].position = path[0]
+
+
+## Width along points 0..upto: `far` × width high up, full width low down.
+func _perspective_curve(path: PackedVector2Array, upto: int, far: float) -> Curve:
+	var curve: Curve = Curve.new()
+	for step: int in range(9):
+		var along: float = step / 8.0
+		curve.add_point(Vector2(along, lerpf(far, 1.0, BOSS.near_factor(path[roundi(along * upto)].y))))
+	return curve
+
+
+func _downed(slot: int) -> bool:
+	return boss != null and transport != null and slot in transport.boss_state.get("downed", [])
+
+
+## In the fight and able to act (a downed player is only a hard obstacle).
+func _alive(slot: int) -> bool:
+	return _active(slot) and not _downed(slot)
+
+
+## Host-confirmed state: HP cells, hit flashes, phase 2, downed X marks, the
+## death choice, the exit.
+func _apply_boss() -> void:
+	if transport == null or boss == null:
+		return
+	if boss_hud == null:
+		_build_boss_hud()
+	var state: Dictionary = transport.boss_state
+	var hp: int = int(state.get("hp", BOSS.HP))
+	var phase_name: String = str(state.get("state", ""))
+	var phase2: int = int(state.get("phase2", 0))
+	for index: int in range(boss_hp_cells.size()):
+		boss_hp_cells[index].color = (Color("c0392b") if phase2 > 0 else Color("e2725b")) if index < hp else Color(0.1, 0.08, 0.14, 0.6)
+	if hp < _boss_seen_hp and phase_name in ["fight", "defeated"]:
+		boss.modulate = Color(4, 4, 4)
+		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.3)
+		_shake_hud()
+		get_node("/root/GameAudio").play_sound(&"coin")
+	_boss_seen_hp = hp
+	if phase2 > 0 and _boss_seen_phase2 == 0 and phase_name == "fight":
+		_show_title("마왕이 분노했다!") # Phase 2: faster, three-arrow fans.
+		boss.modulate = Color(3, 0.6, 0.6)
+		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.8)
+		get_node("/root/GameAudio").play_sound(&"respawn")
+	_boss_seen_phase2 = phase2
+	var hits: Array = state.get("hit", [0, 0])
+	for slot: int in [1, 2]:
+		if players.has(slot) and int(hits[slot - 1]) > int(_boss_seen_hits[slot - 1]):
+			_flash_hit(slot) # Hit effect on both screens, like the boss's.
+		_boss_seen_hits[slot - 1] = int(hits[slot - 1])
+	for slot: int in players:
+		_mark_downed(slot, _downed(slot))
+	if _downed(owner_slot) and menu.visible:
+		_close_menu() # A downed player takes no part (no menu, attack, defense).
+	boss_choice.visible = phase_name == "choice"
+	boss_choice_buttons.visible = transport.role == "host"
+	boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · Host가 고르는 중입니다"
+	if phase_name == "defeated" and _boss_seen_state != "defeated":
+		_clear_arrows()
+		var fade: Tween = boss.create_tween().set_parallel()
+		fade.tween_property(boss, "scale", Vector2.ZERO, 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		fade.tween_property(boss, "modulate:a", 0.0, 0.9)
+		boss_wave.hide()
+		door_area.show()
+		_show_title("마왕 격파!")
+	elif phase_name == "fight" and _boss_seen_state == "choice":
+		_show_title(zone_id) # Restarted here.
+	_boss_seen_state = phase_name
+	if phase_name != "fight":
+		for id: int in _boss_on_path:
+			_boss_on_path[id] = false
+
+
+func _shake_hud() -> void:
+	boss_hud.position.x += 6.0
+	boss_hud.create_tween().tween_property(boss_hud, "position:x", boss_hud.position.x - 6.0, 0.25).set_trans(Tween.TRANS_ELASTIC)
+
+
+## A downed body: grey with a red X, solid like a block (user decision 2026-10-09).
+func _mark_downed(slot: int, downed: bool) -> void:
+	var body: CharacterBody2D = players[slot]
+	var mark: Node = body.get_node_or_null("DownedMark")
+	if downed and mark == null:
+		var cross: Node2D = Node2D.new()
+		cross.name = "DownedMark"
+		for points: Array in [[Vector2(-13, -13), Vector2(13, 13)], [Vector2(13, -13), Vector2(-13, 13)]]:
+			var line: Line2D = Line2D.new()
+			line.points = PackedVector2Array(points)
+			line.width = 5.0
+			line.default_color = Color("c0392b")
+			cross.add_child(line)
+		body.add_child(cross)
+		body.modulate = DOWNED_TINT
+		get_node("/root/GameAudio").play_sound(&"death")
+	elif not downed and mark != null:
+		mark.queue_free()
+		body.modulate = Color.WHITE
+		_flash_hit(slot) # Back on its feet when the boss falls.
+
+
+## The running attack: phase 1 counts from the fight start, phase 2 from the
+## switch tick, each with its own shuffled order.
+func _boss_attack(tick: int, state: Dictionary) -> Dictionary:
+	var phase2: int = int(state.get("phase2", 0))
+	var phase: int = 2 if phase2 > 0 else 1
+	var sequence: int = phase2 if phase2 > 0 else int(state.get("start", tick))
+	var attack: Dictionary = BOSS.attack_at(tick - sequence, phase, sequence)
+	if not attack.is_empty():
+		attack["rel"] = tick - sequence
+		attack["sequence"] = sequence
+		attack["phase"] = phase
+	return attack
+
+
+## Every tick on both peers (the Host also judges): the boss drifts on the
+## shared timetable, paths glow while it is on them, attacks are announced
+## (red eye + sound before an arrow, a faint wave before a laser), cannon
+## lasers run down their paths.
+func _step_boss(tick: int) -> void:
+	_boss_tick = tick
+	var state: Dictionary = transport.boss_state
+	var phase_name: String = str(state.get("state", ""))
+	if phase_name == "defeated":
+		_step_shots(tick, state, false)
+		return
+	var start: int = int(state.get("start", tick))
+	var at: Vector2 = BOSS.position(tick - start)
+	var radius: float = BOSS.radius_at(at)
+	boss.position = at
+	boss.scale = Vector2.ONE * BOSS.scale_at(at)
+	var fighting: bool = phase_name == "fight"
+	for id: int in boss_path_lines:
+		var path: PackedVector2Array = boss_paths.get(id, PackedVector2Array())
+		var on: bool = fighting and path.size() > 1 and BOSS.first_hit(path, 0, path.size() - 1, at, radius) >= 0
+		if on and not _boss_on_path.get(id, false):
+			get_node("/root/GameAudio").play_sound(&"item_pickup") # Alert: aim now.
+		_boss_on_path[id] = on
+		var line: Line2D = boss_path_lines[id]
+		line.width = 14.0 if on else 8.0
+		line.default_color = Color("8fc3ff") if on else Color(CANNON_BLUE, 0.45)
+	var attack: Dictionary = _boss_attack(tick, state) if fighting else {}
+	var eye: Polygon2D = boss.get_node("Eye") as Polygon2D
+	eye.color = Color("f3eee2")
+	boss_wave.hide()
+	var anchor: Vector2 = at
+	var firing: bool = false
+	if not attack.is_empty():
+		var key: String = "%d:%d:%d" % [attack["phase"], attack["sequence"], attack["index"]]
+		if key != _boss_attack_key:
+			_boss_attack_key = key # A new attack begins: its sound cue.
+			get_node("/root/GameAudio").play_sound(&"ui" if attack["kind"] == "arrow" else &"item_apply")
+		var since: int = int(attack["rel"]) - int(attack["begin"])
+		var warn: int = attack["warn"]
+		if attack["kind"] == "arrow":
+			if since < warn:
+				eye.color = Color("ff4d4d") if posmod(since, 8) < 5 else Color("ffb0a0")
+		elif since < warn + BOSS.LASER_FIRE:
+			firing = since >= warn
+			anchor = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) + warn - start) if firing else at
+			boss_wave.points = BOSS.wave_points(anchor)
+			boss_wave.width = 16.0 if firing else 6.0
+			boss_wave.default_color = Color("ff4d6d") if firing else Color(1.0, 0.3, 0.43, 0.28)
+			boss_wave.show()
+	_step_shots(tick, state, fighting)
+	if transport.role != "host" or not fighting or attack.is_empty() or transport.boss_state.get("state") != "fight":
+		return # A shot may have just felled the boss: no new attack this tick (Codex review).
+	if attack["kind"] == "arrow" and int(attack["rel"]) - int(attack["begin"]) == int(attack["warn"]):
+		_boss_arrow(tick, at, int(attack["phase"]))
+	if firing:
+		for slot: int in [1, 2]:
+			if _alive(slot) and not players[slot].call("collision_pending") and BOSS.wave_hits(anchor, players[slot].position, DEFENSE.BODY_HALF):
+				_boss_hit_player(slot, "boss_laser") # Shields never help (U34).
+
+
+## Host: an aimed arrow, straight at the nearest standing player at the moment
+## it flies; phase 2 adds two more in a fan.
+func _boss_arrow(tick: int, at: Vector2, phase: int) -> void:
+	var target: CharacterBody2D = null
+	for slot: int in [1, 2]:
+		if _alive(slot) and (target == null or players[slot].position.distance_to(at) < target.position.distance_to(at)):
+			target = players[slot]
+	if target == null:
+		return
+	var aim: Vector2 = (target.position - at).normalized()
+	_prune_boss(tick)
+	var spread: Array = [0.0] if phase == 1 else [-BOSS.FAN_DEGREES, 0.0, BOSS.FAN_DEGREES]
+	for index: int in range(spread.size()):
+		var direction: Vector2 = aim.rotated(deg_to_rad(float(spread[index])))
+		(transport.boss_state["arrows"] as Array).append({"id": BOSS.ARROW_ID_BASE + tick * 4 + index, "tick": tick, "origin": [at.x, at.y], "direction": [direction.x, direction.y]})
+	transport.commit_boss()
+
+
+## Host: a hit in the fight. The player lies down as a hard X-marked body
+## while the partner fights on; when both are down it is a joint death and
+## the Host choice (user decision 2026-10-09). Developer mode: flash only.
+func _boss_hit_player(slot: int, reason: String) -> void:
+	var state: Dictionary = transport.boss_state
+	var last: int = int(state["hit"][slot - 1]) # 0 = never hit in this fight.
+	if state.get("state") != "fight" or not _alive(slot) or (last > 0 and transport.player_tick - last < 15):
+		return # After the boss falls nothing hurts (user report 2026-10-09).
+	state["hit"][slot - 1] = transport.player_tick
+	_flash_hit(slot)
+	if not transport.dev_mode:
+		if _alive(3 - slot):
+			(state["downed"] as Array).append(slot)
+		elif not _death_pending:
+			_death_pending = true
+			_death_reason = reason
+	transport.commit_boss()
+
+
+## Host: keys 1·2·3 from either standing player. One reload per cannon, shared (U34).
+func _try_fire(slot: int, cannon: int) -> void:
+	var state: Dictionary = transport.boss_state
+	if transport.role != "host" or state.get("state") != "fight" or not _alive(slot) or boss_paths.get(cannon, PackedVector2Array()).size() < 2:
+		return
+	var tick: int = transport.player_tick
+	if tick < int(state["ready"][cannon - 1]):
+		return
+	state["ready"][cannon - 1] = tick + BOSS.RELOAD
+	_prune_boss(tick)
+	(state["shots"] as Array).append({"cannon": cannon, "tick": tick, "shooter": slot, "cut": -1})
+	transport.commit_boss()
+
+
+## Host: finished shots and old arrows leave the state (keeps packets small).
+func _prune_boss(tick: int) -> void:
+	var state: Dictionary = transport.boss_state
+	state["shots"] = (state["shots"] as Array).filter(func(shot: Dictionary) -> bool: return tick - int(shot["tick"]) <= BOSS.SHOT_TICKS + BOSS.SHOT_FADE)
+	state["arrows"] = (state["arrows"] as Array).filter(func(arrow: Dictionary) -> bool: return tick - int(arrow["tick"]) <= BOSS.ARROW_LIFETIME)
+
+
+## Cannon lasers leave the castle muzzle and run down the path: thin and faint
+## high up, thick and sharp low (perspective). A boss hit stops the rest (cut).
+func _step_shots(tick: int, state: Dictionary, judge: bool) -> void:
+	var seen: Dictionary[String, bool] = {}
+	var changed: bool = false
+	for shot: Dictionary in state.get("shots", []):
+		var key: String = "%d:%d" % [shot["cannon"], shot["tick"]]
+		var path: PackedVector2Array = boss_paths.get(int(shot["cannon"]), PackedVector2Array())
+		var age: int = tick - int(shot["tick"])
+		if path.size() < 2 or age < 0 or age > BOSS.SHOT_TICKS + BOSS.SHOT_FADE:
+			continue
+		seen[key] = true
+		if judge and transport.role == "host" and int(shot["cut"]) < 0:
+			changed = _judge_shot(key, shot, path, BOSS.head_index(path.size(), age), tick) or changed
+		var head: int = BOSS.head_index(path.size(), age)
+		if int(shot["cut"]) >= 0:
+			head = mini(head, int(shot["cut"]))
+		if not _shot_lines.has(key):
+			var made: Line2D = Line2D.new()
+			made.width = BOSS.SHOT_WIDTH
+			made.gradient = Gradient.new()
+			world.add_child(made)
+			_shot_lines[key] = made
+		var line: Line2D = _shot_lines[key]
+		line.points = path.slice(0, head + 1)
+		line.visible = head > 0
+		if head > 0:
+			line.width_curve = _perspective_curve(path, head, 0.25)
+			var top: float = BOSS.near_factor(path[0].y)
+			var low: float = BOSS.near_factor(path[head].y)
+			line.gradient.set_color(0, Color(CANNON_BLUE, lerpf(0.3, 1.0, top))) # Far: faint.
+			line.gradient.set_color(1, Color(Color("d6ecff"), lerpf(0.3, 1.0, low))) # Near: sharp.
+		line.modulate.a = 1.0 - clampf(float(age - BOSS.SHOT_TICKS) / BOSS.SHOT_FADE, 0.0, 1.0)
+	for key: String in _shot_lines.keys():
+		if not seen.has(key):
+			_shot_lines[key].queue_free()
+			_shot_lines.erase(key)
+			_shot_reached.erase(key)
+	if changed:
+		transport.commit_boss()
+
+
+## Host: the stretch the head newly covered this tick. Any standing player it
+## touches is hit, the shooter too (user decision 2026-10-09); the boss loses
+## 1 HP and the laser ends there. At PHASE2_HP the boss turns to phase 2.
+func _judge_shot(key: String, shot: Dictionary, path: PackedVector2Array, head: int, tick: int) -> bool:
+	var from: int = _shot_reached.get(key, 0)
+	if from > head:
+		return false
+	_shot_reached[key] = head + 1
+	var state: Dictionary = transport.boss_state
+	var at: Vector2 = BOSS.position(tick - int(state["start"]))
+	var hit: int = BOSS.first_hit(path, from, head, at, BOSS.radius_at(at))
+	for slot: int in [1, 2]:
+		if _alive(slot) and not players[slot].call("collision_pending") and BOSS.first_hit(path, from, hit if hit >= 0 else head, players[slot].position, DEFENSE.BODY_HALF + BOSS.PLAYER_REACH) >= 0:
+			_boss_hit_player(slot, "cannon_laser")
+	if hit < 0:
+		return false
+	shot["cut"] = hit
+	state["hp"] = maxi(int(state["hp"]) - 1, 0)
+	if int(state["hp"]) == 0:
+		state["state"] = "defeated"
+		state["downed"] = [] # The fallen partner gets back up.
+		state["arrows"] = [] # Arrows still flying vanish with the boss.
+	elif int(state["hp"]) <= BOSS.PHASE2_HP and int(state["phase2"]) == 0:
+		state["phase2"] = maxi(tick, 1) # 0 means "not yet" (Codex review).
+	return true

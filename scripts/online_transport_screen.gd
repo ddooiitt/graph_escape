@@ -224,7 +224,8 @@ func _refresh() -> void:
 	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
 		mode_screen.call("refresh", transport.role == "host", transport.phase == "stage_select")
-		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.adventure_unlocked, transport.load_error)
+		# Developer mode opens every Stage (user decision 2026-10-09).
+		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error)
 	adventure_select.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	_update_phase()
 	# The Host may switch the mode inside the same stage_select phase.

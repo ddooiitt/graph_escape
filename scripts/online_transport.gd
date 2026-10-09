@@ -15,6 +15,8 @@ signal adventure_edit_changed
 signal adventure_zone_changed
 signal arrow_blocked(id: int)
 signal adventure_cannons_changed
+signal adventure_boss_changed
+signal boss_fire_requested(slot: int, cannon: int)
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -456,6 +458,8 @@ func _reset_selection() -> void:
 	dev_mode = false # A new room starts with developer mode off.
 	cannon_revision = 0
 	_reset_cannons()
+	boss_revision = 0 # A new room never rejects its first boss states (Codex review).
+	boss_state = {}
 	enter_count = 0
 	transition_id = 0
 	_mp_revision = 0
@@ -557,17 +561,18 @@ func request_stage_enter() -> Error:
 		return ERR_UNAUTHORIZED
 	if game_mode.is_empty() or not mode_valid_stage(selected_stage):
 		return ERR_UNAVAILABLE
-	if game_mode == "adventure" and (selected_stage > adventure_unlocked or not ADVENTURE_RULES.has_content(selected_stage)):
+	if game_mode == "adventure" and ((selected_stage > adventure_unlocked and not dev_mode) or not ADVENTURE_RULES.has_content(selected_stage)):
 		return ERR_UNAVAILABLE # Locked, or no playable content in this build.
 	_begin_stage_load()
 	return OK
 
 
 ## Host: load selected_stage into a fresh EDIT (Stage Select enter or Clear NEXT).
-func _begin_stage_load() -> void:
+## `zone` > 1 only for a developer-mode jump.
+func _begin_stage_load(zone: int = 1) -> void:
 	enter_count += 1
 	_reset_graphs()
-	adventure_zone = 1 # Every entry starts at the Stage's first checkpoint (U03).
+	adventure_zone = zone # Every entry starts at the Stage's first checkpoint (U03).
 	_reset_cannons()
 	if game_mode != "adventure":
 		graph_states = {1: GRAPH_RULES.initial(1), 2: GRAPH_RULES.initial(2)}
@@ -712,6 +717,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if data.get("kind") == "adv_cannon":
 		if bytes.size() <= 1024:
 			_receive_cannons(id, data)
+		return
+	if data.get("kind") in ["adv_boss", "adv_fire", "adv_boss_choice"]:
+		if bytes.size() <= 8192:
+			_receive_boss(id, data)
 		return
 	if data.get("kind") == "adv_block":
 		if bytes.size() <= 512:
@@ -1849,6 +1858,21 @@ func set_dev_mode(value: bool) -> Error:
 		dev_mode = value
 		_confirm_mp()
 	return OK
+
+
+## Developer mode (user decision 2026-10-09): the Host jumps both players to
+## any zone with content as a fresh Stage entry. A boss zone needs the cannons
+## set in the zone before it, so it cannot be a jump target.
+func can_dev_jump(stage: int, zone: int) -> bool:
+	return role == "host" and dev_mode and not _closing and game_mode == "adventure" and phase in ["play", "stage_select"] and ADVENTURE_RULES.has_content(stage) and zone >= 1 and zone <= ADVENTURE_RULES.ZONES_PER_STAGE and not (zone == ADVENTURE_RULES.ZONES_PER_STAGE and ADVENTURE_RULES.is_boss_stage(stage))
+
+
+func dev_jump(stage: int, zone: int) -> Error:
+	if not can_dev_jump(stage, zone):
+		return ERR_UNAUTHORIZED
+	selected_stage = stage
+	_begin_stage_load(zone)
+	return OK
 var adventure_zone: int = 1 # Checkpoint zone of selected_stage (1..3).
 var adventure_deaths: int = 0 # Joint checkpoint respawns in this zone.
 var adventure_clear: bool = false
@@ -1865,7 +1889,9 @@ func _reset_adventure_zone() -> void:
 	adventure_clear = false
 	adventure_zone_revision = 0
 	_adventure_clear_deadline = 0
+	boss_state = {} # Every zone load starts without a fight (the 3-3 Stage starts it).
 	adventure_zone_changed.emit()
+	adventure_boss_changed.emit()
 
 
 ## Host: a body really entered the door Area. It waits inside; when both are
@@ -1965,13 +1991,15 @@ func _receive_arrow_block(id: int, data: Dictionary) -> void:
 # 3-2 into 3-3 for the whole Stage run; the Host decides and broadcasts.
 # ==========================================
 
-var cannon_settings: Dictionary[int, Dictionary] = {1: {"fn": "", "angle": 0.0}, 2: {"fn": "", "angle": 0.0}, 3: {"fn": "", "angle": 0.0}}
+# Cannons hang under the 3-2 catwalk and start aiming straight down (270°).
+const CANNON_START_ANGLE: float = 270.0
+var cannon_settings: Dictionary[int, Dictionary] = {1: {"fn": "", "angle": CANNON_START_ANGLE}, 2: {"fn": "", "angle": CANNON_START_ANGLE}, 3: {"fn": "", "angle": CANNON_START_ANGLE}}
 var cannon_revision: int = 0
 
 
 func _reset_cannons() -> void:
 	for cannon: int in [1, 2, 3]:
-		cannon_settings[cannon] = {"fn": "", "angle": 0.0}
+		cannon_settings[cannon] = {"fn": "", "angle": CANNON_START_ANGLE}
 	adventure_cannons_changed.emit()
 
 
@@ -2020,3 +2048,109 @@ func _receive_cannons(id: int, data: Dictionary) -> void:
 	cannon_revision = int(data["revision"])
 	cannon_settings = next
 	adventure_cannons_changed.emit()
+
+# ==========================================
+# Multiplayer Adventure boss (B6b, 3-3): the Host decides aimed arrows, cannon
+# shots, HP and the death choice; the timetable itself follows the Host tick.
+# boss_state = {state: fight/choice/defeated, start, hp, phase2 (tick the boss
+# entered phase 2, 0 = not yet), ready[3] (tick each cannon can fire again),
+# shots[] (cut = boss-hit path index or -1), arrows[], downed[] (slots lying
+# as hard X-marked bodies until the boss falls), hit[2] (last hit tick per
+# slot, for the hit flash)}
+# ==========================================
+
+const ADVENTURE_BOSS: GDScript = preload("res://scripts/adventure_boss.gd")
+var boss_state: Dictionary = {}
+var boss_revision: int = 0
+
+
+## Host: a fresh fight (entry or "continue here" after a death): full HP,
+## loaded cannons, the grace time again from `start`.
+func reset_boss(start: int) -> void:
+	if role != "host":
+		return
+	boss_state = {"state": "fight", "start": start, "hp": ADVENTURE_BOSS.HP, "phase2": 0, "ready": [0, 0, 0], "shots": [], "arrows": [], "downed": [], "hit": [0, 0]}
+	commit_boss()
+
+
+func commit_boss() -> void:
+	if role != "host":
+		return
+	boss_revision += 1
+	_send_mp({"kind": "adv_boss", "load": load_id, "transition": transition_id, "revision": boss_revision, "boss": boss_state})
+	adventure_boss_changed.emit()
+
+
+## Keys 1·2·3 (U34): the Host alone checks the reload and fires.
+func request_fire(cannon: int) -> Error:
+	if phase != "play" or game_mode != "adventure" or _closing or cannon not in [1, 2, 3] or boss_state.get("state") != "fight":
+		return ERR_UNAVAILABLE
+	if role == "host":
+		boss_fire_requested.emit(1, cannon)
+	else:
+		_send_mp({"kind": "adv_fire", "load": load_id, "transition": transition_id, "cannon": cannon})
+	return OK
+
+
+## Host after a boss-fight death: back to 3-2 (cannons kept, U34).
+func boss_retreat() -> Error:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing or adventure_zone != ADVENTURE_RULES.ZONES_PER_STAGE or boss_state.get("state") != "choice":
+		return ERR_UNAUTHORIZED
+	_begin_zone_load(adventure_zone - 1)
+	return OK
+
+
+func _receive_boss(id: int, data: Dictionary) -> void:
+	if _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if data.get("kind") == "adv_fire":
+		if role == "host" and id == remote_id and _whole_number(data.get("cannon")) and int(data["cannon"]) in [1, 2, 3]:
+			boss_fire_requested.emit(2, int(data["cannon"]))
+		return
+	if role != "client" or id != 1 or data.get("kind") != "adv_boss" or not _whole_number(data.get("revision")) or int(data["revision"]) <= boss_revision:
+		return
+	var next: Variant = _valid_boss(data.get("boss"))
+	if next == null:
+		return
+	boss_revision = int(data["revision"])
+	boss_state = next
+	adventure_boss_changed.emit()
+
+
+## Client: a well-formed Host boss state (numbers as ints, vectors as arrays).
+func _valid_boss(value: Variant) -> Variant:
+	if not value is Dictionary:
+		return null
+	var raw: Dictionary = value
+	if raw.get("state") not in ["fight", "choice", "defeated"] or not _whole_number(raw.get("start")) or not _whole_number(raw.get("hp")) or int(raw["hp"]) < 0 or int(raw["hp"]) > ADVENTURE_BOSS.HP:
+		return null
+	if not raw.get("ready") is Array or raw["ready"].size() != 3 or not raw.get("shots") is Array or raw["shots"].size() > 16 or not raw.get("arrows") is Array or raw["arrows"].size() > 24:
+		return null
+	if not _whole_number(raw.get("phase2")) or not raw.get("downed") is Array or raw["downed"].size() > 2 or not raw.get("hit") is Array or raw["hit"].size() != 2:
+		return null
+	var downed: Array = []
+	for slot: Variant in raw["downed"]:
+		if not _whole_number(slot) or int(slot) not in [1, 2] or int(slot) in downed:
+			return null
+		downed.append(int(slot))
+	var hit: Array = []
+	for tick: Variant in raw["hit"]:
+		if not _whole_number(tick):
+			return null
+		hit.append(int(tick))
+	var ready: Array = []
+	for tick: Variant in raw["ready"]:
+		if not _whole_number(tick):
+			return null
+		ready.append(int(tick))
+	var shots: Array = []
+	for shot: Variant in raw["shots"]:
+		if not shot is Dictionary or not _whole_number(shot.get("cannon")) or int(shot["cannon"]) not in [1, 2, 3] or not _whole_number(shot.get("tick")) or not _whole_number(shot.get("shooter")) or int(shot["shooter"]) not in [1, 2] or not (shot.get("cut") == -1 or _whole_number(shot.get("cut"))):
+			return null
+		shots.append({"cannon": int(shot["cannon"]), "tick": int(shot["tick"]), "shooter": int(shot["shooter"]), "cut": int(shot["cut"])})
+	var arrows: Array = []
+	for arrow: Variant in raw["arrows"]:
+		if not arrow is Dictionary or not _whole_number(arrow.get("id")) or not _whole_number(arrow.get("tick")) or not _finite_pair(arrow.get("origin")) or not _finite_pair(arrow.get("direction")):
+			return null
+		arrows.append({"id": int(arrow["id"]), "tick": int(arrow["tick"]), "origin": [float(arrow["origin"][0]), float(arrow["origin"][1])], "direction": [float(arrow["direction"][0]), float(arrow["direction"][1])]})
+	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit}

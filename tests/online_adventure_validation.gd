@@ -10,6 +10,7 @@ extends SceneTree
 const MARKS: String = "res://.godot/adventure/"
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
+const BOSS: GDScript = preload("res://scripts/adventure_boss.gd")
 var screen: Control
 var transport: Node
 var failures: Array[String] = []
@@ -960,19 +961,35 @@ func _b6a_host() -> void:
 	transport.call("_begin_zone_load", 2) # Test shortcut (the 3-1 door path).
 	await _wait(func() -> bool: return _zone_ready("3-2"), "3-2 loads", 20000)
 	_check(bool(_stage().get("fixed_view")) and (_stage().get("cannons") as Dictionary).size() == 3, "3-2: fixed screen, three cannons")
+	_check(is_equal_approx(float(transport.cannon_settings[1]["angle"]), 270.0), "3-2 cannons hang under the catwalk aiming down")
 	await _sync("b6-3-2")
+	# Test shortcut: P2 straight onto the catwalk (the steps are walked by people).
+	_stage().call("_respawn_slot", 2, Vector2(300, 120))
 	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2", "Client's cannon 1 function confirmed by the Host", 20000)
+	_check(not _stage().call("_door_open"), "3-2: the door stays shut until all three cannons have a path")
 	await _sync("b6-fn")
-	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) > 200.0, "Client's Shift+→ turns cannon 1 clockwise (Host)", 20000)
+	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) < 250.0, "Client's Shift+→ turns cannon 1 clockwise (Host)", 20000)
 	await _sync("b6-turned")
 	await _capture("cannons")
 	transport.call("_begin_zone_load", 3)
 	await _wait(func() -> bool: return _zone_ready("3-3"), "3-3 loads", 20000)
-	_check(transport.cannon_settings[1]["fn"] == "x^2" and float(transport.cannon_settings[1]["angle"]) > 200.0, "Cannon settings are kept into 3-3")
+	_check(transport.cannon_settings[1]["fn"] == "x^2" and float(transport.cannon_settings[1]["angle"]) < 250.0, "Cannon settings are kept into 3-3")
 	await _sync("b6-3-3")
+	await _b6b_host()
 	_check(transport.request_flow("stage_select") == OK, "Leave Stage 3")
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.cannon_settings[1]["fn"] == "", "Leaving the Stage resets the cannons")
 	await _sync("b6-done")
+	# Developer-mode jump (Host): any zone with content except the boss zone.
+	_check(transport.dev_jump(1, 2) == ERR_UNAUTHORIZED, "No zone jump without developer mode")
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(3, 3) == ERR_UNAUTHORIZED, "3-3 is not a jump target (needs 3-2)")
+	_check(transport.dev_jump(2, 2) == OK, "Developer mode: jump to 2-2")
+	await _wait(func() -> bool: return _zone_ready("2-2"), "Both land in 2-2", 20000)
+	await _sync("b6-jump")
+	transport.set_dev_mode(false)
+	_check(transport.request_flow("stage_select") == OK, "Leave after the jump")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select after the jump")
+	await _sync("b6-jump-done")
 
 func _b6a_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("3-1"), "Client: 3-1", 20000)
@@ -980,7 +997,8 @@ func _b6a_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("3-2"), "Client: 3-2", 20000)
 	await _sync("b6-3-2")
 	var point: String = "3-2/cannon/1"
-	await _walk_to(190.0) # Cannon 1 edit icon.
+	await _wait(func() -> bool: return _body(2).position.y < 165.0 and _body(2).is_on_floor(), "Client: P2 on the catwalk", 20000)
+	await _walk_to(360.0) # Cannon 1 edit icon (on the catwalk).
 	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible, "Cannon edit hint")
 	await _key(KEY_E)
 	var window: Control = _stage().get("cannon_window") as Control
@@ -990,7 +1008,7 @@ func _b6a_client() -> void:
 			await _click(button)
 	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2" and not window.visible and ((_stage().get("cannons") as Dictionary)[1]["path"] as Line2D).visible, "A function button confirms at once; the blue path shows")
 	await _sync("b6-fn")
-	await _walk_to(310.0) # The lever.
+	await _walk_to(480.0) # The lever.
 	var x: float = _body(2).position.x
 	_hold(KEY_SHIFT, true)
 	_hold(KEY_RIGHT, true)
@@ -998,10 +1016,124 @@ func _b6a_client() -> void:
 	_hold(KEY_RIGHT, false)
 	_hold(KEY_SHIFT, false)
 	_check(absf(_body(2).position.x - x) < 1.0, "Shift held: no walking while turning (U22)")
-	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) > 200.0, "Client sees cannon 1 turned")
+	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) < 250.0, "Client sees cannon 1 turned")
 	await _sync("b6-turned")
 	await _wait(func() -> bool: return _zone_ready("3-3"), "Client: 3-3", 20000)
 	_check(transport.cannon_settings[1]["fn"] == "x^2", "Client keeps the cannon settings into 3-3")
 	await _sync("b6-3-3")
-	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.cannon_settings[1]["fn"] == "" and is_zero_approx(float(transport.cannon_settings[1]["angle"])), "Client: leaving the Stage resets the cannons")
+	await _b6b_client()
+	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.cannon_settings[1]["fn"] == "" and is_equal_approx(float(transport.cannon_settings[1]["angle"]), 270.0), "Client: leaving the Stage resets the cannons")
 	await _sync("b6-done")
+	await _wait(func() -> bool: return _zone_ready("2-2"), "Client: developer jump to 2-2", 20000)
+	await _sync("b6-jump")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back after the jump")
+	await _sync("b6-jump-done")
+
+
+## B6b: the 3-3 boss fight. Developer mode keeps the random boss attacks from
+## ending the test; downs are made on purpose with cannon lasers.
+func _b6b_host() -> void:
+	var stage: Control = _stage()
+	_check(stage.get("boss") != null and transport.boss_state.get("state") == "fight" and int(transport.boss_state.get("hp", 0)) == BOSS.HP, "3-3: the boss fight starts with HP 6")
+	_check(not (stage.get("door_area") as Area2D).visible and (stage.get("boss_paths") as Dictionary)[1].size() > 1, "3-3: exit closed; cannon 1 path from 3-2")
+	var path: PackedVector2Array = (stage.get("boss_paths") as Dictionary)[1]
+	_check(BOSS.PATH_BOUNDS.has_point(path[path.size() - 1]) and path[0].y < 300.0, "Paths start high (castle muzzle) and stay on screen")
+	_check(BOSS.attack_at(BOSS.GRACE - 1, 1, 77).is_empty() and int(BOSS.attack_at(BOSS.GRACE, 1, 77)["begin"]) == BOSS.GRACE, "First attack after the grace")
+	var kinds: Array[String] = []
+	var t: int = BOSS.GRACE
+	for index: int in range(12):
+		var attack: Dictionary = BOSS.attack_at(t, 1, 77)
+		kinds.append(attack["kind"])
+		t = int(attack["begin"]) + (int(BOSS.PHASES[1]["arrow"]) if attack["kind"] == "arrow" else int(BOSS.PHASES[1]["warn"]) + BOSS.LASER_FIRE + int(BOSS.PHASES[1]["rest"]))
+	_check("arrow" in kinds and "laser" in kinds and BOSS.attack_at(t, 1, 77) == BOSS.attack_at(t, 1, 77), "Shuffled arrows and lasers, the same on both peers")
+	_check(int(BOSS.PHASES[2]["arrow"]) < int(BOSS.PHASES[1]["arrow"]) and int(BOSS.PHASES[2]["warn"]) < int(BOSS.PHASES[1]["warn"]), "Phase 2 attacks come faster")
+	_check(BOSS.radius_at(Vector2(0, BOSS.AREA.position.y)) < BOSS.radius_at(Vector2(0, BOSS.AREA.end.y)), "Toward the castle the boss and its hit size shrink")
+	var anchor: Vector2 = Vector2(600, 300)
+	_check(BOSS.wave_hits(anchor, Vector2(BOSS.wave_x(anchor, 620.0), 620), 15.0) and not BOSS.wave_hits(anchor, Vector2(BOSS.wave_x(anchor, 620.0) + 60.0, 620), 15.0), "Boss laser wave hits on its curve only")
+	var line: PackedVector2Array = PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(20, 0)])
+	_check(BOSS.head_index(3, 0) == 0 and BOSS.head_index(3, BOSS.SHOT_TICKS) == 2 and BOSS.first_hit(line, 0, 2, Vector2(10, 3), 5.0) == 1, "Cannon laser runs from the muzzle down its path")
+	_check(transport.set_dev_mode(true) == OK, "Developer mode on for the fight checks")
+	await _key(KEY_H)
+	_check(bool(stage.get("_show_keys")), "H shows the defense letters")
+	await _wait(func() -> bool: return not (transport.boss_state.get("arrows", []) as Array).is_empty(), "The boss shoots an aimed arrow after the grace", 10000)
+	await _sync("b6b-arrow")
+	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).size() >= 1 and int(transport.boss_state["shots"][-1]["shooter"]) == 2, "Client key 1 fires cannon 1 (Host)", 10000)
+	await _sync("b6b-fired")
+	_check(int(transport.boss_state["ready"][0]) > transport.player_tick, "A second key 1 within 4 s does not fire (shared reload)")
+	await _capture("boss")
+	# One down: P2 lies as a hard X-marked body, the fight goes on.
+	await _laser_through(stage, 2, 1)
+	_check(transport.boss_state["state"] == "fight" and 2 in transport.boss_state["downed"] and (_body(2).get_node_or_null("DownedMark") != null), "A hit player lies down (X) while the partner fights on")
+	_check(transport.request_fire(2) == OK, "The standing player can still fire")
+	await _sync("b6b-downed")
+	# The shooter is hit by its own laser too → both down → the Host choice.
+	await _laser_through(stage, 1, 1)
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "choice" and (transport.boss_state["downed"] as Array).is_empty(), "Both down: joint death, the fight stops for the Host choice")
+	_check((stage.get("boss_choice") as Control).visible and (stage.get("boss_choice_buttons") as Control).visible, "Host sees the 3-2 / continue choice")
+	await _sync("b6b-choice")
+	transport.reset_boss(transport.player_tick + 1) # "현재 스테이지에서 진행"
+	_check(transport.boss_state.get("state") == "fight" and int(transport.boss_state["hp"]) == BOSS.HP, "Continue here: fight again with HP 6")
+	await _sync("b6b-continue")
+	await _laser_through(stage, 2, 1)
+	await _laser_through(stage, 1, 1)
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "choice", "Both down again")
+	_check(transport.boss_retreat() == OK, "Host goes back to 3-2")
+	await _wait(func() -> bool: return _zone_ready("3-2"), "3-2 after the boss-fight death", 20000)
+	_check(transport.cannon_settings[1]["fn"] == "x^2", "Back in 3-2 the cannons are kept")
+	await _sync("b6b-retreat")
+	transport.call("_begin_zone_load", 3)
+	await _wait(func() -> bool: return _zone_ready("3-3") and transport.boss_state.get("state") == "fight", "3-3 again", 20000)
+	stage = _stage()
+	await _laser_through(stage, 2, 1) # P2 down; P1 alone finishes the boss.
+	_check(2 in transport.boss_state["downed"], "P2 is down before P1 finishes alone")
+	for index: int in range(BOSS.HP):
+		var at: Vector2 = BOSS.position(transport.player_tick - int(transport.boss_state["start"]))
+		var shot: Dictionary = {"cannon": 1, "tick": transport.player_tick, "shooter": 1, "cut": -1}
+		_check(stage.call("_judge_shot", "test:%d" % index, shot, PackedVector2Array([at - Vector2(300, 0), at, at + Vector2(300, 0)]), 2, transport.player_tick) and int(shot["cut"]) == 1, "A laser touching the boss takes 1 HP and stops there")
+		if index == BOSS.HP - BOSS.PHASE2_HP - 1:
+			_check(int(transport.boss_state["phase2"]) > 0, "At 3 HP the boss enters phase 2")
+	transport.commit_boss()
+	_check(transport.boss_state["state"] == "defeated" and (transport.boss_state["downed"] as Array).is_empty() and (stage.get("door_area") as Area2D).visible, "One survivor wins: boss defeated, P2 gets up, the exit opens")
+	await _sync("b6b-defeated")
+	transport.set_dev_mode(false)
+
+
+## Host: a cannon laser (shot by `shooter`) running through `slot`'s body,
+## once the body is past its respawn frame (Codex review: no tick-0 races).
+func _laser_through(stage: Control, slot: int, shooter: int) -> void:
+	await _ticks(3)
+	await _wait(func() -> bool: return transport.player_tick > 20 and not _body(slot).call("collision_pending"), "P%d ready for the fixture laser" % slot)
+	transport.boss_state["hit"] = [0, 0] # Developer-mode flashes just before must not swallow this hit.
+	var body: Vector2 = _body(slot).position
+	# Developer mode stays on around the fixture so random boss attacks cannot
+	# down anyone first; off only for this one judged laser.
+	transport.dev_mode = false
+	stage.call("_judge_shot", "down:%d:%d" % [slot, Time.get_ticks_usec()], {"cannon": 2, "tick": transport.player_tick, "shooter": shooter, "cut": -1}, PackedVector2Array([body + Vector2(0, -60), body, body + Vector2(0, 60)]), 2, transport.player_tick)
+	transport.dev_mode = true
+
+
+func _b6b_client() -> void:
+	await _wait(func() -> bool: return not (transport.boss_state.get("arrows", []) as Array).is_empty() and int(transport.boss_state["hp"]) == BOSS.HP, "Client: the boss state and an aimed arrow arrive", 10000)
+	await _sync("b6b-arrow")
+	await _key(KEY_1)
+	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).size() >= 1, "Client: its cannon 1 shot comes back from the Host", 10000)
+	await _key(KEY_1) # Still reloading.
+	await _ticks(20)
+	await _sync("b6b-fired")
+	await _wait(func() -> bool: return 2 in transport.boss_state.get("downed", []) and _body(2).get_node_or_null("DownedMark") != null, "Client: its P2 lies down with an X")
+	var x: float = _body(2).position.x
+	_hold(KEY_LEFT, true)
+	await _key(KEY_ESCAPE)
+	await _ticks(20)
+	_hold(KEY_LEFT, false)
+	_check(absf(_body(2).position.x - x) < 1.0 and not (_stage().get("menu") as Control).visible, "Downed: no moving, no menu")
+	await _sync("b6b-downed")
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "choice" and (_stage().get("boss_choice") as Control).visible and not (_stage().get("boss_choice_buttons") as Control).visible and _body(2).get_node_or_null("DownedMark") == null, "Client sees the choice panel without buttons")
+	await _sync("b6b-choice")
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "fight" and int(transport.boss_state["hp"]) == BOSS.HP and not (_stage().get("boss_choice") as Control).visible, "Client: the fight restarts here")
+	await _sync("b6b-continue")
+	await _wait(func() -> bool: return _zone_ready("3-2"), "Client: back in 3-2", 20000)
+	await _sync("b6b-retreat")
+	await _wait(func() -> bool: return _zone_ready("3-3") and transport.boss_state.get("state") == "defeated", "Client: boss defeated", 20000)
+	_check((_stage().get("door_area") as Area2D).visible and int(transport.boss_state["hp"]) == 0 and _body(2).get_node_or_null("DownedMark") == null, "Client: the exit opens and P2 is back up")
+	await _sync("b6b-defeated")

@@ -11,7 +11,7 @@ const STAGES_PER_WORLD: int = 3
 const STAGE_COUNT: int = 3 # World 1 only (beta scope).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
-# B6a: Stage 3 with 3-1, 3-2 and a temporary 3-3 until the boss (B6b)).
+# B6: Stage 3 with the 3-3 boss fight).
 const CONTENT_STAGES: Array[int] = [1, 2, 3]
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
@@ -135,24 +135,29 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"x": 1210.0, "count": 3, "height": 4.2, "phase": 100},
 					{"x": 1610.0, "count": 3, "height": 1.2, "phase": 200},
 					{"x": 1950.0, "count": 3, "height": 3.0, "phase": 50}]}
-		# 3-2: inside the castle, one fixed screen (U31): wall end - cannon 1 -
-		# cannon 2 - cannon 3 - door to the boss yard. Each cannon has an edit
-		# icon (E, button window) and a lever (Shift+←/→ while standing on it).
+		# 3-2: inside the castle, one fixed screen (U31). The three cannons hang
+		# under a high catwalk and aim down (user decision 2026-10-09); their
+		# edit icon (E, button window) and lever (Shift+←/→) are on the catwalk,
+		# reached by five zigzag steps on the left (80px rises, jump ≈ 103px).
+		# "position" = the catwalk top above the cannon.
 		"3-2":
-			# A big window looks out on the boss yard (user decision 2026-10-09):
-			# the cannon paths are designed against the boss outside.
+			# A big window looks out on the boss yard below the catwalk: the
+			# paths are designed against the boss outside.
 			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 560), "wall": 40.0,
-				"window": Rect2(40, 60, 1160, 380), # Panoramic: any aim looks outward.
-				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
+				"window": Rect2(270, 250, 840, 340),
+				"solids": [Rect2(0, 640, 1240, 60), Rect2(130, 560, 100, 16), Rect2(20, 480, 80, 16), Rect2(130, 400, 100, 16), Rect2(20, 320, 80, 16), Rect2(130, 240, 100, 16), Rect2(260, 160, 980, 16)],
+				"traps": [],
 				"door": {"position": Vector2(1190, 640), "final": false},
 				"edit_points": [],
-				"cannons": [{"id": 1, "position": Vector2(250, 640)}, {"id": 2, "position": Vector2(580, 640)}, {"id": 3, "position": Vector2(910, 640)}]}
-		# 3-3: temporary yard until the boss fight (B6b); its exit clears Stage 3.
+				"cannons": [{"id": 1, "position": Vector2(420, 160)}, {"id": 2, "position": Vector2(720, 160)}, {"id": 3, "position": Vector2(1020, 160)}]}
+		# 3-3: the boss yard before the castle (B6b). The castle muzzles sit
+		# where the 3-2 cannons hung; keys 1·2·3 fire down the 3-2 paths.
+		# The exit opens when the boss falls.
 		"3-3":
 			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 560), "wall": 40.0,
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
-				"door": {"position": Vector2(1150, 640), "final": true},
-				"edit_points": [], "placeholder": "3-3 보스전은 다음 작업(B6b)에서 만듭니다"}
+				"door": {"position": Vector2(1190, 640), "final": true},
+				"edit_points": [], "boss": true}
 	return {}
 
 
