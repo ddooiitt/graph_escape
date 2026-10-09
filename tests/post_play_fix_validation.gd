@@ -208,97 +208,56 @@ func _edit_shortcuts() -> void:
 	await process_frame
 
 func _stage_select_focus() -> void:
-	for accept: Key in [KEY_ENTER, KEY_SPACE, KEY_NONE]:
-		var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
-		root.add_child(menu)
-		current_scene = menu
-		await process_frame
-		var buttons: Array[Button] = menu.get("stage_buttons") as Array[Button]
-		var play: Button = menu.get("play_button") as Button
-		var back: Button = menu.get("back_button") as Button
-		_check(root.gui_get_focus_owner() == buttons[int(menu.get("selected_stage_index"))], "Stage Select initial Card focus preserved")
-		var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
-		menu.call("_apply_progress_ui", fixture)
-		buttons[0].grab_focus()
-		await _send_ui_key(KEY_LEFT)
-		await _send_ui_key(KEY_UP)
-		_check(root.gui_get_focus_owner() == buttons[0], "Stage Select first Card boundary preserved")
-		await _send_ui_key(KEY_RIGHT)
-		_check(int(menu.get("selected_stage_index")) == 1 and root.gui_get_focus_owner() == buttons[1] and play.disabled, "Locked Card selectable with disabled PLAY")
-		await _send_ui_key(KEY_ENTER)
-		_check(current_scene == menu, "Locked Card Enter cannot start Stage")
-		await _send_ui_key(KEY_DOWN)
-		_check(root.gui_get_focus_owner() == buttons[5], "Stage Select Down moves four columns")
-		await _send_ui_key(KEY_UP)
-		_check(root.gui_get_focus_owner() == buttons[1], "Stage Select Up preserves grid movement")
-		for index: int in range(14): await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == buttons[15], "Stage Select Right preserves all Stage transitions")
-		await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 15, "Locked selection skips disabled PLAY to BACK")
-		await _send_ui_key(KEY_UP)
-		_check(root.gui_get_focus_owner() == buttons[15] and int(menu.get("selected_stage_index")) == 15, "BACK Up restores selected Locked Card")
-		fixture["highest_unlocked_stage"] = 15
-		fixture["cleared_stages"] = PackedInt32Array([4])
-		menu.call("_apply_progress_ui", fixture)
-		buttons[4].grab_focus()
-		_check((menu.get_node("StageDetail/Content/State") as Label).text == "클리어" and not play.disabled, "Cleared Card state preserved")
-		buttons[15].grab_focus()
-		await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == play and int(menu.get("selected_stage_index")) == 15, "Card to PLAY keeps Stage selection")
-		await _send_ui_key(KEY_DOWN)
-		_check(root.gui_get_focus_owner() == back and int(menu.get("selected_stage_index")) == 15, "PLAY Down reaches BACK without changing selection")
-		await _send_ui_key(KEY_RIGHT)
-		_check(root.gui_get_focus_owner() == play, "BACK Right returns to PLAY")
-		await _send_ui_key(KEY_LEFT)
-		_check(root.gui_get_focus_owner() == buttons[15], "PLAY Left restores selected Card")
-		await _send_ui_key(KEY_DOWN)
-		_check(root.gui_get_focus_owner() == back, "Last Card Down reaches BACK")
-		await _capture("stage-select-back-focus")
-		if accept == KEY_NONE:
-			var motion: InputEventMouseMotion = InputEventMouseMotion.new()
-			motion.position = back.get_global_rect().get_center()
-			root.push_input(motion, true)
-			await process_frame
-			_check(back.is_hovered() and int(menu.get("selected_stage_index")) == 15, "BACK Mouse Hover preserves selection")
-			var click: InputEventMouseButton = InputEventMouseButton.new()
-			click.button_index = MOUSE_BUTTON_LEFT
-			click.position = motion.position
-			click.pressed = true
-			root.push_input(click, true)
-			await process_frame
-			click.pressed = false
-			root.push_input(click, true)
-		else:
-			await _send_ui_key(accept)
-		await process_frame
-		await process_frame
-		_check(current_scene != null and current_scene.scene_file_path == "res://scenes/home.tscn", "BACK executes native Enter/Space or Mouse Click: %d" % accept)
-		if current_scene != null:
-			var remaining: Node = current_scene
-			current_scene = null
-			root.remove_child(remaining)
-			remaining.free()
-		await process_frame
-	for from_card: bool in [true, false]:
-		for accept: Key in [KEY_ENTER, KEY_SPACE]:
-			var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
-			root.add_child(menu)
-			current_scene = menu
-			await process_frame
-			var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
-			fixture["highest_unlocked_stage"] = 15
-			menu.call("_apply_progress_ui", fixture)
-			(menu.get("stage_buttons") as Array[Button])[15].grab_focus()
-			if not from_card: await _send_ui_key(KEY_RIGHT)
-			await _send_ui_key(accept)
-			await process_frame
-			_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn" and int(current_scene.get_node("GraphEditor").get("current_stage_index")) == 15, "Card/PLAY Enter/Space still enters selected Stage")
-			if current_scene != null:
-				var remaining: Node = current_scene
-				current_scene = null
-				root.remove_child(remaining)
-				remaining.free()
-			await process_frame
+	# Puzzle mode (B9c): mouse-only cards and buttons; keys are ESC (back) and Enter (start).
+	var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	var buttons: Array[Button] = menu.get("stage_buttons") as Array[Button]
+	var play: Button = menu.get("play_button") as Button
+	var back: Button = menu.get("back_button") as Button
+	var mouse_only: bool = play.focus_mode == Control.FOCUS_NONE and back.focus_mode == Control.FOCUS_NONE
+	for card: Button in buttons:
+		mouse_only = mouse_only and card.focus_mode == Control.FOCUS_NONE
+	_check(mouse_only and root.gui_get_focus_owner() == null, "Stage Select buttons are mouse-only")
+	_check(play.text == "시작", "Stage Select PLAY label has no key/arrow text")
+	var fixture: Dictionary = preload("res://scripts/stage_progress.gd").load_progress("res://.godot/keyboard-missing-fixture.cfg")
+	menu.call("_apply_progress_ui", fixture)
+	buttons[1].pressed.emit()
+	_check(int(menu.get("selected_stage_index")) == 1 and play.disabled, "Locked Card selectable by click with disabled PLAY")
+	var chosen: StyleBoxFlat = buttons[1].get_theme_stylebox("normal") as StyleBoxFlat
+	_check(chosen != null and chosen.border_color == Color("e2725b"), "Selected Card has the Coral edge")
+	for code: Key in [KEY_RIGHT, KEY_DOWN, KEY_SPACE, KEY_ENTER]:
+		await _send_ui_key(code)
+	_check(current_scene == menu and int(menu.get("selected_stage_index")) == 1, "Arrows/Space ignored, Enter cannot start a locked Stage")
+	await _capture("stage-select-mouse-only")
+	await _send_ui_key(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/home.tscn", "ESC returns to Home")
+	if current_scene != null:
+		var remaining: Node = current_scene
+		current_scene = null
+		root.remove_child(remaining)
+		remaining.free()
+	await process_frame
+	menu = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
+	root.add_child(menu)
+	current_scene = menu
+	await process_frame
+	fixture["highest_unlocked_stage"] = 15
+	menu.call("_apply_progress_ui", fixture)
+	(menu.get("stage_buttons") as Array[Button])[15].pressed.emit()
+	await _send_ui_key(KEY_ENTER)
+	await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/main.tscn" and int(current_scene.get_node("GraphEditor").get("current_stage_index")) == 15, "Enter enters the selected Stage")
+	if current_scene != null:
+		var remaining: Node = current_scene
+		current_scene = null
+		root.remove_child(remaining)
+		remaining.free()
+	await process_frame
+
 
 func _graph_index() -> void:
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -482,9 +441,19 @@ func _clear_navigation() -> void:
 		await _send_ui_key(code)
 	_check(overlay.visible and not bool(editor.get("help_mode")) and not paused and not bool(editor.call("is_play_active")), "Clear blocks Gameplay/Help/Pause shortcuts")
 	_check((editor.get("clear_details") as Label).text == details and (editor.get("graphs") as Array).size() == 1, "Clear navigation preserves result and Graph data")
+	_check(next.text == "다음 스테이지" and next.theme_type_variation == &"CoralButton" and retry.theme_type_variation != &"CoralButton", "Clear NEXT is the Coral main action (B9c)")
+	await _send_ui_key(KEY_ENTER)
+	await process_frame
+	_check(int(editor.get("current_stage_index")) == 1 and not overlay.visible and not bool(editor.get("game_started")), "Enter loads the next Stage in EDIT (B9c)")
+	editor.call("_on_add_pressed")
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	editor.call("clear_stage")
+	await process_frame
+	await process_frame
 	next.pressed.emit()
 	await process_frame
-	_check(int(editor.get("current_stage_index")) == 1 and not overlay.visible and not bool(editor.get("game_started")), "Next button (click) loads the next Stage in EDIT")
+	_check(int(editor.get("current_stage_index")) == 2 and not overlay.visible and not bool(editor.get("game_started")), "Next button (click) loads the next Stage in EDIT")
 	editor.call("_on_add_pressed")
 	editor.call("_on_save_pressed")
 	editor.call("_on_start_pressed")

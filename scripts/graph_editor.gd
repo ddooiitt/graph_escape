@@ -11,8 +11,6 @@ const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MATH_INTEGRATION: GDScript = preload("res://scripts/math_integration.gd")
 const UI_THEME: Theme = preload("res://ui_theme.tres")
 const PROTOTYPE_UI_THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
-const TITLE_FONT: Font = preload("res://assets/ui/kenney_ui/Font/Kenney Future.ttf")
-const COIN_UI_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_circle.png")
 const STAGE_13_UI: GDScript = preload("res://scripts/stage_13_ui.gd")
 const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
 var stage_13_ui: RefCounted = STAGE_13_UI.new()
@@ -77,6 +75,7 @@ var context_move_right_button: Button
 var selected_graph_index: int = -1
 var help_mode: bool = false
 var clear_overlay: ColorRect
+var clear_title: Label
 var clear_details: Label
 var clear_retry_button: Button
 var clear_stage_select_button: Button
@@ -97,6 +96,7 @@ const FORMULA_KEYS: Array[Array] = [
 var formula_keypad: GridContainer
 var key_guide: PanelContainer
 var key_guide_label: Label
+const WINDOW_TEXT: Color = Color("21384f") # Adventure Navy for window text and edges.
 const GRAPH_PREFIX: String = "그래프 " # Puzzle-mode graph names (shared GraphPlatform keeps its default).
 const SLOT_KEYS: Array[String] = ["A", "S", "D", "F"] # Item keys, same as Adventure (user decision 2026-10-09).
 const ITEM_NAMES: Dictionary = {
@@ -317,8 +317,11 @@ func _input(event: InputEvent) -> void:
 	if audio_settings != null and audio_settings.visible:
 		audio_settings.call("handle_modal_input", event)
 		return
-	# Clear buttons use native GUI input; do not also dispatch Gameplay shortcuts.
+	# Clear window: Enter is the only key (next Stage, or retry after the last).
 	if clear_overlay != null and clear_overlay.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			get_viewport().set_input_as_handled()
+			_accept_clear()
 		return
 	if event is not InputEventKey or not event.pressed or event.echo:
 		return
@@ -1906,6 +1909,34 @@ func style_primary_button(button: Button) -> void:
 	)
 
 
+## Adventure window frame (B9c): cream note with a Navy or Coral edge.
+func make_window_style(border: Color, width: int) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color("fff3df")
+	style.border_color = border
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 28.0
+	style.content_margin_right = 28.0
+	style.content_margin_top = 18.0
+	style.content_margin_bottom = 22.0
+	return style
+
+
+## Mouse-only window button; the main action is the Coral primary (Adventure style, B9c).
+func _window_button(parent: Node, text: String, action: Callable, primary: bool = false) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(140.0, 48.0)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 18)
+	if primary:
+		button.theme_type_variation = &"CoralButton"
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
 # ==========================================
 # Stage lifecycle (no Autoload / extra Manager)
 # ==========================================
@@ -1986,8 +2017,9 @@ func clear_stage() -> void:
 func _finish_clear() -> void:
 	if not stage_cleared or transition_pending:
 		return
+	clear_title.text = "스테이지 %d 클리어" % (current_stage_index + 1)
 	clear_details.text = (
-		"코인\n%d / %d\n\n사용한 그래프\n%d\n\n점수\n%d"
+		"코인  %d / %d\n사용한 그래프  %d\n점수  %d"
 		% [
 			int(player.get("coin_count")),
 			total_coins,
@@ -1997,8 +2029,9 @@ func _finish_clear() -> void:
 	)
 	next_button.disabled = current_stage_index + 1 >= stage_scenes.size()
 	next_button.visible = not next_button.disabled
+	# After the last Stage, retry is the main action (Enter).
+	clear_retry_button.theme_type_variation = &"" if next_button.visible else &"CoralButton"
 	clear_overlay.show()
-	_configure_clear_focus()
 	_update_stage_hud()
 
 
@@ -2464,13 +2497,13 @@ func create_gravity_ui() -> void:
 	grid_center.add_child(grid)
 	var directions: Array[Dictionary] = [
 		{"text": "", "direction": Vector2.ZERO},
-		{"text": "↑\nW / ↑", "direction": Vector2.UP},
+		{"text": "↑", "direction": Vector2.UP},
 		{"text": "", "direction": Vector2.ZERO},
-		{"text": "←\nA / ←", "direction": Vector2.LEFT},
+		{"text": "←", "direction": Vector2.LEFT},
 		{"text": "●", "direction": Vector2.ZERO},
-		{"text": "→\nD / →", "direction": Vector2.RIGHT},
+		{"text": "→", "direction": Vector2.RIGHT},
 		{"text": "", "direction": Vector2.ZERO},
-		{"text": "↓\nS / ↓", "direction": Vector2.DOWN},
+		{"text": "↓", "direction": Vector2.DOWN},
 		{"text": "", "direction": Vector2.ZERO},
 	]
 	for entry: Dictionary in directions:
@@ -2490,7 +2523,7 @@ func create_gravity_ui() -> void:
 		grid.add_child(direction_button)
 
 	var note: Label = Label.new()
-	note.text = "방향을 선택하면 아이템 1개를 소비합니다.  ESC: 취소"
+	note.text = "방향키로 고르면 아이템 1개를 소비합니다 · 취소 ESC"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.add_theme_color_override("font_color", Color(0.56, 0.68, 0.73))
 	box.add_child(note)
@@ -2527,7 +2560,7 @@ func _show_gravity_map_overlay() -> void:
 		var directions: Array[Dictionary] = [
 			{"text": "↑", "at": Vector2(0.5, 0.15)},
 			{"text": "←", "at": Vector2(0.15, 0.5)},
-			{"text": "ESC", "at": Vector2(0.5, 0.5)},
+			{"text": "방향키로 중력 선택\n취소  ESC", "at": Vector2(0.5, 0.5)},
 			{"text": "→", "at": Vector2(0.85, 0.5)},
 			{"text": "↓", "at": Vector2(0.5, 0.85)},
 		]
@@ -2539,14 +2572,18 @@ func _show_gravity_map_overlay() -> void:
 			label.anchor_right = at.x
 			label.anchor_top = at.y
 			label.anchor_bottom = at.y
-			label.offset_left = -48
-			label.offset_right = 48
-			label.offset_top = -32
-			label.offset_bottom = 32
+			var wide: bool = label.text.length() > 1
+			label.offset_left = -110 if wide else -36
+			label.offset_right = 110 if wide else 36
+			label.offset_top = -40 if wide else -36
+			label.offset_bottom = 40 if wide else 36
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			label.add_theme_font_size_override("font_size", 20 if label.text == "ESC" else 48)
-			label.add_theme_color_override("font_color", Color("#73e0cc"))
+			label.add_theme_font_size_override("font_size", 18 if wide else 40)
+			label.add_theme_color_override("font_color", WINDOW_TEXT)
+			var chip: StyleBoxFlat = make_window_style(WINDOW_TEXT, 2)
+			chip.set_content_margin_all(4.0)
+			label.add_theme_stylebox_override("normal", chip)
 			gravity_map_overlay.add_child(label)
 	gravity_map_overlay.show()
 	gravity_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -2653,7 +2690,7 @@ func _prepare_calculus_workspace(item_id: StringName) -> void:
 		calculus_actions.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(calculus_actions)
 		var cancel: Button = Button.new()
-		cancel.text = "취소  ESC"
+		cancel.text = "취소"
 		cancel.pressed.connect(_cancel_calculus_workspace)
 		calculus_actions.add_child(cancel)
 		calculus_apply_button = Button.new()
@@ -2696,8 +2733,15 @@ func _focus_calculus_graph(index: int) -> void:
 	calculus_apply_button.disabled = calculus_result.is_empty()
 	calculus_preview_label.text = "%s   %s\n→ %s" % [graph.graph_name, graph.formula, "적용할 수 없음" if calculus_result.is_empty() else calculus_result + (" + C" if calculus_item == &"integrate" else "")]
 	for child: Node in item_targets.get_children():
-		(child as Button).button_pressed = child.get_index() == index
-		(child as Button).theme_type_variation = &"SelectedStage" if child.get_index() == index else &"StageTile"
+		var target: Button = child as Button
+		var chosen: bool = child.get_index() == index
+		target.button_pressed = chosen
+		target.theme_type_variation = &"SelectedStage" if chosen else &"StageTile"
+		for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
+			var style: StyleBoxFlat = make_window_style(Color("e2725b") if chosen else WINDOW_TEXT, 3 if chosen else 1)
+			style.content_margin_top = 4.0
+			style.content_margin_bottom = 4.0
+			target.add_theme_stylebox_override(state, style)
 	_show_transform_preview(index, calculus_result)
 
 
@@ -2829,97 +2873,47 @@ func create_clear_ui() -> void:
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	clear_overlay.add_child(center)
+	# Adventure Clear look (B9c): cream note with the Coral edge, Navy text.
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(500.0, 390.0)
+	panel.custom_minimum_size = Vector2(520.0, 0.0)
+	panel.add_theme_stylebox_override("panel", make_window_style(Color("e2725b"), 3))
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
-	var title: Label = Label.new()
-	title.text = "스테이지 클리어"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", TITLE_FONT)
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color("#247b72"))
-	box.add_child(title)
-	var subtitle_row: HBoxContainer = HBoxContainer.new()
-	subtitle_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	subtitle_row.add_theme_constant_override("separation", 8)
-	box.add_child(subtitle_row)
-	var coin_icon: TextureRect = TextureRect.new()
-	coin_icon.texture = COIN_UI_ICON
-	coin_icon.custom_minimum_size = Vector2(20, 20)
-	coin_icon.modulate = Color("#edc76b")
-	coin_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	coin_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	subtitle_row.add_child(coin_icon)
-	var subtitle: Label = Label.new()
-	subtitle.text = "탈출 성공"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 14)
-	subtitle.add_theme_color_override("font_color", Color("#5f6b73"))
-	subtitle_row.add_child(subtitle)
+	clear_title = Label.new()
+	clear_title.text = "스테이지 클리어"
+	clear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clear_title.add_theme_font_size_override("font_size", 40)
+	clear_title.add_theme_color_override("font_color", WINDOW_TEXT)
+	box.add_child(clear_title)
 	var stats_panel: PanelContainer = PanelContainer.new()
-	stats_panel.custom_minimum_size = Vector2(400.0, 170.0)
+	stats_panel.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 1))
 	box.add_child(stats_panel)
 	clear_details = Label.new()
 	clear_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clear_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	clear_details.add_theme_font_size_override("font_size", 18)
-	clear_details.add_theme_color_override("font_color", Color("#21384f"))
-	clear_details.add_theme_constant_override("line_spacing", 4)
+	clear_details.add_theme_font_size_override("font_size", 20)
+	clear_details.add_theme_color_override("font_color", WINDOW_TEXT)
+	clear_details.add_theme_constant_override("line_spacing", 6)
 	stats_panel.add_child(clear_details)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	box.add_child(row)
-	var retry: Button = Button.new()
-	clear_retry_button = retry
-	retry.text = "다시 하기"
-	retry.custom_minimum_size = Vector2(110.0, 44.0)
-	retry.add_theme_font_size_override("font_size", 18)
-	retry.pressed.connect(_on_retry_pressed)
-	row.add_child(retry)
-	next_button = Button.new()
-	next_button.text = "다음 스테이지"
-	next_button.custom_minimum_size = Vector2(140.0, 44.0)
-	next_button.theme_type_variation = &"PrimaryButton"
-	next_button.add_theme_font_size_override("font_size", 18)
-	next_button.pressed.connect(_on_next_pressed)
-	row.add_child(next_button)
-	var stage_select_button: Button = Button.new()
-	clear_stage_select_button = stage_select_button
-	stage_select_button.text = "스테이지 선택"
-	stage_select_button.custom_minimum_size = Vector2(150.0, 44.0)
-	stage_select_button.add_theme_font_size_override("font_size", 18)
-	stage_select_button.pressed.connect(_on_stage_select_pressed)
-	row.add_child(stage_select_button)
-	var focus_style: StyleBoxFlat = PROTOTYPE_UI_THEME.get_stylebox(&"focus", &"Button").duplicate() as StyleBoxFlat
-	focus_style.border_color = Color("#73e0cc")
-	focus_style.set_border_width_all(2)
-	for button: Button in [retry, next_button, stage_select_button]:
-		button.focus_mode = Control.FOCUS_NONE # Mouse only (puzzle mode).
-		button.add_theme_stylebox_override("focus", focus_style)
+	clear_retry_button = _window_button(row, "다시 하기", _on_retry_pressed)
+	next_button = _window_button(row, "다음 스테이지", _on_next_pressed, true)
+	clear_stage_select_button = _window_button(row, "스테이지 선택", _on_stage_select_pressed)
 	clear_overlay.hide()
 
 
-func _configure_clear_focus() -> void:
-	var buttons: Array[Button] = [clear_retry_button]
+## Enter on the Clear window: the next Stage, or a retry after the last one.
+func _accept_clear() -> void:
 	if next_button.visible and not next_button.disabled:
-		buttons.append(next_button)
-	buttons.append(clear_stage_select_button)
-	for index: int in range(buttons.size()):
-		var button: Button = buttons[index]
-		var previous: NodePath = button.get_path_to(buttons[posmod(index - 1, buttons.size())])
-		var following: NodePath = button.get_path_to(buttons[(index + 1) % buttons.size()])
-		# Horizontal row; vertical arrows are equivalent for this one-row menu.
-		button.focus_neighbor_left = previous
-		button.focus_neighbor_top = previous
-		button.focus_neighbor_right = following
-		button.focus_neighbor_bottom = following
-		button.focus_previous = previous
-		button.focus_next = following
+		_on_next_pressed()
+	else:
+		_on_retry_pressed()
 
 
 # ==========================================
@@ -2940,65 +2934,31 @@ func create_pause_ui() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pause_overlay.add_child(center)
 
+	# Adventure menu look (B9c): cream window, Navy edge and text.
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(360.0, 300.0)
+	panel.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 2))
 	center.add_child(panel)
 
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
 
 	var title: Label = Label.new()
 	title.text = "일시정지"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("#247b72"))
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", WINDOW_TEXT)
 	box.add_child(title)
 
-	pause_resume_button = Button.new()
-	pause_resume_button.text = "계속하기"
-	pause_resume_button.custom_minimum_size = Vector2(260.0, 48.0)
-	pause_resume_button.theme_type_variation = &"PrimaryButton"
-	pause_resume_button.pressed.connect(_close_pause)
-	box.add_child(pause_resume_button)
-
-	var restart_button: Button = Button.new()
-	restart_button.text = "처음부터"
-	restart_button.custom_minimum_size = Vector2(260.0, 48.0)
-	restart_button.pressed.connect(_restart_current_stage_from_pause)
-	box.add_child(restart_button)
-
-	pause_audio_button = Button.new()
+	pause_resume_button = _window_button(box, "계속하기", _close_pause, true)
+	_window_button(box, "처음부터", _restart_current_stage_from_pause)
+	pause_audio_button = _window_button(box, "오디오 설정", _open_audio_settings)
 	pause_audio_button.name = "AudioSettingsButton"
-	pause_audio_button.text = "오디오 설정"
-	pause_audio_button.custom_minimum_size = Vector2(260.0, 48.0)
-	pause_audio_button.pressed.connect(_open_audio_settings)
-	box.add_child(pause_audio_button)
-
-	var stage_select_button: Button = Button.new()
-	stage_select_button.text = "스테이지 선택"
-	stage_select_button.custom_minimum_size = Vector2(260.0, 48.0)
-	stage_select_button.pressed.connect(_leave_for_stage_select)
-	box.add_child(stage_select_button)
-	var focus_style: StyleBoxFlat = PROTOTYPE_UI_THEME.get_stylebox(&"focus", &"Button").duplicate() as StyleBoxFlat
-	focus_style.border_color = Color("#73e0cc")
-	focus_style.set_border_width_all(2)
-	for button: Button in [pause_resume_button, restart_button, pause_audio_button, stage_select_button]:
-		button.focus_mode = Control.FOCUS_NONE # Mouse only (puzzle mode).
-		button.add_theme_font_size_override("font_size", 18)
-		button.add_theme_stylebox_override("focus", focus_style)
-	var buttons: Array[Button] = [pause_resume_button, restart_button, pause_audio_button, stage_select_button]
-	for index: int in range(buttons.size()):
-		var previous: NodePath = buttons[index].get_path_to(buttons[posmod(index - 1, buttons.size())])
-		var following: NodePath = buttons[index].get_path_to(buttons[(index + 1) % buttons.size()])
-		buttons[index].focus_neighbor_top = previous
-		buttons[index].focus_neighbor_bottom = following
-		buttons[index].focus_neighbor_left = previous
-		buttons[index].focus_neighbor_right = following
-		buttons[index].focus_previous = previous
-		buttons[index].focus_next = following
-
+	_window_button(box, "스테이지 선택", _leave_for_stage_select)
+	for button: Node in box.get_children():
+		if button is Button:
+			(button as Button).custom_minimum_size = Vector2(280.0, 48.0)
 	pause_overlay.hide()
 
 

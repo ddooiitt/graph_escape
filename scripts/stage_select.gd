@@ -45,10 +45,11 @@ func _ready() -> void:
 	$StageDetail/Content.add_child(map_preview)
 	$StageDetail/Content.move_child(map_preview, 3)
 	$StageDetail/Content.add_theme_constant_override("separation", 12)
+	# Puzzle mode: buttons are mouse only; keys are ESC (back) and Enter (start) (B9c).
+	for button: Button in stage_buttons + [play_button, back_button]:
+		button.focus_mode = Control.FOCUS_NONE
+	play_button.text = "시작"
 	_refresh_progress_ui()
-	for index: int in range(stage_buttons.size()):
-		stage_buttons[index].focus_entered.connect(_preview_stage.bind(index))
-	stage_buttons[selected_stage_index].grab_focus()
 
 
 func _on_stage_1_button_pressed() -> void:
@@ -191,7 +192,7 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 func _preview_stage(index: int) -> void:
 	selected_stage_index = index
 	for button_index: int in range(stage_buttons.size()):
-		stage_buttons[button_index].theme_type_variation = &"SelectedStage" if button_index == index else &"StageTile"
+		_style_card(stage_buttons[button_index], button_index == index, _is_stage_locked(button_index))
 	var stage_scene: PackedScene = load("res://stages/stage_%d.tscn" % (index + 1)) as PackedScene
 	var stage: EscapeStage = stage_scene.instantiate() as EscapeStage
 	var cleared: PackedInt32Array = progress_data["cleared_stages"] as PackedInt32Array
@@ -209,34 +210,22 @@ func _preview_stage(index: int) -> void:
 		best_coins[index], coin_total, best_scores[index],
 	]
 	$StageDetail/Content/PlayButton.disabled = locked
-	_update_focus_navigation()
 	map_preview.call("set_stage", stage)
 	stage.free()
 
 
-func _update_focus_navigation() -> void:
-	var columns: int = $CenterContainer/Menu/StageGrid.columns
-	var last_index: int = stage_buttons.size() - 1
-	var selected: Button = stage_buttons[selected_stage_index]
-	var next_action: Button = back_button if play_button.disabled else play_button
-	for index: int in range(stage_buttons.size()):
-		var card: Button = stage_buttons[index]
-		card.focus_mode = Control.FOCUS_ALL
-		# Preserve the existing +/-1 and +/-columns Stage selection rules.
-		card.focus_neighbor_left = card.get_path_to(stage_buttons[maxi(0, index - 1)])
-		card.focus_neighbor_top = card.get_path_to(stage_buttons[maxi(0, index - columns)])
-		card.focus_neighbor_right = card.get_path_to(next_action if index == last_index else stage_buttons[index + 1])
-		card.focus_neighbor_bottom = card.get_path_to(back_button if index == last_index else stage_buttons[mini(last_index, index + columns)])
-	play_button.focus_mode = Control.FOCUS_ALL
-	back_button.focus_mode = Control.FOCUS_ALL
-	play_button.focus_neighbor_left = play_button.get_path_to(selected)
-	play_button.focus_neighbor_top = play_button.get_path_to(selected)
-	play_button.focus_neighbor_right = play_button.get_path_to(back_button)
-	play_button.focus_neighbor_bottom = play_button.get_path_to(back_button)
-	back_button.focus_neighbor_left = back_button.get_path_to(selected)
-	back_button.focus_neighbor_top = back_button.get_path_to(selected)
-	back_button.focus_neighbor_right = back_button.get_path_to(next_action if next_action != back_button else selected)
-	back_button.focus_neighbor_bottom = back_button.get_path_to(selected)
+## Adventure card look (B9c): cream card, Navy edge; the selection gets the Coral edge.
+func _style_card(card: Button, chosen: bool, locked: bool) -> void:
+	card.theme_type_variation = &"SelectedStage" if chosen else &"StageTile"
+	for state: StringName in [&"normal", &"hover", &"pressed"]:
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		style.bg_color = Color("e6dccb") if locked else (Color("fbe2c4") if state == &"hover" and not chosen else Color("f8ead5"))
+		style.border_color = Color("e2725b") if chosen else Color("21384f")
+		style.set_border_width_all(4 if chosen else 1)
+		style.set_corner_radius_all(10)
+		style.content_margin_left = 12.0
+		style.content_margin_right = 12.0
+		card.add_theme_stylebox_override(state, style)
 
 
 func _on_play_button_pressed() -> void:
@@ -257,14 +246,6 @@ func _input(event: InputEvent) -> void:
 		# Scene changes detach this node immediately, so consume input first.
 		get_viewport().set_input_as_handled()
 		_on_back_button_pressed()
-		return
-	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-		# Buttons use native ui_accept; cards retain Enter/Space = Stage entry.
-		if back_button.has_focus() or play_button.has_focus():
-			return
+	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()
 		_on_play_button_pressed()
-	elif key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
-		return # Native focus neighbors update the preview through focus_entered.
-	else:
-		return

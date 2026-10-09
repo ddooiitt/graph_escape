@@ -52,9 +52,9 @@ func _ready() -> void:
 	formula_input.caret_force_displayed = true # Always visible while editing.
 	formula_input.add_theme_constant_override("caret_width", 2) # Same color, thicker.
 	row.add_child(formula_input)
-	confirm_button = _action(row, "확정  Enter", func() -> void: try_confirm())
+	confirm_button = _action(row, "확정", func() -> void: try_confirm())
 	confirm_button.theme_type_variation = &"CoralButton"
-	cancel_button = _action(row, "취소  ESC", func() -> void: cancel_requested.emit())
+	cancel_button = _action(row, "취소", func() -> void: cancel_requested.emit())
 	error_label = Label.new()
 	error_label.add_theme_font_size_override("font_size", 16)
 	error_label.add_theme_color_override("font_color", Color("b23a48"))

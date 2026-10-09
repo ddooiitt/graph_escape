@@ -535,7 +535,7 @@ func _build_cannon_window() -> void:
 		button.pressed.connect(func() -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
 		row.add_child(button)
 	var cancel: Button = Button.new()
-	cancel.text = "취소  ESC"
+	cancel.text = "취소"
 	cancel.custom_minimum_size = Vector2(130, 44)
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(func() -> void: transport.request_adventure_edit("cancel", transport.editing_point(owner_slot)))

@@ -93,11 +93,11 @@ func configure(editor: Node, enabled: bool) -> void:
 		var formula_panel: PanelContainer = editor.get("editor_panel") as PanelContainer
 		formula_panel.offset_right = -352.0
 		formula_panel.offset_top = -268.0 # Room for the keypad (B9b), still below the map.
-		(editor.get("save_button") as Button).text = "확정  Enter"
+		(editor.get("save_button") as Button).text = "확정"
 		_icon(editor.get("save_button") as Button, CHECK)
 		_icon(editor.get("start_button") as Button, NEXT)
 		var cancel: Button = editor.get("editor_cancel_button") as Button
-		cancel.text = "취소  ESC"
+		cancel.text = "취소"
 		_icon(cancel, CROSS)
 		(editor.get("domain_toggle") as CheckBox).text = "x 범위"
 		var delete: Button = editor.get("context_delete_button") as Button
@@ -389,7 +389,7 @@ func style_item_workspace(editor: Node) -> void:
 	for key: String in ["item_panel", "integration_panel"]:
 		var panel: Control = editor.get(key) as Control
 		_style_tree(panel)
-		(panel.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", ACCENT_TEXT)
+		(panel.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", TEXT) # Navy title, as Adventure (B9c).
 	if editor.get("calculus_apply_button") != null:
 		_primary(editor.get("calculus_apply_button") as Button)
 	_primary(editor.get("integration_apply_button") as Button)

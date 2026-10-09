@@ -749,3 +749,15 @@
 - Validation: SP 22/22 PASS, 2해상도 렌더. 자동 보완 2회(취소 버튼 참조 어긋남, 창 높이·한 줄 정리로 맵 가림 해소).
 - Human Verification: 없음.
 - Notes: commit/push 없음. B9c 자동 진행 없음. SP 회귀 스크립트에서 fixture 파일 제외(Godot 경고창 원인).
+
+## 2026-10-09 — B9c 퍼즐 모드 창 정리
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: graph_editor.gd(일시정지·클리어·아이템 창), stage_select.gd(마우스 전용·코랄 선택), stage_13_ui.gd(아이템 창 제목 색), tests/post_play_fix_validation.gd·current_fix_validation.gd.
+- Main Changes: STATUS B9c 절. 사용자 질의 1회(스테이지 선택 형태·창 키·중력 마우스).
+- Validation: 창 관련 SP 16종 PASS(물리·배치 6종 생략), 2해상도 렌더. 자동 보완 없음.
+- Human Verification: 없음.
+- Notes: commit/push 없음. B9d 자동 진행 없음. tests/post_play_fix_validation.gd 작업 사본이 CRLF였어서 LF로 저장(.gitattributes eol=lf와 같음, 내용 diff에는 영향 없음).
+- 추가(같은 날, 사용자 피드백): 버튼 키·화살표 표시 제거(퍼즐+멀티 모험, Home 싱글플레이). 사용자 질의 1회(범위). graph_editor.gd·stage_13_ui.gd·stage_select.gd/.tscn·home.tscn·adventure_edit_window.gd·adventure_stage.gd(글자만), coop_stage.gd(버튼 4개 글자), post_play_fix 기대값. 관련 SP 6종 PASS.

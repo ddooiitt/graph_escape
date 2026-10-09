@@ -187,7 +187,7 @@ offset_right = 192.0
 offset_bottom = 106.0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 20
-text = "←  뒤로"
+text = "뒤로"
 
 [node name="StageDetail" type="PanelContainer" parent="." unique_id=457472158]
 layout_mode = 1
@@ -235,7 +235,7 @@ custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"CoralButton"
-text = "시작  →"
+text = "시작"
 
 [connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage1Button" to="." method="_on_stage_1_button_pressed"]
 [connection signal="pressed" from="CenterContainer/Menu/StageGrid/Stage2Button" to="." method="_on_stage_2_button_pressed"]

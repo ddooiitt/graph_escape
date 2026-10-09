@@ -1221,12 +1221,12 @@ func _build_item_ui() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(buttons)
 	var cancel: Button = Button.new()
-	cancel.text = "CANCEL [Esc]"
+	cancel.text = "CANCEL"
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(_close_item_ui.bind(true))
 	buttons.add_child(cancel)
 	item_apply = Button.new()
-	item_apply.text = "APPLY [Enter]"
+	item_apply.text = "APPLY"
 	item_apply.focus_mode = Control.FOCUS_NONE
 	item_apply.theme_type_variation = &"CoralButton"
 	item_apply.pressed.connect(_apply_item)
@@ -1463,7 +1463,7 @@ func _build_pause_ui() -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 24)
 	box.add_child(label)
-	pause_resume = _hud_button(box, "RESUME [Esc]", _flow.bind("resume"))
+	pause_resume = _hud_button(box, "RESUME", _flow.bind("resume"))
 	pause_resume.theme_type_variation = &"PrimaryButton"
 	_hud_button(box, "STAGE SELECT", func() -> void: _ask("진행을 포기하고 Stage Select로 돌아갈까요?", _flow.bind("stage_select")))
 	_hud_button(box, "방 나가기", func() -> void: _ask("방을 나가 연결을 종료할까요?", func() -> void: disconnect_requested.emit()))
@@ -1498,7 +1498,7 @@ func _build_confirm_ui() -> void:
 			action.call()
 	)
 	confirm_ok.theme_type_variation = &"CoralButton"
-	var cancel: Button = _hud_button(row, "취소 [Esc]", _close_confirm)
+	var cancel: Button = _hud_button(row, "취소", _close_confirm)
 	confirm_ok.focus_neighbor_right = confirm_ok.get_path_to(cancel)
 	cancel.focus_neighbor_left = cancel.get_path_to(confirm_ok)
 	confirm_overlay.hide()
