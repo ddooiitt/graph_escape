@@ -89,6 +89,19 @@ static func mark_stage_cleared(
 	return config.save(save_path)
 
 
+## Stars (B9d): 1 Clear, 2 all Coins, 3 all Coins with the recommended Graph
+## count (= score 100). Derived from the saved records, so the save format is unchanged.
+static func stars_for(cleared: bool, coins: int, coin_total: int, score: int) -> int:
+	if not cleared:
+		return 0
+	var all_coins: bool = coins >= coin_total
+	return 1 + int(all_coins) + int(all_coins and score >= 100)
+
+
+static func star_text(stars: int) -> String:
+	return "★".repeat(clampi(stars, 0, 3)) + "☆".repeat(3 - clampi(stars, 0, 3))
+
+
 static func _empty_records() -> PackedInt32Array:
 	var records: PackedInt32Array = PackedInt32Array()
 	records.resize(STAGE_COUNT)

@@ -50,6 +50,7 @@ func _run() -> void:
 		await _item_resume()
 		await _edit_shortcuts()
 		await _stage_select_focus()
+		await _stars_and_hints()
 	if failures.is_empty():
 		if item_resume_only: print("ITEM RESUME VALIDATION PASSED")
 		if edit_shortcuts_only: print("EDIT SHORTCUT VALIDATION PASSED")
@@ -60,6 +61,70 @@ func _run() -> void:
 	else:
 		for failure: String in failures: push_error(failure)
 		quit(1)
+
+## B9d: stars from the records, Clear stars, and the step-by-step hint button.
+func _stars_and_hints() -> void:
+	var progress: GDScript = preload("res://scripts/stage_progress.gd")
+	_check(int(progress.stars_for(false, 5, 5, 100)) == 0 and int(progress.stars_for(true, 3, 5, 61)) == 1 and int(progress.stars_for(true, 5, 5, 85)) == 2 and int(progress.stars_for(true, 5, 5, 100)) == 3, "Stars: clear / all Coins / recommended Graph count")
+	_check(String(progress.star_text(2)) == "★★☆", "Star text")
+	for number: int in range(1, 17):
+		var data: StageData = load("res://stages/stage_%d.tres" % number) as StageData
+		_check(data.hint_steps.size() == 2 and not data.hint.is_empty(), "Stage %d has three hint steps" % number)
+	# Card and detail use the same current Coin total (Codex Review B9d [P2]).
+	var menu: Control = (load("res://scenes/stage_select.tscn") as PackedScene).instantiate() as Control
+	root.add_child(menu)
+	await process_frame
+	for saved_total: int in [0, 3]: # Missing total / older 3-Coin layout; Stage 1 now has 4.
+		var fixture: Dictionary = progress.load_progress("res://.godot/stars-missing-fixture.cfg")
+		fixture["cleared_stages"] = PackedInt32Array([0])
+		for record: Array in [["best_coins_by_stage", 3], ["best_score_by_stage", 100], ["coin_totals_by_stage", saved_total]]:
+			var values: PackedInt32Array = fixture[record[0]] as PackedInt32Array # Packed arrays are copies.
+			values[0] = int(record[1])
+			fixture[record[0]] = values
+		menu.call("_apply_progress_ui", fixture)
+		menu.call("_preview_stage", 0)
+		var card: String = (menu.get("stage_buttons") as Array[Button])[0].text
+		var detail: String = (menu.get_node("StageDetail/Content/Records") as Label).text
+		_check(card.contains("★☆☆") and detail.contains("★☆☆") and card.contains("3/4"), "Card and detail stars agree (saved total %d)" % saved_total)
+	root.remove_child(menu)
+	menu.free()
+	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	var editor: Node = main.get_node("GraphEditor")
+	editor.set("initial_stage_index", 4)
+	root.add_child(main)
+	current_scene = main
+	(main.get_node("Player") as Node).set_physics_process(false)
+	await process_frame
+	var hint_button: Button = editor.get("hint_button") as Button
+	var hint_label: Label = editor.get("hint_label") as Label
+	_check(hint_button.visible and hint_button.text.is_empty() and hint_button.get_node_or_null("BulbIcon") != null and not hint_label.visible, "Bulb hint button, no hint shown yet")
+	_check((editor.get("star_goal_label") as Label).text.contains("그래프 1개 이하"), "Star goals in EDIT")
+	for step: int in range(1, 4):
+		hint_button.pressed.emit()
+		_check(hint_label.text.contains("힌트 %d" % step) and not hint_label.text.contains("힌트 %d" % (step + 1)), "Hint step %d opens one at a time" % step)
+	_check(not hint_button.visible, "Bulb hides after the last step")
+	editor.call("_on_add_pressed")
+	(editor.get("formula_input") as LineEdit).text = "0.1x"
+	editor.call("_on_save_pressed")
+	editor.call("_on_start_pressed")
+	_check(not (editor.get("hint_box") as Control).visible, "Hints hidden in PLAY")
+	editor.set("last_score", {"total": 100})
+	(main.get_node("Player") as Node).set("coin_count", int(editor.get("total_coins")))
+	editor.set("stage_cleared", true)
+	editor.call("_finish_clear")
+	_check((editor.get("clear_stars") as Label).text == "★★★", "Clear shows three stars")
+	editor.call("_on_retry_pressed")
+	await process_frame
+	_check(int(editor.get("hint_level")) == 3 and (editor.get("hint_box") as Control).visible, "Opened hints stay on retry (EDIT)")
+	editor.set("game_started", false)
+	editor.set("stage_cleared", false)
+	editor.call("load_stage", 5)
+	_check(int(editor.get("hint_level")) == 0, "Another Stage starts with hints closed")
+	current_scene = null
+	root.remove_child(main)
+	main.free()
+	await process_frame
+
 
 func _item_resume() -> void:
 	for index: int in [4, 11]:

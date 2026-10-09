@@ -6,6 +6,7 @@
 script = ExtResource("1")
 stage_title = "스테이지 9 · 지수와 가우시안"
 hint = "새 규칙 · exp(x)와 exp(-((x-10)^2)/8) 형태의 봉우리를 이동 경로로 활용하세요."
+hint_steps = PackedStringArray("가운데가 솟은 봉우리 a*exp(-((x-10)^2)/b)에서 높이 a와 폭 b를 맞춰 보세요.", "예시: y = 3.8*exp(-((x-10)^2)/12)")
 max_graph_count = 2
 recommended_graph_count = 1
 allowed_functions = PackedStringArray("exp")

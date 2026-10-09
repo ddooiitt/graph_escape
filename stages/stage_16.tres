@@ -6,6 +6,7 @@
 script = ExtResource("1")
 stage_title = "스테이지 16 · 양쪽 준비와 중앙 귀환"
 hint = "좌우 수집 순서를 선택하고 중앙 발판으로 돌아오세요. 왼쪽 G로 UP, 오른쪽 G로 DOWN 전환해 중앙 상단 출구로 귀환합니다. 원형 궤도와 A→B→C의 경고를 관찰하고 안전 발판에서 다음 주기를 기다릴 수 있습니다."
+hint_steps = PackedStringArray("아래 수평선, 위쪽 다리 곡선, 오른쪽에서 돌아오는 내리막 직선 세 개를 x 범위로 나누세요. 왼쪽 G로 ↑, 오른쪽 G로 ↓.", "예시: y = 0.4 (x -8.4~8) · y = 4.9+1.8*exp(-((x+2.6)^2)/3.24)+0.6*exp(-((x-3.2)^2)/3.24) (x -3~4.2) · y = 9.3-0.8*x (x 4.9~8.4)")
 recommended_graph_count = 3
 max_graph_count = 4
 allowed_items = PackedStringArray("differentiate", "integrate", "gravity")

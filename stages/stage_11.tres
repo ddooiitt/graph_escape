@@ -6,6 +6,7 @@
 script = ExtResource("1")
 stage_title = "스테이지 11 · 적분과 위험물"
 hint = "첫 발판에서 수평 위험물이 멀어질 때 중앙 Coin으로 이동하세요. 후반 발판에서는 수직 위험물의 위치를 살펴 높은 Coin과 출구로 건너가세요. 적분으로 상승 곡선을 만드는 것도 한 가지 방법입니다."
+hint_steps = PackedStringArray("완만한 포물선이면 됩니다. 위험물이 지나가기를 기다렸다가 움직이세요.", "예시: y = 0.02x^2 (또는 y = 0.04x에 ∫, C = 0)")
 max_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "exp")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")

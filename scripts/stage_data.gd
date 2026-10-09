@@ -3,6 +3,8 @@ extends Resource
 
 @export var stage_title: String = "Stage"
 @export_multiline var hint: String = ""
+## Further hint steps after `hint` (B9d): how to build it, then an example.
+@export var hint_steps: PackedStringArray = PackedStringArray()
 @export_range(1, 26) var max_graph_count: int = 3
 @export_range(1, 26) var recommended_graph_count: int = 1
 @export var allowed_functions: PackedStringArray = PackedStringArray()

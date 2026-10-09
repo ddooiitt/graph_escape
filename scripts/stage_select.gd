@@ -11,6 +11,7 @@ const MAP_PREVIEW: GDScript = preload("res://scripts/stage_map_preview.gd")
 var selected_stage_index: int = 0
 var progress_data: Dictionary = {}
 var map_preview: Control
+var _coin_totals: Dictionary[int, int] = {} # Current Stage Coin totals, one rule for card and detail (B9d).
 
 @onready var play_button: Button = $StageDetail/Content/PlayButton
 @onready var back_button: Button = $CenterContainer/Menu/BackContainer/BackButton
@@ -166,16 +167,16 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 	var cleared_stages: PackedInt32Array = progress["cleared_stages"] as PackedInt32Array
 	var best_coins: PackedInt32Array = progress["best_coins_by_stage"] as PackedInt32Array
 	var best_scores: PackedInt32Array = progress["best_score_by_stage"] as PackedInt32Array
-	var coin_totals: PackedInt32Array = progress["coin_totals_by_stage"] as PackedInt32Array
 
 	for stage_index: int in range(stage_buttons.size()):
 		var button: Button = stage_buttons[stage_index]
 		button.set_meta("locked", stage_index > highest_unlocked_stage)
 		if cleared_stages.has(stage_index):
-			button.text = "%02d   ✓\n코인 %d/%d   ·   %d점" % [
+			button.text = "%02d   %s\n코인 %d/%d   ·   %d점" % [
 				stage_index + 1,
+				STAGE_PROGRESS.star_text(STAGE_PROGRESS.stars_for(true, best_coins[stage_index], _coin_total(stage_index), best_scores[stage_index])),
 				best_coins[stage_index],
-				coin_totals[stage_index],
+				_coin_total(stage_index),
 				best_scores[stage_index],
 			]
 			button.disabled = false
@@ -199,19 +200,31 @@ func _preview_stage(index: int) -> void:
 	var best_coins: PackedInt32Array = progress_data["best_coins_by_stage"] as PackedInt32Array
 	var best_scores: PackedInt32Array = progress_data["best_score_by_stage"] as PackedInt32Array
 	var locked: bool = _is_stage_locked(index)
-	var coin_total: int = 0
-	for node: Node in stage.find_children("*", "Area2D", true, false):
-		if node.get_script() == preload("res://scripts/coin.gd"):
-			coin_total += int(node.get("value"))
+	var coin_total: int = _coin_total(index)
 	$StageDetail/Content/Number.text = "스테이지 %d" % (index + 1)
 	$StageDetail/Content/Name.text = stage.data.stage_title.get_slice(" · ", 1)
 	$StageDetail/Content/State.text = "잠김" if locked else ("클리어" if cleared.has(index) else "도전 가능")
-	$StageDetail/Content/Records.text = "최고 코인    %d / %d\n최고 점수    %d" % [
-		best_coins[index], coin_total, best_scores[index],
+	var stars: int = STAGE_PROGRESS.stars_for(cleared.has(index), best_coins[index], coin_total, best_scores[index])
+	$StageDetail/Content/Records.text = "별점    %s\n최고 코인    %d / %d\n최고 점수    %d" % [
+		STAGE_PROGRESS.star_text(stars), best_coins[index], coin_total, best_scores[index],
 	]
 	$StageDetail/Content/PlayButton.disabled = locked
 	map_preview.call("set_stage", stage)
 	stage.free()
+
+
+## Coin total of the Stage as it is now (saved totals can be missing or from an
+## older layout), so a card and its detail always show the same stars.
+func _coin_total(index: int) -> int:
+	if not _coin_totals.has(index):
+		var stage: Node = (load("res://stages/stage_%d.tscn" % (index + 1)) as PackedScene).instantiate()
+		var total: int = 0
+		for node: Node in stage.find_children("*", "Area2D", true, false):
+			if node.get_script() == preload("res://scripts/coin.gd"):
+				total += int(node.get("value"))
+		stage.free()
+		_coin_totals[index] = total
+	return _coin_totals[index]
 
 
 ## Adventure card look (B9c): cream card, Navy edge; the selection gets the Coral edge.

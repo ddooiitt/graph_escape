@@ -207,7 +207,9 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	var count_row_height: float = count_label.get_combined_minimum_size().y + 12.0
 	if count_label.text != "그래프 0 / 1" or not count_label.is_visible_in_tree():
 		failures.append("Stage 13 EDIT Graph Count is missing")
-	if right_context.offset_top != 88.0 or right_context.size.y > 200.0 + count_row_height:
+	# B9d adds the star goals and the hint bulb to the EDIT context.
+	var hint_height: float = (editor.get("hint_box") as Control).get_combined_minimum_size().y + 12.0
+	if right_context.offset_top != 88.0 or right_context.size.y > 200.0 + count_row_height + hint_height:
 		failures.append("Stage 13 empty Right Context is not compact")
 	var top_stage_label: Label = editor.get("top_stage_label") as Label
 	var coin_summary: Label = editor.get("coin_hud_label") as Label

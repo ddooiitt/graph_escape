@@ -202,7 +202,8 @@ func _validate_stage_13() -> void:
 	_check(not (editor.get("editor_panel") as Control).visible, "Formula editor is collapsed initially")
 	_check((editor.get("bottom_panel") as Control).size.y <= 132.0, "Compact graph bar initially")
 	_check((inventory_bar(editor)).size.y <= 64.0, "Compact top HUD")
-	_check((editor.get("mini_hud") as Control).size.y <= 200.0, "Empty context fits its content")
+	var hint_height: float = (editor.get("hint_box") as Control).get_combined_minimum_size().y + 12.0 # B9d star goals + bulb.
+	_check((editor.get("mini_hud") as Control).size.y <= 200.0 + hint_height, "Empty context fits its content")
 	if render_ui:
 		await _capture("stage-13-empty")
 	(editor.get("start_button") as Button).pressed.emit()

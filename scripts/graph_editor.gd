@@ -76,6 +76,14 @@ var selected_graph_index: int = -1
 var help_mode: bool = false
 var clear_overlay: ColorRect
 var clear_title: Label
+var clear_stars: Label
+var clear_goal: Label
+var hint_box: VBoxContainer
+var star_goal_label: Label
+var hint_label: Label
+var hint_button: Button
+var hint_level: int = 0 # Hint steps shown for this Stage (B9d); kept on retry / R.
+var hint_stage_index: int = -1
 var clear_details: Label
 var clear_retry_button: Button
 var clear_stage_select_button: Button
@@ -632,6 +640,7 @@ func _update_context_panel() -> void:
 		context_delete_button.visible = selected_graph_index >= 0
 		context_move_left_button.visible = selected_graph_index > 0
 		context_move_right_button.visible = selected_graph_index >= 0 and selected_graph_index + 1 < graphs.size()
+	_update_hint_box()
 	_update_key_guide()
 	if bool(stage_13_ui.get("active")):
 		stage_13_ui.call("update", self)
@@ -1075,11 +1084,87 @@ func create_mini_hud() -> void:
 	context_delete_button.text = "삭제"
 	context_delete_button.pressed.connect(_delete_selected_graph)
 	move_row.add_child(context_delete_button)
+	hint_box = VBoxContainer.new()
+	hint_box.add_theme_constant_override("separation", 6)
+	context_normal_box.add_child(hint_box)
+	star_goal_label = Label.new()
+	star_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_box.add_child(star_goal_label)
+	hint_label = Label.new()
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_box.add_child(hint_label)
+	# Light-bulb icon button, no text (user decision 2026-10-09).
+	hint_button = Button.new()
+	hint_button.custom_minimum_size = Vector2(52.0, 44.0)
+	hint_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hint_button.pressed.connect(_show_next_hint)
+	hint_box.add_child(hint_button)
+	var bulb: Control = Control.new()
+	bulb.name = "BulbIcon"
+	bulb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bulb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bulb.draw.connect(_draw_bulb.bind(bulb))
+	hint_button.add_child(bulb)
 	var help_button: Button = Button.new()
 	help_button.text = "도움말  H"
 	help_button.pressed.connect(toggle_help)
 	context_normal_box.add_child(help_button)
 	mini_hud.show()
+
+
+## Light bulb drawn in place (no bulb texture in the UI pack).
+func _draw_bulb(canvas: Control) -> void:
+	var center: Vector2 = canvas.size * 0.5 + Vector2(0.0, -4.0)
+	canvas.draw_circle(center, 9.0, Color("f2c14e"))
+	canvas.draw_arc(center, 9.0, 0.0, TAU, 32, WINDOW_TEXT, 2.0, true)
+	canvas.draw_line(center + Vector2(-3.0, 2.0), center + Vector2(0.0, -2.0), WINDOW_TEXT, 1.5, true)
+	canvas.draw_line(center + Vector2(0.0, -2.0), center + Vector2(3.0, 2.0), WINDOW_TEXT, 1.5, true)
+	canvas.draw_rect(Rect2(center + Vector2(-5.0, 9.0), Vector2(10.0, 4.0)), WINDOW_TEXT)
+	canvas.draw_rect(Rect2(center + Vector2(-3.0, 14.0), Vector2(6.0, 2.0)), WINDOW_TEXT)
+	for angle: float in [-PI * 0.5, -PI * 0.2, -PI * 0.8, 0.0, PI]:
+		var direction: Vector2 = Vector2.from_angle(angle)
+		canvas.draw_line(center + direction * 12.0, center + direction * 15.0, Color("e2725b"), 2.0, true)
+
+
+## Star goals of this Stage (B9d).
+func _star_goal_text() -> String:
+	return "★ 클리어 · ★★ 코인 모두 · ★★★ 그래프 %d개 이하" % maxi(1, current_stage.data.recommended_graph_count)
+
+
+func _hint_steps() -> PackedStringArray:
+	var steps: PackedStringArray = PackedStringArray()
+	if not current_stage.data.hint.is_empty():
+		steps.append(current_stage.data.hint)
+	steps.append_array(current_stage.data.hint_steps)
+	return steps
+
+
+## Hint button: one more step each click; no effect on stars (user decision 2026-10-09).
+func _show_next_hint() -> void:
+	if current_stage == null or game_started:
+		return
+	get_node("/root/GameAudio").play_sound(&"ui")
+	hint_level = mini(hint_level + 1, _hint_steps().size())
+	_update_context_panel()
+
+
+## EDIT only: star goals, the opened hint steps and the next-step button.
+func _update_hint_box() -> void:
+	hint_box.visible = not game_started
+	if game_started:
+		return
+	var steps: PackedStringArray = _hint_steps()
+	star_goal_label.text = "별점 목표\n" + _star_goal_text().replace(" · ", "\n")
+	var shown: PackedStringArray = PackedStringArray()
+	for index: int in range(mini(hint_level, steps.size())):
+		shown.append("힌트 %d  %s" % [index + 1, steps[index]])
+	hint_label.text = "\n\n".join(shown)
+	hint_label.visible = not shown.is_empty()
+	hint_button.visible = hint_level < steps.size()
+	hint_button.tooltip_text = "힌트 보기 (%d/%d)" % [hint_level + 1, steps.size()]
+	for label: Label in [star_goal_label, hint_label]:
+		label.add_theme_font_size_override("font_size", 15)
+		label.add_theme_color_override("font_color", WINDOW_TEXT)
 
 
 # ==========================================
@@ -1962,6 +2047,9 @@ func load_stage(index: int) -> void:
 		push_error("Stage scene requires stage.gd and StageData.")
 		return
 	current_stage_index = index
+	if index != hint_stage_index: # Opened hints stay for this Stage (retry / restart).
+		hint_level = 0
+		hint_stage_index = index
 	if gravity_map_overlay != null: gravity_map_overlay.hide()
 	stage_container.add_child(current_stage)
 	graph_origin = current_stage.data.graph_origin
@@ -2018,6 +2106,9 @@ func _finish_clear() -> void:
 	if not stage_cleared or transition_pending:
 		return
 	clear_title.text = "스테이지 %d 클리어" % (current_stage_index + 1)
+	clear_stars.text = STAGE_PROGRESS.star_text(STAGE_PROGRESS.stars_for(
+		true, int(player.get("coin_count")), total_coins, int(last_score.get("total", 0))))
+	clear_goal.text = _star_goal_text()
 	clear_details.text = (
 		"코인  %d / %d\n사용한 그래프  %d\n점수  %d"
 		% [
@@ -2888,6 +2979,16 @@ func create_clear_ui() -> void:
 	clear_title.add_theme_font_size_override("font_size", 40)
 	clear_title.add_theme_color_override("font_color", WINDOW_TEXT)
 	box.add_child(clear_title)
+	clear_stars = Label.new()
+	clear_stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clear_stars.add_theme_font_size_override("font_size", 48)
+	clear_stars.add_theme_color_override("font_color", Color("e2725b"))
+	box.add_child(clear_stars)
+	clear_goal = Label.new()
+	clear_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clear_goal.add_theme_font_size_override("font_size", 15)
+	clear_goal.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.75))
+	box.add_child(clear_goal)
 	var stats_panel: PanelContainer = PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 1))
 	box.add_child(stats_panel)

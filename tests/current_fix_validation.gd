@@ -308,7 +308,7 @@ func _validate_stage_13_ui() -> void:
 	formula.text = "x^2"
 	editor.call("_on_formula_text_changed", "x^2")
 	formula.text_submitted.emit("x^2")
-	_check((editor.get("graphs") as Array).size() == 1 and (editor.get("add_button") as Button).has_focus(), "Enter Apply returns focus to graph bar")
+	_check((editor.get("graphs") as Array).size() == 1 and root.gui_get_focus_owner() == null, "Enter Apply releases focus so P/H work (mouse-only buttons, B9a)")
 	editor.call("_unhandled_input", _key(KEY_P))
 	await process_frame
 	_check(not bottom.visible and not (editor.get("editor_panel") as Control).visible, "PLAY removes EDIT Workspace")

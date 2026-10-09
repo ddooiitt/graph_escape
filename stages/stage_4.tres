@@ -6,6 +6,7 @@
 script = ExtResource("1")
 stage_title = "스테이지 4 · 이차함수"
 hint = "양쪽의 높은 Coin과 중앙의 낮은 Coin을 살펴보세요. 한 Graph로 중앙까지 내려갔다가 출구 높이로 돌아올 수 있는 완만한 경로를 설계하세요."
+hint_steps = PackedStringArray("가운데가 낮고 양끝이 높은 골짜기, 포물선 a*(x-10)^2 + b 모양을 써 보세요.", "예시: y = 0.038*(x-10)^2-1.9")
 max_graph_count = 1
 allowed_functions = PackedStringArray()
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
