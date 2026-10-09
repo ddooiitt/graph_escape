@@ -3,6 +3,32 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-09 — 멀티 모험 B8 베타 안정화·회귀 (Claude 구현)
+
+**SP 22종과 모험 검사는 이번에 다시 실행해 PASS, 온라인 MP 14종은 B7 실행 결과(PASS)를 쓴다(B7 이후 게임 코드 변경 없음, Codex 재실행도 PASS). 게임 코드는 바꾸지 않았고 검사 코드와 기록만 정리했다. Codex Review 전, commit/push 없음.** 사용자 지정 Batch B8, Owner Claude, Review Codex.
+
+| 회귀 (Godot 4.7.2, headless, localhost) | 결과 |
+| --- | --- |
+| SP `tests/*.gd`(online 제외) 22종: audio, blink_hazard, current_fix, esc_navigation, final_stage_reachability, fix, home, late_stage_cycle, orbit_hazard, post_play_fix, stage_14, stage_15, stage_16(`--fixed-fps 60`), stage_curve/layout/minor/pair_layout, stage_preview_grid, ui, warm_ui, wedged_jump, world_visual | 22/22 PASS |
+| 온라인 MP 14종(`.godot/mp8b2/b4_regress.ps1`) | PASS(B7 실행, 이후 게임 코드 변경 없음) |
+| `online_coop_entry_validation`(MP5, 한글 준비 라벨 확인 추가) | 양쪽 PASS |
+| 모험 검사 headless(검사 수정 후 3회) | 3/3 PASS, 종료 경고 없음 |
+| `git diff --check` | PASS |
+
+정리한 알려진 문제:
+- 모험 검사 간헐 실패(접속 "Joined" 시간 초과): 원인 = Host가 오프라인 단위 검사를 마친 뒤 방을 여는데 Client는 0.7초 뒤 바로 접속해 연결 대기 시간이 먼저 끝남. 검사에서 Client가 접속 실패 시 1초 뒤 재시도(최대 6회). 게임 코드는 그대로.
+- 모험 검사 종료 시 리소스 누수 경고: 종료 직전 효과음 재생 중이던 것이 원인 → 검사 종료 전에 효과음 정지.
+- `online_lobby_validation`(MP2): 이름 없이 방 생성·둘 다 준비해도 로비 유지라는 MP5 이전 기대값이라 실패. 같은 흐름은 `online_coop_entry_validation`(회귀 14종 포함)이 확인하므로 수정하지 않고 대체됨으로 둔다. B7 한글 준비 라벨 확인은 coop_entry에 추가.
+- `ui_progress_fixture.gd`는 검사가 아니라 저장 fixture(단독 실행 대상 아님). `stage_16_validation`은 `--fixed-fps 60` 필수(없으면 4분 안에 끝나지 않음).
+- 기록 정리: CURRENT_PLAN B4·B5 행을 실제 상태(Codex Review 후 commit/push, 두 PC 확인 보류)로, B6a 후보(개발자 모드 전체 열람)를 B6b 구현으로 표시.
+
+남은 것(이번 범위 밖·보류):
+- 두 PC 확인(B4~B6, 계획상 B8 완료 기준에 포함): 사용자 결정으로 보류 유지. 다음 네트워크 동작 변경 전 또는 B10 전에 묶어서 확인.
+- 한글 IME 이름 입력 문제: 사용자 결정으로 보류(기존).
+- 기존 Co-op 비-headless Client 1900×960 창 정지(미진단, B10 범위).
+- 모험 비-headless 캡처 실행은 이번에 다시 하지 않음(화면 변경 없음).
+- SP 실행 로그의 로그 경로 생성 오류·종료 리소스 경고는 기존 환경 경고로 남는다(exit 0·PASS와 별개).
+
 ## 2026-10-09 — 멀티 모험 B7 한글화·UI 정리 (Claude 구현)
 
 **Home·모드 선택·오디오 설정·온라인 접속/로비·모험 화면의 남은 영어 문구를 한글로 바꿨다. 모험 검사·MP 14종·오디오 검사 PASS(localhost), 바뀐 화면 1280×720·1900×960 렌더 확인. 네트워크 동작 변경 없음(문구만), Codex Review 전, commit/push 없음.** 사용자 지정 Batch B7, Owner Claude, Review Codex.
@@ -81,7 +107,7 @@
 | `git diff --check` | PASS |
 
 - 사용자 로컬 확인(정상 클리어) 후 수정(2026-10-09): 창 가시를 바닥 가시와 같은 머리 + 아래 막대로, 창 자리는 바닥 가시를 비워 겹치지 않게(들어가 있으면 바닥 가시와 구별 안 됨, 예비 동작 때 머리만 떨림, 막대는 구덩이 바탕 뒤), 창 x를 바닥 가시 20px 격자에 맞춤. 3-2: 벽 전체 파노라마 창, f(x) 아이콘 → 파란 연필, 레버 위에서 "Shift + ←→ 방향 조절" 안내, 대포 새 디자인(바퀴 달린 포가·둥근 포탑·금색 띠 포신), 경로 끝에 포구 위치 표시(3-3 포구 자리). 보스 디자인 → 좌표축 눈의 구슬(`make_boss`, 3-2 창밖 실루엣에 사용). 검증: 모험 headless PASS, 3-1·3-2 단독 화면 캡처 확인.
-- 후보(사용자 2026-10-09, 나중에): 개발자 모드에서 모든 스테이지 열람(해금 무시).
+- 후보(사용자 2026-10-09, 나중에): 개발자 모드에서 모든 스테이지 열람(해금 무시). → B6b에서 구현(개발자 모드 스테이지 잠금 무시·구역 이동).
 - 두 PC 확인 필요: ① 개발자 모드 스위치(Host 켜고 끔이 Client에 반영) ② 3-1 창 타이밍이 두 화면에서 같은지 ③ Client가 레버를 돌릴 때 Host·Client 대포 각도와 경로가 맞는지(지연 감각) ④ 3-2 → 3-3에서 대포 설정 유지.
 
 ## 2026-10-08 — 멀티 모험 B5 Stage 2(2-1~2-3) 화살·방어 (Claude 구현)

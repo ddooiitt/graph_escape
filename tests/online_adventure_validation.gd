@@ -51,7 +51,16 @@ func _run() -> void:
 		transport.host_session("호스트")
 		await _host()
 	else:
-		transport.join_session("127.0.0.1", "손님")
+		# The Host runs its offline checks before opening the room, so an early
+		# join can time out; retry (test-only flake fix, B8).
+		for attempt: int in range(6):
+			if transport.join_session("127.0.0.1", "손님") == OK:
+				var deadline: int = Time.get_ticks_msec() + 20000
+				while transport.role == "connecting" and Time.get_ticks_msec() < deadline:
+					await process_frame
+			if transport.role == "client":
+				break
+			await create_timer(1.0).timeout
 		await _client()
 	for action: String in ["move_left", "move_right", "jump", "ui_up"]:
 		Input.action_release(action)
@@ -59,6 +68,10 @@ func _run() -> void:
 	await process_frame
 	current_scene = null
 	screen.queue_free()
+	for player: Node in root.get_node("/root/GameAudio").get_children():
+		if player is AudioStreamPlayer:
+			(player as AudioStreamPlayer).stop() # A sound still playing at quit reports a leak.
+	await process_frame
 	await process_frame
 	for failure: String in failures:
 		push_error(failure)

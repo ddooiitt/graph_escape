@@ -716,3 +716,14 @@
 - Validation: 모험 PASS, MP 14종 PASS, 오디오 PASS, 화면 렌더 2해상도 확인. MP2 로비 검사는 HEAD에서도 실패하는 기존 문제로 확인(범위 밖).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
+
+## 2026-10-09 — 멀티 모험 B8 베타 안정화·회귀
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B8, 사용자 부재 중 진행). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: 전체 SP·온라인 회귀 실행, tests/online_adventure_validation.gd(접속 재시도·종료 전 효과음 정지), tests/online_coop_entry_validation.gd(한글 준비 라벨), CURRENT_PLAN B4·B5 기록, STATUS.
+- Main Changes: STATUS B8 절. 게임 코드 변경 없음.
+- Validation: SP 22/22, MP 14종, MP5, 모험 3/3 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 두 PC 확인 보류 유지(사용자 결정). 다음 Batch 자동 진행 없음.

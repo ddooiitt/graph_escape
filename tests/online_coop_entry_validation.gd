@@ -99,6 +99,7 @@ func _client() -> void:
 	_check(str(screen.get("host_label").text).contains("호스트A") and str(screen.get("client_label").text).contains("클라이언트B"), "Lobby labels show names")
 	await _probe()
 	_check(transport.phase == "lobby" and transport.lobby[1] and not transport.lobby[_id()], "One Ready cannot enter Stage Select")
+	_check(str(screen.get("host_label").text).contains("호스트 · 준비 완료") and str(screen.get("client_label").text).contains("참가자 · 준비 전"), "Korean role/ready labels (B7)")
 	_check(transport.select_stage(2) == ERR_UNAUTHORIZED, "Client cannot choose")
 	# A previous run result must not complete this new third-peer check early.
 	if FileAccess.file_exists("res://.godot/mp5/third.json"):
