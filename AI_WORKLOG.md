@@ -738,3 +738,14 @@
 - Validation: SP 22/22 PASS, 싱글 화면 렌더 2해상도. 자동 보완: 검사 기대값 갱신 2회(1차 회귀 중 파일 수정으로 회귀 재시작, 이후 실패 3종 기대값 갱신).
 - Human Verification: 없음.
 - Notes: commit/push 없음. B9b 자동 진행 없음.
+
+## 2026-10-09 — B9b 퍼즐 모드 편집 UI
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: graph_editor.gd(수식 창 키패드·슬롯·키 안내), stage_13_ui.gd(창 높이·취소 버튼 참조·빈 칸 스타일), tests/post_play_fix_validation.gd(검사 추가).
+- Main Changes: STATUS B9b 절.
+- Validation: SP 22/22 PASS, 2해상도 렌더. 자동 보완 2회(취소 버튼 참조 어긋남, 창 높이·한 줄 정리로 맵 가림 해소).
+- Human Verification: 없음.
+- Notes: commit/push 없음. B9c 자동 진행 없음. SP 회귀 스크립트에서 fixture 파일 제외(Godot 경고창 원인).

@@ -92,11 +92,11 @@ func configure(editor: Node, enabled: bool) -> void:
 		_compact_graph_bar(editor)
 		var formula_panel: PanelContainer = editor.get("editor_panel") as PanelContainer
 		formula_panel.offset_right = -352.0
-		formula_panel.offset_top = -248.0
+		formula_panel.offset_top = -268.0 # Room for the keypad (B9b), still below the map.
 		(editor.get("save_button") as Button).text = "확정  Enter"
 		_icon(editor.get("save_button") as Button, CHECK)
 		_icon(editor.get("start_button") as Button, NEXT)
-		var cancel: Button = (editor.get("save_button") as Button).get_parent().get_child(1) as Button
+		var cancel: Button = editor.get("editor_cancel_button") as Button
 		cancel.text = "취소  ESC"
 		_icon(cancel, CROSS)
 		(editor.get("domain_toggle") as CheckBox).text = "x 범위"
@@ -339,6 +339,14 @@ func update(editor: Node) -> void:
 			graph_button.icon = CHECK if index == int(editor.get("selected_graph_index")) else null
 			graph_button.expand_icon = true
 			graph_button.add_theme_constant_override("icon_max_width", 14)
+		elif graph_buttons[index] is Button: # Empty Graph slot (B9b).
+			var slot: Button = graph_buttons[index] as Button
+			slot.theme_type_variation = &"StageTile"
+			slot.text = "%s   + 빈 칸" % String(editor.call("get_graph_name", index)).trim_prefix("그래프 ")
+			slot.custom_minimum_size = Vector2(150, 42)
+			slot.add_theme_font_size_override("font_size", 15)
+			_compact_button(slot, slot.theme_type_variation, 4.0)
+			slot.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		elif graph_buttons[index] is Label:
 			(graph_buttons[index] as Label).text = "그래프 없음"
 			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 14)

@@ -566,6 +566,31 @@ func _shortcuts() -> void:
 	editor.call("_unhandled_input", _key(KEY_G))
 	_check(not (editor.get("editor_panel") as Control).visible, "G unavailable in PLAY")
 	_check((editor.get("add_button") as Button).text.contains("그래프 추가") and (editor.get("context_edit_button") as Button).text == "수정", "Korean button labels")
+	# B9b: key guide follows the phase; empty slots add; the keypad types.
+	_check((editor.get("key_guide_label") as Label).text.contains("아이템"), "PLAY key guide shows movement/items")
+	editor.call("return_to_edit_mode")
+	await process_frame
+	_check((editor.get("key_guide_label") as Label).text.contains("P  실행"), "EDIT key guide shows P")
+	var slot: Button = (editor.get("graph_list") as Node).get_node_or_null("EmptySlot1") as Button
+	_check(slot != null and slot.focus_mode == Control.FOCUS_NONE, "Empty Graph slot B shown (mouse-only)")
+	if slot != null:
+		slot.pressed.emit()
+	_check((editor.get("editor_panel") as Control).visible, "An empty slot click opens Add")
+	input.text = "0"
+	input.select_all()
+	editor.call("_insert_formula_token", "x")
+	_check(input.text == "x", "Keypad replaces the selected formula (Add opens with it selected)")
+	input.select_all()
+	editor.call("_insert_formula_token", "back")
+	_check(input.text == "", "Keypad ⌫ deletes the selection")
+	input.text = ""
+	for token: String in ["sin()", "x", "right", "+", "1"]:
+		editor.call("_insert_formula_token", token)
+	_check(input.text == "sin(x)+1" and bool(editor.get("formula_valid")), "Keypad builds sin(x)+1 with live preview")
+	editor.call("_insert_formula_token", "back")
+	editor.call("_insert_formula_token", "clear")
+	_check(input.text == "", "Keypad ⌫ and C")
+	editor.call("_on_cancel_pressed")
 	root.remove_child(main)
 	main.free()
 	await process_frame

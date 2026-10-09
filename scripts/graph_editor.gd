@@ -89,6 +89,14 @@ var audio_settings: Control
 @onready var stage_container: Node2D = get_node("../StageContainer")
 @onready var map_host: ColorRect = get_node("../MapHost")
 
+# Formula keypad (same keys as the Adventure edit window), two rows of 15.
+const FORMULA_KEYS: Array[Array] = [
+	["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"], ["x", "x"], [".", "."], ["+", "+"], ["-", "-"], ["*", "*"],
+	["/", "/"], ["^", "^"], ["(", "("], [")", ")"], ["⌫", "back"], ["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["◀", "left"], ["▶", "right"], ["C", "clear"],
+]
+var formula_keypad: GridContainer
+var key_guide: PanelContainer
+var key_guide_label: Label
 const GRAPH_PREFIX: String = "그래프 " # Puzzle-mode graph names (shared GraphPlatform keeps its default).
 const SLOT_KEYS: Array[String] = ["A", "S", "D", "F"] # Item keys, same as Adventure (user decision 2026-10-09).
 const ITEM_NAMES: Dictionary = {
@@ -211,6 +219,7 @@ func _ready() -> void:
 	create_item_ui()
 	create_integration_ui()
 	create_gravity_ui()
+	create_key_guide()
 	create_clear_ui()
 	create_pause_ui()
 	audio_settings = preload("res://scenes/audio_settings.tscn").instantiate() as Control
@@ -500,21 +509,7 @@ func refresh_graph_list() -> void:
 		child.queue_free()
 
 
-	if graphs.is_empty():
-		selected_graph_index = -1
-		var empty_label: Label = Label.new()
-
-		empty_label.text = (
-			"아직 생성된 그래프가 없습니다."
-		)
-		empty_label.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
-
-		graph_list.add_child(empty_label)
-
-		_update_context_panel()
-		return
-
-	selected_graph_index = clampi(selected_graph_index, 0, graphs.size() - 1)
+	selected_graph_index = -1 if graphs.is_empty() else clampi(selected_graph_index, 0, graphs.size() - 1)
 	for i in range(graphs.size()):
 		var graph: GraphPlatform = graphs[i]
 		var graph_button: Button = Button.new()
@@ -533,6 +528,20 @@ func refresh_graph_list() -> void:
 		graph_button.button_pressed = i == selected_graph_index
 		graph_button.pressed.connect(_select_graph.bind(i))
 		graph_list.add_child(graph_button)
+	# Graph slots (B9b): the Stage's free places show as empty cards; a click
+	# adds the next Graph. Hidden in PLAY.
+	if not game_started and current_stage != null:
+		for i in range(graphs.size(), current_stage.data.max_graph_count):
+			var slot: Button = Button.new()
+			slot.name = "EmptySlot%d" % i
+			slot.text = "%s
++ 빈 칸" % get_graph_name(i).trim_prefix(GRAPH_PREFIX)
+			slot.custom_minimum_size = Vector2(150.0, 78.0)
+			slot.tooltip_text = "눌러서 그래프 추가"
+			slot.modulate = Color(1, 1, 1, 0.6)
+			slot.disabled = editor_panel != null and editor_panel.visible
+			slot.pressed.connect(_on_add_pressed)
+			graph_list.add_child(slot)
 	_update_context_panel()
 
 
@@ -620,6 +629,7 @@ func _update_context_panel() -> void:
 		context_delete_button.visible = selected_graph_index >= 0
 		context_move_left_button.visible = selected_graph_index > 0
 		context_move_right_button.visible = selected_graph_index >= 0 and selected_graph_index + 1 < graphs.size()
+	_update_key_guide()
 	if bool(stage_13_ui.get("active")):
 		stage_13_ui.call("update", self)
 
@@ -657,7 +667,7 @@ func create_editor_ui() -> void:
 	editor_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	editor_panel.offset_left = 16.0
 	editor_panel.offset_right = -16.0
-	editor_panel.offset_top = -280.0
+	editor_panel.offset_top = -300.0
 	editor_panel.offset_bottom = -16.0
 	editor_panel.theme = UI_THEME
 
@@ -699,7 +709,7 @@ func create_editor_ui() -> void:
 	var box: VBoxContainer = (
 		VBoxContainer.new()
 	)
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 6)
 
 	margin.add_child(box)
 
@@ -714,14 +724,13 @@ func create_editor_ui() -> void:
 	)
 	editor_title.add_theme_color_override("font_color", Color(0.18, 0.85, 0.83))
 
-	box.add_child(editor_title)
-
-
 	var expression_row: HBoxContainer = (
 		HBoxContainer.new()
 	)
+	expression_row.add_theme_constant_override("separation", 8)
 
 	box.add_child(expression_row)
+	expression_row.add_child(editor_title) # Title leads the formula line (compact, B9b).
 
 
 	var y_label: Label = Label.new()
@@ -789,37 +798,40 @@ func create_editor_ui() -> void:
 
 	formula_error.text = ""
 	formula_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	formula_error.custom_minimum_size.y = 24.0
+	formula_error.custom_minimum_size.y = 18.0
 
 	box.add_child(formula_error)
 
 
+	# Mouse keypad like the Adventure edit window (user decision 2026-10-09):
+	# buttons never take focus, so typing keeps going to the formula line.
+	formula_keypad = GridContainer.new()
+	formula_keypad.columns = 15
+	formula_keypad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	formula_keypad.add_theme_constant_override("h_separation", 5)
+	formula_keypad.add_theme_constant_override("v_separation", 5)
+	box.add_child(formula_keypad)
+	for entry: Array in FORMULA_KEYS:
+		var key_button: Button = Button.new()
+		key_button.text = entry[0]
+		key_button.custom_minimum_size = Vector2(48, 32)
+		key_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		key_button.add_theme_font_size_override("font_size", 17)
+		key_button.focus_mode = Control.FOCUS_NONE
+		key_button.pressed.connect(_insert_formula_token.bind(String(entry[1])))
+		formula_keypad.add_child(key_button)
 	var example: Label = Label.new()
-
-	example.text = (
-		"예: x^2 + 3x + 2   |   sin(x)   |   "
-		+ "5e^(-((x-5)^2)/2)"
-	)
+	example.text = "키보드로 입력 · 버튼은 마우스(◀ ▶ 커서 이동) · Enter 확정 · ESC 취소   예: x^2+3x+2 · sin(x)"
 	example.add_theme_font_size_override("font_size", 14)
 	example.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
+	example.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	example.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	domain_row.add_child(example) # Shares the x-range line (keeps the window low).
 
-	box.add_child(example)
-
-
-	var buttons: HBoxContainer = (
-		HBoxContainer.new()
-	)
-
-	box.add_child(buttons)
-
-
-	var spacer: Control = Control.new()
-
-	spacer.size_flags_horizontal = (
-		Control.SIZE_EXPAND_FILL
-	)
-
-	buttons.add_child(spacer)
+	# Confirm / cancel sit at the end of the formula line (Adventure layout).
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	expression_row.add_child(buttons)
 
 
 	var cancel_button: Button = Button.new()
@@ -854,6 +866,86 @@ func create_editor_ui() -> void:
 # ==========================================
 # 도움말
 # ==========================================
+
+## Translucent key guide on the map's top-left, like Adventure (B9b).
+func create_key_guide() -> void:
+	key_guide = PanelContainer.new()
+	key_guide.name = "KeyGuide"
+	key_guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	key_guide.offset_left = 16
+	key_guide.offset_top = 64
+	key_guide.modulate.a = 0.72
+	key_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(1, 0.97, 0.9, 0.85)
+	style.border_color = Color("21384f")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 6
+	style.content_margin_bottom = 8
+	key_guide.add_theme_stylebox_override("panel", style)
+	key_guide_label = Label.new()
+	key_guide_label.add_theme_font_size_override("font_size", 14)
+	key_guide_label.add_theme_color_override("font_color", Color("21384f"))
+	key_guide.add_child(key_guide_label)
+	add_child(key_guide)
+
+
+func _update_key_guide() -> void:
+	if key_guide_label == null:
+		return
+	if game_started:
+		key_guide_label.text = "← →  이동
+↑ / Space  점프
+A S D F  아이템
+R  편집으로
+H  도움말 · ESC  메뉴"
+	else:
+		key_guide_label.text = "버튼은 마우스로 누릅니다
+P  실행
+H  도움말 · ESC  메뉴"
+
+
+## Keypad token: text at the caret ("()" puts the caret inside), or ⌫ / ◀ ▶ / C.
+func _insert_formula_token(token: String) -> void:
+	var text: String = formula_input.text
+	var caret: int = formula_input.caret_column
+	if formula_input.has_selection(): # Add/Edit open with the formula selected (Codex review).
+		var from: int = formula_input.get_selection_from_column()
+		var to: int = formula_input.get_selection_to_column()
+		formula_input.deselect()
+		if token in ["left", "right"]:
+			formula_input.caret_column = from if token == "left" else to
+			return
+		text = text.left(from) + text.substr(to) # Typing or ⌫ replaces the selection.
+		caret = from
+		if token == "back":
+			token = "" # The selection itself was the deletion.
+	if token.is_empty():
+		pass
+	elif token == "clear":
+		text = ""
+		caret = 0
+	elif token == "back":
+		if caret > 0:
+			text = text.left(caret - 1) + text.substr(caret)
+			caret -= 1
+	elif token in ["left", "right"]:
+		formula_input.caret_column = clampi(caret + (-1 if token == "left" else 1), 0, text.length())
+		return
+	else:
+		var inner: bool = token.ends_with("()")
+		var insert: String = token.trim_suffix(")") if inner else token
+		text = text.left(caret) + insert + (")" if inner else "") + text.substr(caret)
+		caret += insert.length()
+	formula_input.text = text
+	formula_input.caret_column = caret
+	_on_formula_text_changed(text) # Same live preview as typing.
+	if not formula_input.has_focus():
+		formula_input.grab_focus()
+
 
 func create_help_ui() -> void:
 	help_panel = PanelContainer.new()
