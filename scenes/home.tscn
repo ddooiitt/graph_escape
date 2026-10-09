@@ -33,7 +33,7 @@ offset_right = 600.0
 offset_bottom = 84.0
 theme_override_colors/font_color = Color(0.38, 0.43, 0.46, 1)
 theme_override_font_sizes/font_size = 14
-text = "G / E     •     A MATHEMATICAL PLATFORM PUZZLE"
+text = "그래프로 길을 만드는 수학 플랫폼 퍼즐"
 
 [node name="TopRule" type="ColorRect" parent="." unique_id=681624902]
 layout_mode = 1
@@ -174,7 +174,7 @@ horizontal_alignment = 1
 [node name="Hint" type="Label" parent="QuitOverlay/Center/Panel/Content" unique_id=814044302]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.38, 0.43, 0.46, 1)
-text = "ESC를 누르면 Home으로 돌아갑니다."
+text = "ESC를 누르면 홈으로 돌아갑니다."
 horizontal_alignment = 1
 
 [node name="Actions" type="HBoxContainer" parent="QuitOverlay/Center/Panel/Content" unique_id=1938364669]

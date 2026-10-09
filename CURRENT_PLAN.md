@@ -10,7 +10,7 @@
 
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
-근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2·B3는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review PASS·commit/push 완료, B3 두 PC 사용자 확인 정상, 사실은 STATUS 2026-10-08 B2·B3 절)**이다. **B4는 2026-10-08 사용자 지시(사용자 부재 중 진행)로 ACTIVE 지정 후 IMPLEMENTED(자동 검증 PASS, Codex Review·두 PC 확인 전, 사실은 STATUS 2026-10-08 B4 절)**이고, **B5도 2026-10-08 사용자 지시로 IMPLEMENTED(Review 전, STATUS 2026-10-08 B5 절)**이다. **B6는 2026-10-09 사용자 지시로 ACTIVE(B6a Codex PASS·push, B6b 3-3 보스전 구현·Codex Review 전, STATUS 2026-10-09 B6b 절)**이고 B7~B10은 CANDIDATE다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
+근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2·B3는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review PASS·commit/push 완료, B3 두 PC 사용자 확인 정상, 사실은 STATUS 2026-10-08 B2·B3 절)**이다. **B4는 2026-10-08 사용자 지시(사용자 부재 중 진행)로 ACTIVE 지정 후 IMPLEMENTED(자동 검증 PASS, Codex Review·두 PC 확인 전, 사실은 STATUS 2026-10-08 B4 절)**이고, **B5도 2026-10-08 사용자 지시로 IMPLEMENTED(Review 전, STATUS 2026-10-08 B5 절)**이다. **B6는 IMPLEMENTED(Codex Review PASS·commit/push 6acc0ad, 두 PC 확인은 사용자 결정으로 보류, STATUS 2026-10-09 B6a·B6b 절)**이고, **B7은 2026-10-09 사용자 지시로 ACTIVE**이며 B8~B10은 CANDIDATE다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
 
 | Batch | 목표 | 범위 요약 | 제외 | 완료 기준 요약 |
 | --- | --- | --- | --- | --- |
@@ -103,8 +103,8 @@
 | 멀티 모험 B3 플레이어 충돌·입력 | IMPLEMENTED / Codex Review PASS · 두 PC 사용자 확인 정상 | Claude | Codex |
 | 멀티 모험 B4 Stage 1 | IMPLEMENTED (Codex Review·두 PC 확인 전) | Claude | Codex |
 | 멀티 모험 B5 Stage 2 화살·방어 | IMPLEMENTED (Codex Review·두 PC 확인 전) | Claude | Codex |
-| 멀티 모험 B6 Stage 3 대포·보스 | ACTIVE (2026-10-09 사용자 지시, B6a 개발자 모드·3-1·3-2 PASS → B6b 3-3 보스전 구현, Review 전) | Claude | Codex |
-| 멀티 모험 B7 한글화·UI | CANDIDATE (사용자 지정 대기) | Claude | Codex |
+| 멀티 모험 B6 Stage 3 대포·보스 | IMPLEMENTED / Codex Review PASS · commit/push 6acc0ad (두 PC 확인은 사용자 결정으로 보류, 다음 네트워크 동작 변경 전 또는 B10 전에 묶어서 확인) | Claude | Codex |
+| 멀티 모험 B7 한글화·UI | ACTIVE (2026-10-09 사용자 지시, 구현 완료·Codex Review 전, STATUS 2026-10-09 B7 절) — 범위: Home·모드 선택·오디오 설정·온라인 접속/로비·모험 전체(정지 메뉴 포함). 제목 로고만 영어, 키 이름 영어. 싱글 퍼즐 화면은 B9, 기존 Co-op 화면은 B10 | Claude | Codex |
 | 멀티 모험 B8 베타 안정화·회귀 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B9 퍼즐 모드 보완 | CANDIDATE (사용자 지정 대기) | Claude | Codex |
 | 멀티 모험 B10 기존 Co-op 정리(검증 후) | CANDIDATE (사용자 지정 대기) | Claude | Codex |

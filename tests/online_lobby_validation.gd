@@ -92,7 +92,7 @@ func _host() -> void:
 func _client() -> void:
 	(screen.get("join_button") as Button).pressed.emit()
 	await _wait(func() -> bool: return _both(true, false), "Host snapshot received / Client defaults Not Ready")
-	_check(str(screen.get("host_label").text).contains("HOST: Ready") and str(screen.get("client_label").text).contains("CLIENT: Not Ready"), "Role/Ready labels")
+	_check(str(screen.get("host_label").text).contains("호스트 · 준비 완료") and str(screen.get("client_label").text).contains("참가자 · 준비 전"), "Role/Ready labels")
 	await _probe()
 	_request(true)
 	await _wait(func() -> bool: return _both(false, true), "Host Not Ready synchronized")

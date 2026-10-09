@@ -16,6 +16,7 @@ const INVENTORY: GDScript = preload("res://scripts/adventure_inventory.gd")
 const SPAWN_GAP: float = 40.0 # Same start spot, side by side (no overlap).
 const PUSH_SPEED: float = 150.0 # A side push moves the other at 60% walk speed.
 const SLOT_KEYS: Array[String] = ["A", "S", "D", "F"]
+const ITEM_NAMES: Dictionary = {"gravity": "중력"} # Shown names; ids stay English.
 var inventory: RefCounted = INVENTORY.new()
 var slot_panels: Array[PanelContainer] = []
 var slot_labels: Array[Label] = []
@@ -1197,7 +1198,7 @@ func _build_clear_panel() -> void:
 	box.add_theme_constant_override("separation", 8)
 	clear_panel.add_child(box)
 	var title: Label = Label.new()
-	title.text = "STAGE %s CLEAR" % zone_id.get_slice("-", 0)
+	title.text = "스테이지 %s 클리어" % zone_id.get_slice("-", 0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 40)
 	title.add_theme_color_override("font_color", Color("21384f"))
@@ -1284,7 +1285,7 @@ func _refresh_inventory() -> void:
 	for index: int in range(slot_panels.size()):
 		var filled: bool = index < inventory.slots.size()
 		var chosen: bool = index == inventory.selected
-		slot_labels[index].text = SLOT_KEYS[index] + ("\n%s ×%d" % [inventory.slots[index]["kind"], inventory.slots[index]["count"]] if filled else "")
+		slot_labels[index].text = SLOT_KEYS[index] + ("\n%s ×%d" % [ITEM_NAMES.get(inventory.slots[index]["kind"], inventory.slots[index]["kind"]), inventory.slots[index]["count"]] if filled else "")
 		var style: StyleBoxFlat = StyleBoxFlat.new()
 		style.bg_color = Color(1, 0.98, 0.94, 0.85) if filled else Color(1, 0.97, 0.9, 0.5)
 		style.border_color = Color("21384f")
@@ -2184,7 +2185,7 @@ func _apply_boss() -> void:
 		_close_menu() # A downed player takes no part (no menu, attack, defense).
 	boss_choice.visible = phase_name == "choice"
 	boss_choice_buttons.visible = transport.role == "host"
-	boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · Host가 고르는 중입니다"
+	boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 고르는 중입니다"
 	if phase_name == "defeated" and _boss_seen_state != "defeated":
 		_clear_arrows()
 		var fade: Tween = boss.create_tween().set_parallel()

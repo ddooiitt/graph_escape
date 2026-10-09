@@ -118,7 +118,7 @@ func _process(_delta: float) -> void:
 		return
 	var error: Error = api.poll()
 	if error != OK:
-		_end_later("Transport poll 실패: " + error_string(error))
+		_end_later("연결 처리 실패: " + error_string(error))
 		return
 	if role == "host" and phase == "play_preparing" and not play_state_matches():
 		if _play_session != session_id:
@@ -137,7 +137,7 @@ func _process(_delta: float) -> void:
 			_cancel_play("PLAY 준비 ACK 시간 초과")
 			return
 		if phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
-			_abort_stage("Co-op 로드/전환 확인 시간 초과")
+			_abort_stage("로드/전환 확인 시간 초과")
 			return
 		message.emit("화면 전환 확인 시간 초과 / 방 종료")
 		close_session()
@@ -147,7 +147,7 @@ func _process(_delta: float) -> void:
 	for sequence: int in _pending.keys():
 		if now - _pending[sequence] >= PING_TIMEOUT_MS:
 			_pending.erase(sequence)
-			message.emit("PING 시간 초과")
+			message.emit("연결 확인 시간 초과")
 			changed.emit()
 
 
@@ -156,7 +156,7 @@ func host_session(display_name: String = "Player 1") -> Error:
 		return ERR_ALREADY_IN_USE
 	local_name = display_name.strip_edges()
 	if not valid_name(local_name):
-		message.emit("Player Name은 공백 제외 1~12자입니다.")
+		message.emit("이름은 공백 제외 1~12자입니다.")
 		return ERR_INVALID_PARAMETER
 	var candidate: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 	var error: Error = candidate.create_server(PORT, 1)
@@ -168,7 +168,7 @@ func host_session(display_name: String = "Player 1") -> Error:
 	lobby[1] = false
 	player_names[1] = local_name
 	_confirm_lobby()
-	message.emit("HOST: UDP %d / Player 1 / 참가 대기" % PORT)
+	message.emit("호스트: UDP %d / 참가자 대기" % PORT)
 	changed.emit()
 	return OK
 
@@ -178,7 +178,7 @@ func join_session(address: String, display_name: String = "Player 2") -> Error:
 		return ERR_ALREADY_IN_USE
 	local_name = display_name.strip_edges()
 	if not valid_name(local_name):
-		message.emit("Player Name은 공백 제외 1~12자입니다.")
+		message.emit("이름은 공백 제외 1~12자입니다.")
 		return ERR_INVALID_PARAMETER
 	address = address.strip_edges()
 	if not address.is_valid_ip_address():
@@ -192,7 +192,7 @@ func join_session(address: String, display_name: String = "Player 2") -> Error:
 	_attach(candidate)
 	role = "connecting"
 	_deadline = Time.get_ticks_msec() + CONNECT_TIMEOUT_MS
-	message.emit("JOIN: %s:%d 연결 중" % [address, PORT])
+	message.emit("참가: %s:%d 연결 중" % [address, PORT])
 	changed.emit()
 	return OK
 
@@ -238,7 +238,7 @@ func _peer_connected(id: int) -> void:
 	if role == "host":
 		lobby[id] = false
 		_confirm_lobby()
-		message.emit("Client 연결 성공: %d" % id)
+		message.emit("참가자 연결 성공: %d" % id)
 	changed.emit()
 
 
@@ -246,7 +246,7 @@ func _connected() -> void:
 	role = "client"
 	remote_id = 1
 	_send_mp({"kind": "name", "name": local_name})
-	message.emit("Host 연결 성공 / Player 2")
+	message.emit("호스트 연결 성공")
 	changed.emit()
 
 
@@ -273,10 +273,10 @@ func _peer_disconnected(id: int) -> void:
 			_barrier.clear()
 			_transition_deadline = 0
 		_confirm_lobby()
-		message.emit("Client 연결 해제 / 참가 대기")
+		message.emit("참가자 연결 해제 / 참가 대기")
 		changed.emit()
 	else:
-		_end_later("Host 연결 종료")
+		_end_later("호스트 연결 종료")
 
 
 func _connection_failed() -> void:
@@ -284,7 +284,7 @@ func _connection_failed() -> void:
 
 
 func _server_disconnected() -> void:
-	_end_later("Host 연결 종료")
+	_end_later("호스트 연결 종료")
 
 
 func _end_later(reason: String) -> void:
@@ -301,7 +301,7 @@ func close_session() -> void:
 	if remote_id != 0:
 		peer.disconnect_peer(remote_id)
 		peer.get_host().flush()
-	_end_later("Host 종료" if role == "host" else "연결 취소/해제")
+	_end_later("호스트 종료" if role == "host" else "연결 취소/해제")
 
 
 func _finish_close(reason: String) -> void:
@@ -332,7 +332,7 @@ func send_ping() -> Error:
 	var error: Error = _send(1, _sequence)
 	if error == OK:
 		_pending[_sequence] = Time.get_ticks_msec()
-		message.emit("PING → %d (#%d)" % [remote_id, _sequence])
+		message.emit("연결 확인 → %d (#%d)" % [remote_id, _sequence])
 		changed.emit()
 	return error
 
@@ -368,13 +368,13 @@ func _packet(id: int, bytes: PackedByteArray) -> void:
 	elif bytes[4] == 1:
 		ping_count += 1
 		_send(2, sequence)
-		message.emit("PING ← %d / PONG → (#%d)" % [id, sequence])
+		message.emit("연결 확인 ← %d / 응답 → (#%d)" % [id, sequence])
 		changed.emit()
 	elif bytes[4] == 2 and _pending.has(sequence):
 		var elapsed: int = Time.get_ticks_msec() - _pending[sequence]
 		_pending.erase(sequence)
 		pong_count += 1
-		message.emit("PONG ← %d (#%d, %d ms)" % [id, sequence, elapsed])
+		message.emit("응답 ← %d (#%d, %d ms)" % [id, sequence, elapsed])
 		pong_received.emit(id, sequence, elapsed)
 		changed.emit()
 
@@ -679,7 +679,7 @@ func report_stage_loaded(session: String, attempt: int, token: int, success: boo
 
 func _accept_loaded(id: int, success: bool) -> void:
 	if not success:
-		_abort_stage("Co-op Stage 로드 실패")
+		_abort_stage("스테이지 로드 실패")
 		return
 	loaded[id] = true
 	if loaded.get(1, false) and loaded.get(remote_id, false):
@@ -692,7 +692,7 @@ func _abort_stage(reason: String) -> void:
 	transition_id += 1
 	loaded.clear()
 	load_error = reason
-	message.emit(reason + " / Stage Select 복귀")
+	message.emit(reason + " / 스테이지 선택으로 복귀")
 	_set_phase("stage_select")
 
 
@@ -802,7 +802,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		# A Host from before B1 sends no mode: say so instead of a silent Lobby.
 		if not _version_warned:
 			_version_warned = true
-			message.emit("Host와 게임 버전이 다릅니다. 두 PC를 같은 버전으로 맞춰 주세요.")
+			message.emit("호스트와 게임 버전이 다릅니다. 두 PC를 같은 버전으로 맞춰 주세요.")
 		return
 	var incoming_mode: Variant = data.get("mode")
 	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or not ADVENTURE_RULES.valid_stage(int(data["unlocked"])):
@@ -1276,7 +1276,7 @@ func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0
 	# Never discard an unacknowledged jump to make room. Two seconds without ACK
 	# ends this session explicitly rather than silently dropping an input edge.
 	if input_history.size() >= MAX_INPUT_HISTORY:
-		message.emit("Gameplay input ACK 시간 초과 / 연결 종료")
+		message.emit("입력 확인 시간 초과 / 연결 종료")
 		close_session()
 		return ERR_BUSY
 	if _input_sequence >= 2147483647:

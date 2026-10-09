@@ -101,7 +101,7 @@ func _build_mode_overlay() -> void:
 	mode_overlay.name = "ModeOverlay"
 	add_child(mode_overlay)
 	(mode_overlay.get_node("Center/Panel/Content/Title") as Label).text = "싱글플레이 · 모드 선택"
-	(mode_overlay.get_node("Center/Panel/Content/Hint") as Label).text = "ESC를 누르면 Home으로 돌아갑니다."
+	(mode_overlay.get_node("Center/Panel/Content/Hint") as Label).text = "ESC를 누르면 홈으로 돌아갑니다."
 	puzzle_button = mode_overlay.get_node("Center/Panel/Content/Actions/QuitButton") as Button
 	puzzle_button.name = "PuzzleButton"
 	puzzle_button.text = "퍼즐 모드"

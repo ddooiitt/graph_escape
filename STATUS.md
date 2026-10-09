@@ -3,6 +3,24 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-09 — 멀티 모험 B7 한글화·UI 정리 (Claude 구현)
+
+**Home·모드 선택·오디오 설정·온라인 접속/로비·모험 화면의 남은 영어 문구를 한글로 바꿨다. 모험 검사·MP 14종·오디오 검사 PASS(localhost), 바뀐 화면 1280×720·1900×960 렌더 확인. 네트워크 동작 변경 없음(문구만), Codex Review 전, commit/push 없음.** 사용자 지정 Batch B7, Owner Claude, Review Codex.
+
+- 사용자 결정(2026-10-09): 범위 = 멀티·공통 화면(싱글 퍼즐 화면은 B9, 기존 Co-op 화면은 B10), 제목 로고 GRAPH ESCAPE만 영어, 키 이름(Q~U·Shift·ESC·Enter·Space 등)은 영어.
+- 용어: Host → 호스트, Client → 참가자, Home → 홈, Ready/Not Ready → 준비 완료/준비 전, STAGE n → 스테이지 n, STAGE n CLEAR → 스테이지 n 클리어, WORLD 1 → 월드 1.
+- 바꾼 곳: 온라인 접속 화면(제목 멀티플레이, 호스트/참가 탭, 표시 이름, IP 주소, 방 만들기/방 참가, 연결 확인, 뒤로, 로비 · 2인, 준비/준비 취소, 상태 줄 "UDP 7777 · 연결 전/호스트/참가자 · 연결됨/참가자 대기"), 연결·오류 안내(이름 규칙, 연결 성공/해제, 버전 불일치, 스테이지 로드 실패, 로드/전환·입력 확인 시간 초과), 오디오 설정(제목, 전체 음량/배경음/효과음, 음소거 켬/끔, 뒤로), Home 부제·ESC 안내, 모드 선택·모험 스테이지 선택·보스 선택 창의 Host 표기, 모험 클리어 문구, 인벤토리 아이템 표시 이름(gravity → 중력, 내부 id는 그대로).
+- 그대로 둔 것: Co-op 전용 진행 안내(PLAY/EDIT 준비 등, B10), "기존 Co-op (검증용)" 버튼 이름, 수식(f(x)=g(x), y=x²)과 UDP 표기.
+- 검사 문구 갱신: 로비 라벨(online_lobby_validation), 인벤토리 표시(모험 검사). 참고: online_lobby_validation(MP2)은 B7 이전 HEAD에서도 같은 위치(`Dictionary[int, bool]` 키 접근)에서 실패하는 기존 문제이며 MP 회귀 14종에 포함되지 않는다.
+
+| 검증 (Godot 4.7.2, localhost) | 결과 |
+| --- | --- |
+| 모험 검사 headless | 양쪽 PASS |
+| `run_pair -Headless` MP 14종 | PASS(replay·coop_rules 로그 확인) |
+| `audio_validation.gd` headless | PASS |
+| Home·모드 선택·온라인 접속·오디오 설정·모험 스테이지 선택 렌더(1280×720, 1900×960) | 겹침·잘림 없음 |
+| `git diff --check` | PASS |
+
 ## 2026-10-09 — 멀티 모험 B6b 3-3 보스전 (Claude 구현)
 
 **3-3 보스전을 구현했다(임시 구역 교체). 모험 검사 headless PASS, MP 14종 PASS(localhost), 3-3 화면 오프라인 렌더 확인. 새 신뢰 패킷(`adv_boss`·`adv_fire`)이 생겨 두 PC 확인 필요, Codex Review 전, commit/push 없음.** 결정 원장: SYNTHESIS U34.

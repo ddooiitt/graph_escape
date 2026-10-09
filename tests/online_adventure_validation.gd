@@ -605,7 +605,7 @@ func _b3_client() -> void:
 	inventory.call("clear")
 	inventory.call("add", "gravity")
 	await _key(KEY_A)
-	_check(inventory.get("selected") == 0 and (_stage().get("slot_labels")[0] as Label).text.contains("gravity"), "A selects the first slot")
+	_check(inventory.get("selected") == 0 and (_stage().get("slot_labels")[0] as Label).text.contains("중력"), "A selects the first slot")
 	await _key(KEY_A)
 	_check(inventory.get("selected") == -1, "Same key clears the selection")
 	inventory.call("clear")

@@ -76,7 +76,7 @@ func refresh(is_host: bool, active: bool) -> void:
 	back_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
-	notice.text = "클릭으로 모드를 고르세요. 모드와 맵은 Host가 정합니다." if is_host else "Host가 모드를 고르는 중입니다."
+	notice.text = "클릭으로 모드를 고르세요. 모드와 맵은 호스트가 정합니다." if is_host else "호스트가 모드를 고르는 중입니다."
 
 
 ## Nothing takes keyboard focus here (mouse only); clear any leftover focus.

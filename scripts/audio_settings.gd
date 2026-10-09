@@ -27,7 +27,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	margin.add_child(box)
 	var title: Label = Label.new()
-	title.text = "AUDIO SETTINGS"
+	title.text = "오디오 설정"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
@@ -37,7 +37,7 @@ func _ready() -> void:
 		row.add_theme_constant_override("separation", 16)
 		box.add_child(row)
 		var label: Label = Label.new()
-		label.text = key.to_upper()
+		label.text = {"master": "전체 음량", "bgm": "배경음", "sfx": "효과음"}[key]
 		label.custom_minimum_size.x = 100
 		row.add_child(label)
 		var slider: HSlider = HSlider.new()
@@ -67,7 +67,7 @@ func _ready() -> void:
 	controls.append(mute_button)
 	back_button = Button.new()
 	back_button.name = "BackButton"
-	back_button.text = "BACK"
+	back_button.text = "뒤로"
 	back_button.custom_minimum_size.y = 48
 	back_button.pressed.connect(close_panel)
 	box.add_child(back_button)
@@ -131,4 +131,4 @@ func _mute_changed(value: bool) -> void:
 
 
 func _update_mute_text() -> void:
-	mute_button.text = "MUTE: ON" if mute_button.button_pressed else "MUTE: OFF"
+	mute_button.text = "음소거: 켬" if mute_button.button_pressed else "음소거: 끔"

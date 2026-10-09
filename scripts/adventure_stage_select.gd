@@ -52,7 +52,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	margin.add_child(box)
 	var title: Label = Label.new()
-	title.text = "모험 모드 · WORLD 1 스테이지 선택"
+	title.text = "모험 모드 · 월드 1 스테이지 선택"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
@@ -140,7 +140,7 @@ func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error
 		_snap() # Hidden: no slide to watch later.
 	for value: int in cards:
 		var locked: bool = value > unlocked
-		card_labels[value].text = "STAGE %d" % value
+		card_labels[value].text = "스테이지 %d" % value
 		card_states[value].text = "잠김" if locked else ("열림" if RULES.has_content(value) else "열림 · 준비 중")
 		var style: StyleBoxFlat = StyleBoxFlat.new()
 		style.bg_color = Color("e6dccb") if locked else Color("f8ead5")
@@ -155,7 +155,7 @@ func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
 	if not is_host:
-		notice.text = "Host가 스테이지를 고르는 중입니다."
+		notice.text = "호스트가 스테이지를 고르는 중입니다."
 	elif selected > unlocked:
 		notice.text = "잠긴 스테이지입니다. 앞 스테이지를 클리어하면 열립니다."
 	elif not RULES.has_content(selected):

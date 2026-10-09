@@ -6,6 +6,7 @@ const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const MODE_SELECT: GDScript = preload("res://scripts/online_mode_select.gd")
 const ADVENTURE_SELECT: GDScript = preload("res://scripts/adventure_stage_select.gd")
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
+const ROLE_NAMES: Dictionary = {"host": "호스트", "client": "참가자", "connecting": "연결 중"}
 var mode_screen: Control
 var adventure_select: Control
 var player_name: LineEdit
@@ -44,7 +45,7 @@ func _ready() -> void:
 	layout.custom_minimum_size = Vector2(1080, 0)
 	center.add_child(layout)
 	title = Label.new()
-	title.text = "ONLINE CO-OP"
+	title.text = "멀티플레이"
 	title.add_theme_font_size_override("font_size", 32)
 	layout.add_child(title)
 	status = Label.new()
@@ -55,9 +56,9 @@ func _ready() -> void:
 	var connection: VBoxContainer = _column(columns, 440)
 	var tabs: HBoxContainer = HBoxContainer.new()
 	connection.add_child(tabs)
-	mode_host = _button(tabs, "HOST", func() -> void: _select_mode("host"))
-	mode_join = _button(tabs, "JOIN", func() -> void: _select_mode("join"))
-	_caption(connection, "DISPLAY NAME · 1~12자")
+	mode_host = _button(tabs, "호스트", func() -> void: _select_mode("host"))
+	mode_join = _button(tabs, "참가", func() -> void: _select_mode("join"))
+	_caption(connection, "표시 이름 · 1~12자")
 	player_name = LineEdit.new()
 	player_name.placeholder_text = "이름 입력"
 	player_name.keep_editing_on_text_submit = true
@@ -66,30 +67,30 @@ func _ready() -> void:
 	player_name.focus_entered.connect(player_name.edit.call_deferred)
 	player_name.custom_minimum_size.y = 44
 	connection.add_child(player_name)
-	_caption(connection, "IP ADDRESS · UDP 7777")
+	_caption(connection, "IP 주소 · UDP 7777")
 	address = LineEdit.new()
 	address.text = "127.0.0.1"
-	address.placeholder_text = "Host IP"
+	address.placeholder_text = "호스트 IP"
 	address.custom_minimum_size.y = 44
 	connection.add_child(address)
-	host_button = _button(connection, "HOST ROOM", _host)
+	host_button = _button(connection, "방 만들기", _host)
 	host_button.theme_type_variation = &"PrimaryButton"
-	join_button = _button(connection, "JOIN ROOM", _join)
+	join_button = _button(connection, "방 참가", _join)
 	join_button.theme_type_variation = &"CoralButton"
-	_caption(connection, "Host: 방 생성 · Join: Host IP 입력")
+	_caption(connection, "호스트: 방 만들기 · 참가: 호스트 IP 입력")
 	var utility: HBoxContainer = HBoxContainer.new()
 	connection.add_child(utility)
-	ping_button = _button(utility, "PING", _ping)
-	back_button = _button(utility, "BACK", _back) # Home: with the connection settings.
+	ping_button = _button(utility, "연결 확인", _ping)
+	back_button = _button(utility, "뒤로", _back) # Home: with the connection settings.
 	lobby_box = _column(columns, 620)
-	_caption(lobby_box, "LOBBY · 2 PLAYERS")
+	_caption(lobby_box, "로비 · 2인")
 	host_label = _slot_label(lobby_box)
 	client_label = _slot_label(lobby_box)
-	_caption(lobby_box, "양쪽 READY → Host가 모드 선택
+	_caption(lobby_box, "둘 다 준비 → 호스트가 모드 선택
 모험 모드 / 기존 Co-op(검증용)")
-	ready_button = _button(lobby_box, "READY", _ready_pressed)
+	ready_button = _button(lobby_box, "준비", _ready_pressed)
 	ready_button.theme_type_variation = &"PrimaryButton"
-	close_button = _button(lobby_box, "연결 종료", transport.close_session) # Room action, by READY.
+	close_button = _button(lobby_box, "연결 종료", transport.close_session) # Room action, by the ready button.
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 60
 	log_label.add_theme_font_size_override("font_size", 14)
@@ -203,20 +204,22 @@ func _refresh() -> void:
 	address.editable = idle
 	close_button.disabled = idle or locked
 	ping_button.disabled = transport.remote_id == 0 or locked
-	status.text = "UDP 7777 · %s · %s" % [transport.role.to_upper(), "CONNECTED" if transport.remote_id != 0 else ("WAITING FOR PLAYER" if transport.role == "host" else "연결 대기")]
+	status.text = "UDP 7777 · %s · %s" % [ROLE_NAMES.get(transport.role, transport.role), "연결됨" if transport.remote_id != 0 else ("참가자 대기" if transport.role == "host" else "연결 대기")]
+	if idle:
+		status.text = "UDP 7777 · 연결 전"
 	mode_host.disabled = not idle
 	mode_join.disabled = not idle
-	title.text = "ONLINE CO-OP"
+	title.text = "멀티플레이"
 	host_button.visible = connection_mode == "host"
 	join_button.visible = connection_mode == "join"
 	close_button.text = "방 종료" if transport.role == "host" else "연결 해제"
-	host_label.text = "P1 · %s / HOST: " % transport.player_names.get(1, "참가 대기") + ("Ready" if transport.lobby.get(1, false) else "Not Ready")
-	client_label.text = "P2 · %s / CLIENT: " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("Ready" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "Not Ready") if transport.lobby.size() == 2 else "참가 대기")
+	host_label.text = "P1 · %s · 호스트 · " % transport.player_names.get(1, "참가 대기") + ("준비 완료" if transport.lobby.get(1, false) else "준비 전")
+	client_label.text = "P2 · %s · 참가자 · " % transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), "참가 대기") + (("준비 완료" if transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else "준비 전") if transport.lobby.size() == 2 else "참가 대기")
 	if idle: # No room: no stale slots from a previous connection.
 		host_label.text = "P1 · 연결 전"
 		client_label.text = "P2 · 연결 전"
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
-	ready_button.text = "NOT READY로 변경" if transport.lobby.get(_local_id(), false) else "READY로 변경"
+	ready_button.text = "준비 취소" if transport.lobby.get(_local_id(), false) else "준비"
 	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
 	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
 	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)

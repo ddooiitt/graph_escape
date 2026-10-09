@@ -705,3 +705,14 @@
 - Validation: 모험 headless PASS, MP 14종 PASS, 3-2·3-3 렌더·발판 오르기 오프라인 물리 확인. 자동 보완 1회(배열 타입).
 - Human Verification: 사용자 로컬 1차 플레이(수정 전). 두 PC 확인 항목은 STATUS B6b 절.
 - Notes: commit/push 없음.
+
+## 2026-10-09 — 멀티 모험 B7 한글화·UI 정리
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B7). Review Codex(요청 예정). 서브에이전트 미사용.
+- Scope: home.tscn/home.gd, online_mode_select, audio_settings, online_transport_screen, online_transport(사용자 안내 문구만), adventure_stage(_select), 검사 문구 2곳.
+- Main Changes: STATUS B7 절. 사용자 질의 1회(범위·고유 표기).
+- Validation: 모험 PASS, MP 14종 PASS, 오디오 PASS, 화면 렌더 2해상도 확인. MP2 로비 검사는 HEAD에서도 실패하는 기존 문제로 확인(범위 밖).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 다음 Batch 자동 진행 없음.
