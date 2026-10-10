@@ -5,6 +5,9 @@ extends Resource
 @export_multiline var hint: String = ""
 ## Further hint steps after `hint` (B9d): how to build it, then an example.
 @export var hint_steps: PackedStringArray = PackedStringArray()
+## Example Graphs of the last hint step as "formula|x min|x max" (empty min/max = whole range).
+## The hint window draws one with a button (B9e); the last hint_steps entry is the note under them.
+@export var hint_graphs: PackedStringArray = PackedStringArray()
 @export_range(1, 26) var max_graph_count: int = 3
 @export_range(1, 26) var recommended_graph_count: int = 1
 @export var allowed_functions: PackedStringArray = PackedStringArray()

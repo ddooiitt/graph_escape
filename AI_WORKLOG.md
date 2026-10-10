@@ -772,3 +772,36 @@
 - Validation: SP 22/22 PASS, 2해상도 렌더. 자동 보완 1회(대체 스크립트 별점 함수, 패널 크기 검사 허용치).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 저장 형식 변경 없음.
+
+## 2026-10-10 — B9e 퍼즐 모드 사용자 피드백 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9, 후속 수정을 B9e로 처리). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: graph_editor.gd(힌트 창·예시 버튼·키패드·아이템 글자), stage_data.gd(hint_graphs), stage_13_entity_visual.gd(공중 위험물 장벽·가시 받침·아이템 이름), stages/stage_1~16.tres(hint_steps 2단계 문장·hint_graphs), tests/post_play_fix_validation.gd.
+- Main Changes: STATUS B9e 절. 사용자 질의 1회(예시 버튼 동작·키패드 x 범위·공중 가시·아이템 UI, 모두 추천안 선택). 이후 사용자 부재 중 진행.
+- Validation: 편집·화면 관련 SP PASS(물리·배치 전용 5종 생략), 2해상도 렌더. 자동 보완 1회(미분/적분 창 높이).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 물리·충돌·스테이지 배치·저장 형식 변경 없음. stage_15·16.tres는 작업 사본 CRLF 유지(git이 LF로 정규화).
+
+## 2026-10-10 — B9f 퍼즐 모드 2차 피드백
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9 후속). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: player.gd(_try_sp_step_up, SP 경로만), graph_editor.gd(화살표 선택·점선·힌트 3 별점·last played), graph_selection_outline.gd(새 파일), stage_progress.gd(best_stars_by_stage·record_clear·best_stars·last_played_stage), stage_select.gd, stage_map_preview.gd, adventure_edit_window.gd(키패드), tests/post_play_fix·fix·stage_minor_layout·online_adventure_validation.gd, tests/ui_progress_fixture.gd.
+- Main Changes: STATUS B9f 절. 사용자 질의 1회(화살표 의미·턱 넘기 방식), 힌트 별점 방식은 사용자 위임으로 Claude 결정(힌트 3 열면 최대 ★★).
+- Validation: SP 22/22 PASS, 멀티 모험 localhost 두 인스턴스 headless PASS, 2해상도 렌더. 자동 보완 1회(정적 변수 대입 파싱 오류).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 저장 파일에 best_stars_by_stage 키 추가(없으면 기존 계산). coop_player.gd 미변경(턱 오르기 규칙은 퍼즐용으로 별도 함수, 중복 정리는 후보).
+
+## 2026-10-10 — B9g 퍼즐 모드 상태 패널·키 안내·수식 도움말·싱글 점프
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지정 Implementation Owner(B9 후속). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: graph_editor.gd(상태 패널·키 안내 H 토글·FormulaHelp), stage_13_ui.gd(목표·키 줄·도움말 버튼 숨김), player.gd(_sp_jump_now, SP 경로만), tests/post_play_fix·ui·fix·stage_minor_layout_validation.gd.
+- Main Changes: STATUS B9g 절. 사용자 질의 1회(상태 패널 항목·설명창 형태·함수창 의미·점프 방식). 작업 중 사용자 지시로 멀티 점프는 제외.
+- Validation: SP 22/22 PASS, 2해상도 렌더. 자동 보완 1회(수식 도움말 폭).
+- Human Verification: 없음.
+- Notes: commit/push 없음. coop_player.gd·online_transport.gd·adventure_stage.gd 미변경(멀티 점프 나중). 키 안내 열림 상태는 저장하지 않음(실행 중 유지).

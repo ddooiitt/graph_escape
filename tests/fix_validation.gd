@@ -263,8 +263,8 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	editor.call("toggle_help")
 	var help: Control = editor.get("help_panel") as Control
 	var context_box: Control = editor.get("context_normal_box") as Control
-	if not help.visible or context_box.visible:
-		failures.append("Help did not replace the Right Context content")
+	if help.visible or not context_box.visible: # B9g: H toggles the key guide only.
+		failures.append("H covered the Right Context content")
 	editor.call("toggle_help")
 	var graph_scene: PackedScene = load("res://scenes/graph_platform.tscn") as PackedScene
 	var restore_graph: GraphPlatform = graph_scene.instantiate() as GraphPlatform
@@ -298,10 +298,11 @@ func _validate_stage_13(failures: Array[String]) -> void:
 		failures.append("PLAY Active Graphs did not display multiple graphs")
 	editor.set("selected_graph_index", 1)
 	editor.call("_move_selected_graph", -1)
+	# B9f: the arrows only select; the order (and the A/B list) stays.
 	var reordered_graphs_text: String = String(editor.call("_get_active_graphs_text"))
-	if not reordered_graphs_text.contains("A  y = -x+3") or not reordered_graphs_text.contains("B  y = x^2"):
-		failures.append("PLAY Active Graphs did not follow EDIT reorder")
-	editor.call("_on_delete_pressed", 0)
+	if int(editor.get("selected_graph_index")) != 0 or not reordered_graphs_text.contains("A  y = x^2") or not reordered_graphs_text.contains("B  y = -x+3"):
+		failures.append("EDIT arrows changed the Graph order instead of the selection")
+	editor.call("_on_delete_pressed", 1)
 	var reindexed_graphs_text: String = String(editor.call("_get_active_graphs_text"))
 	if editor_graphs.size() != 1 or restore_graph.graph_name != "그래프 A" or reindexed_graphs_text.contains("그래프 B"):
 		failures.append("PLAY Active Graphs did not preserve delete reindexing")
@@ -323,8 +324,8 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	)
 	var stage_13_map_size: Vector2 = map_host.size
 	editor.call("toggle_help")
-	if not help.visible or map_host.size != stage_13_map_size or bottom_workspace.visible:
-		failures.append("Stage 13 Help changed the PLAY layout")
+	if help.visible or map_host.size != stage_13_map_size or bottom_workspace.visible:
+		failures.append("Stage 13 H changed the PLAY layout")
 	editor.call("toggle_help")
 	if help.visible or not context_box.visible:
 		failures.append("Stage 13 Help did not return to PLAY Status")
@@ -454,8 +455,8 @@ func _validate_all_stage_entry(failures: Array[String]) -> void:
 					failures.append("Stage %d item inventory regression" % (stage_index + 1))
 			editor.call("toggle_help")
 			var help: Control = editor.get("help_panel") as Control
-			if not help.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
-				failures.append("Stage %d PLAY Help regression" % (stage_index + 1))
+			if help.visible or not is_equal_approx(map_host.offset_bottom - map_host.offset_top, 864.0):
+				failures.append("Stage %d PLAY H regression" % (stage_index + 1))
 			editor.call("toggle_help")
 			editor.call("return_to_edit_mode")
 			await process_frame
@@ -500,15 +501,18 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var context_status: Label = editor.get("context_status_label") as Label
 	var context_box: Control = editor.get("context_normal_box") as Control
 	var help_action: Button = context_box.get_child(context_box.get_child_count() - 1) as Button
-	if not play_hint.text.contains("목표"):
-		failures.append("PLAY Right Status is missing the objective")
-	for status_name: String in ["코인", "그래프", "점수", "중력"]:
+	# B9g: status only (no goal / key lines); Gravity only where a Gravity item exists.
+	if play_hint.visible and not play_hint.text.is_empty():
+		failures.append("PLAY Right Status still shows the objective")
+	if play_rules.text.contains("중력") != current_stage.data.allowed_items.has("gravity"):
+		failures.append("PLAY Gravity row should appear only with a Gravity item")
+	for status_name: String in ["코인", "그래프", "점수"]:
 		if not play_rules.text.contains(status_name):
 			failures.append("PLAY Right Status is missing %s" % status_name)
 	if not play_context.text.contains("사용 중인 그래프") or not play_context.text.contains("A  y = 0"):
 		failures.append("PLAY Active Graphs list is missing Graph A")
-	if not context_status.text.contains("R  편집으로") or help_action.text != "도움말  H":
-		failures.append("PLAY Right Status is missing control guidance")
+	if context_status.text.contains("R  편집으로") or help_action.visible:
+		failures.append("PLAY Right Status still lists keys (they belong to the key guide)")
 	var context_edit_button: Button = editor.get("context_edit_button") as Button
 	var context_delete_button: Button = editor.get("context_delete_button") as Button
 	if context_edit_button.visible or context_delete_button.visible:
@@ -526,8 +530,8 @@ func _validate_edit_play_result_states(failures: Array[String]) -> void:
 	var play_map_size: Vector2 = map_host.size
 	editor.call("toggle_help")
 	var help: Control = editor.get("help_panel") as Control
-	if not help.visible or context_box.visible or map_host.size != play_map_size or bottom_workspace.visible:
-		failures.append("PLAY Help changed the expanded map layout")
+	if help.visible or not context_box.visible or map_host.size != play_map_size or bottom_workspace.visible:
+		failures.append("PLAY H changed the expanded map layout")
 	editor.call("toggle_help")
 	if help.visible or not context_box.visible or map_host.size != play_map_size:
 		failures.append("PLAY Help did not restore Right Status")

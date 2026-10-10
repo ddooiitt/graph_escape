@@ -285,8 +285,8 @@ func update(editor: Node) -> void:
 	mode.text = "현재 상태"
 	(editor.get("stage_title_label") as Label).hide()
 	var hint: Label = editor.get("stage_hint_label") as Label
-	hint.visible = playing
-	hint.text = "목표\n탈출구에 도착하기" if playing else ""
+	hint.visible = false # Status only; keys are in the key guide (B9g).
+	hint.text = ""
 	hint.add_theme_font_size_override("font_size", 18)
 	hint.add_theme_color_override("font_color", TEXT)
 	var rules: Label = editor.get("stage_rules_label") as Label
@@ -306,16 +306,17 @@ func update(editor: Node) -> void:
 	var full_score_count: int = maxi(1, data.recommended_graph_count)
 	controls.add_theme_color_override("font_color", MUTED if playing else (
 		PRIMARY if graph_count <= full_score_count else Color("#edc76b")))
-	controls.text = "R  편집으로" if playing else "그래프 %d / %d" % [graph_count, full_score_count]
+	controls.text = "" if playing else "그래프 %d / %d" % [graph_count, full_score_count]
 	_chip(controls, not playing) # Mint/Coin Yellow count semantics need a dark chip on cream.
 	controls.tooltip_text = "" if playing else "코인을 모두 모았을 때 그래프 효율 만점 기준입니다. 최대 %d개까지 추가할 수 있습니다." % data.max_graph_count
-	controls.visible = true
+	controls.visible = not playing # PLAY keys moved to the key guide (B9g).
 	(editor.get("add_button") as Button).text = "+  그래프 추가"
 	(editor.get("context_edit_button") as Button).text = "수정"
 	var actions: Control = (editor.get("context_edit_button") as Control).get_parent()
 	actions.visible = not playing and int(editor.get("selected_graph_index")) >= 0
 	var help_button: Button = box.get_child(box.get_child_count() - 1) as Button
 	help_button.text = "도움말  H"
+	help_button.visible = false # H toggles the key guide now (B9g).
 	help_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	help_button.add_theme_font_size_override("font_size", 14)
 	for state: StringName in [&"normal", &"disabled"]:

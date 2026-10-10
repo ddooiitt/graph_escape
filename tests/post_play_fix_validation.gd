@@ -67,6 +67,14 @@ func _stars_and_hints() -> void:
 	var progress: GDScript = preload("res://scripts/stage_progress.gd")
 	_check(int(progress.stars_for(false, 5, 5, 100)) == 0 and int(progress.stars_for(true, 3, 5, 61)) == 1 and int(progress.stars_for(true, 5, 5, 85)) == 2 and int(progress.stars_for(true, 5, 5, 100)) == 3, "Stars: clear / all Coins / recommended Graph count")
 	_check(String(progress.star_text(2)) == "★★☆", "Star text")
+	# B9f star record: a capped clear never lowers stars earned earlier (also by old saves).
+	var star_path: String = "res://.godot/stars-record-fixture.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(star_path))
+	progress.mark_stage_cleared(0, 4, 4, 100, star_path) # Old-style clear (no star record).
+	progress.mark_stage_cleared(0, 4, 4, 100, star_path, 2)
+	progress.mark_stage_cleared(1, 4, 4, 100, star_path, 2)
+	var star_save: Dictionary = progress.load_progress(star_path)
+	_check(int(progress.best_stars(star_save, 0, 4)) == 3 and int(progress.best_stars(star_save, 1, 4)) == 2, "Star record: capped clear keeps earlier ★★★, first capped clear is ★★")
 	for number: int in range(1, 17):
 		var data: StageData = load("res://stages/stage_%d.tres" % number) as StageData
 		_check(data.hint_steps.size() == 2 and not data.hint.is_empty(), "Stage %d has three hint steps" % number)
@@ -86,6 +94,15 @@ func _stars_and_hints() -> void:
 		var card: String = (menu.get("stage_buttons") as Array[Button])[0].text
 		var detail: String = (menu.get_node("StageDetail/Content/Records") as Label).text
 		_check(card.contains("★☆☆") and detail.contains("★☆☆") and card.contains("3/4"), "Card and detail stars agree (saved total %d)" % saved_total)
+	# B9f: back from a Stage, the selection opens on that Stage.
+	var opened: Dictionary = progress.load_progress("res://.godot/stars-missing-fixture.cfg")
+	opened["highest_unlocked_stage"] = 15
+	progress.last_played_stage = 7
+	menu.call("_apply_progress_ui", opened)
+	_check(int(menu.get("selected_stage_index")) == 7, "Stage select opens on the last played Stage")
+	progress.last_played_stage = -1
+	menu.call("_apply_progress_ui", opened)
+	_check(int(menu.get("selected_stage_index")) == 15, "Without one, the newest unlocked Stage")
 	root.remove_child(menu)
 	menu.free()
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
@@ -97,22 +114,44 @@ func _stars_and_hints() -> void:
 	await process_frame
 	var hint_button: Button = editor.get("hint_button") as Button
 	var hint_label: Label = editor.get("hint_label") as Label
-	_check(hint_button.visible and hint_button.text.is_empty() and hint_button.get_node_or_null("BulbIcon") != null and not hint_label.visible, "Bulb hint button, no hint shown yet")
+	var hint_window: Control = editor.get("hint_window") as Control
+	var hint_title: Label = editor.get("hint_window_title") as Label
+	var hint_next: Button = editor.get("hint_next_button") as Button
+	_check(hint_button.visible and hint_button.text.is_empty() and hint_button.get_node_or_null("BulbIcon") != null and not hint_label.visible and not hint_window.visible, "Bulb hint button, no hint shown yet")
 	_check((editor.get("star_goal_label") as Label).text.contains("그래프 1개 이하"), "Star goals in EDIT")
-	for step: int in range(1, 4):
-		hint_button.pressed.emit()
-		_check(hint_label.text.contains("힌트 %d" % step) and not hint_label.text.contains("힌트 %d" % (step + 1)), "Hint step %d opens one at a time" % step)
-	_check(not hint_button.visible, "Bulb hides after the last step")
-	editor.call("_on_add_pressed")
-	(editor.get("formula_input") as LineEdit).text = "0.1x"
-	editor.call("_on_save_pressed")
+	# B9e: the bulb opens a large hint window; "다음 힌트" opens one more step.
+	hint_button.pressed.emit()
+	_check(hint_window.visible and hint_title.text == "힌트 1" and int(editor.get("hint_level")) == 1 and hint_next.visible, "Bulb opens the hint window at step 1")
+	_check(hint_window.get_global_rect().intersects((editor.get("map_host") as Control).get_global_rect()) and not hint_window.get_global_rect().intersects((editor.get("mini_hud") as Control).get_global_rect()), "Hint window sits over the map, not the side panel")
+	for step: int in range(2, 4):
+		hint_next.pressed.emit()
+		_check(hint_title.text == "힌트 %d" % step and int(editor.get("hint_level")) == step, "Hint step %d opens one at a time" % step)
+	_check(not hint_next.visible and hint_button.visible and hint_label.text.contains("3 / 3"), "Last step: no next button, bulb stays to reopen")
+	var example: Button = hint_window.find_child("HintGraph0", true, false) as Button
+	_check(example != null and example.text == "그래프 A" and hint_window.find_child("HintGraph1", true, false) == null, "Step 3 shows one example Graph button")
+	var hint_texts: String = ""
+	for label: Node in hint_window.find_children("*", "Label", true, false):
+		hint_texts += (label as Label).text + "\n"
+	_check(hint_texts.contains("y = 0.1x") and hint_texts.contains("x: [0, 20]"), "Example shows y = … and x: [min, max] lines")
+	if example != null:
+		example.pressed.emit()
+	var graphs_now: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+	_check(graphs_now.size() == 1 and graphs_now[0].formula == "0.1x" and not (editor.get("editor_panel") as Control).visible, "Example button draws the Graph right away")
+	editor.call("_unhandled_input", _key(KEY_ESCAPE))
+	_check(not hint_window.visible and not paused, "ESC closes the hint window (no pause)")
+	hint_button.pressed.emit()
+	_check(hint_window.visible and hint_title.text == "힌트 3", "Bulb reopens at the last opened step")
 	editor.call("_on_start_pressed")
-	_check(not (editor.get("hint_box") as Control).visible, "Hints hidden in PLAY")
+	_check(not (editor.get("hint_box") as Control).visible and not hint_window.visible, "Hints hidden in PLAY")
 	editor.set("last_score", {"total": 100})
 	(main.get_node("Player") as Node).set("coin_count", int(editor.get("total_coins")))
 	editor.set("stage_cleared", true)
 	editor.call("_finish_clear")
-	_check((editor.get("clear_stars") as Label).text == "★★★", "Clear shows three stars")
+	_check((editor.get("clear_stars") as Label).text == "★★☆" and (editor.get("clear_goal") as Label).text.contains("최대 ★★"), "Hint 3 opened: Clear caps at two stars (B9f)")
+	editor.set("hint_level", 2)
+	editor.call("_finish_clear")
+	_check((editor.get("clear_stars") as Label).text == "★★★", "Hints 1-2 keep three stars")
+	editor.set("hint_level", 3)
 	editor.call("_on_retry_pressed")
 	await process_frame
 	_check(int(editor.get("hint_level")) == 3 and (editor.get("hint_box") as Control).visible, "Opened hints stay on retry (EDIT)")
@@ -120,6 +159,21 @@ func _stars_and_hints() -> void:
 	editor.set("stage_cleared", false)
 	editor.call("load_stage", 5)
 	_check(int(editor.get("hint_level")) == 0, "Another Stage starts with hints closed")
+	# Every Stage's example Graphs are accepted by the normal Add/Confirm path (B9e).
+	for stage_index: int in range(16):
+		editor.call("load_stage", stage_index)
+		await process_frame
+		var data: StageData = load("res://stages/stage_%d.tres" % (stage_index + 1)) as StageData
+		_check(not data.hint_graphs.is_empty() and data.hint_graphs.size() <= data.max_graph_count, "Stage %d has example Graphs within the limit" % (stage_index + 1))
+		editor.call("_apply_hint_graph", data.hint_graphs.size() - 1) # Fills the earlier slots too.
+		var placed: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
+		var matches: bool = placed.size() == data.hint_graphs.size()
+		for slot: int in range(mini(placed.size(), data.hint_graphs.size())):
+			var parts: PackedStringArray = data.hint_graphs[slot].split("|")
+			matches = matches and placed[slot].formula == parts[0] and placed[slot].domain_enabled == not parts[1].is_empty()
+			if not parts[1].is_empty():
+				matches = matches and is_equal_approx(placed[slot].domain_min, parts[1].to_float()) and is_equal_approx(placed[slot].domain_max, parts[2].to_float())
+		_check(matches and not (editor.get("editor_panel") as Control).visible, "Stage %d example Graphs draw from the hint buttons" % (stage_index + 1))
 	current_scene = null
 	root.remove_child(main)
 	main.free()
@@ -365,7 +419,7 @@ func _graph_index() -> void:
 			editor.call("_on_add_pressed")
 			editor.call("_input", _key(KEY_H))
 			left.pressed.emit()
-			_check(graphs[0] == previous_b and graphs[1] == previous_a and int(editor.get("selected_graph_index")) == 0, "Two Graphs Add H OFF left moves committed Graph")
+			_check(graphs[0] == previous_a and graphs[1] == previous_b and int(editor.get("selected_graph_index")) == 1, "Arrows do nothing while the editor is open (B9f)")
 			editor.call("_input", _key(KEY_H))
 			left.pressed.emit()
 			editor.call("_on_cancel_pressed")
@@ -379,8 +433,19 @@ func _graph_index() -> void:
 	_check(int(editor.get("selected_graph_index")) == 0, "Graph left movement")
 	left.pressed.emit()
 	_check(int(editor.get("selected_graph_index")) == 0, "First Graph left boundary")
+	var order_before: Array[GraphPlatform] = graphs.duplicate()
 	right.pressed.emit()
-	_check(int(editor.get("selected_graph_index")) == 1 and graphs[1].graph_name == "그래프 B" and graphs[1].graph_color == editor.call("get_graph_color", 1), "Graph right movement reindexes name and color")
+	_check(int(editor.get("selected_graph_index")) == 1 and graphs == order_before and graphs[1].graph_name == "그래프 B", "Arrows only select; order, names and colors stay (B9f)")
+	var outline: Node = graphs[1].get_node_or_null("SelectionOutline")
+	_check(outline != null and graphs[0].get_node_or_null("SelectionOutline") == null, "Moving dashed outline follows the selected Graph")
+	editor.call("_on_edit_pressed", 1)
+	_check(graphs[1].get_node_or_null("SelectionOutline") == null, "No dashed outline while editing")
+	editor.call("_on_cancel_pressed")
+	editor.call("_on_add_pressed")
+	_check(graphs[1].get_node_or_null("SelectionOutline") == null, "No dashed outline while adding")
+	editor.call("_on_cancel_pressed")
+	_check(graphs[1].get_node_or_null("SelectionOutline") != null, "Dashed outline back after closing the editor")
+	_check(left.visible and right.visible and not left.disabled and not right.disabled and left.get_index() == 0 and right.get_index() == right.get_parent().get_child_count() - 1, "Fixed < 수정 삭제 > row")
 
 	editor.call("_on_edit_pressed", 1)
 	_check(int(editor.get("selected_graph_index")) == 1 and not help.visible, "Edit keeps committed selection and Context")
@@ -388,16 +453,20 @@ func _graph_index() -> void:
 	editor.call("_input", _key(KEY_H))
 	left.pressed.emit()
 	editor.call("_on_cancel_pressed")
-	_check(graphs.size() == 3 and int(editor.get("selected_graph_index")) == 0, "Edit Cancel after left movement")
+	_check(graphs.size() == 3 and int(editor.get("selected_graph_index")) == 1, "Edit Cancel: arrows ignored while editing")
 	editor.call("_on_delete_pressed", 0)
 	_check(graphs.size() == 2 and int(editor.get("selected_graph_index")) == 0, "Delete keeps selection in range")
 	right.pressed.emit()
-	_check(int(editor.get("selected_graph_index")) == 1, "Move after Delete")
+	_check(int(editor.get("selected_graph_index")) == 1 and right.disabled and not left.disabled, "Move after Delete; last Graph greys the right arrow")
 	editor.call("_on_start_pressed")
 	_check(bool(editor.get("game_started")), "EDIT to PLAY after Graph operations")
+	var outline_left: Node = editor.get("selection_outline") as Node
+	_check(outline_left == null and graphs.all(func(graph: GraphPlatform) -> bool: return graph.get_node_or_null("SelectionOutline") == null), "PLAY frees the dashed outline (no detached node)")
 	editor.call("return_to_edit_mode")
 	await process_frame
 	_check(not bool(editor.get("game_started")) and int(editor.get("selected_graph_index")) < graphs.size(), "R to EDIT keeps selection valid")
+	editor.call("_on_delete_pressed", 0)
+	_check(graphs.size() == 1 and left.visible and right.visible and left.disabled and right.disabled, "One Graph: both arrows shown, greyed")
 	root.remove_child(main)
 	main.free()
 
@@ -618,9 +687,24 @@ func _shortcuts() -> void:
 	editor.call("_insert_formula_token", "back")
 	_check(input.text == "", "Keypad ⌫ deletes the selection")
 	input.text = ""
-	for token: String in ["sin()", "x", "right", "+", "1"]:
+	for token: String in ["sin()", "x", ")", "+", "1"]:
 		editor.call("_insert_formula_token", token)
-	_check(input.text == "sin(x)+1" and bool(editor.get("formula_valid")), "Keypad builds sin(x)+1 with live preview")
+	_check(input.text == "sin(x)+1" and bool(editor.get("formula_valid")), "Keypad builds sin(x)+1 (\")\" steps over the auto-closed one)")
+	var key_texts: Array[String] = []
+	for key: Node in (editor.get("formula_keypad") as Node).get_children():
+		key_texts.append((key as Button).text)
+	_check(not key_texts.has("◀") and not key_texts.has("▶") and key_texts.size() == 28, "No caret keys on the keypad (B9e)")
+	# B9e: after clicking an x range box the keypad types numbers there.
+	var domain_toggle: CheckBox = editor.get("domain_toggle") as CheckBox
+	domain_toggle.button_pressed = true
+	var domain_min: LineEdit = editor.get("domain_min_input") as LineEdit
+	domain_min.grab_focus()
+	domain_min.text = ""
+	for token: String in ["-", "2", "x", "sin()", ".", "5"]:
+		editor.call("_insert_formula_token", token)
+	_check(domain_min.text == "-2.5" and input.text == "sin(x)+1", "Keypad types numbers into the x range box only")
+	input.grab_focus()
+	domain_toggle.button_pressed = false
 	editor.call("_insert_formula_token", "back")
 	editor.call("_insert_formula_token", "clear")
 	_check(input.text == "", "Keypad ⌫ and C")
@@ -629,6 +713,8 @@ func _shortcuts() -> void:
 	main.free()
 	await process_frame
 func _help() -> void:
+	# B9g: H opens/closes the key guide (all keys); formula help is its own box
+	# beside the formula editor; the right panel help is no longer used.
 	var main: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	var editor: Node = main.get_node("GraphEditor")
 	editor.set("initial_stage_index", 12)
@@ -639,61 +725,63 @@ func _help() -> void:
 	var map: Control = editor.get("map_host") as Control
 	var map_rect: Rect2 = map.get_global_rect()
 	var help: Control = editor.get("help_panel") as Control
-	var labels: Array[Node] = help.find_children("*", "Label", true, false)
+	var guide: Label = editor.get("key_guide_label") as Label
+	var formula_help: Control = editor.get("formula_help") as Control
+	var context: Control = editor.get("context_normal_box") as Control
+	_check(bool(editor.get("key_guide_open")) and guide.text.contains("P  실행") and guide.text.contains("H  키 설명 닫기"), "Key guide open by default (EDIT keys)")
 	for repeat: int in range(3):
 		editor.call("_unhandled_input", _key(KEY_H))
 		await process_frame
-		_check(help.visible and (labels[1] as Label).text.contains("상수  pi · e"), "EDIT formula help")
+		_check(guide.text == "H  키 설명" and not help.visible and context.visible, "H closes the key guide to a tag")
 		_check(map.get_global_rect() == map_rect, "EDIT H keeps map size")
 		editor.call("_unhandled_input", _key(KEY_H))
-		_check(not help.visible and (editor.get("context_normal_box") as Control).visible, "H restores Context")
+		_check(guide.text.contains("P  실행") and not help.visible, "H opens the key guide again")
 	(editor.get("add_button") as Button).pressed.emit()
 	await process_frame
-	var context: Control = editor.get("context_normal_box") as Control
 	var formula: LineEdit = editor.get("formula_input") as LineEdit
-	_check(help.visible and not context.visible and formula.has_focus(), "Add button automatically opens Formula Help")
+	var help_text: String = ""
+	for label: Node in formula_help.find_children("*", "Label", true, false):
+		help_text += (label as Label).text + "
+"
+	_check(formula_help.visible and context.visible and not help.visible and formula.has_focus(), "Add shows the formula help box beside the editor")
+	_check(help_text.contains("exp(x)") and help_text.contains("e 지수함수") and help_text.contains("log(x)") and help_text.contains("자연로그"), "Formula help explains each function")
+	_check(root.get_visible_rect().encloses(formula_help.get_global_rect()) and not formula_help.get_global_rect().intersects((editor.get("editor_panel") as Control).get_global_rect()) and not formula_help.get_global_rect().intersects((editor.get("mini_hud") as Control).get_global_rect()), "Formula help fits the free bottom-right corner")
 	await _capture("add-formula-help")
 	var add_map_rect: Rect2 = map.get_global_rect()
 	await _send(KEY_H, "h".unicode_at(0))
-	_check(not help.visible and context.visible and formula.text == "0" and map.get_global_rect() == add_map_rect, "Add H hides Help without typing or resizing Map")
+	_check(guide.text == "H  키 설명" and formula.text == "0" and map.get_global_rect() == add_map_rect and formula_help.visible, "Add H toggles the key guide without typing")
 	await _send(KEY_H, "h".unicode_at(0))
-	_check(help.visible and not context.visible and map.get_global_rect() == add_map_rect, "Add H restores Formula Help")
 	editor.call("_on_cancel_pressed")
 	await process_frame
-	_check(not help.visible and context.visible and (editor.get("graphs") as Array).is_empty(), "Add Cancel restores Graph Context")
+	_check(not formula_help.visible and context.visible and (editor.get("graphs") as Array).is_empty(), "Cancel hides the formula help")
 	editor.call("_on_add_pressed")
-	await process_frame
-	_check(help.visible and formula.has_focus(), "Add automatically opens Formula Help")
 	formula.text = "0"
 	editor.call("_on_save_pressed")
 	await process_frame
-	_check(not help.visible and context.visible and (editor.get("graphs") as Array).size() == 1, "Add Apply restores Graph Context")
+	_check(not formula_help.visible and (editor.get("graphs") as Array).size() == 1, "Confirm hides the formula help")
 	editor.call("_edit_selected_graph")
 	await process_frame
-	_check((editor.get("editor_panel") as Control).visible and not help.visible and context.visible, "Edit keeps Graph Context")
-	var edit_map_rect: Rect2 = map.get_global_rect()
-	await _send(KEY_H, "h".unicode_at(0))
-	_check(help.visible and map.get_global_rect() == edit_map_rect, "Edit H manually opens Help without resizing Map")
+	_check(formula_help.visible and context.visible, "Edit shows the formula help too")
 	editor.call("_on_cancel_pressed")
-	_check(not help.visible and context.visible, "Edit Cancel restores Graph Context")
 	editor.call("_on_start_pressed")
 	await process_frame
 	map_rect = map.get_global_rect()
+	_check(guide.text.contains("A S D F  아이템") and guide.text.contains("R  편집으로") and not formula_help.visible, "PLAY key guide lists the PLAY keys")
+	var status: String = (editor.get("stage_rules_label") as Label).text + (editor.get("context_status_label") as Label).text + (editor.get("stage_hint_label") as Label).text
+	_check(status.contains("코인") and status.contains("점수") and status.contains("중력") and not status.contains("R  편집") and not status.contains("목표"), "PLAY status: Coins, Graphs, Score, Gravity only")
 	editor.call("_unhandled_input", _key(KEY_H))
 	await process_frame
-	_check(help.visible and (labels[1] as Label).text.contains("아이템  A S D F"), "PLAY item help")
-	_check(map.get_global_rect() == map_rect, "PLAY H keeps map size")
+	_check(guide.text == "H  키 설명" and map.get_global_rect() == map_rect, "PLAY H closes the key guide, map unchanged")
 	editor.call("collect_math_item", &"integrate")
 	editor.call("_open_item_targets", &"integrate")
-	var previous_help: bool = help.visible
 	editor.call("_unhandled_input", _key(KEY_H))
-	_check(help.visible == previous_help, "Item workspace reserves H")
+	_check(guide.text == "H  키 설명", "Item workspace reserves H")
 	editor.call("_cancel_calculus_workspace")
 	editor.call("_finish_return_to_edit")
 	await process_frame
-	if help.visible: editor.call("toggle_help")
+	_check(guide.text == "H  키 설명", "Closed key guide stays closed back in EDIT")
 	editor.call("toggle_help")
-	_check((labels[0] as Label).text == "수식 도움말", "R returns EDIT help")
+	_check(guide.text.contains("P  실행"), "R returns EDIT keys")
 	root.remove_child(main)
 	main.free()
 	await process_frame
@@ -917,7 +1005,7 @@ func _integrated() -> void:
 	var initial_graph: GraphPlatform = (editor.get("graphs") as Array)[0] as GraphPlatform
 	initial_graph.set_domain(true, -2, 2)
 	await _send(KEY_H)
-	_check((editor.get("help_panel") as Control).visible, "Integrated EDIT help")
+	_check((editor.get("key_guide_label") as Label).text == "H  키 설명", "Integrated EDIT H closes the key guide")
 	await _capture("edit-help")
 	await _send(KEY_H)
 	await _send(KEY_P)
@@ -978,7 +1066,7 @@ func _integrated() -> void:
 	for tick: int in range(5): await physics_frame
 	_check(player.position == stage.data.get_spawn_position() and graph.formula == "sin(2x)", "Integrated margin death restores spawn/formula")
 	await _send(KEY_H)
-	_check((editor.get("help_panel") as Control).visible, "Death then H gameplay help")
+	_check((editor.get("key_guide_label") as Label).text == "H  키 설명", "Death then H closes the key guide")
 	await _send(KEY_H)
 	player.set_physics_process(true)
 	await _send(KEY_R)

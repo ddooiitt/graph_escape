@@ -21,9 +21,19 @@ const TERRAIN_BOTTOM: Color = Color("#5b3820")
 const HAZARD: Color = Color("#e0604f")
 const COIN_COLOR: Color = Color("#edc76b")
 
+const BARRIER_POST: Color = Color("#21384f")
+const BARRIER_GLOW: Color = Color("#f5aaa0")
+const ITEM_LABELS: Dictionary = {&"differentiate": "미분", &"integrate": "적분", &"gravity": "중력"}
+
 var kind: StringName = &"player"
 var extent: Vector2 = Vector2(30, 30)
 var visual_orientation_degrees: int = 0
+# Static hazard art (B9e): spikes when standing on ground, an electric barrier when floating.
+# Collision is the parent's own shape either way; only the look changes.
+var hazard_grounded: bool = true
+var hazard_base_gap: float = 0.0
+var barrier_time: float = 0.0
+var barrier_frame: int = 0
 
 
 func _ready() -> void:
@@ -39,6 +49,11 @@ func _ready() -> void:
 		_sprite(DOOR_TOP, Vector2(0, -15), 30.0 / float(DOOR_TOP.get_width()), Color("#73e0cc"), true)
 		_sprite(DOOR, Vector2(0, 15), 30.0 / float(DOOR.get_width()), Color("#73e0cc"), true)
 	elif kind == &"hazard":
+		_find_hazard_support()
+		if not hazard_grounded:
+			set_process(true) # Barrier flicker only; no spike sprites in the air.
+			queue_redraw()
+			return
 		var factor: float = extent.y / float(SPIKES.get_height())
 		var tile_width: float = float(SPIKES.get_width()) * factor
 		var left: float = -extent.x * 0.5
@@ -73,8 +88,53 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func _process(delta: float) -> void:
+	if kind != &"hazard" or hazard_grounded:
+		set_process(false)
+		return
+	barrier_time += delta
+	if barrier_time >= 0.12:
+		barrier_time = 0.0
+		barrier_frame += 1
+		queue_redraw()
+
+
+## Grounded when a StaticBody2D top (or bottom, for ceiling art) meets the hazard's base.
+func _find_hazard_support() -> void:
+	hazard_grounded = false
+	var hazard: Node2D = get_parent() as Node2D
+	if hazard == null or hazard.get_parent() == null:
+		return
+	var flipped: bool = posmod(visual_orientation_degrees, 360) == 180
+	var half: Vector2 = extent * 0.5
+	var center: Vector2 = hazard.global_position
+	var base_y: float = center.y - half.y if flipped else center.y + half.y
+	for body: Node in hazard.get_parent().get_children():
+		if body is not StaticBody2D:
+			continue
+		var shape_node: CollisionShape2D = body.get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if shape_node == null or shape_node.shape is not RectangleShape2D:
+			continue
+		var size: Vector2 = (shape_node.shape as RectangleShape2D).size * (body as Node2D).global_scale.abs()
+		var body_center: Vector2 = shape_node.global_position
+		var overlap: float = minf(center.x + half.x, body_center.x + size.x * 0.5) - maxf(center.x - half.x, body_center.x - size.x * 0.5)
+		if overlap < extent.x * 0.5:
+			continue
+		var surface_y: float = body_center.y + size.y * 0.5 if flipped else body_center.y - size.y * 0.5
+		var gap: float = base_y - surface_y if flipped else surface_y - base_y
+		if gap >= -6.0 and gap <= 14.0:
+			hazard_grounded = true
+			hazard_base_gap = maxf(0.0, gap)
+			return
+
+
 func _draw() -> void:
-	if kind == &"coin":
+	if kind == &"hazard":
+		if hazard_grounded:
+			_draw_spike_base()
+		else:
+			_draw_barrier()
+	elif kind == &"coin":
 		draw_arc(Vector2.ZERO, 9.2, 0.0, TAU, 24, COIN_COLOR.darkened(0.35), 1.4, true) # Edge readable on Ivory.
 	elif kind == &"exit":
 		# A quiet goal marker inside the door, not a new trigger or label panel.
@@ -88,6 +148,38 @@ func _draw() -> void:
 		# Light walkable top edge over a darker base: the standable surface reads first.
 		draw_line(Vector2(-extent.x * 0.5, -extent.y * 0.5), Vector2(extent.x * 0.5, -extent.y * 0.5), TERRAIN_TOP, 3.0)
 		draw_line(Vector2(-extent.x * 0.5, extent.y * 0.5), Vector2(extent.x * 0.5, extent.y * 0.5), TERRAIN_BOTTOM, 1.0)
+
+
+## Metal plate under the spikes, down to the ground surface.
+func _draw_spike_base() -> void:
+	var half: Vector2 = extent * 0.5
+	var plate_top: float = half.y - 4.0
+	var plate: Rect2 = Rect2(-half.x, plate_top, extent.x, 4.0 + hazard_base_gap)
+	draw_rect(plate, BARRIER_POST)
+	draw_line(Vector2(-half.x, plate_top), Vector2(half.x, plate_top), HAZARD.lightened(0.25), 1.0)
+
+
+## Floating static hazard: two emitter posts with a flickering electric band between.
+func _draw_barrier() -> void:
+	var half: Vector2 = extent * 0.5
+	var post_width: float = minf(10.0, extent.x * 0.2)
+	var inner_left: float = -half.x + post_width
+	var inner_right: float = half.x - post_width
+	draw_rect(Rect2(inner_left, -half.y + 3.0, inner_right - inner_left, extent.y - 6.0), Color(HAZARD, 0.32))
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash(barrier_frame) ^ hash(get_instance_id())
+	for strand: int in range(2):
+		var points: PackedVector2Array = PackedVector2Array([Vector2(inner_left, 0.0)])
+		var steps: int = maxi(3, int((inner_right - inner_left) / 12.0))
+		for step: int in range(1, steps):
+			var x: float = lerpf(inner_left, inner_right, float(step) / float(steps))
+			points.append(Vector2(x, rng.randf_range(-half.y + 5.0, half.y - 5.0)))
+		points.append(Vector2(inner_right, 0.0))
+		draw_polyline(points, HAZARD if strand == 0 else BARRIER_GLOW, 3.0 if strand == 0 else 1.5, true)
+	for side: float in [-1.0, 1.0]:
+		var post: Rect2 = Rect2(Vector2(side * half.x - (0.0 if side < 0.0 else post_width), -half.y), Vector2(post_width, extent.y))
+		draw_rect(post, BARRIER_POST)
+		draw_circle(Vector2(post.get_center().x, 0.0), post_width * 0.3, BARRIER_GLOW)
 
 
 func _draw_item() -> void:
@@ -105,6 +197,11 @@ func _draw_item() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string(font, Vector2(-width * 0.5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#e8f2f5"))
+	# Korean name under the badge so the symbol is not the only clue (B9e).
+	var label: String = String(ITEM_LABELS.get(kind, ""))
+	var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	draw_string_outline(font, Vector2(-label_width * 0.5, 32), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#fff3df"))
+	draw_string(font, Vector2(-label_width * 0.5, 32), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BARRIER_POST)
 
 
 static func item_icon(item_id: StringName) -> Texture2D:

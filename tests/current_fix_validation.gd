@@ -316,8 +316,10 @@ func _validate_stage_13_ui() -> void:
 	var before: Rect2 = map.get_rect()
 	editor.call("_unhandled_input", _key(KEY_H))
 	await process_frame
-	_check((editor.get("help_panel") as Control).visible and map.get_rect() == before, "Help does not resize Map")
+	# B9g: H toggles the key guide; the old right-panel help never opens.
+	_check((editor.get("key_guide_label") as Label).text == "H  키 설명" and not (editor.get("help_panel") as Control).visible and map.get_rect() == before, "H toggles the key guide without resizing Map")
 	editor.call("_unhandled_input", _key(KEY_H))
+	_check((editor.get("key_guide_label") as Label).text.contains("R  편집으로"), "H reopens the PLAY key guide")
 	editor.call("_finish_return_to_edit")
 	_check(bottom.visible, "R restores EDIT")
 	root.remove_child(main)

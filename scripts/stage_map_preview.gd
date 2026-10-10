@@ -21,6 +21,7 @@ func set_stage(stage: EscapeStage) -> void:
 	bounds = data.get_play_bounds()
 	shapes.clear()
 	_snapshot(stage, Transform2D.IDENTITY)
+	_mark_grounded_hazards()
 	shapes.append({"position": stage.transform * data.get_spawn_position(), "size": Vector2(30, 30), "color": Color("#37cfc8"), "circle": false, "kind": "player", "source": "PlayerSpawn"})
 	queue_redraw()
 
@@ -73,6 +74,27 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 		_snapshot(child, transform)
 
 
+## Same rule as the World art (stage_13_entity_visual.gd): a static hazard whose
+## base meets a terrain top is spikes; otherwise it is drawn as an electric barrier.
+func _mark_grounded_hazards() -> void:
+	for hazard: Dictionary in shapes:
+		if hazard["kind"] != "hazard" or bool(hazard["circle"]):
+			continue
+		var half: Vector2 = (hazard["size"] as Vector2) * 0.5
+		var center: Vector2 = hazard["position"]
+		hazard["grounded"] = false
+		for terrain: Dictionary in shapes:
+			if terrain["kind"] != "terrain":
+				continue
+			var terrain_half: Vector2 = (terrain["size"] as Vector2) * 0.5
+			var terrain_center: Vector2 = terrain["position"]
+			var overlap: float = minf(center.x + half.x, terrain_center.x + terrain_half.x) - maxf(center.x - half.x, terrain_center.x - terrain_half.x)
+			var gap: float = (terrain_center.y - terrain_half.y) - (center.y + half.y)
+			if overlap >= half.x and gap >= -6.0 and gap <= 14.0:
+				hazard["grounded"] = true
+				break
+
+
 func _preview_grid_lines(rect: Rect2, origin: Vector2) -> PackedVector2Array:
 	# Screen-space spacing adapts the world interval to any Bounds/preview scale.
 	# Anchor to the real graph origin, but fill the whole map instead of graph limits.
@@ -116,9 +138,28 @@ func _draw() -> void:
 				continue
 			var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * scale_factor
 			var extent: Vector2 = (shape["size"] as Vector2) * scale_factor
+			if kind == "hazard" and not bool(shape["circle"]) and not bool(shape.get("grounded", true)):
+				_draw_barrier(at, extent)
+				continue
 			_draw_entity(kind, at, extent, SP_KIND_COLORS.get(kind, shape["color"]) as Color, bool(shape["circle"]))
 			if kind == "blink_point":
 				draw_string(ThemeDB.fallback_font, at + Vector2(-5, -11), shape["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#eba672"))
+
+
+## Floating static hazard: Navy posts with a Coral zigzag, like the World barrier.
+func _draw_barrier(at: Vector2, extent: Vector2) -> void:
+	var size_now: Vector2 = extent.max(Vector2(14, 8))
+	var half: Vector2 = size_now * 0.5
+	var post: float = maxf(2.0, size_now.x * 0.14)
+	draw_rect(Rect2(at - half + Vector2(post, 1), Vector2(size_now.x - post * 2.0, size_now.y - 2)), Color(0.88, 0.38, 0.31, 0.3))
+	var points: PackedVector2Array = PackedVector2Array()
+	var steps: int = maxi(3, int(size_now.x / 5.0))
+	for index: int in range(steps + 1):
+		var x: float = lerpf(-half.x + post, half.x - post, float(index) / float(steps))
+		points.append(at + Vector2(x, (half.y - 2.0) * (0.0 if index == 0 or index == steps else (1.0 if index % 2 == 0 else -1.0))))
+	draw_polyline(points, Color("#e0604f"), 1.5, true)
+	for side: float in [-1.0, 1.0]:
+		draw_rect(Rect2(at + Vector2(side * half.x - (0.0 if side < 0.0 else post), -half.y), Vector2(post, size_now.y)), Color("#21384f"))
 
 
 func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circle: bool) -> void:

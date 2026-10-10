@@ -174,7 +174,7 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 		if cleared_stages.has(stage_index):
 			button.text = "%02d   %s\n코인 %d/%d   ·   %d점" % [
 				stage_index + 1,
-				STAGE_PROGRESS.star_text(STAGE_PROGRESS.stars_for(true, best_coins[stage_index], _coin_total(stage_index), best_scores[stage_index])),
+				STAGE_PROGRESS.star_text(STAGE_PROGRESS.best_stars(progress, stage_index, _coin_total(stage_index))),
 				best_coins[stage_index],
 				_coin_total(stage_index),
 				best_scores[stage_index],
@@ -187,7 +187,10 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 			button.text = "%02d\n잠김" % (stage_index + 1)
 			# Locked stages remain selectable for their preview, but cannot be entered.
 			button.disabled = false
-	_preview_stage(clampi(highest_unlocked_stage, 0, stage_buttons.size() - 1))
+	# Back from a Stage: open on it (user request 2026-10-10); else the newest unlocked.
+	var last_played: int = int(STAGE_PROGRESS.last_played_stage)
+	var opening: int = last_played if last_played >= 0 and last_played <= highest_unlocked_stage else highest_unlocked_stage
+	_preview_stage(clampi(opening, 0, stage_buttons.size() - 1))
 
 
 func _preview_stage(index: int) -> void:
@@ -204,7 +207,7 @@ func _preview_stage(index: int) -> void:
 	$StageDetail/Content/Number.text = "스테이지 %d" % (index + 1)
 	$StageDetail/Content/Name.text = stage.data.stage_title.get_slice(" · ", 1)
 	$StageDetail/Content/State.text = "잠김" if locked else ("클리어" if cleared.has(index) else "도전 가능")
-	var stars: int = STAGE_PROGRESS.stars_for(cleared.has(index), best_coins[index], coin_total, best_scores[index])
+	var stars: int = STAGE_PROGRESS.best_stars(progress_data, index, coin_total)
 	$StageDetail/Content/Records.text = "별점    %s\n최고 코인    %d / %d\n최고 점수    %d" % [
 		STAGE_PROGRESS.star_text(stars), best_coins[index], coin_total, best_scores[index],
 	]

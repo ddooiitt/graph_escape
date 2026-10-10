@@ -94,7 +94,67 @@ func _physics_process(delta: float) -> void:
 	if absf(gravity_direction.x) > 0.5:
 		# Sideways gravity: Up/Down follow the vertical floor; ← → stay available.
 		direction = clampf(Input.get_axis("ui_up", "ui_down") + Input.get_axis("adv_left", "adv_right"), -1.0, 1.0)
-	_step_movement(delta, direction, Input.is_action_just_pressed("jump") or (absf(gravity_direction.y) > 0.5 and Input.is_action_just_pressed("ui_up")))
+	var vertical_gravity: bool = absf(gravity_direction.y) > 0.5
+	var pressed: bool = Input.is_action_just_pressed("jump") or (vertical_gravity and Input.is_action_just_pressed("ui_up"))
+	var held: bool = Input.is_action_pressed("jump") or (vertical_gravity and Input.is_action_pressed("ui_up"))
+	_step_movement(delta, direction, _sp_jump_now(delta, pressed, held))
+	_try_sp_step_up(delta, direction)
+
+
+## Puzzle-only jump feel (user request 2026-10-10; Adventure jump unchanged):
+## holding jump jumps again on every landing, a jump pressed just before landing
+## is kept (buffer), and a jump just after walking off an edge still works (coyote).
+const SP_COYOTE_TIME: float = 0.1
+const SP_JUMP_BUFFER: float = 0.1
+var sp_coyote_left: float = 0.0
+var sp_jump_buffer_left: float = 0.0
+
+
+## True when _step_movement should jump this frame. A coyote jump (already off
+## the floor) is launched here, since _step_movement only jumps from support.
+func _sp_jump_now(delta: float, pressed: bool, held: bool) -> bool:
+	var supported: bool = is_on_floor() or wedged_support
+	sp_coyote_left = SP_COYOTE_TIME if is_on_floor() else maxf(0.0, sp_coyote_left - delta)
+	sp_jump_buffer_left = SP_JUMP_BUFFER if pressed else maxf(0.0, sp_jump_buffer_left - delta)
+	if sp_jump_buffer_left <= 0.0 and not held:
+		return false
+	if supported:
+		sp_jump_buffer_left = 0.0
+		sp_coyote_left = 0.0
+		return true
+	if sp_coyote_left > 0.0 and (pressed or sp_jump_buffer_left > 0.0):
+		# Walked off an edge a moment ago: same jump as from the floor.
+		velocity -= up_direction * velocity.dot(up_direction)
+		velocity += up_direction * JUMP_SPEED
+		sp_jump_buffer_left = 0.0
+		sp_coyote_left = 0.0
+		_play_jump_sound()
+	return false
+
+
+## Puzzle only (user request 2026-10-10): a ledge up to SP_STEP_HEIGHT where a
+## Graph meets a platform is walked over instead of blocking. Same rule as the
+## Adventure step (coop_player.gd _try_step_up); Co-op never runs this path.
+const SP_STEP_HEIGHT: float = 6.0
+
+
+func _try_sp_step_up(delta: float, axis: float) -> void:
+	if is_zero_approx(axis) or absf(gravity_direction.y) < 0.5 or not is_on_floor():
+		return # Up/down gravity only: sideways floors keep their own handling.
+	var blocked: bool = false
+	for index: int in range(get_slide_collision_count()):
+		var normal: Vector2 = get_slide_collision(index).get_normal()
+		if absf(normal.dot(up_direction)) < 0.3 and signf(normal.x) == -signf(axis):
+			blocked = true
+	if not blocked:
+		return
+	var lift: Vector2 = up_direction * (SP_STEP_HEIGHT + 0.5) # A ledge of exactly SP_STEP_HEIGHT passes.
+	var ahead: Vector2 = Vector2(signf(axis) * maxf(MOVE_SPEED * absf(axis) * delta, 2.0), 0.0)
+	if test_move(global_transform, lift) or test_move(global_transform.translated(lift), ahead):
+		return # Too high, or something above / ahead.
+	position += lift
+	move_and_collide(ahead)
+	move_and_collide(-lift) # Settle onto the ledge top.
 
 
 # Shared physical step only. SP retains its R/death/input lifecycle above;
@@ -147,6 +207,8 @@ func set_gameplay_enabled(enabled: bool) -> void:
 	gameplay_enabled = enabled
 	velocity = Vector2.ZERO
 	wedged_support = false
+	sp_coyote_left = 0.0
+	sp_jump_buffer_left = 0.0
 	player_shape.set_deferred("disabled", not enabled)
 	set_deferred("collision_layer", 1 if enabled else 0)
 	set_deferred("collision_mask", 1 if enabled else 0)
@@ -201,6 +263,9 @@ func die() -> void:
 func _reset_movement_state() -> void:
 	velocity = Vector2.ZERO
 	wedged_support = false
+	# A buffered / coyote jump never carries into the next attempt (Codex review B9g).
+	sp_coyote_left = 0.0
+	sp_jump_buffer_left = 0.0
 
 	steep_sliding = false
 	steep_slide_direction = Vector2.ZERO

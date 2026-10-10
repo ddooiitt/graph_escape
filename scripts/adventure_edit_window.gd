@@ -12,12 +12,13 @@ signal cancel_requested
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 # Button label → inserted text. A trailing "()" puts the caret inside.
 # Labels show exactly what is typed (*, /, sqrt …) so keyboard users learn it.
-# Three wide rows (numbers / operators / functions + caret) keep the window low.
+# Three wide rows (numbers / operators / functions) keep the window low. No caret
+# keys (user request 2026-10-10): ")" steps over an auto-closed ")" instead.
 const COLUMNS: int = 10
 const KEYS: Array[Array] = [
 	["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"],
 	["x", "x"], [".", "."], ["+", "+"], ["-", "-"], ["*", "*"], ["/", "/"], ["^", "^"], ["(", "("], [")", ")"], ["⌫", "back"],
-	["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["◀", "left"], ["▶", "right"], ["C", "clear"],
+	["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["C", "clear"],
 ]
 const MULTIPLY_HINT: String = " 곱셈은 *로 이어 주세요(예: x*log(x))."
 var formula_input: LineEdit
@@ -78,7 +79,7 @@ func _ready() -> void:
 	formula_input.focus_neighbor_top = NodePath(".") # Arrows never leave the line.
 	formula_input.focus_neighbor_bottom = NodePath(".")
 	var hint: Label = Label.new()
-	hint.text = "키보드로 입력 · 버튼은 마우스(◀ ▶ 커서 이동) · Enter 또는 \\ 확정 · ESC 취소(확정된 그래프는 유지)"
+	hint.text = "키보드로 입력 · 버튼은 마우스 · Enter 또는 \\ 확정 · ESC 취소(확정된 그래프는 유지)"
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
 	box.add_child(hint)
@@ -138,9 +139,8 @@ func _insert(token: String) -> void:
 		if caret > 0:
 			text = text.left(caret - 1) + text.substr(caret)
 			caret -= 1
-	elif token in ["left", "right"]:
-		formula_input.caret_column = clampi(caret + (-1 if token == "left" else 1), 0, text.length())
-		return
+	elif token == ")" and text.substr(caret, 1) == ")":
+		caret += 1 # Leave an auto-closed function without caret keys.
 	else:
 		var inner: bool = token.ends_with("()")
 		var insert: String = token.trim_suffix(")") if inner else token

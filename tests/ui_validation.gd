@@ -307,7 +307,7 @@ func _validate_stage_13() -> void:
 		await _capture("stage-13-play-1280")
 		root.size = Vector2i(1900, 960)
 	editor.call("toggle_help")
-	_check((editor.get("help_panel") as Control).visible and map.size.y == 864.0, "Help preserves PLAY layout")
+	_check((editor.get("key_guide_label") as Label).text == "H  키 설명" and not (editor.get("help_panel") as Control).visible and map.size.y == 864.0, "H (key guide) preserves PLAY layout")
 	if render_ui:
 		await _capture("stage-13-help")
 	editor.call("toggle_help")
@@ -418,17 +418,15 @@ func _validate_regression() -> void:
 		_check((editor.get("context_delete_button") as Button).text == "삭제", "Stage %d Delete label" % (index + 1))
 		_check((editor.get("inventory_box") as Control).get_child_count() == mini(3, data.allowed_items.size()), "Stage %d only shows available Item slots" % (index + 1))
 		var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
+		# B9g: H toggles the key guide; formula help is the FormulaHelp box (checked on Add).
+		var guide: Control = editor.get("key_guide") as Control
+		var formula_box: Control = editor.get("formula_help") as Control
 		editor.call("toggle_help")
 		await process_frame
-		var help: Control = editor.get("help_panel") as Control
-		var help_labels: Array[Node] = help.find_children("*", "Label", true, false)
-		var formula_help: String = (help_labels[1] as Label).text
-		_check(formula_help.contains("연산") and formula_help.contains("상수  pi · e"), "Stage %d Formula Help" % (index + 1))
-		_check(formula_help.contains("함수") and formula_help.contains("sin · cos") and formula_help.contains("x 범위"), "Stage %d unrestricted Formula Help" % (index + 1))
-		_check((editor.get("map_host") as Control).get_global_rect() == map_rect, "Stage %d EDIT Help keeps Map" % (index + 1))
-		_check(root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d EDIT Help fits 1280x720" % (index + 1))
+		_check((editor.get("map_host") as Control).get_global_rect() == map_rect, "Stage %d EDIT H keeps Map" % (index + 1))
 		editor.call("toggle_help")
 		await process_frame
+		_check(root.get_visible_rect().encloses(guide.get_global_rect()), "Stage %d key guide fits 1280x720" % (index + 1))
 		var original_ui: Dictionary = _editor_signature(editor)
 		editor.call("load_stage", 12)
 		editor.call("load_stage", index)
@@ -439,7 +437,8 @@ func _validate_regression() -> void:
 		stage = editor.get("current_stage") as EscapeStage
 		editor.call("_on_add_pressed")
 		await process_frame
-		_check(help.visible, "Stage %d Add opens Formula Help" % (index + 1))
+		_check(formula_box.visible and root.get_visible_rect().encloses(formula_box.get_global_rect()), "Stage %d Add shows the Formula Help box" % (index + 1))
+		_check(not formula_box.get_global_rect().intersects((editor.get("editor_panel") as Control).get_global_rect()) and not formula_box.get_global_rect().intersects((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d Formula Help overlaps neither editor nor Context" % (index + 1))
 		_check((editor.get("domain_row") as Control).visible and not (editor.get("domain_toggle") as CheckBox).button_pressed, "Stage %d Domain defaults OFF" % (index + 1))
 		_check(not (editor.get("domain_min_input") as LineEdit).visible and not (editor.get("domain_max_input") as LineEdit).visible, "Stage %d Domain inputs hidden when OFF" % (index + 1))
 		_check(root.get_visible_rect().encloses((editor.get("editor_panel") as Control).get_global_rect()), "Stage %d Formula Editor fits 1280x720" % (index + 1))
@@ -451,7 +450,7 @@ func _validate_regression() -> void:
 			regression_formula = "0.1+1.1*cos(x-1.6)"
 		(editor.get("formula_input") as LineEdit).text = regression_formula
 		editor.call("_on_save_pressed")
-		_check(not help.visible, "Stage %d Apply restores Context" % (index + 1))
+		_check(not formula_box.visible, "Stage %d Apply hides Formula Help" % (index + 1))
 		if index == 0:
 			editor.call("_on_edit_pressed", 0)
 			(editor.get("domain_toggle") as CheckBox).button_pressed = true
@@ -482,13 +481,10 @@ func _validate_regression() -> void:
 		# On-screen map rect: PLAY shifts only the World canvas; the map backdrop stays fixed.
 		var play_map: Control = editor.get("map_host") as Control
 		_check(Rect2(play_map.get_global_transform_with_canvas().origin, play_map.size).end.y > map_rect.end.y, "Stage %d PLAY Map expands" % (index + 1))
-		editor.call("toggle_help")
-		await process_frame
-		var play_help: String = (help_labels[1] as Label).text
-		_check(play_help.contains("아이템  A S D F") == not data.allowed_items.is_empty(), "Stage %d Item Help restriction" % (index + 1))
-		_check(play_help.contains("GRAVITY  ↑ ↓ ← →") == data.allowed_items.has("gravity"), "Stage %d Gravity Help restriction" % (index + 1))
-		_check(root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d PLAY Help fits 1280x720" % (index + 1))
-		editor.call("toggle_help")
+		var play_keys: String = (editor.get("key_guide_label") as Label).text
+		_check(play_keys.contains("A S D F  아이템") == not data.allowed_items.is_empty(), "Stage %d Item keys only with Items" % (index + 1))
+		_check(play_keys.contains("중력 아이템") == data.allowed_items.has("gravity"), "Stage %d Gravity keys only with Gravity" % (index + 1))
+		_check(root.get_visible_rect().encloses(guide.get_global_rect()) and root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d PLAY key guide and status fit 1280x720" % (index + 1))
 		if index in [4, 9, 11]:
 			var item_id: StringName = &"differentiate" if index == 4 else &"integrate"
 			_check(bool(editor.call("collect_math_item", item_id)), "Stage %d allowed Item inventory" % (index + 1))

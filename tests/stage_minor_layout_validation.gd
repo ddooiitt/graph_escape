@@ -28,6 +28,104 @@ func _stage_two() -> void:
 	await _finish("Stage 2 slope and offset Coins", 4)
 
 
+## The 5px ledge where y = 0.25x meets GoalGround is walked over, no jump
+## (puzzle step-up, user request 2026-10-10).
+func _stage_two_ledge_walk() -> void:
+	await _open(2, ["0.25x"])
+	await _move_to(1080, 600)
+	await _move_to(1160, 120)
+	await _ticks(30)
+	_check(int(editor.get("attempt_serial")) == start_serial and bool(editor.get("stage_cleared")), "Stage 2 ledge walked over to the Exit without a jump")
+	print("Stage 2 ledge walk clear=", editor.get("stage_cleared"), " x=", player.position.x)
+	Input.action_release("adv_right")
+	paused = false
+	root.remove_child(main)
+	main.free()
+	await process_frame
+
+
+## Puzzle jump feel (user request 2026-10-10): held jump repeats on landing,
+## an early press is buffered, and a late press after the edge still jumps.
+func _sp_jump_feel() -> void:
+	await _open(2, ["-6"]) # Graph far below: the start ground's edge is a real drop.
+	await _ticks(10)
+	# Hold: count take-offs while the key stays down.
+	var takeoffs: int = 0
+	var was_floor: bool = player.is_on_floor()
+	Input.action_press("jump")
+	for tick: int in range(150):
+		await physics_frame
+		if was_floor and not player.is_on_floor() and player.velocity.y < 0.0:
+			takeoffs += 1
+		was_floor = player.is_on_floor()
+	Input.action_release("jump")
+	await _ticks(70)
+	_check(takeoffs >= 2, "Held jump repeats on landing (%d take-offs)" % takeoffs)
+	# Buffer: measure one jump's air time, then press 3 ticks before landing.
+	var air_ticks: int = 0
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	while air_ticks < 200:
+		await physics_frame
+		air_ticks += 1
+		if air_ticks > 3 and player.is_on_floor():
+			break
+	await _ticks(20)
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	await _ticks(air_ticks - 4) # About two ticks before this jump lands.
+	_check(not player.is_on_floor() and player.velocity.y > 0.0, "Buffer press happens while falling")
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	var rebounded: bool = false
+	for tick: int in range(10):
+		await physics_frame
+		if player.velocity.y < -200.0:
+			rebounded = true
+			break
+	await _ticks(70)
+	_check(rebounded, "Jump pressed just before landing is buffered")
+	# Coyote: walk off the start ground's right edge, press 3 ticks later.
+	Input.action_press("adv_right")
+	var left_floor: bool = false
+	for tick: int in range(120):
+		await physics_frame
+		if not player.is_on_floor() and player.velocity.y > 0.0:
+			left_floor = true
+			break
+	await _ticks(3)
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	Input.action_release("adv_right")
+	await _ticks(1)
+	_check(left_floor and player.velocity.y < -200.0, "Coyote jump just after leaving the edge")
+	# A jump buffered in the air must not fire in the next attempt (Codex review B9g).
+	Input.action_press("jump")
+	await _ticks(1)
+	Input.action_release("jump")
+	editor.call("return_to_edit_mode")
+	await _ticks(5)
+	editor.call("_finish_return_to_edit")
+	await process_frame
+	editor.call("_on_start_pressed")
+	start_serial = int(editor.get("attempt_serial"))
+	var start_y: float = player.position.y
+	var jumped: bool = false
+	for tick: int in range(30):
+		await physics_frame
+		if player.velocity.y < -100.0 or player.position.y < start_y - 4.0:
+			jumped = true
+	_check(not jumped and is_zero_approx(float(player.get("sp_jump_buffer_left"))), "Buffered jump does not carry into the next attempt")
+	paused = false
+	root.remove_child(main)
+	main.free()
+	await process_frame
+
+
 func _stage_five(use_item: bool) -> void:
 	await _open(5, ["0.05x^2" if use_item else "0.1x"])
 	await _move_to(240)
@@ -115,8 +213,9 @@ func _edit_count_ui() -> void:
 		key.keycode = KEY_H
 		Input.parse_input_event(key)
 		await process_frame
-		_check((editor.get("help_panel") as Control).visible == expected, "H toggles help")
-		_check(label.is_visible_in_tree() == not expected, "Count hides/restores with H overlay")
+		# B9g: H toggles the key guide; the Graph count stays visible.
+		_check(((editor.get("key_guide_label") as Label).text == "H  키 설명") == expected, "H toggles the key guide")
+		_check(label.is_visible_in_tree() and not (editor.get("help_panel") as Control).visible, "Count stays visible with H")
 	editor.call("load_stage", 4)
 	await process_frame
 	_check(label.text == "그래프 0 / 1" and label.get_theme_color("font_color").is_equal_approx(Color("#73e0cc")), "Stage change resets recommendation and color")
@@ -133,6 +232,8 @@ func _edit_count_ui() -> void:
 
 func _run() -> void:
 	await _stage_two()
+	await _stage_two_ledge_walk()
+	await _sp_jump_feel()
 	await _stage_five(true)
 	await _stage_five(false)
 	await _stage_eleven(true)

@@ -13,6 +13,8 @@ const UI_THEME: Theme = preload("res://ui_theme.tres")
 const PROTOTYPE_UI_THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
 const STAGE_13_UI: GDScript = preload("res://scripts/stage_13_ui.gd")
 const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
+const SELECTION_OUTLINE: GDScript = preload("res://scripts/graph_selection_outline.gd")
+var selection_outline: Node2D
 var stage_13_ui: RefCounted = STAGE_13_UI.new()
 const MAP_HOST_LEFT: float = 0.0
 const MAP_HOST_TOP: float = 110.0
@@ -84,6 +86,12 @@ var hint_label: Label
 var hint_button: Button
 var hint_level: int = 0 # Hint steps shown for this Stage (B9d); kept on retry / R.
 var hint_stage_index: int = -1
+var hint_window: PanelContainer # Large-text hint window over the map (B9e).
+var hint_window_title: Label
+var hint_tabs: HBoxContainer
+var hint_body: VBoxContainer
+var hint_next_button: Button
+var hint_view_step: int = 0 # 1-based step shown in the hint window.
 var clear_details: Label
 var clear_retry_button: Button
 var clear_stage_select_button: Button
@@ -96,12 +104,17 @@ var audio_settings: Control
 @onready var stage_container: Node2D = get_node("../StageContainer")
 @onready var map_host: ColorRect = get_node("../MapHost")
 
-# Formula keypad (same keys as the Adventure edit window), two rows of 15.
+# Formula keypad, two rows of 14. No caret keys (user decision 2026-10-10): ")" steps
+# over an auto-closed ")" instead, and the keypad also types into the x range boxes.
 const FORMULA_KEYS: Array[Array] = [
-	["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"], ["x", "x"], [".", "."], ["+", "+"], ["-", "-"], ["*", "*"],
-	["/", "/"], ["^", "^"], ["(", "("], [")", ")"], ["⌫", "back"], ["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["◀", "left"], ["▶", "right"], ["C", "clear"],
+	["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["0", "0"], ["x", "x"], [".", "."], ["+", "+"], ["-", "-"],
+	["*", "*"], ["/", "/"], ["^", "^"], ["(", "("], [")", ")"], ["sin", "sin()"], ["cos", "cos()"], ["tan", "tan()"], ["sqrt", "sqrt()"], ["abs", "abs()"], ["exp", "exp()"], ["log", "log()"], ["⌫", "back"], ["C", "clear"],
 ]
+const DOMAIN_KEY_TOKENS: Array[String] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "-", "back", "clear"]
 var formula_keypad: GridContainer
+var formula_help: PanelContainer # Always shown beside the formula editor (B9g).
+static var key_guide_open: bool = true # H toggles; kept for the session (user decision 2026-10-10).
+var keypad_target: LineEdit # Formula line, or the x range box last clicked.
 var key_guide: PanelContainer
 var key_guide_label: Label
 const WINDOW_TEXT: Color = Color("21384f") # Adventure Navy for window text and edges.
@@ -112,10 +125,16 @@ const ITEM_NAMES: Dictionary = {
 	&"integrate": "적분 ∫",
 	&"gravity": "중력 전환",
 }
+# Korean names next to the symbol icons: d/dx and ∫ alone confuse new players (B9e).
 const ITEM_SHORT_NAMES: Dictionary = {
-	&"differentiate": "d/dx",
-	&"integrate": "∫",
-	&"gravity": "Gravity",
+	&"differentiate": "미분",
+	&"integrate": "적분",
+	&"gravity": "중력",
+}
+const ITEM_EFFECTS: Dictionary = {
+	&"differentiate": "기울기 그래프로 바뀝니다   예: y = x^2  →  y = 2x",
+	&"integrate": "넓이 그래프로 바뀝니다 (높이 C는 직접)   예: y = 2x  →  y = x^2 + C",
+	&"gravity": "중력 방향을 ↑ ↓ ← → 중에서 고릅니다",
 }
 
 
@@ -228,6 +247,8 @@ func _ready() -> void:
 	create_integration_ui()
 	create_gravity_ui()
 	create_key_guide()
+	create_formula_help()
+	create_hint_window()
 	create_clear_ui()
 	create_pause_ui()
 	audio_settings = preload("res://scenes/audio_settings.tscn").instantiate() as Control
@@ -298,6 +319,8 @@ func _unhandled_input(
 	if key_event.keycode == KEY_ESCAPE:
 		if editor_panel.visible:
 			_on_cancel_pressed()
+		elif hint_window.visible:
+			_close_hint_window()
 		elif help_mode:
 			_set_help_mode(false)
 		else:
@@ -576,17 +599,16 @@ func _delete_selected_graph() -> void:
 		_on_delete_pressed(selected_graph_index)
 
 
+## Context arrows pick the previous / next Graph; the order, names and colors stay
+## (swapping them confused which Graph was selected, user feedback 2026-10-10).
 func _move_selected_graph(direction: int) -> void:
-	if game_started or selected_graph_index < 0:
+	if game_started or selected_graph_index < 0 or editor_panel.visible:
 		return
 	var target_index: int = selected_graph_index + direction
 	if target_index < 0 or target_index >= graphs.size():
 		return
-	var moved_graph: GraphPlatform = graphs[selected_graph_index]
-	graphs[selected_graph_index] = graphs[target_index]
-	graphs[target_index] = moved_graph
+	get_node("/root/GameAudio").play_sound(&"ui")
 	selected_graph_index = target_index
-	refresh_graph_metadata()
 	refresh_graph_list()
 
 
@@ -599,16 +621,17 @@ func _update_context_panel() -> void:
 		var gravity: Vector2 = player.call("get_gravity_direction") as Vector2
 		context_mode_label.text = "스테이지 %d" % (current_stage_index + 1)
 		stage_title_label.text = current_stage.data.stage_title
-		stage_hint_label.text = "목표\n탈출구에 도착하기"
-		stage_rules_label.text = "코인       %d / %d\n\n그래프     %d / %d\n\n점수       %d\n\n중력       %s" % [
+		# Status only (user request 2026-10-10): keys live in the key guide.
+		stage_hint_label.text = ""
+		stage_rules_label.text = "코인       %d / %d\n\n그래프     %d / %d\n\n점수       %d" % [
 			current_coins, total_coins,
 			graphs.size(), current_stage.data.max_graph_count,
-			int(score.get("total", 0)), _gravity_direction_symbol(gravity),
+			int(score.get("total", 0)),
 		]
+		if current_stage.data.allowed_items.has("gravity"):
+			stage_rules_label.text += "\n\n중력       %s" % _gravity_direction_symbol(gravity)
 		context_graph_label.text = _get_active_graphs_text()
-		context_status_label.text = "R  편집으로        H  도움말"
-		if not inventory_order.is_empty():
-			context_status_label.text += "\n%s  아이템" % " ".join(PackedStringArray(SLOT_KEYS.slice(0, mini(SLOT_KEYS.size(), inventory_order.size()))))
+		context_status_label.text = ""
 		context_edit_button.hide()
 		context_delete_button.hide()
 		context_move_left_button.hide()
@@ -638,12 +661,43 @@ func _update_context_panel() -> void:
 		context_status_label.text = ""
 		context_edit_button.visible = selected_graph_index >= 0
 		context_delete_button.visible = selected_graph_index >= 0
-		context_move_left_button.visible = selected_graph_index > 0
-		context_move_right_button.visible = selected_graph_index >= 0 and selected_graph_index + 1 < graphs.size()
+		# Fixed "< 수정 삭제 >" row; an arrow with nothing on its side is greyed out.
+		for arrow: Button in [context_move_left_button, context_move_right_button]:
+			arrow.visible = selected_graph_index >= 0
+		context_move_left_button.disabled = selected_graph_index <= 0
+		context_move_right_button.disabled = selected_graph_index + 1 >= graphs.size()
 	_update_hint_box()
 	_update_key_guide()
+	_update_selection_outline()
+	_sync_formula_help()
 	if bool(stage_13_ui.get("active")):
 		stage_13_ui.call("update", self)
+
+
+## EDIT: a moving dashed border around the selected Graph; nothing in PLAY or
+## while a Graph is being added / edited (user request 2026-10-10).
+func _update_selection_outline() -> void:
+	var target: GraphPlatform = null
+	var editing: bool = editor_panel != null and editor_panel.visible
+	if not game_started and not editing and selected_graph_index >= 0 and selected_graph_index < graphs.size():
+		target = graphs[selected_graph_index]
+	if target == null:
+		# Never keep a detached node: it would outlive the scene (Codex review B9g).
+		if is_instance_valid(selection_outline):
+			if selection_outline.get_parent() != null:
+				selection_outline.get_parent().remove_child(selection_outline)
+			selection_outline.queue_free()
+		selection_outline = null
+		return
+	if not is_instance_valid(selection_outline): # Freed with its Graph, or never made.
+		selection_outline = SELECTION_OUTLINE.new() as Node2D
+		selection_outline.name = "SelectionOutline"
+	if selection_outline.get_parent() == target:
+		return
+	if selection_outline.get_parent() != null:
+		selection_outline.get_parent().remove_child(selection_outline)
+	selection_outline.set("offset_pixels", target.line_width * 0.5 + 6.0)
+	target.add_child(selection_outline)
 
 
 func _get_active_graphs_text() -> String:
@@ -798,6 +852,9 @@ func create_editor_ui() -> void:
 	domain_max_input.custom_minimum_size = Vector2(110.0, 40.0)
 	domain_max_input.text_changed.connect(_on_domain_value_changed)
 	domain_row.add_child(domain_max_input)
+	keypad_target = formula_input
+	for line: LineEdit in [formula_input, domain_min_input, domain_max_input]:
+		line.focus_entered.connect(func() -> void: keypad_target = line)
 	domain_error = Label.new()
 	domain_error.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	domain_error.add_theme_font_size_override("font_size", 14)
@@ -818,7 +875,7 @@ func create_editor_ui() -> void:
 	# Mouse keypad like the Adventure edit window (user decision 2026-10-09):
 	# buttons never take focus, so typing keeps going to the formula line.
 	formula_keypad = GridContainer.new()
-	formula_keypad.columns = 15
+	formula_keypad.columns = 14
 	formula_keypad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	formula_keypad.add_theme_constant_override("h_separation", 5)
 	formula_keypad.add_theme_constant_override("v_separation", 5)
@@ -833,7 +890,7 @@ func create_editor_ui() -> void:
 		key_button.pressed.connect(_insert_formula_token.bind(String(entry[1])))
 		formula_keypad.add_child(key_button)
 	var example: Label = Label.new()
-	example.text = "키보드로 입력 · 버튼은 마우스(◀ ▶ 커서 이동) · Enter 확정 · ESC 취소   예: x^2+3x+2 · sin(x)"
+	example.text = "키보드나 아래 버튼으로 입력 · x 범위 칸을 누르면 버튼이 그 칸에 입력 · Enter 확정 · ESC 취소"
 	example.add_theme_font_size_override("font_size", 14)
 	example.add_theme_color_override("font_color", Color(0.48, 0.61, 0.67))
 	example.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -879,6 +936,68 @@ func create_editor_ui() -> void:
 # 도움말
 # ==========================================
 
+## Formula help (B9g): its own box in the free bottom-right corner, shown the
+## whole time the formula editor is open, with what each function means.
+const FORMULA_HELP_ROWS: Array[Array] = [
+	["+ - * / ^", "사칙연산 · 거듭제곱"],
+	["2x · 3(x+1)", "곱셈 * 생략 가능"],
+	["sin(x)", "사인 · 물결 (주기 2π)"],
+	["cos(x)", "코사인 · 물결"],
+	["tan(x)", "탄젠트 · 끊기는 곡선"],
+	["sqrt(x)", "제곱근 √x (x ≥ 0)"],
+	["abs(x)", "절댓값 |x| · V자"],
+	["exp(x)", "e 지수함수 eˣ"],
+	["log(x)", "자연로그 ln x (x > 0)"],
+	["pi · e", "상수 3.14… · 2.71…"],
+]
+
+
+func create_formula_help() -> void:
+	formula_help = PanelContainer.new()
+	formula_help.name = "FormulaHelp"
+	formula_help.theme = PROTOTYPE_UI_THEME
+	var style: StyleBoxFlat = make_window_style(WINDOW_TEXT, 1)
+	style.content_margin_left = 16.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 12.0
+	style.content_margin_bottom = 14.0
+	formula_help.add_theme_stylebox_override("panel", style)
+	formula_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	formula_help.offset_left = -336.0
+	formula_help.offset_right = -16.0
+	formula_help.grow_vertical = Control.GROW_DIRECTION_BEGIN # Grows up from the bottom edge.
+	formula_help.offset_top = -16.0
+	formula_help.offset_bottom = -16.0
+	formula_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(formula_help)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	formula_help.add_child(box)
+	var title: Label = Label.new()
+	title.text = "수식 도움말"
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", WINDOW_TEXT)
+	box.add_child(title)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 4)
+	box.add_child(grid)
+	for row: Array in FORMULA_HELP_ROWS:
+		for index: int in range(2):
+			var cell: Label = Label.new()
+			cell.text = String(row[index])
+			cell.add_theme_font_size_override("font_size", 15)
+			cell.add_theme_color_override("font_color", WINDOW_TEXT if index == 0 else Color(0.27, 0.36, 0.44))
+			grid.add_child(cell)
+	formula_help.hide()
+
+
+func _sync_formula_help() -> void:
+	if formula_help != null:
+		formula_help.visible = editor_panel.visible and not game_started
+
+
 ## Translucent key guide on the map's top-left, like Adventure (B9b).
 func create_key_guide() -> void:
 	key_guide = PanelContainer.new()
@@ -905,32 +1024,41 @@ func create_key_guide() -> void:
 	add_child(key_guide)
 
 
+## Every puzzle key lives here (single-player only, not the Adventure keys).
+## H closes it to a one-line tag and opens it again.
 func _update_key_guide() -> void:
-	if key_guide_label == null:
+	if key_guide_label == null or current_stage == null:
 		return
+	key_guide.modulate.a = 0.72 if key_guide_open else 0.6
+	if not key_guide_open:
+		key_guide_label.text = "H  키 설명"
+		return
+	var lines: PackedStringArray = PackedStringArray()
 	if game_started:
-		key_guide_label.text = "← →  이동
-↑ / Space  점프
-A S D F  아이템
-R  편집으로
-H  도움말 · ESC  메뉴"
+		lines.append_array(["← →  이동", "↑ / Space  점프 (누르고 있으면 계속)"])
+		if not current_stage.data.allowed_items.is_empty():
+			lines.append("A S D F  아이템")
+		if current_stage.data.allowed_items.has("gravity"):
+			lines.append("중력 아이템  ↑ ↓ ← →로 방향")
+		lines.append("R  편집으로")
 	else:
-		key_guide_label.text = "버튼은 마우스로 누릅니다
-P  실행
-H  도움말 · ESC  메뉴"
+		lines.append_array(["버튼은 마우스로 누릅니다", "P  실행", "Enter  수식 확정 · ESC  창 닫기"])
+	lines.append("ESC  메뉴 · H  키 설명 닫기")
+	key_guide_label.text = "\n".join(lines)
 
 
-## Keypad token: text at the caret ("()" puts the caret inside), or ⌫ / ◀ ▶ / C.
+## Keypad token into the formula line or the x range box last clicked:
+## text at the caret ("()" puts the caret inside, ")" steps over a ")"), ⌫ or C.
 func _insert_formula_token(token: String) -> void:
-	var text: String = formula_input.text
-	var caret: int = formula_input.caret_column
-	if formula_input.has_selection(): # Add/Edit open with the formula selected (Codex review).
-		var from: int = formula_input.get_selection_from_column()
-		var to: int = formula_input.get_selection_to_column()
-		formula_input.deselect()
-		if token in ["left", "right"]:
-			formula_input.caret_column = from if token == "left" else to
-			return
+	var target: LineEdit = keypad_target if keypad_target != null and keypad_target.is_visible_in_tree() else formula_input
+	if target != formula_input and token not in DOMAIN_KEY_TOKENS:
+		return # x range boxes take numbers only.
+	var text: String = target.text
+	var caret: int = target.caret_column
+	if target.has_selection(): # Add/Edit open with the formula selected (Codex review).
+		var from: int = target.get_selection_from_column()
+		var to: int = target.get_selection_to_column()
+		target.deselect()
 		text = text.left(from) + text.substr(to) # Typing or ⌫ replaces the selection.
 		caret = from
 		if token == "back":
@@ -944,19 +1072,21 @@ func _insert_formula_token(token: String) -> void:
 		if caret > 0:
 			text = text.left(caret - 1) + text.substr(caret)
 			caret -= 1
-	elif token in ["left", "right"]:
-		formula_input.caret_column = clampi(caret + (-1 if token == "left" else 1), 0, text.length())
-		return
+	elif token == ")" and text.substr(caret, 1) == ")":
+		caret += 1 # Leave an auto-closed function without caret keys.
 	else:
 		var inner: bool = token.ends_with("()")
 		var insert: String = token.trim_suffix(")") if inner else token
 		text = text.left(caret) + insert + (")" if inner else "") + text.substr(caret)
 		caret += insert.length()
-	formula_input.text = text
-	formula_input.caret_column = caret
-	_on_formula_text_changed(text) # Same live preview as typing.
-	if not formula_input.has_focus():
-		formula_input.grab_focus()
+	target.text = text
+	target.caret_column = caret
+	if target == formula_input:
+		_on_formula_text_changed(text) # Same live preview as typing.
+	else:
+		_validate_and_preview_domain()
+	if not target.has_focus():
+		target.grab_focus()
 
 
 func create_help_ui() -> void:
@@ -996,8 +1126,8 @@ func create_help_ui() -> void:
 		+ "편집으로  R\n"
 		+ "도움말  H\n\n"
 		+ "아이템\n"
-		+ "d/dx  그래프 미분\n"
-		+ "∫  적분 + C 정하기\n"
+		+ "미분 d/dx  기울기로 (x^2→2x)\n"
+		+ "적분 ∫  넓이로 (2x→x^2+C)\n"
 		+ "중력  ↑ ↓ ← → 방향 고르기"
 	)
 	box.add_child(help_text)
@@ -1074,7 +1204,6 @@ func create_mini_hud() -> void:
 	context_move_right_button = Button.new()
 	context_move_right_button.text = "→"
 	context_move_right_button.pressed.connect(_move_selected_graph.bind(1))
-	move_row.add_child(context_move_right_button)
 	context_edit_button = Button.new()
 	context_edit_button.text = "수정"
 	context_edit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1084,6 +1213,7 @@ func create_mini_hud() -> void:
 	context_delete_button.text = "삭제"
 	context_delete_button.pressed.connect(_delete_selected_graph)
 	move_row.add_child(context_delete_button)
+	move_row.add_child(context_move_right_button) # "< 수정 삭제 >" (user request 2026-10-10).
 	hint_box = VBoxContainer.new()
 	hint_box.add_theme_constant_override("separation", 6)
 	context_normal_box.add_child(hint_box)
@@ -1108,6 +1238,7 @@ func create_mini_hud() -> void:
 	var help_button: Button = Button.new()
 	help_button.text = "도움말  H"
 	help_button.pressed.connect(toggle_help)
+	help_button.visible = false # H toggles the key guide (B9g); kept as the box's last child for the skin.
 	context_normal_box.add_child(help_button)
 	mini_hud.show()
 
@@ -1131,6 +1262,19 @@ func _star_goal_text() -> String:
 	return "★ 클리어 · ★★ 코인 모두 · ★★★ 그래프 %d개 이하" % maxi(1, current_stage.data.recommended_graph_count)
 
 
+## Hint 3 is the example answer: once opened, this Stage's clears earn at most ★★
+## (user decision 2026-10-10; typing the shown answer by hand would dodge a
+## button-only rule, so opening it is what counts). Hints 1–2 stay free.
+func _answer_hint_open() -> bool:
+	var steps: int = _hint_steps().size()
+	return steps >= 3 and hint_level >= steps
+
+
+func _clear_stars() -> int:
+	var stars: int = STAGE_PROGRESS.stars_for(true, int(player.get("coin_count")), total_coins, int(last_score.get("total", 0)))
+	return mini(stars, 2) if _answer_hint_open() else stars
+
+
 func _hint_steps() -> PackedStringArray:
 	var steps: PackedStringArray = PackedStringArray()
 	if not current_stage.data.hint.is_empty():
@@ -1139,32 +1283,212 @@ func _hint_steps() -> PackedStringArray:
 	return steps
 
 
-## Hint button: one more step each click; no effect on stars (user decision 2026-10-09).
+## Bulb button: opens the hint window (the first click also opens step 1).
+## Hints never change stars (user decision 2026-10-09).
 func _show_next_hint() -> void:
 	if current_stage == null or game_started:
 		return
 	get_node("/root/GameAudio").play_sound(&"ui")
-	hint_level = mini(hint_level + 1, _hint_steps().size())
-	_update_context_panel()
+	hint_level = clampi(maxi(hint_level, 1), 0, _hint_steps().size())
+	_open_hint_window(hint_level)
 
 
-## EDIT only: star goals, the opened hint steps and the next-step button.
+## EDIT only: star goals, how many hint steps are open, and the bulb button.
 func _update_hint_box() -> void:
 	hint_box.visible = not game_started
 	if game_started:
+		if hint_window != null:
+			hint_window.hide()
 		return
 	var steps: PackedStringArray = _hint_steps()
 	star_goal_label.text = "별점 목표\n" + _star_goal_text().replace(" · ", "\n")
-	var shown: PackedStringArray = PackedStringArray()
-	for index: int in range(mini(hint_level, steps.size())):
-		shown.append("힌트 %d  %s" % [index + 1, steps[index]])
-	hint_label.text = "\n\n".join(shown)
-	hint_label.visible = not shown.is_empty()
-	hint_button.visible = hint_level < steps.size()
-	hint_button.tooltip_text = "힌트 보기 (%d/%d)" % [hint_level + 1, steps.size()]
+	if _answer_hint_open():
+		star_goal_label.text += "\n힌트 3 사용 · 최대 ★★"
+	hint_label.text = "힌트 %d / %d 열림" % [mini(hint_level, steps.size()), steps.size()]
+	hint_label.visible = hint_level > 0
+	hint_button.visible = not steps.is_empty()
+	hint_button.tooltip_text = "힌트 창 열기"
 	for label: Label in [star_goal_label, hint_label]:
 		label.add_theme_font_size_override("font_size", 15)
 		label.add_theme_color_override("font_color", WINDOW_TEXT)
+
+
+## Hint window (B9e): large text over the map, one step at a time, and the
+## example Graphs of the last step as buttons that draw them right away.
+func create_hint_window() -> void:
+	hint_window = PanelContainer.new()
+	hint_window.name = "HintWindow"
+	hint_window.theme = PROTOTYPE_UI_THEME # Cream window + Coral buttons, like the Clear window.
+	hint_window.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 2))
+	hint_window.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	hint_window.custom_minimum_size = Vector2(860.0, 0.0)
+	add_child(hint_window)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	hint_window.add_child(box)
+	var header: HBoxContainer = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	box.add_child(header)
+	hint_window_title = Label.new()
+	hint_window_title.add_theme_font_size_override("font_size", 28)
+	hint_window_title.add_theme_color_override("font_color", WINDOW_TEXT)
+	hint_window_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(hint_window_title)
+	hint_tabs = HBoxContainer.new()
+	hint_tabs.add_theme_constant_override("separation", 6)
+	header.add_child(hint_tabs)
+	var close: Button = _window_button(header, "닫기", _close_hint_window)
+	close.custom_minimum_size = Vector2(96.0, 44.0)
+	hint_body = VBoxContainer.new()
+	hint_body.add_theme_constant_override("separation", 12)
+	box.add_child(hint_body)
+	var actions: HBoxContainer = HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(actions)
+	hint_next_button = _window_button(actions, "다음 힌트", _open_next_hint_step, true)
+	hint_window.hide()
+
+
+func _open_next_hint_step() -> void:
+	if current_stage == null or game_started:
+		return
+	get_node("/root/GameAudio").play_sound(&"ui")
+	hint_level = mini(hint_level + 1, _hint_steps().size())
+	_open_hint_window(hint_level)
+
+
+func _close_hint_window() -> void:
+	if hint_window.visible:
+		get_node("/root/GameAudio").play_sound(&"ui")
+	hint_window.hide()
+
+
+func _open_hint_window(step: int) -> void:
+	var steps: PackedStringArray = _hint_steps()
+	if steps.is_empty() or game_started:
+		return
+	hint_view_step = clampi(step, 1, mini(hint_level, steps.size()))
+	hint_window_title.text = "힌트 %d" % hint_view_step
+	for child: Node in hint_tabs.get_children():
+		hint_tabs.remove_child(child)
+		child.queue_free()
+	if hint_level > 1: # Opened steps stay one click away.
+		for index: int in range(1, hint_level + 1):
+			var tab: Button = _window_button(hint_tabs, str(index), _open_hint_window.bind(index), index == hint_view_step)
+			tab.custom_minimum_size = Vector2(48.0, 44.0)
+	for child: Node in hint_body.get_children():
+		hint_body.remove_child(child)
+		child.queue_free()
+	var text: String = steps[hint_view_step - 1]
+	var examples: PackedStringArray = current_stage.data.hint_graphs
+	if hint_view_step == steps.size() and not examples.is_empty():
+		for index: int in range(examples.size()):
+			_add_hint_graph_row(index, examples[index])
+		var tip: Label = _hint_text_label("버튼을 누르면 그 칸에 그래프가 바로 그려집니다.", 17)
+		tip.add_theme_color_override("font_color", Color(0.39, 0.5, 0.56))
+		hint_body.add_child(tip)
+	if not text.is_empty():
+		hint_body.add_child(_hint_text_label(text, 22))
+	hint_next_button.visible = hint_level < steps.size() and hint_view_step == hint_level
+	var answer_next: bool = steps.size() >= 3 and hint_level == steps.size() - 1
+	hint_next_button.text = "예시 답 보기 (최대 ★★)" if answer_next else "다음 힌트"
+	if answer_next and hint_next_button.visible:
+		var warning: Label = _hint_text_label("다음 힌트는 예시 답입니다. 열면 이 스테이지는 최대 ★★까지만 받습니다.", 18)
+		warning.add_theme_color_override("font_color", Color("b8433a"))
+		hint_body.add_child(warning)
+	hint_window.reset_size()
+	hint_window.show()
+	_place_hint_window()
+	_update_context_panel()
+
+
+## Centered on the map, near its top.
+func _place_hint_window() -> void:
+	var map_rect: Rect2 = map_host.get_global_rect()
+	var window_size: Vector2 = hint_window.get_combined_minimum_size()
+	hint_window.size = window_size
+	hint_window.position = Vector2(
+		maxf(16.0, map_rect.get_center().x - window_size.x * 0.5),
+		map_rect.position.y + 18.0
+	)
+
+
+func _hint_text_label(text: String, font_size: int) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 780.0
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", WINDOW_TEXT)
+	return label
+
+
+## One example: [그래프 A] button, then "y = …" and "x: [min, max]".
+func _add_hint_graph_row(index: int, entry: String) -> void:
+	var example: Dictionary = _parse_hint_graph(entry)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	hint_body.add_child(row)
+	var button: Button = _window_button(row, get_graph_name(index), _apply_hint_graph.bind(index), true)
+	button.name = "HintGraph%d" % index
+	button.custom_minimum_size = Vector2(150.0, 64.0)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var lines: VBoxContainer = VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 2)
+	row.add_child(lines)
+	var formula: Label = _hint_text_label("y = " + String(example["formula"]), 24)
+	formula.custom_minimum_size.x = 600.0
+	lines.add_child(formula)
+	var domain: Label = _hint_text_label("x: [%s, %s]" % [
+		_format_numeric_constant(float(example["min"])), _format_numeric_constant(float(example["max"])),
+	], 20)
+	domain.custom_minimum_size.x = 600.0
+	domain.add_theme_color_override("font_color", Color(0.39, 0.5, 0.56))
+	lines.add_child(domain)
+
+
+## "formula|min|max"; an empty min/max means the Stage's whole x range.
+func _parse_hint_graph(entry: String) -> Dictionary:
+	var parts: PackedStringArray = entry.split("|")
+	var data: StageData = current_stage.data
+	var has_domain: bool = parts.size() >= 3 and not parts[1].strip_edges().is_empty() and not parts[2].strip_edges().is_empty()
+	return {
+		"formula": parts[0].strip_edges(),
+		"domain": has_domain,
+		"min": parts[1].to_float() if has_domain else data.graph_x_min,
+		"max": parts[2].to_float() if has_domain else data.graph_x_max,
+	}
+
+
+## Draws example `index` in that Graph slot through the normal Add/Edit + Confirm path.
+## Missing earlier slots are filled with their own examples first.
+func _apply_hint_graph(index: int) -> void:
+	if current_stage == null or game_started:
+		return
+	var examples: PackedStringArray = current_stage.data.hint_graphs
+	if index < 0 or index >= examples.size():
+		return
+	if editor_panel.visible:
+		_on_cancel_pressed()
+	for slot: int in range(mini(graphs.size(), index), index + 1):
+		var example: Dictionary = _parse_hint_graph(examples[slot])
+		if slot < graphs.size():
+			_on_edit_pressed(slot)
+		else:
+			_on_add_pressed()
+		if editing_graph == null: # Graph limit reached.
+			return
+		formula_input.text = String(example["formula"])
+		domain_toggle.button_pressed = bool(example["domain"])
+		domain_min_input.text = _format_numeric_constant(float(example["min"]))
+		domain_max_input.text = _format_numeric_constant(float(example["max"]))
+		_on_formula_text_changed(formula_input.text)
+		_validate_and_preview_domain()
+		_on_save_pressed()
+		if editing_graph != null: # Not accepted; leave the editor open to show why.
+			return
+	selected_graph_index = index
+	refresh_graph_list()
 
 
 # ==========================================
@@ -1342,7 +1666,7 @@ func open_editor(
 	graph: GraphPlatform,
 	title_text: String
 ) -> void:
-	_set_help_mode(editing_is_new)
+	_set_help_mode(false) # Formula help now sits in its own box (FormulaHelp).
 	get_node("/root/GameAudio").play_sound(&"ui")
 	bottom_panel.hide()
 
@@ -1384,6 +1708,9 @@ func open_editor(
 	editor_panel.show()
 
 
+	keypad_target = formula_input
+	_update_selection_outline()
+	_sync_formula_help()
 	formula_input.grab_focus()
 
 	formula_input.select_all()
@@ -1601,6 +1928,8 @@ func _on_cancel_pressed() -> void:
 		editor_panel.hide()
 		bottom_panel.show()
 		get_viewport().gui_release_focus() # Keys (P, H) work again after typing.
+		_update_selection_outline()
+		_sync_formula_help()
 		return
 
 
@@ -1900,10 +2229,14 @@ func _set_map_layout(play_layout: bool) -> void:
 # 도움말 ON/OFF
 # ==========================================
 
+## H opens / closes the key guide on the map's top-left (user decision
+## 2026-10-10). The choice stays for the session; formula help has its own box.
 func toggle_help() -> void:
 	if get_tree().paused:
 		return
-	_set_help_mode(not help_mode)
+	get_node("/root/GameAudio").play_sound(&"ui")
+	key_guide_open = not key_guide_open
+	_update_key_guide()
 
 
 func _set_help_mode(enabled: bool) -> void:
@@ -2047,9 +2380,11 @@ func load_stage(index: int) -> void:
 		push_error("Stage scene requires stage.gd and StageData.")
 		return
 	current_stage_index = index
+	STAGE_PROGRESS.remember_played_stage(index) # Stage select opens on it.
 	if index != hint_stage_index: # Opened hints stay for this Stage (retry / restart).
 		hint_level = 0
 		hint_stage_index = index
+	hint_window.hide()
 	if gravity_map_overlay != null: gravity_map_overlay.hide()
 	stage_container.add_child(current_stage)
 	graph_origin = current_stage.data.graph_origin
@@ -2085,11 +2420,12 @@ func clear_stage() -> void:
 		return
 	var collected_coins: int = int(player.get("coin_count"))
 	last_score = current_stage.data.calculate_score(collected_coins, total_coins, graphs.size())
-	var progress_save_error: Error = STAGE_PROGRESS.mark_stage_cleared(
+	var progress_save_error: Error = STAGE_PROGRESS.record_clear(
 		current_stage_index,
 		collected_coins,
 		total_coins,
-		int(last_score.get("total", 0))
+		int(last_score.get("total", 0)),
+		_clear_stars()
 	)
 	if progress_save_error != OK:
 		push_warning("Stage progress could not be saved: %s" % error_string(progress_save_error))
@@ -2106,9 +2442,10 @@ func _finish_clear() -> void:
 	if not stage_cleared or transition_pending:
 		return
 	clear_title.text = "스테이지 %d 클리어" % (current_stage_index + 1)
-	clear_stars.text = STAGE_PROGRESS.star_text(STAGE_PROGRESS.stars_for(
-		true, int(player.get("coin_count")), total_coins, int(last_score.get("total", 0))))
+	clear_stars.text = STAGE_PROGRESS.star_text(_clear_stars())
 	clear_goal.text = _star_goal_text()
+	if _answer_hint_open():
+		clear_goal.text += "\n힌트 3(예시 답)을 열어 이번 스테이지는 최대 ★★"
 	clear_details.text = (
 		"코인  %d / %d\n사용한 그래프  %d\n점수  %d"
 		% [
@@ -2336,6 +2673,7 @@ func _refresh_inventory() -> void:
 		if count > 1:
 			button.text += " ×%d" % count
 		button.custom_minimum_size = Vector2(112.0, 48.0)
+		button.tooltip_text = "%s · %s" % [String(ITEM_NAMES[item_id]), String(ITEM_EFFECTS[item_id])]
 		button.focus_mode = Control.FOCUS_NONE # Mouse only (puzzle mode).
 		button.pressed.connect(_use_inventory_slot.bind(slot_index))
 		inventory_box.add_child(button)
@@ -2765,13 +3103,17 @@ func _prepare_calculus_workspace(item_id: StringName) -> void:
 	calculus_item = item_id
 	calculus_graph_index = -1
 	_place_item_workspace(item_panel)
-	item_panel.offset_top = -float(152 + graphs.size() * 40)
+	item_panel.offset_top = -float(184 + graphs.size() * 40) # +32: effect line (B9e).
 	var box: VBoxContainer = item_panel.get_child(0) as VBoxContainer
 	box.add_theme_constant_override("separation", 6)
 	var title: Label = box.get_child(0) as Label
-	title.text = "        미분" if item_id == &"differentiate" else "        적분"
+	title.text = "        " + String(ITEM_NAMES[item_id])
 	_set_item_title_icon(title, item_id)
-	(box.get_child(1) as Control).hide()
+	var effect: Label = box.get_child(1) as Label # What the item does, with a tiny example (B9e).
+	effect.text = String(ITEM_EFFECTS[item_id])
+	effect.add_theme_font_size_override("font_size", 17)
+	effect.add_theme_color_override("font_color", WINDOW_TEXT)
+	effect.show()
 	(box.get_child(3) as Control).hide()
 	if calculus_preview_label == null:
 		calculus_preview_label = Label.new()
