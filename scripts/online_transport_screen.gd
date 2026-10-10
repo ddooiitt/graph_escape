@@ -1,8 +1,6 @@
 extends Control
 
 @onready var transport: Node = $Transport
-const STAGE_SELECT: PackedScene = preload("res://scenes/coop_stage_select.tscn")
-const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const MODE_SELECT: GDScript = preload("res://scripts/online_mode_select.gd")
 const ADVENTURE_SELECT: GDScript = preload("res://scripts/adventure_stage_select.gd")
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
@@ -10,7 +8,8 @@ const ROLE_NAMES: Dictionary = {"host": "호스트", "client": "참가자", "con
 var mode_screen: Control
 var adventure_select: Control
 var player_name: LineEdit
-var stage_select_screen: Control
+# The loaded Stage (Adventure). The legacy Co-op Stage and its Stage Select are
+# archived in the `coop-legacy` git tag (B10, 2026-10-11).
 var coop_stage: Control
 var lobby_panel: Control
 var fade: ColorRect
@@ -87,7 +86,7 @@ func _ready() -> void:
 	host_label = _slot_label(lobby_box)
 	client_label = _slot_label(lobby_box)
 	_caption(lobby_box, "둘 다 준비 → 호스트가 모드 선택
-모험 모드 / 기존 Co-op(검증용)")
+모험 모드")
 	ready_button = _button(lobby_box, "준비", _ready_pressed)
 	ready_button.theme_type_variation = &"PrimaryButton"
 	close_button = _button(lobby_box, "연결 종료", transport.close_session) # Room action, by the ready button.
@@ -101,15 +100,6 @@ func _ready() -> void:
 	# address fields take keyboard focus, for typing.
 	for button: Button in [mode_host, mode_join, host_button, join_button, ping_button, back_button, ready_button, close_button]:
 		button.focus_mode = Control.FOCUS_NONE
-	stage_select_screen = STAGE_SELECT.instantiate() as Control
-	add_child(stage_select_screen)
-	stage_select_screen.hide()
-	# Host confirms; a Client requests (the Host validates and executes).
-	stage_select_screen.selection_requested.connect(func(stage: int) -> void: transport.select_stage(stage) if transport.role == "host" else transport.request_flow("select", stage))
-	stage_select_screen.enter_requested.connect(func() -> void: transport.request_stage_enter() if transport.role == "host" else transport.request_flow("enter"))
-	stage_select_screen.disconnect_requested.connect(transport.close_session)
-	stage_select_screen.ping_requested.connect(transport.send_ping)
-	stage_select_screen.lobby_requested.connect(transport.request_lobby_return)
 	# Mode window and Adventure Stage Select: the Host decides, the Client watches.
 	mode_screen = MODE_SELECT.new() as Control
 	add_child(mode_screen)
@@ -222,9 +212,6 @@ func _refresh() -> void:
 	ready_button.text = "준비 취소" if transport.lobby.get(_local_id(), false) else "준비"
 	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
 	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
-	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
-	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
-	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
 		mode_screen.call("refresh", transport.role == "host", transport.phase == "stage_select")
 		# Developer mode opens every Stage (user decision 2026-10-09).
@@ -264,7 +251,7 @@ func _input(event: InputEvent) -> void:
 		if transport.phase == "stage_select":
 			return # Stage Select requests a shared Lobby return without disconnecting.
 		if transport.phase in ["edit", "play_preparing", "play"]:
-			return # The Co-op Stage owns ESC: Item cancel → Pause, EDIT → Stage Select.
+			return # The loaded Stage owns ESC.
 		get_viewport().set_input_as_handled()
 		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
 			transport.request_lobby_return()
@@ -330,30 +317,21 @@ func _update_phase() -> void:
 
 ## Stage Select view of the Host-confirmed mode: "" = mode window.
 func _select_view() -> Control:
-	if transport.game_mode == "coop":
-		return stage_select_screen
 	if transport.game_mode == "adventure":
 		return adventure_select
 	return mode_screen
 
 
 func _hide_select_views() -> void:
-	for view: Control in [mode_screen, stage_select_screen, adventure_select]:
+	for view: Control in [mode_screen, adventure_select]:
 		view.hide()
 
 
 func _show_select_view(focus: bool) -> void:
 	var wanted: Control = _select_view()
-	for view: Control in [mode_screen, stage_select_screen, adventure_select]:
+	for view: Control in [mode_screen, adventure_select]:
 		view.visible = view == wanted
-	if not focus:
-		return
-	if wanted == stage_select_screen:
-		if transport.role == "host":
-			(stage_select_screen.get("enter_button") as Button).grab_focus()
-		elif get_viewport().gui_get_focus_owner() != null:
-			get_viewport().gui_get_focus_owner().release_focus() # Client: no accidental leave.
-	else:
+	if focus:
 		wanted.call("focus_default")
 
 
@@ -368,8 +346,8 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	if transport.session_id != session or transport.load_id != attempt or transport.transition_id != token or transport.phase != "stage_loading":
 		return
 	_clear_coop_stage()
-	var adventure: bool = transport.game_mode == "adventure"
-	var packed: PackedScene = load(ADVENTURE_RULES.SCENE_PATH if adventure else RULES.stage_path(transport.selected_stage)) as PackedScene
+	# Adventure only; any other mode has no Stage scene any more (B10).
+	var packed: PackedScene = load(ADVENTURE_RULES.SCENE_PATH) as PackedScene if transport.game_mode == "adventure" else null
 	if packed == null:
 		transport.report_stage_loaded(session, attempt, token, false)
 		return
@@ -377,14 +355,9 @@ func _load_coop_stage(session: String, attempt: int, token: int) -> void:
 	if coop_stage == null:
 		transport.report_stage_loaded(session, attempt, token, false)
 		return
-	if adventure:
-		coop_stage.set("zone_id", transport.adventure_zone_id()) # Before _ready builds it.
+	coop_stage.set("zone_id", transport.adventure_zone_id()) # Before _ready builds it.
 	add_child(coop_stage)
 	move_child(fade, get_child_count() - 1)
-	if not adventure:
-		coop_stage.lobby_requested.connect(transport.request_lobby_return)
-		coop_stage.ping_requested.connect(transport.send_ping)
-		coop_stage.disconnect_requested.connect(transport.close_session)
 	coop_stage.call("set_participants", transport.player_names.get(1, ""), transport.player_names.get(transport.remote_id if transport.role == "host" else _local_id(), ""))
 	coop_stage.call("bind_transport", transport)
 	await get_tree().process_frame

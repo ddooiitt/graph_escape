@@ -69,7 +69,6 @@ var _play_load: int = 0
 var _play_local_ready: bool = false
 
 const MP5_MAGIC: int = 0x47453535
-const COOP_STAGE_PATH: String = "res://scenes/coop_stage_1.tscn"
 var session_id: String = ""
 var load_id: int = 0
 var loaded: Dictionary[int, bool] = {}
@@ -81,7 +80,9 @@ var selected_stage: int = 1
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const ADVENTURE_PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
 const ADVENTURE_DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
-const GAME_MODES: Array[String] = ["", "coop", "adventure"]
+# "coop" (the legacy Co-op) is archived in the `coop-legacy` git tag (B10,
+# 2026-10-11); its code below stays unused until a multiplayer puzzle mode.
+const GAME_MODES: Array[String] = ["", "adventure"]
 # Host-chosen mode of the shared Stage Select ("" = the mode window).
 var game_mode: String = ""
 # Highest Adventure Stage unlocked by the Host's progress file.

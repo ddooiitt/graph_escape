@@ -267,9 +267,10 @@ func _progress_checks() -> void:
 
 func _mode_window_checks(is_host: bool) -> void:
 	await _wait(func() -> bool: return transport.phase == "stage_select" and _view("mode_screen").visible, "Lobby READY → mode window")
-	_check(transport.game_mode == "" and not _view("stage_select_screen").visible and not _view("adventure_select").visible, "Only the mode window is shown")
+	_check(transport.game_mode == "" and not _view("adventure_select").visible, "Only the mode window is shown")
 	var adventure_button: Button = _view("mode_screen").get("adventure_button") as Button
-	_check(adventure_button.disabled != is_host and (_view("mode_screen").get("legacy_button") as Button).disabled != is_host, "Only the Host can choose the mode")
+	_check(adventure_button.disabled != is_host and _view("mode_screen").get("legacy_button") == null, "Only the Host can choose the mode; no legacy Co-op entry (B10)")
+	_check(transport.select_mode("coop") == ERR_UNAUTHORIZED, "The archived Co-op mode cannot be chosen")
 	if not is_host:
 		_check(screen.get_viewport().gui_get_focus_owner() == null, "Client mode window has no default focus (no accidental disconnect)")
 	_check(transport.select_stage(1) == ERR_UNAUTHORIZED and transport.request_stage_enter() != OK, "No Stage choice/entry before a mode")

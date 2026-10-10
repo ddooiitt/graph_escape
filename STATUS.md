@@ -3,6 +3,29 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-11 — 멀티 모험 B10 기존 Co-op 보관 정리 (Claude 구현)
+
+**기존 Co-op 모드를 git 태그 `coop-legacy`(fe3e114)에 보관하고 main에서 Co-op 전용 파일을 지웠다. 멀티 모드는 모험만 남고, 네트워크 코어(online_transport) 안의 Co-op 처리 코드는 쓰이지 않는 채로 유지(방식 A). SP 22/22·모험 두 인스턴스 PASS, Codex Review 전, commit/push 없음.** 사용자 지시 Batch B10, Owner Claude, Review Codex.
+
+- 사용자 결정(2026-10-11): 나중에 멀티 퍼즐 모드를 다른 방식(화면 분할 대신)으로 만들 예정이라 Co-op은 보관만 하고, 평소 파일 정리·작업에서는 다루지 않는다(토큰 절약). 태그 보관 + 전용 파일 삭제 + 연결만 끊기(A). 태그는 사용자가 생성·push.
+- **삭제(52파일, `.uid` 포함)**: 스크립트 coop_stage·coop_stage_select·coop_stage_preview·coop_coin·coop_exit·coop_hazard·coop_math_item·coop_coordinate_grid, 씬 coop_stage_1·coop_stage_2·coop_stage_select, 검사 online_carousel·coop_entry·coop_rules·edit_request·graph_edit·objectives·play_phase·player_physics·prediction·presentation·respawn_camera·stage_load 검사와 fixture 3개, 실행 스크립트 run_online_coop_rules·objectives·respawn_camera.
+- **유지(공용)**: coop_player.gd/.tscn(모험 플레이어 바탕), coop_palette.gd, coop_ui_theme.tres, coop_graph_rules.gd(transport의 잠든 Co-op 코드가 참조), online_transport.gd, 검사 online_adventure·lobby·name_input·transport·prediction_replay, run_online_adventure.ps1.
+- **연결 끊기**: online_mode_select.gd "기존 Co-op (검증용)" 버튼 제거. online_transport_screen.gd Co-op 스테이지 선택 화면·Co-op 스테이지 로드 경로 제거(모험만 로드), 로비 안내 "모험 모드". online_transport.gd `GAME_MODES`에서 "coop" 제외(Host도 선택 불가, Client 검증도 같은 목록), 쓰지 않는 `COOP_STAGE_PATH` 삭제.
+- 검사 갱신: warm_ui(멀티 화면에 Co-op 스테이지 선택 없음), online_adventure(모드 창에 Co-op 버튼 없음, "coop" 선택 거부).
+- 다시 불러오기: `git checkout coop-legacy -- <파일>` 후 모드 버튼·화면 경로 재연결과 그 사이 바뀐 공용 코드 적응이 필요.
+
+| 검증 (Godot 4.7.2, headless) | 결과 |
+| --- | --- |
+| SP 22종(stage_16 `--fixed-fps 60`) | 22/22 PASS |
+| 멀티 모험 localhost 두 인스턴스(run_online_adventure.ps1) | Host·Client PASS |
+| 유지한 online 검사: name_input·transport·prediction_replay | PASS |
+| online_lobby(MP2) | FAIL — 변경 전 HEAD(fe3e114)에서도 같은 오류(`Dictionary[int, bool]` 키 1 접근, "Lobby hidden before Host/Join")로 실패 확인. 이번 변경과 무관한 기존 문제 |
+| 남은 참조 검색(삭제 파일·"coop" 모드) | 없음 |
+| `git diff --check` | PASS |
+
+- 두 PC 검증: 필요 없음 판단(네트워크 동작 미변경, 진입 경로만 제거).
+- 알려진 문제(후보): online_lobby 검사 기존 실패 — 로비 표시 시점·타입 Dictionary 접근 검사 기대값이 B7/B8 이후 화면과 어긋난 것으로 추정(미확인).
+
 ## 2026-10-11 — 멀티 모험 B8b 피드백 수정 (Claude 구현)
 
 **방어를 Q W E R 4방향·한 번에 1키로 합치고, 방어막 원 안의 화살은 언제든 막게 했다. 대포 레버에서 각도를 돌리는 중인 플레이어는 상대가 밀어도 밀리지 않는다. 편집 키는 E → G. Host 판정 규칙만 변경(패킷 형식·예측/보정 미변경), localhost 두 인스턴스 PASS, Codex Review 전, commit/push 없음.** 사용자 지시 Batch(B10 전 버그 수정), Owner Claude, Review Codex.

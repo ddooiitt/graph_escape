@@ -44,13 +44,8 @@ func _run() -> void:
 				scene.call("_select_mode", "join")
 				_check((scene.get("join_button") as Button).visible and not (scene.get("host_button") as Button).visible, "Join tab presents Join Room")
 				await _capture("join")
-				(scene.get("lobby_panel") as Control).hide()
-				var select: Control = scene.get("stage_select_screen") as Control
-				select.show()
-				select.call("refresh", true, 1, true, 0)
-				await _capture("stage-select")
-				_check((select.get("cards") as Array).size() == 1, "One actual multiplayer Stage card")
-				_fit(select, scene.get_global_rect())
+				# The legacy Co-op Stage Select is archived (coop-legacy tag, B10).
+				_check(scene.get("stage_select_screen") == null, "No legacy Co-op Stage Select in the multiplayer screen")
 			root.remove_child(scene)
 			scene.free()
 			await process_frame

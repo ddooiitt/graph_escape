@@ -816,3 +816,14 @@
 - Validation: 멀티 모험 localhost 두 인스턴스 headless PASS(자동 보완 1회: 2-1 방어 키). SP 생략(입력 미사용).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 패킷 형식·예측/보정 미변경. 보스 피격 화면 진동은 제외.
+
+## 2026-10-11 — 멀티 모험 B10 기존 Co-op 보관 정리
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(B10). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: Co-op 전용 52파일 삭제(목록은 STATUS B10 절, 사용자 확인 후), online_mode_select.gd, online_transport_screen.gd, online_transport.gd(GAME_MODES·상수), tests/warm_ui·online_adventure_validation.gd, CURRENT_PLAN.
+- Main Changes: STATUS 2026-10-11 B10 절. 보관은 사용자가 만든 `coop-legacy` 태그(fe3e114).
+- Validation: SP 22/22 PASS, 모험 두 인스턴스 PASS, online name_input·transport·prediction_replay PASS. online_lobby는 변경 전 HEAD에서도 실패(임시 worktree로 확인, 사용 후 제거).
+- Human Verification: 없음.
+- Notes: commit/push 없음. transport 안의 Co-op 코드·coop_graph_rules.gd는 유지(쓰이지 않음).
