@@ -119,7 +119,7 @@ var _boss_on_path: Dictionary[int, bool] = {}
 var _boss_seen_phase2: int = 0
 var _boss_seen_hits: Array[int] = [0, 0]
 var _boss_attack_key: String = ""
-var _show_keys: bool = false # H: the Q~U letters around our player (off by default).
+var _show_keys: bool = false # H: the Q~R letters around our player (off by default).
 var menu_jump: VBoxContainer # Developer mode: zone jump (Host).
 const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10-08.
 
@@ -720,15 +720,15 @@ func _local_defend() -> int:
 	return DEFENSE.mask_from_order(_defend_order)
 
 
-## Shield arcs (all seven, shown per held key) and, for the own player, the
-## faint Q~U guide drawn on the play map (U21).
+## Shield arcs (all four, shown per held key) and, for the own player, the
+## faint Q~R guide drawn on the play map (U21).
 func _new_shield(slot: int) -> Node2D:
 	var node: Node2D = Node2D.new()
 	for index: int in range(DEFENSE.KEYS.size()):
 		var arc: Line2D = Line2D.new()
 		var center: float = DEFENSE.sector_center(index)
-		for step: int in range(7):
-			var angle: float = deg_to_rad(center - 15.0 + step * 5.0)
+		for step: int in range(9): # One arc point every SECTOR_WIDTH / 8 degrees.
+			var angle: float = deg_to_rad(center - DEFENSE.SECTOR_WIDTH * 0.5 + step * DEFENSE.SECTOR_WIDTH / 8.0)
 			arc.add_point(Vector2(cos(angle), -sin(angle)) * DEFENSE.SHIELD_RADIUS)
 		arc.width = 6.0
 		arc.default_color = Color(PALETTE.owner_color(slot), 0.85)
@@ -1243,9 +1243,9 @@ func _build_key_guide() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nE  편집점\nA S D F  인벤토리\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nA S D F  인벤토리\nESC  메뉴"
 	if not launchers.is_empty() or boss != null:
-		text.text += "\nQ W E R T Y U  방어(최대 2키)\nH  방어 키 표시"
+		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
 	if boss != null:
 		text.text += "\n1 2 3  대포 발사(재장전 4초)"
 	if not cannons.is_empty():
@@ -1742,7 +1742,7 @@ func _physics_process(delta: float) -> void:
 		players[1].call("simulate", delta, axis, jump)
 	if _active(2):
 		players[2].call("simulate", delta, intent["axis"], intent["jump"])
-	_push_players(delta, {1: axis, 2: float(intent["axis"])})
+	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
 	if not cannons.is_empty():
@@ -1800,7 +1800,7 @@ func _settle_stack(top: CharacterBody2D, low: CharacterBody2D) -> void:
 
 ## Host: a side contact blocks like a wall, but walking into the other player
 ## pushes it (still blocked by terrain). Opposite pushes cancel out.
-func _push_players(delta: float, axes: Dictionary) -> void:
+func _push_players(delta: float, axes: Dictionary, turns: Dictionary = {}) -> void:
 	for slot: int in [1, 2]:
 		var axis: float = axes[slot]
 		if is_zero_approx(axis) or not _active(slot) or not _active(3 - slot):
@@ -1810,10 +1810,21 @@ func _push_players(delta: float, axes: Dictionary) -> void:
 		for index: int in range(body.get_slide_collision_count()):
 			var contact: KinematicCollision2D = body.get_slide_collision(index)
 			if contact.get_collider() == other and absf(contact.get_normal().x) > 0.7 and signf(contact.get_normal().x) == -signf(axis):
-				if transport.is_editing(3 - slot) or _downed(3 - slot):
-					break # The frozen editor (U11) / a downed body is a wall, never pushed.
+				if transport.is_editing(3 - slot) or _downed(3 - slot) or _turning_cannon(3 - slot, int(turns.get(3 - slot, 0))):
+					break # The frozen editor (U11) / a downed body / a cannon turner is a wall, never pushed.
 				other.move_and_collide(Vector2(signf(axis) * PUSH_SPEED * delta, 0))
 				break
+
+
+## Host: this player is turning a cannon from its lever (Shift+←/→). Like the
+## editor, it is not pushed off meanwhile (user report 2026-10-11).
+func _turning_cannon(slot: int, turn: int) -> bool:
+	if turn == 0 or cannons.is_empty():
+		return false
+	for id: int in cannons:
+		if (cannons[id]["lever"] as Area2D).overlaps_body(players[slot]):
+			return true
+	return false
 
 
 func _process(_delta: float) -> void:
@@ -1854,7 +1865,7 @@ func _follow_ride() -> void:
 		top.call("_display_visual")
 
 
-## "E 수정하기" on the spot, or "편집 사용 중입니다" while someone else edits.
+## "G 수정하기" on the spot, or "편집 사용 중입니다" while someone else edits.
 func _update_edit_hints() -> void:
 	if transport == null:
 		return
@@ -1862,7 +1873,7 @@ func _update_edit_hints() -> void:
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
 		hint.visible = id == standing and not transport.is_editing(owner_slot)
-		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else "E 수정하기"
+		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else "G 수정하기"
 
 
 ## "Shift + ←→ 방향 조절" while our player stands on a lever (not editing).

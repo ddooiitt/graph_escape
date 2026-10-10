@@ -472,12 +472,12 @@ func _press_button(label: String) -> void:
 func _edit_host() -> void:
 	await _sync("edit-start")
 	await _walk_to(PENCIL_X)
-	await _wait(func() -> bool: return _hint().visible and _hint().text == "E 수정하기", "Hint E 수정하기 on the pencil")
+	await _wait(func() -> bool: return _hint().visible and _hint().text == "G 수정하기", "Hint G 수정하기 on the pencil (edit key G, 2026-10-11)")
 	# Jump + E: the editor hangs in the air without gravity (user decision 2026-10-08).
 	_hold(KEY_UP, true)
 	await _ticks(6)
 	_hold(KEY_UP, false)
-	await _key(KEY_E)
+	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "Jump + E opens the editor mid-air")
 	var hang_y: float = _body(1).position.y
 	await _ticks(30)
@@ -485,7 +485,7 @@ func _edit_host() -> void:
 	await _key(KEY_ESCAPE)
 	await _wait(func() -> bool: return transport.edit_owners.is_empty() and not _window().visible, "ESC closes the mid-air editor")
 	await _wait(func() -> bool: return _body(1).is_on_floor(), "Gravity returns after editing")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "E opens the editor after Host confirmation")
 	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and bool(_stage().get("_overview")) and _formula().has_focus() and _formula().is_editing(), "Editor: own grid, whole-zone view, typing focus in edit mode")
 	var x: float = _body(1).position.x
@@ -511,7 +511,7 @@ func _edit_host() -> void:
 	await _key(KEY_ESCAPE)
 	await _wait(func() -> bool: return not transport.edit_owners.has(POINT) and not _window().visible and not bool(_stage().get("_overview")), "ESC cancels the draft; camera returns")
 	_check(transport.edit_graphs.is_empty() and not _graph().visible and not (_stage().get("menu") as Control).visible, "Cancel keeps no Graph; ESC did not open the menu")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "Re-open the editor")
 	_check(_formula().text.is_empty(), "No confirmed formula yet → empty line")
 	await _press_button("1")
@@ -556,7 +556,7 @@ func _edit_client() -> void:
 	await _capture("edit-partner")
 	await _walk_to(PENCIL_X + 30.0) # Beside the editor: players collide (B3).
 	await _wait(func() -> bool: return _hint().visible and _hint().text == "편집 사용 중입니다", "Busy hint on the pencil")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	_check(transport.request_adventure_edit("open", POINT) == OK, "Client may still send an open request")
 	await _ticks(10)
 	_check(transport.edit_owners.get(POINT, 0) == 1 and not _window().visible, "One editor per point")
@@ -569,7 +569,7 @@ func _edit_client() -> void:
 	await _sync("draft-seen")
 	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and _graph().visible and _graph().collision_active and not bool(_stage().get("_overview")) and not preview.visible, "Confirmed Graph on the Client; camera back")
 	await _sync("p1-confirmed")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 2 and _window().visible, "Anyone can re-edit (Client)")
 	_check(_formula().text == "1", "Re-edit starts from the confirmed formula")
 	await _type_replace("1.5")
@@ -835,7 +835,7 @@ func _b4_clear_client() -> void:
 	await _sync("zone-3")
 	await _walk_to(440.0) # The 1-3 pencil beside its origin.
 	await _wait(func() -> bool: return (_stage().get("edit_hints")[POINT_3] as Label).visible, "1-3 pencil hint")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT_3, 0) == 2 and _window().visible, "Client edits 1-3")
 	await _type("x/6")
 	await _key(KEY_ENTER)
@@ -851,37 +851,34 @@ func _b4_clear_client() -> void:
 
 const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
 
-## U21 sectors, two-key limit, shield arc crossing and the open lower half.
+## U21 sectors (four since 2026-10-11), one key at a time (the first held keeps
+## it), the shield circle and the open lower half.
 func _defense_checks() -> void:
 	var sectors: Array[int] = []
 	for angle: float in [180.0, 150.0, 120.0, 90.0, 60.0, 30.0, 0.0, 194.0, -14.0, 200.0, 270.0, -20.0]:
 		sectors.append(DEFENSE.sector_of(angle))
-	_check(sectors == [0, 1, 2, 3, 4, 5, 6, 0, 6, -1, -1, -1], "Q..U cover 195°..-15°, the lower half is open (%s)" % str(sectors))
+	_check(sectors == [0, 0, 1, 2, 2, 3, 3, 0, 3, -1, -1, -1], "Q W E R split 195°..-15° in four, the lower half is open (%s)" % str(sectors))
 	var order: Array[int] = []
-	var held: Array[bool] = [true, true, false, false, false, false, false] # Q, W
+	var held: Array[bool] = [true, false, false, false] # Q
 	DEFENSE.update_order(order, held)
-	held[2] = true # + E: the newest two are W, E.
+	held[2] = true # + E while Q is held: Q keeps the shield.
 	DEFENSE.update_order(order, held)
-	var newest: int = DEFENSE.mask_from_order(order)
-	held[0] = false # Q released: still W, E.
-	held[2] = false # E released: W alone.
+	var first: int = DEFENSE.mask_from_order(order)
+	held[0] = false # Q released: E takes over.
 	DEFENSE.update_order(order, held)
-	held[6] = true # + U: W, U.
-	DEFENSE.update_order(order, held)
-	_check(newest == 0b110 and DEFENSE.mask_from_order(order) == 0b1000010, "Newest two keys win; releases keep press order (%s)" % str(order))
+	_check(first == 0b1 and DEFENSE.mask_from_order(order) == 0b100, "One key at a time: a second key never takes over; release hands over (%s)" % str(order))
 	var events: Array[int] = []
-	for index: int in [6, 4, 0]: # U → T → Q within one frame: newest are T, Q.
+	for index: int in [3, 1]: # R then W within one frame: R keeps it.
 		DEFENSE.note_key(events, index, true)
 	var mask: int = DEFENSE.mask_from_order(events)
-	DEFENSE.note_key(events, 6, false)
-	DEFENSE.note_key(events, 6, true) # U again: newest are Q, U.
-	_check(mask == 0b10001 and DEFENSE.mask_from_order(events) == 0b1000001, "Event order wins within a frame; a re-press is newest")
-	_check(DEFENSE.valid_mask(3) and not DEFENSE.valid_mask(7) and not DEFENSE.valid_mask(128) and not DEFENSE.valid_mask(1.5), "Mask validation (≤2 bits, 7 keys)")
+	DEFENSE.note_key(events, 3, false)
+	_check(mask == 0b1000 and DEFENSE.mask_from_order(events) == 0b10, "Event order within a frame; the first press keeps the shield")
+	_check(DEFENSE.valid_mask(1) and DEFENSE.valid_mask(8) and not DEFENSE.valid_mask(3) and not DEFENSE.valid_mask(16) and not DEFENSE.valid_mask(1.5), "Mask validation (1 bit, 4 keys)")
 	var center: Vector2 = Vector2(500, 500)
 	_check(DEFENSE.blocks(1, center, Vector2(425, 500), Vector2(431, 500)), "Q blocks an arrow from the left at the arc")
-	_check(not DEFENSE.blocks(1 << 6, center, Vector2(425, 500), Vector2(431, 500)), "U does not block an arrow from the left")
-	_check(not DEFENSE.blocks(0b1111111, center, Vector2(500, 575), Vector2(500, 569)), "Nothing blocks an arrow from below")
-	_check(not DEFENSE.blocks(1, center, Vector2(450, 500), Vector2(456, 500)), "Only the inward crossing of the arc counts")
+	_check(not DEFENSE.blocks(1 << 3, center, Vector2(425, 500), Vector2(431, 500)), "R does not block an arrow from the left")
+	_check(not DEFENSE.blocks(0b1111, center, Vector2(500, 575), Vector2(500, 569)), "Nothing blocks an arrow from below")
+	_check(DEFENSE.blocks(1, center, Vector2(450, 500), Vector2(456, 500)), "Inside the shield circle blocks any time (moving defender, 2026-10-11)")
 	_check(DEFENSE.blocks(1, Vector2(220, 625), Vector2(145, 615), Vector2(151.7, 615)) and not DEFENSE.hits_body(Vector2(180, 625), Vector2(151.7, 615)), "A shield 40px away covers the partner before the arrow reaches it")
 
 ## Stage 2 (B5): the 2-1 launcher shoots at the pencil. P1 on it is hit (a
@@ -900,10 +897,10 @@ func _b5_host() -> void:
 	_check(_stage().get("_death_reason") == "arrow", "Death reason arrow")
 	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Both back at the 2-1 start")
 	await _sync("b5-respawned")
-	await _sync("b5-guard-ready") # P2 stands beside the pencil with T+Y held.
+	await _sync("b5-guard-ready") # P2 stands beside the pencil with E held.
 	await _walk_to(PENCIL_X)
 	await _wait(func() -> bool: return int(_stage().get("arrow_blocks")) >= 2, "P2's shield blocks two arrows aimed at P1 (Host)", 20000)
-	_check(transport.adventure_deaths == 1 and int((_stage().get("defend_masks") as Dictionary)[2]) == 0b110000, "No death while P2 guards; Host sees P2's T+Y")
+	_check(transport.adventure_deaths == 1 and int((_stage().get("defend_masks") as Dictionary)[2]) == 0b100, "No death while P2 guards; Host sees P2's E")
 	await _capture("shield")
 	await _sync("b5-blocked")
 	# Developer mode (Host only): the next arrow at P1 does not kill.
@@ -927,10 +924,10 @@ func _b5_client() -> void:
 	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: arrow death", 15000)
 	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Client: both back at the 2-1 start")
 	await _sync("b5-respawned")
-	_hold(KEY_T, true)
-	_hold(KEY_Y, true)
+	_hold(KEY_E, true) # The 2-1 arrow comes in at about 40°: E (90~37.5°).
+	_hold(KEY_W, true) # Held second: never takes over from E.
 	await _walk_to(PENCIL_X + 30.0) # Right of the pencil, toward the launcher.
-	_check(int((_stage().get("defend_masks") as Dictionary)[2]) == 0b110000 and ((_stage().get("shields") as Dictionary)[2] as Node2D).get_node("Arc5").visible, "T+Y show the own shield arcs")
+	_check(int((_stage().get("defend_masks") as Dictionary)[2]) == 0b100 and ((_stage().get("shields") as Dictionary)[2] as Node2D).get_node("Arc2").visible and not ((_stage().get("shields") as Dictionary)[2] as Node2D).get_node("Arc1").visible, "E shows the own shield arc; W held later does not interfere")
 	# Clock jumps (late/lost snapshots) never move an arrow twice (Codex review).
 	await _wait(func() -> bool: return not (_stage().get("arrows") as Dictionary).is_empty(), "An arrow is in flight", 10000)
 	var flying: Dictionary = (_stage().get("arrows") as Dictionary).values()[0]
@@ -944,8 +941,8 @@ func _b5_client() -> void:
 	await _sync("b5-guard-ready")
 	await _wait(func() -> bool: return int(_stage().get("arrow_blocks")) >= 2, "Client sees the blocks", 20000)
 	await _sync("b5-blocked")
-	_hold(KEY_T, false)
-	_hold(KEY_Y, false)
+	_hold(KEY_E, false)
+	_hold(KEY_W, false)
 	await _wait(func() -> bool: return transport.dev_mode and (_stage().get("dev_badge") as Control).visible and ((_stage().get("menu_dev") as CheckButton).disabled), "Client sees developer mode (view only)")
 	_check(transport.set_dev_mode(false) == ERR_UNAUTHORIZED, "Client cannot change developer mode")
 	await _sync("b5-dev-on")
@@ -988,6 +985,7 @@ func _b6a_host() -> void:
 	_check(not _stage().call("_door_open"), "3-2: the door stays shut until all three cannons have a path")
 	await _sync("b6-fn")
 	await _wait(func() -> bool: return float(transport.cannon_settings[1]["angle"]) < 250.0, "Client's Shift+→ turns cannon 1 clockwise (Host)", 20000)
+	_check(bool(_stage().call("_turning_cannon", 2, 1)) and not bool(_stage().call("_turning_cannon", 2, 0)), "A player turning from the lever counts as a wall for pushes (2026-10-11)")
 	await _sync("b6-turned")
 	await _capture("cannons")
 	transport.call("_begin_zone_load", 3)
@@ -1019,7 +1017,7 @@ func _b6a_client() -> void:
 	await _wait(func() -> bool: return _body(2).position.y < 165.0 and _body(2).is_on_floor(), "Client: P2 on the catwalk", 20000)
 	await _walk_to(360.0) # Cannon 1 edit icon (on the catwalk).
 	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible, "Cannon edit hint")
-	await _key(KEY_E)
+	await _key(KEY_G)
 	var window: Control = _stage().get("cannon_window") as Control
 	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == 2 and window.visible, "E opens the cannon window")
 	for button: Button in window.find_children("*", "Button", true, false):

@@ -1,12 +1,15 @@
 extends RefCounted
 ## Adventure defense (U21) and arrow geometry, shared pure helpers (B5).
 ## Angles are math coordinates: right 0°, up 90° (y grows downward on screen).
-## A defense key covers the 30° sector an arrow comes FROM, seen from the
-## defender: Q=195~165° … U=15~-15°. Below that (the lower half) is open.
+## A defense key covers the sector an arrow comes FROM, seen from the defender.
+## Four keys split the old 195°..-15° range in four 52.5° sectors (user decision
+## 2026-10-11): Q=195~142.5° W=142.5~90° E=90~37.5° R=37.5~-15°. Below is open.
 
-const KEYS: Array[Key] = [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_Y, KEY_U]
-const LETTERS: Array[String] = ["Q", "W", "E", "R", "T", "Y", "U"]
-const MAX_KEYS: int = 2
+const KEYS: Array[Key] = [KEY_Q, KEY_W, KEY_E, KEY_R]
+const LETTERS: Array[String] = ["Q", "W", "E", "R"]
+const MAX_KEYS: int = 1 # One direction at a time; the first held key keeps it.
+const SECTOR_TOP: float = 195.0
+const SECTOR_WIDTH: float = 52.5
 # The shield is an arc this far from the defender's center: an arrow crossing
 # it inside an active sector is blocked, which also covers a partner standing
 # close by (user decision 2026-10-08: "주변까지").
@@ -14,25 +17,26 @@ const SHIELD_RADIUS: float = 70.0
 const BODY_HALF: float = 15.0 # Player body 30×30 around its position.
 
 
-## Sector center angle of key index 0..6 (Q=180° … U=0°).
+## Sector center angle of key index 0..3 (Q=168.75° … R=11.25°).
 static func sector_center(index: int) -> float:
-	return 180.0 - 30.0 * index
+	return SECTOR_TOP - SECTOR_WIDTH * (index + 0.5)
 
 
 ## Key index whose sector holds this angle, or -1 (undefendable lower half).
 static func sector_of(angle_deg: float) -> int:
-	var angle: float = fposmod(angle_deg + 15.0, 360.0) - 15.0 # -15 … 345
-	if angle < -15.0 or angle >= 195.0:
+	var bottom: float = SECTOR_TOP - SECTOR_WIDTH * KEYS.size() # -15°
+	var angle: float = fposmod(angle_deg - bottom, 360.0) + bottom # -15 … 345
+	if angle >= SECTOR_TOP:
 		return -1
-	return clampi(int(floor((195.0 - angle) / 30.0)), 0, KEYS.size() - 1)
+	return clampi(int(floor((SECTOR_TOP - angle) / SECTOR_WIDTH)), 0, KEYS.size() - 1)
 
 
-## Held keys in press order (oldest first) → bit mask of the newest MAX_KEYS:
-## a newly pressed key always takes over from the oldest one (user report
-## 2026-10-08: the first-in-Q→U rule ignored or stole new presses).
+## Held keys in press order (oldest first) → bit mask of the oldest MAX_KEYS:
+## while a key is held, pressing another never takes over (user decision
+## 2026-10-11); releasing it hands over to the next key still held.
 static func mask_from_order(order: Array[int]) -> int:
 	var mask: int = 0
-	for index: int in order.slice(maxi(order.size() - MAX_KEYS, 0)):
+	for index: int in order.slice(0, MAX_KEYS):
 		mask |= 1 << index
 	return mask
 
@@ -70,13 +74,14 @@ static func angle_from(center: Vector2, point: Vector2) -> float:
 	return rad_to_deg(atan2(-offset.y, offset.x))
 
 
-## An arrow moving prev → current crosses the defender's shield arc inside an
-## active sector this step.
-static func blocks(mask: int, center: Vector2, prev: Vector2, current: Vector2) -> bool:
+## The arrow is inside the defender's shield circle within an active sector.
+## Any time inside counts, not only the inward crossing: a defender moving
+## toward the arrow skipped that crossing and was hit (user report 2026-10-11).
+static func blocks(mask: int, center: Vector2, _prev: Vector2, current: Vector2) -> bool:
 	if mask == 0:
 		return false
-	if center.distance_to(prev) <= SHIELD_RADIUS or center.distance_to(current) > SHIELD_RADIUS:
-		return false # Only the inward crossing counts.
+	if center.distance_to(current) > SHIELD_RADIUS:
+		return false
 	var sector: int = sector_of(angle_from(center, current))
 	return sector >= 0 and (mask >> sector) & 1 == 1
 

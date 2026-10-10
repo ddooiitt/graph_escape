@@ -805,3 +805,14 @@
 - Validation: SP 22/22 PASS, 2해상도 렌더. 자동 보완 1회(수식 도움말 폭).
 - Human Verification: 없음.
 - Notes: commit/push 없음. coop_player.gd·online_transport.gd·adventure_stage.gd 미변경(멀티 점프 나중). 키 안내 열림 상태는 저장하지 않음(실행 중 유지).
+
+## 2026-10-11 — 멀티 모험 B8b 피드백 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(B10 전 버그 수정). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: adventure_defense.gd(4구역·1키·원 안 차단), adventure_stage.gd(방어막 그림·안내, 레버 벽 판정, G 안내), project.godot(adv_edit E→G), UI_GUIDE.md(모험 키), tests/online_adventure_validation.gd.
+- Main Changes: STATUS 2026-10-11 B8b 절. 사용자 질의 2회(방어 키 배치·개수, E 키 충돌).
+- Validation: 멀티 모험 localhost 두 인스턴스 headless PASS(자동 보완 1회: 2-1 방어 키). SP 생략(입력 미사용).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 패킷 형식·예측/보정 미변경. 보스 피격 화면 진동은 제외.
