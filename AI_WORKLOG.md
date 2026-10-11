@@ -881,3 +881,14 @@
 - Validation: tutorial_validation PASS(렌더 캡처 확인, 자동 보완 1회), SP 22종 PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 단계 파일은 scratchpad 생성 스크립트로 만들고 기울기·통과 점을 계산 확인.
+
+## 2026-10-12 — SP 퍼즐 힌트 개편 H1
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python(PIL로 캡처 묶음)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(H1). Review Codex(요청 예정). 서브에이전트 사용 없음(SP 회귀는 백그라운드 셸).
+- Scope: graph_editor.gd(힌트 4단계·별 제한·경로 원), tutorial_pass_points.gd(글자·색), stage_data.gd(hint_path_points), stages/stage_3·6·8.tres(직접 좌표), tests/post_play_fix_validation.gd(--hints-only·--render-ui), STATUS·CURRENT_PLAN·PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-12 H1 절. 사용자 질의 1회(좌표 방식·초록 표시), 이후 사용자 부재 중 Claude 판단.
+- Validation: post_play_fix --hints-only(렌더 16스테이지 캡처 확인, 자동 보완 2회: 자동 점 규칙·글자), tutorial_validation, SP 22종 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

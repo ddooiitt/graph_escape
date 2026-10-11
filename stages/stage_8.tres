@@ -7,6 +7,7 @@ script = ExtResource("1")
 stage_title = "스테이지 8 · 그래프 구간"
 hint = "낮은 통로와 높은 코인 구간을 연결해 보세요. 아래 위험물은 점프로 넘고 위 위험물과의 간격도 살펴보세요. 필요하면 Domain으로 Graph가 끝날 위치를 정할 수 있습니다."
 hint_steps = PackedStringArray("낮은 통로는 수평선, 높은 코인 구간은 x = 8 부근에서 올라가는 직선으로 만드세요.", "★★★는 그래프 1개로 도전해 보세요.")
+hint_path_points = PackedVector3Array(2, 0, 0, 7, 0, 0, 12, 0, 0, 17, 0, 0, 9.5, 0.75, 1, 12, 2, 1, 14.5, 3.25, 1, 17, 4.5, 1)
 hint_graphs = PackedStringArray("0||", "0.5*(x-8)||")
 allowed_functions = PackedStringArray()
 allowed_operators = PackedStringArray("+", "-", "*", "/")

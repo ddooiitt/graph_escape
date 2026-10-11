@@ -7,6 +7,7 @@ script = ExtResource("1")
 stage_title = "스테이지 3 · 다중 그래프"
 hint = "선반 아래 코인을 모은 뒤 오른쪽에서 위층으로 올라가 보세요. 두 경로를 연결하면 위·아래 코인을 모두 모을 수 있습니다."
 hint_steps = PackedStringArray("아래층은 수평선으로, 위층은 오른쪽 끝에서 올라가는 직선을 하나 더 만들어 이으세요.", "★★★는 그래프 1개로 도전해 보세요.")
+hint_path_points = PackedVector3Array(2, 0, 0, 6, 0, 0, 10, 0, 0, 13, 0, 0, 15.5, 0.585, 1, 17, 1.56, 1, 18.5, 2.535, 1, 19.7, 3.315, 1)
 hint_graphs = PackedStringArray("0||", "0.65*(x-14.6)||")
 allowed_functions = PackedStringArray()
 allowed_operators = PackedStringArray("+", "-", "*", "/")

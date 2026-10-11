@@ -29,6 +29,9 @@ extends Resource
 @export var bounds_use_graph_range: bool = false
 @export_range(0.0, 20.0) var death_margin_units: float = 3.0
 @export var default_gravity_direction: Vector2 = Vector2.DOWN
+## Puzzle hint 3 path circles (user request 2026-10-11): (x, y, example Graph
+## index). Empty = picked from hint_graphs automatically.
+@export var hint_path_points: PackedVector3Array = PackedVector3Array()
 
 @export_group("Tutorial")
 ## Tutorial practice step (T2, 2026-10-11): math points every Graph route must

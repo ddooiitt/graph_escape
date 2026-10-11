@@ -1,6 +1,7 @@
 extends SceneTree
 
 var failures: Array[String] = []
+var render_ui: bool = "--render-ui" in OS.get_cmdline_user_args() # Hint path captures to .godot/.
 
 func _init() -> void:
 	_run.call_deferred()
@@ -23,7 +24,10 @@ func _run() -> void:
 	var item_resume_only: bool = "--item-resume-only" in OS.get_cmdline_user_args()
 	var edit_shortcuts_only: bool = "--edit-shortcuts-only" in OS.get_cmdline_user_args()
 	var stage_focus_only: bool = "--stage-select-focus-only" in OS.get_cmdline_user_args()
-	if stage_focus_only:
+	var hints_only: bool = "--hints-only" in OS.get_cmdline_user_args()
+	if hints_only:
+		await _stars_and_hints()
+	elif stage_focus_only:
 		await _stage_select_focus()
 	elif edit_shortcuts_only:
 		await _edit_shortcuts()
@@ -55,7 +59,8 @@ func _run() -> void:
 		if item_resume_only: print("ITEM RESUME VALIDATION PASSED")
 		if edit_shortcuts_only: print("EDIT SHORTCUT VALIDATION PASSED")
 		if stage_focus_only: print("STAGE SELECT FOCUS VALIDATION PASSED")
-		if not item_resume_only and not edit_shortcuts_only and not stage_focus_only:
+		if hints_only: print("HINT VALIDATION PASSED")
+		if not item_resume_only and not edit_shortcuts_only and not stage_focus_only and not hints_only:
 			print("CLEAR VALIDATION PASSED" if clear_only else ("PAUSE VALIDATION PASSED" if pause_only else ("GRAPH INDEX VALIDATION PASSED" if graph_index_only else "POST PLAY FIX VALIDATION PASSED: " + ("FIX-I movement/jump" if legacy_only else "FIX-A/B/C/D/E/G/H + Pause/Clear + Item resume/EDIT/BACK"))))
 		quit(0)
 	else:
@@ -123,12 +128,20 @@ func _stars_and_hints() -> void:
 	hint_button.pressed.emit()
 	_check(hint_window.visible and hint_title.text == "힌트 1" and int(editor.get("hint_level")) == 1 and hint_next.visible, "Bulb opens the hint window at step 1")
 	_check(hint_window.get_global_rect().intersects((editor.get("map_host") as Control).get_global_rect()) and not hint_window.get_global_rect().intersects((editor.get("mini_hud") as Control).get_global_rect()), "Hint window sits over the map, not the side panel")
-	for step: int in range(2, 4):
+	for step: int in range(2, 5):
+		if step == 3:
+			_check(hint_next.text == "경로 보기 (최대 ★★)", "Before hint 3: 경로 보기 (최대 ★★)")
+		if step == 4:
+			_check(hint_next.text == "예시 답 보기 (최대 ★)", "Before hint 4: 예시 답 보기 (최대 ★)")
 		hint_next.pressed.emit()
 		_check(hint_title.text == "힌트 %d" % step and int(editor.get("hint_level")) == step, "Hint step %d opens one at a time" % step)
-	_check(not hint_next.visible and hint_button.visible and hint_label.text.contains("3 / 3"), "Last step: no next button, bulb stays to reopen")
+		if step == 3:
+			var path: Node2D = (editor.get("current_stage") as Node).get_node_or_null("HintPath") as Node2D
+			_check(path != null and path.visible and (path.get("points") as PackedVector2Array).size() == 4 and (path.get("labels") as PackedStringArray)[0].is_empty(), "Hint 3 shows four path circles on the map (one Graph: no letters)")
+			_check(hint_window.find_child("HintGraph0", true, false) == null, "Hint 3 has no example buttons")
+	_check(not hint_next.visible and hint_button.visible and hint_label.text.contains("4 / 4"), "Last step: no next button, bulb stays to reopen")
 	var example: Button = hint_window.find_child("HintGraph0", true, false) as Button
-	_check(example != null and example.text == "그래프 A" and hint_window.find_child("HintGraph1", true, false) == null, "Step 3 shows one example Graph button")
+	_check(example != null and example.text == "그래프 A" and hint_window.find_child("HintGraph1", true, false) == null, "Step 4 shows one example Graph button")
 	var hint_texts: String = ""
 	for label: Node in hint_window.find_children("*", "Label", true, false):
 		hint_texts += (label as Label).text + "\n"
@@ -140,14 +153,21 @@ func _stars_and_hints() -> void:
 	editor.call("_unhandled_input", _key(KEY_ESCAPE))
 	_check(not hint_window.visible and not paused, "ESC closes the hint window (no pause)")
 	hint_button.pressed.emit()
-	_check(hint_window.visible and hint_title.text == "힌트 3", "Bulb reopens at the last opened step")
+	_check(hint_window.visible and hint_title.text == "힌트 4", "Bulb reopens at the last opened step")
+	var path_markers: Node2D = (editor.get("current_stage") as Node).get_node("HintPath") as Node2D
+	await process_frame
+	_check(int(editor.call("_points_passed", editor.get("hint_path_math")).count(true)) == 4, "The example Graph passes every path circle (green)")
 	editor.call("_on_start_pressed")
-	_check(not (editor.get("hint_box") as Control).visible and not hint_window.visible, "Hints hidden in PLAY")
+	await process_frame
+	_check(not (editor.get("hint_box") as Control).visible and not hint_window.visible and not path_markers.visible, "Hints and path circles hidden in PLAY")
 	editor.set("last_score", {"total": 100})
 	(main.get_node("Player") as Node).set("coin_count", int(editor.get("total_coins")))
 	editor.set("stage_cleared", true)
 	editor.call("_finish_clear")
-	_check((editor.get("clear_stars") as Label).text == "★★☆" and (editor.get("clear_goal") as Label).text.contains("최대 ★★"), "Hint 3 opened: Clear caps at two stars (B9f)")
+	_check((editor.get("clear_stars") as Label).text == "★☆☆" and (editor.get("clear_goal") as Label).text.contains("힌트 4(예시 답)") and (editor.get("clear_goal") as Label).text.contains("최대 ★"), "Hint 4 opened: Clear caps at one star")
+	editor.set("hint_level", 3)
+	editor.call("_finish_clear")
+	_check((editor.get("clear_stars") as Label).text == "★★☆" and (editor.get("clear_goal") as Label).text.contains("힌트 3(경로)") and (editor.get("clear_goal") as Label).text.contains("최대 ★★"), "Hint 3 opened: Clear caps at two stars")
 	editor.set("hint_level", 2)
 	editor.call("_finish_clear")
 	_check((editor.get("clear_stars") as Label).text == "★★★", "Hints 1-2 keep three stars")
@@ -155,6 +175,8 @@ func _stars_and_hints() -> void:
 	editor.call("_on_retry_pressed")
 	await process_frame
 	_check(int(editor.get("hint_level")) == 3 and (editor.get("hint_box") as Control).visible, "Opened hints stay on retry (EDIT)")
+	var retry_path: Node2D = (editor.get("current_stage") as Node).get_node_or_null("HintPath") as Node2D
+	_check(retry_path != null and retry_path.visible, "Path circles come back in EDIT after retry")
 	editor.set("game_started", false)
 	editor.set("stage_cleared", false)
 	editor.call("load_stage", 5)
@@ -174,10 +196,30 @@ func _stars_and_hints() -> void:
 			if not parts[1].is_empty():
 				matches = matches and is_equal_approx(placed[slot].domain_min, parts[1].to_float()) and is_equal_approx(placed[slot].domain_max, parts[2].to_float())
 		_check(matches and not (editor.get("editor_panel") as Control).visible, "Stage %d example Graphs draw from the hint buttons" % (stage_index + 1))
+		editor.set("hint_level", (editor.call("_hint_steps") as PackedStringArray).size() - 1)
+		editor.call("_refresh_hint_path")
+		var circles: Node2D = (editor.get("current_stage") as Node).get_node_or_null("HintPath") as Node2D
+		var path_points: PackedVector2Array = editor.get("hint_path_math") as PackedVector2Array
+		var letters: PackedStringArray = circles.get("labels") as PackedStringArray if circles != null else PackedStringArray()
+		_check(circles != null and path_points.size() >= 3 * data.hint_graphs.size() and editor.call("_points_passed", path_points).count(false) == 0, "Stage %d: the example answer passes all %d path circles" % [stage_index + 1, path_points.size()])
+		_check((data.hint_graphs.size() > 1) == (not letters.is_empty() and not letters[0].is_empty()), "Stage %d: letters only with several Graphs" % (stage_index + 1))
+		if render_ui:
+			await _capture_path(stage_index + 1)
 	current_scene = null
 	root.remove_child(main)
 	main.free()
 	await process_frame
+
+
+## Hint 3 path circles of one Stage, with its example answer drawn.
+func _capture_path(stage: int) -> void:
+	for size: Vector2i in [Vector2i(1900, 960), Vector2i(1280, 720)]:
+		root.size = size
+		await process_frame
+		await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/hint-path-%d-%d.png" % [stage, size.x])
+	root.size = Vector2i(1900, 960)
 
 
 func _item_resume() -> void:

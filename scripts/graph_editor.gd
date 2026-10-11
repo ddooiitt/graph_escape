@@ -109,6 +109,8 @@ var next_button: Button
 var pause_overlay: ColorRect
 var pass_warning_label: Label # Tutorial: red "pass every point" line above 실행 P.
 var pass_warning_armed: bool = false
+var hint_path_markers: Node2D # Puzzle hint 3: path circles on the Stage (EDIT only).
+var hint_path_math: PackedVector2Array = PackedVector2Array()
 var pause_resume_button: Button
 var pause_audio_button: Button
 var audio_settings: Control
@@ -1327,17 +1329,32 @@ func _star_goal_text() -> String:
 	return "★ 클리어 · ★★ 코인 모두 · ★★★ 그래프 %d개 이하" % maxi(1, current_stage.data.recommended_graph_count)
 
 
-## Hint 3 is the example answer: once opened, this Stage's clears earn at most ★★
-## (user decision 2026-10-10; typing the shown answer by hand would dodge a
-## button-only rule, so opening it is what counts). Hints 1–2 stay free.
+## The last hint is the example answer (opening it is what counts: typing the
+## shown answer by hand would dodge a button-only rule). Puzzle Stages put the
+## path circles just before it (user request 2026-10-11): path = at most ★★,
+## answer = at most ★. Hints 1–2 stay free.
 func _answer_hint_open() -> bool:
 	var steps: int = _hint_steps().size()
 	return steps >= 3 and hint_level >= steps
 
 
+func _has_path_hint() -> bool:
+	return current_stage != null and not current_stage.data.is_tutorial() and not current_stage.data.hint_graphs.is_empty()
+
+
+func _path_hint_open() -> bool:
+	return _has_path_hint() and hint_level >= _hint_steps().size() - 1
+
+
+func _hint_star_cap() -> int:
+	if _answer_hint_open():
+		return 1 if _has_path_hint() else 2
+	return 2 if _path_hint_open() else 3
+
+
 func _clear_stars() -> int:
 	var stars: int = STAGE_PROGRESS.stars_for(true, int(player.get("coin_count")), total_coins, int(last_score.get("total", 0)))
-	return mini(stars, 2) if _answer_hint_open() else stars
+	return mini(stars, _hint_star_cap())
 
 
 func _hint_steps() -> PackedStringArray:
@@ -1345,7 +1362,71 @@ func _hint_steps() -> PackedStringArray:
 	if not current_stage.data.hint.is_empty():
 		steps.append(current_stage.data.hint)
 	steps.append_array(current_stage.data.hint_steps)
+	if _has_path_hint() and not steps.is_empty():
+		var text: String = "그래프가 지나갈 길을 맵에 원으로 표시했습니다. 그래프가 원을 지나면 초록색으로 바뀝니다. 원을 지나지 않아도 실행할 수 있습니다."
+		if current_stage.data.hint_graphs.size() > 1:
+			text += "\n원 안의 글자는 그 길을 만드는 그래프(그래프 A, B …)이고 색도 그 그래프와 같습니다."
+		steps.insert(steps.size() - 1, text)
 	return steps
+
+
+## Hint 3 circles: the Stage's hint_path_points, or four points spread over each
+## example Graph's x range (user decision 2026-10-12: automatic, hand-placed only
+## where that reads badly). Returns (x, y, example index).
+func _hint_path_entries() -> PackedVector3Array:
+	var data: StageData = current_stage.data
+	if not data.hint_path_points.is_empty():
+		return data.hint_path_points
+	var entries: PackedVector3Array = PackedVector3Array()
+	for index: int in range(data.hint_graphs.size()):
+		var example: Dictionary = _parse_hint_graph(data.hint_graphs[index])
+		var formula: MathFormula = MathFormula.new()
+		if not formula.compile(String(example["formula"])):
+			continue
+		# Spread over the part that shows on the grid (a line may leave it).
+		var low: float = float(example["min"])
+		var high: float = float(example["max"])
+		var shown: PackedFloat32Array = PackedFloat32Array()
+		for step: int in range(201):
+			var x: float = lerpf(low, high, step / 200.0)
+			var y: float = formula.evaluate(x)
+			if is_finite(y) and y >= data.graph_y_min and y <= data.graph_y_max:
+				shown.append(x)
+		if shown.is_empty():
+			continue
+		for t: float in [0.12, 0.37, 0.63, 0.88]:
+			var x: float = shown[roundi(t * (shown.size() - 1))]
+			entries.append(Vector3(x, formula.evaluate(x), index))
+	return entries
+
+
+## (Re)builds the path circles when hint 3 is open; they stay on this Stage.
+func _refresh_hint_path() -> void:
+	if hint_path_markers != null and is_instance_valid(hint_path_markers):
+		hint_path_markers.queue_free()
+	hint_path_markers = null
+	hint_path_math.clear()
+	if current_stage == null or not _path_hint_open():
+		return
+	var data: StageData = current_stage.data
+	var labelled: bool = data.hint_graphs.size() > 1 # Letters only when there are several Graphs.
+	var stage_points: PackedVector2Array = PackedVector2Array()
+	var letters: PackedStringArray = PackedStringArray()
+	var colors: Array[Color] = []
+	for entry: Vector3 in _hint_path_entries():
+		hint_path_math.append(Vector2(entry.x, entry.y))
+		stage_points.append(data.math_to_stage_position(Vector2(entry.x, entry.y)))
+		letters.append(get_graph_name(int(entry.z)).trim_prefix(GRAPH_PREFIX) if labelled else "") # "A", not "그래프 A".
+		colors.append(get_graph_color(int(entry.z)))
+	hint_path_markers = PASS_MARKERS.new() as Node2D
+	hint_path_markers.name = "HintPath"
+	hint_path_markers.z_index = 5
+	hint_path_markers.set("points", stage_points)
+	hint_path_markers.set("labels", letters)
+	hint_path_markers.set("colors", colors)
+	hint_path_markers.visible = not game_started
+	current_stage.add_child(hint_path_markers)
+	hint_path_markers.call("set_states", _points_passed(hint_path_math))
 
 
 ## Bulb button: opens the hint window (the first click also opens step 1).
@@ -1368,8 +1449,8 @@ func _update_hint_box() -> void:
 	var steps: PackedStringArray = _hint_steps()
 	star_goal_label.text = "별점 목표\n" + _star_goal_text().replace(" · ", "\n")
 	star_goal_label.visible = not current_stage.data.is_tutorial()
-	if _answer_hint_open():
-		star_goal_label.text += "\n힌트 3 사용 · 최대 ★★"
+	if _hint_star_cap() < 3:
+		star_goal_label.text += "\n힌트 %d 사용 · 최대 %s" % [_hint_steps().size() - (0 if _answer_hint_open() else 1), "★".repeat(_hint_star_cap())]
 	hint_label.text = "힌트 %d / %d 열림" % [mini(hint_level, steps.size()), steps.size()]
 	hint_label.visible = hint_level > 0
 	hint_button.visible = not steps.is_empty()
@@ -1420,6 +1501,8 @@ func _open_next_hint_step() -> void:
 		return
 	get_node("/root/GameAudio").play_sound(&"ui")
 	hint_level = mini(hint_level + 1, _hint_steps().size())
+	if hint_path_markers == null:
+		_refresh_hint_path()
 	_open_hint_window(hint_level)
 
 
@@ -1457,9 +1540,13 @@ func _open_hint_window(step: int) -> void:
 		hint_body.add_child(_hint_text_label(text, 22))
 	hint_next_button.visible = hint_level < steps.size() and hint_view_step == hint_level
 	var answer_next: bool = steps.size() >= 3 and hint_level == steps.size() - 1 and not current_stage.data.is_tutorial()
-	hint_next_button.text = "예시 답 보기 (최대 ★★)" if answer_next else "다음 힌트"
-	if answer_next and hint_next_button.visible:
-		var warning: Label = _hint_text_label("다음 힌트는 예시 답입니다. 열면 이 스테이지는 최대 ★★까지만 받습니다.", 18)
+	var path_next: bool = _has_path_hint() and hint_level == steps.size() - 2
+	var cap_text: String = "★" if _has_path_hint() else "★★"
+	hint_next_button.text = "예시 답 보기 (최대 %s)" % cap_text if answer_next else ("경로 보기 (최대 ★★)" if path_next else "다음 힌트")
+	if (answer_next or path_next) and hint_next_button.visible:
+		var warning: Label = _hint_text_label(
+			"다음 힌트는 예시 답입니다. 열면 이 스테이지는 최대 %s까지만 받습니다." % cap_text if answer_next
+			else "다음 힌트는 그래프가 지나갈 길입니다. 열면 이 스테이지는 최대 ★★까지만 받습니다.", 18)
 		warning.add_theme_color_override("font_color", Color("b8433a"))
 		hint_body.add_child(warning)
 	hint_window.reset_size()
@@ -2488,6 +2575,7 @@ func load_stage(index: int) -> void:
 	if gravity_map_overlay != null: gravity_map_overlay.hide()
 	stage_container.add_child(current_stage)
 	_build_tutorial_overlays()
+	_refresh_hint_path() # Opened hint 3 stays for this Stage (retry / restart).
 	if pause_select_button != null: # Tutorial practice returns to its own cards (2026-10-11).
 		pause_select_button.text = "튜토리얼 선택" if current_stage.data.is_tutorial() else "스테이지 선택"
 	graph_origin = current_stage.data.graph_origin
@@ -2518,6 +2606,10 @@ func _process(delta: float) -> void:
 		attempt_time += delta
 	if current_stage != null and current_stage.data.is_tutorial() and not game_started:
 		_update_pass_points()
+	if hint_path_markers != null and is_instance_valid(hint_path_markers):
+		hint_path_markers.visible = not game_started # Puzzle: EDIT only (user request 2026-10-11).
+		if not game_started:
+			hint_path_markers.call("set_states", _points_passed(hint_path_math))
 
 
 ## Tutorial practice step (T2): pass point rings and the concept text, both on
@@ -2560,7 +2652,13 @@ func _build_tutorial_overlays() -> void:
 func _update_pass_points() -> void:
 	if pass_markers == null:
 		return
-	var data: StageData = current_stage.data
+	pass_states = _points_passed(current_stage.data.pass_points)
+	pass_markers.call("set_states", pass_states)
+	_update_pass_warning()
+
+
+## For each math point: does a shown Graph (or the one being typed) pass it?
+func _points_passed(points: PackedVector2Array) -> Array[bool]:
 	var candidates: Array[GraphPlatform] = []
 	for graph: GraphPlatform in graphs:
 		if graph.visible:
@@ -2568,7 +2666,7 @@ func _update_pass_points() -> void:
 	if editing_graph != null and is_instance_valid(editing_graph) and formula_valid:
 		candidates.append(editing_graph)
 	var states: Array[bool] = []
-	for point: Vector2 in data.pass_points:
+	for point: Vector2 in points:
 		var hit: bool = false
 		for graph: GraphPlatform in candidates:
 			if point.x < graph.get_effective_x_min() - 0.001 or point.x > graph.get_effective_x_max() + 0.001:
@@ -2578,9 +2676,7 @@ func _update_pass_points() -> void:
 				hit = true
 				break
 		states.append(hit)
-	pass_states = states
-	pass_markers.call("set_states", states)
-	_update_pass_warning()
+	return states
 
 
 func _passed_count() -> int:
@@ -2629,8 +2725,10 @@ func _finish_clear() -> void:
 	clear_title.text = "스테이지 %d 클리어" % (current_stage_index + 1)
 	clear_stars.text = STAGE_PROGRESS.star_text(_clear_stars())
 	clear_goal.text = _star_goal_text()
-	if _answer_hint_open():
-		clear_goal.text += "\n힌트 3(예시 답)을 열어 이번 스테이지는 최대 ★★"
+	if _hint_star_cap() < 3:
+		clear_goal.text += "\n힌트 %d(%s)을 열어 이번 스테이지는 최대 %s" % [
+			_hint_steps().size() - (0 if _answer_hint_open() else 1),
+			"예시 답" if _answer_hint_open() else "경로", "★".repeat(_hint_star_cap())]
 	clear_details.text = (
 		"코인  %d / %d\n사용한 그래프  %d\n점수  %d"
 		% [
