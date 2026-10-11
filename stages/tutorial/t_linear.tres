@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 2 · 일차 함수"
+hint = "점 두 개를 골라, x가 늘어난 만큼 y가 얼마나 늘었는지 보세요."
+hint_steps = PackedStringArray("(4, 1)에서 (8, 2)까지 x는 4, y는 1 늘었으니 기울기 a = 1 ÷ 4 = 0.25. x = 0일 때 y = 0이니 b = 0.", "")
+hint_graphs = PackedStringArray("0.25x||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+pass_points = PackedVector2Array(4, 1, 8, 2, 16, 4)
+tutorial_id = "linear"
+only_functions = PackedStringArray()
+allow_x = true
+lesson_title = "일차 함수  y = ax + b"
+lesson = "a는 기울기: x가 1 늘 때 y가 a만큼 변해요 (음수면 내려가요).
+b는 y절편: x = 0일 때의 높이예요.
+두 점 사이의 기울기를 구해 보세요."
+lesson_position = Vector2(4, 8.6)

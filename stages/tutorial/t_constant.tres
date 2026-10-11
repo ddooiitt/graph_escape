@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 1 · 상수 함수"
+hint = "통과 점들의 높이(y)를 읽어 보세요."
+hint_steps = PackedStringArray("세 점의 y가 모두 같으니, y = 그 높이인 수평선이면 됩니다.", "")
+hint_graphs = PackedStringArray("3||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 395)
+pass_points = PackedVector2Array(4, 3, 10, 3, 16, 3)
+tutorial_id = "constant"
+only_functions = PackedStringArray()
+allow_x = false
+lesson_title = "상수 함수  y = c"
+lesson = "x가 어떤 값이든 y가 c로 같아서 수평선이 됩니다.
+c가 커지면 선이 위로, 작아지면 아래로 움직여요.
+세 점을 모두 지나는 높이를 찾아 보세요."
+lesson_position = Vector2(4, 8.6)

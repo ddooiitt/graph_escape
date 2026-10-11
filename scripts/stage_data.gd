@@ -30,6 +30,28 @@ extends Resource
 @export_range(0.0, 20.0) var death_margin_units: float = 3.0
 @export var default_gravity_direction: Vector2 = Vector2.DOWN
 
+@export_group("Tutorial")
+## Tutorial practice step (T2, 2026-10-11): math points every Graph route must
+## pass (±PASS_TOLERANCE in y) before PLAY. Empty = an ordinary puzzle Stage.
+@export var pass_points: PackedVector2Array = PackedVector2Array()
+## Step id in tutorial_steps.gd (progress key).
+@export var tutorial_id: String = ""
+## Only these functions may be typed (an empty list = none at all).
+@export var only_functions: PackedStringArray = PackedStringArray()
+@export var allow_x: bool = true
+@export var lesson_title: String = ""
+## Concept text drawn on the map background in EDIT and PLAY.
+@export_multiline var lesson: String = ""
+## Math position of the lesson text's top-left corner.
+@export var lesson_position: Vector2 = Vector2(4.0, 8.6) # Right of the key guide.
+
+const PASS_TOLERANCE: float = 0.25
+const BASE_FUNCTIONS: Array[String] = ["sin", "cos", "tan", "sqrt", "abs", "exp", "log"]
+
+
+func is_tutorial() -> bool:
+	return not pass_points.is_empty()
+
 
 func math_to_stage_position(math_position: Vector2) -> Vector2:
 	return graph_origin + Vector2(
@@ -63,6 +85,20 @@ func validate_formula(source: String) -> String:
 	var parser: MathFormula = MathFormula.new()
 	if not parser.compile(source):
 		return parser.last_error
+	return _tutorial_restriction(source) if is_tutorial() else ""
+
+
+## Tutorial steps keep to their own function family (user decision 2026-10-11).
+func _tutorial_restriction(source: String) -> String:
+	var words: RegEx = RegEx.create_from_string("[a-z]+")
+	for found: RegExMatch in words.search_all(source.to_lower()):
+		var word: String = found.get_string()
+		if word == "x" and not allow_x:
+			return "이 단계는 x 없이 숫자만 써요 (y = 상수)."
+		if word in BASE_FUNCTIONS and word not in only_functions:
+			if only_functions.is_empty():
+				return "이 단계는 함수(%s) 없이 x와 숫자로만 써요." % word
+			return "이 단계에서는 %s만 쓸 수 있어요." % ", ".join(only_functions)
 	return ""
 
 

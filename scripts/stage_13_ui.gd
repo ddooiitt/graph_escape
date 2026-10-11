@@ -278,6 +278,7 @@ func update(editor: Node) -> void:
 	coin_label.add_theme_font_size_override("font_size", 20)
 	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
 	_chip(coin_label, true) # Keep Coin Yellow readable on the cream top bar.
+	coin_label.visible = not data.is_tutorial() # Tutorial practice has no coins (T2).
 	var mode: Label = editor.get("context_mode_label") as Label
 	mode.add_theme_font_size_override("font_size", 16)
 	mode.add_theme_color_override("font_color", ACCENT_TEXT)
@@ -525,7 +526,7 @@ func _layout(editor: Node, playing: bool) -> void:
 	var status: Label = editor.get("status_label") as Label
 	status.visible = not playing and (
 		status.text.begins_with("최대") or status.text.begins_with("현재")
-		or status.text.begins_with("그래프를 하나 이상")
+		or status.text.begins_with("그래프를 하나 이상") or status.text.begins_with("통과 점")
 	)
 	var map: Control = editor.get("map_host") as Control
 	map.offset_top = 80.0

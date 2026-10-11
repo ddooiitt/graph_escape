@@ -632,10 +632,28 @@ func _shortcuts() -> void:
 	await process_frame
 
 	await process_frame
-	# B9a (user decision 2026-10-09): only P stays; G/E no longer act.
-	editor.call("_unhandled_input", _key(KEY_G))
+	# 2026-10-11 (user request): G add · E edit · D delete again, only in EDIT
+	# with the formula window closed; plus edit / delete buttons on the add row.
+	var bar_edit: Button = editor.get("bar_edit_button") as Button
+	var bar_delete: Button = editor.get("bar_delete_button") as Button
+	_check(bar_edit.disabled and bar_delete.disabled and bar_edit.get_parent() == (editor.get("add_button") as Node).get_parent(), "Edit / delete sit on the add row, disabled with no Graph")
 	editor.call("_unhandled_input", _key(KEY_E))
-	_check(not (editor.get("editor_panel") as Control).visible and (editor.get("graphs") as Array).is_empty(), "G/E are not shortcuts any more")
+	editor.call("_unhandled_input", _key(KEY_D))
+	_check(not (editor.get("editor_panel") as Control).visible, "E / D do nothing without a Graph")
+	editor.call("_unhandled_input", _key(KEY_G))
+	_check((editor.get("editor_panel") as Control).visible, "G opens Add")
+	(editor.get("formula_input") as LineEdit).text = "1"
+	editor.call("_on_save_pressed")
+	_check((editor.get("graphs") as Array).size() == 1 and not bar_edit.disabled and not bar_delete.disabled, "Saved Graph enables edit / delete")
+	editor.call("_unhandled_input", _key(KEY_E))
+	_check((editor.get("editor_panel") as Control).visible and bar_edit.disabled, "E edits the selected Graph (buttons off while open)")
+	editor.call("_unhandled_input", _key(KEY_D))
+	_check((editor.get("graphs") as Array).size() == 1, "D does nothing while the formula window is open")
+	editor.call("_on_cancel_pressed")
+	editor.call("_unhandled_input", _key(KEY_D))
+	_check((editor.get("graphs") as Array).is_empty(), "D deletes the selected Graph")
+	bar_edit.pressed.emit()
+	_check(not (editor.get("editor_panel") as Control).visible, "Disabled state holds after delete")
 	editor.call("_on_add_pressed")
 	var input: LineEdit = editor.get("formula_input") as LineEdit
 	_check(input.has_focus() and (editor.get("editor_panel") as Control).visible, "Add button opens the editor with formula focus")

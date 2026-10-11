@@ -23,6 +23,7 @@ func _ready() -> void:
 	audio_settings = AUDIO_SETTINGS.instantiate() as Control
 	add_child(audio_settings)
 	_build_mode_overlay() # Copy the quit dialog before its red Quit styling below.
+	_build_tutorial_button()
 	settings_button.pressed.connect(_open_audio_settings)
 	audio_settings.connect("closed", _audio_settings_closed)
 	online_button.pressed.connect(func() -> void:
@@ -124,6 +125,43 @@ func _build_mode_overlay() -> void:
 		start_requested.emit()
 	)
 	mode_back_button.pressed.connect(_close_mode_overlay)
+
+
+## Tutorial (graph practice) entry (user decision 2026-10-11): a small corner
+## button, not one of the three main menu buttons. Mouse only, so the menu's
+## arrow-key navigation is unchanged; overlays drawn later cover it.
+func _build_tutorial_button() -> void:
+	var button: Button = Button.new()
+	button.name = "TutorialButton"
+	button.text = "튜토리얼"
+	button.tooltip_text = "그래프 연습: 함수 모양을 직접 그려 보며 익힙니다"
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(170, 52)
+	button.add_theme_font_size_override("font_size", 20)
+	# Coin yellow: a color none of the three menu buttons use (user request 2026-10-11).
+	for state: StringName in [&"normal", &"hover", &"pressed"]:
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		style.bg_color = Color("edc76b") if state == &"normal" else (Color("f3d68a") if state == &"hover" else Color("d9ae4f"))
+		style.border_color = Color("21384f")
+		style.set_border_width_all(2)
+		style.border_width_bottom = 5
+		style.set_corner_radius_all(10)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_color", Color("21384f"))
+	button.add_theme_color_override("font_hover_color", Color("21384f"))
+	button.add_theme_color_override("font_pressed_color", Color("21384f"))
+	button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	button.offset_right = -28.0
+	button.offset_bottom = -24.0
+	button.pressed.connect(func() -> void:
+		if quit_overlay.visible or audio_settings.visible or mode_overlay.visible:
+			return
+		get_node("/root/GameAudio").play_sound(&"ui")
+		get_tree().change_scene_to_file("res://scenes/tutorial.tscn"))
+	add_child(button)
+	move_child(button, quit_overlay.get_index()) # Below the quit / mode / audio overlays.
 
 
 func _close_mode_overlay() -> void:

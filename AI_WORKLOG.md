@@ -848,3 +848,25 @@
 - Validation: name_input·warm_ui·esc_navigation·transport PASS, 모험 두 인스턴스 PASS.
 - Human Verification: 사용자 LAN 확인(B8b·B8c 정상, 글자 가독성 지적).
 - Notes: commit/push 없음.
+
+## 2026-10-11 — 튜토리얼 T1 진입·단계 선택·자유 그래프
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(T1). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: math_formula.gd(allow_extended·추가 함수), home.gd(구석 버튼), 새 파일 scenes/tutorial.tscn·scripts/tutorial.gd·tutorial_steps.gd·tutorial_free_graph.gd·tutorial_graph_canvas.gd·tests/tutorial_validation.gd, PLAN·CURRENT_PLAN.
+- Main Changes: STATUS 2026-10-11 T1 절. 사용자 질의 3회(진입 위치·클리어 조건·함수 범위·열림, 단계 목록·통과 판정·자유 그래프 범위, 추가 함수 확인).
+- Validation: tutorial_validation PASS(렌더), SP 22종(STATUS 기록).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 퍼즐·모험 계산기 기본 동작 불변.
+
+## 2026-10-11 — 튜토리얼 T2 함수별 연습 틀
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(T2). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: stage_data.gd(튜토리얼 칸·함수 제한), graph_editor.gd(튜토리얼 스테이지 분기), stage_13_ui.gd(안내·코인 표시), tutorial.gd(연습 실행), tutorial_steps.gd, tutorial_free_graph.gd(버튼 제거), 새 파일 tutorial_progress.gd·tutorial_pass_points.gd·stages/tutorial/t_constant·t_linear(.tscn/.tres), tests/tutorial_validation.gd.
+- Main Changes: STATUS 2026-10-11 T2 절.
+- Validation: tutorial_validation PASS(렌더, 자동 보완 1회), SP 22종(STATUS 기록).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 퍼즐 스테이지는 is_tutorial() false라 기존 경로 그대로.

@@ -7,6 +7,16 @@ const GRAPH_SCENE: PackedScene = preload(
 
 const ATTEMPT_RESET_GROUP: StringName = &"attempt_resettable"
 const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
+const TUTORIAL_PROGRESS: GDScript = preload("res://scripts/tutorial_progress.gd")
+const PASS_MARKERS: GDScript = preload("res://scripts/tutorial_pass_points.gd")
+## Where "스테이지 선택" leads: the puzzle Stage Select, or the tutorial cards
+## when the tutorial launches its practice steps here (T2, 2026-10-11).
+var stage_select_scene_path: String = STAGE_SELECT_SCENE_PATH
+var pass_markers: Node2D # Tutorial: pass point rings on the Stage.
+var pass_states: Array[bool] = []
+var bar_edit_button: Button # Edit / delete the selected Graph from the add row (2026-10-11).
+var bar_delete_button: Button
+var pause_select_button: Button
 const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MATH_INTEGRATION: GDScript = preload("res://scripts/math_integration.gd")
 const UI_THEME: Theme = preload("res://ui_theme.tres")
@@ -336,6 +346,17 @@ func _unhandled_input(
 			_on_start_pressed() # The one letter shortcut left (user decision 2026-10-09).
 			get_viewport().set_input_as_handled()
 			return
+		# G add · E edit · D delete, like Adventure — only here: EDIT with the
+		# formula window closed and no text field focused (user request 2026-10-11).
+		if key_event.keycode in [KEY_G, KEY_E, KEY_D]:
+			if key_event.keycode == KEY_G:
+				_on_add_pressed()
+			elif key_event.keycode == KEY_E:
+				_edit_selected_graph()
+			else:
+				_delete_selected_graph()
+			get_viewport().set_input_as_handled()
+			return
 
 	if key_event.keycode != KEY_H or get_tree().paused:
 		return
@@ -477,6 +498,21 @@ func create_bottom_ui() -> void:
 
 	header.add_child(title)
 
+
+	# Edit / delete beside "+ 그래프 추가" (user request 2026-10-11): one click
+	# away from the add row, for the selected Graph. Keys G / E / D do the same.
+	bar_edit_button = Button.new()
+	bar_edit_button.name = "BarEditButton"
+	bar_edit_button.text = "수정"
+	bar_edit_button.custom_minimum_size = Vector2(96.0, 38.0)
+	bar_edit_button.pressed.connect(_edit_selected_graph)
+	header.add_child(bar_edit_button)
+	bar_delete_button = Button.new()
+	bar_delete_button.name = "BarDeleteButton"
+	bar_delete_button.text = "삭제"
+	bar_delete_button.custom_minimum_size = Vector2(96.0, 38.0)
+	bar_delete_button.pressed.connect(_delete_selected_graph)
+	header.add_child(bar_delete_button)
 
 	start_button = Button.new()
 
@@ -630,6 +666,8 @@ func _update_context_panel() -> void:
 		]
 		if current_stage.data.allowed_items.has("gravity"):
 			stage_rules_label.text += "\n\n중력       %s" % _gravity_direction_symbol(gravity)
+		if current_stage.data.is_tutorial(): # Practice: no coins or score (T2).
+			stage_rules_label.text = "통과 점    %d / %d\n\n그래프     %d" % [_passed_count(), current_stage.data.pass_points.size(), graphs.size()]
 		context_graph_label.text = _get_active_graphs_text()
 		context_status_label.text = ""
 		context_edit_button.hide()
@@ -666,12 +704,22 @@ func _update_context_panel() -> void:
 			arrow.visible = selected_graph_index >= 0
 		context_move_left_button.disabled = selected_graph_index <= 0
 		context_move_right_button.disabled = selected_graph_index + 1 >= graphs.size()
+	_update_bar_buttons()
 	_update_hint_box()
 	_update_key_guide()
 	_update_selection_outline()
 	_sync_formula_help()
 	if bool(stage_13_ui.get("active")):
 		stage_13_ui.call("update", self)
+
+
+## Add-row edit / delete: only with a selected Graph and the formula window closed.
+func _update_bar_buttons() -> void:
+	if bar_edit_button == null:
+		return
+	var no_target: bool = game_started or selected_graph_index < 0 or editor_panel.visible
+	bar_edit_button.disabled = no_target
+	bar_delete_button.disabled = no_target
 
 
 ## EDIT: a moving dashed border around the selected Graph; nothing in PLAY or
@@ -1042,7 +1090,7 @@ func _update_key_guide() -> void:
 			lines.append("중력 아이템  ↑ ↓ ← →로 방향")
 		lines.append("R  편집으로")
 	else:
-		lines.append_array(["버튼은 마우스로 누릅니다", "P  실행", "Enter  수식 확정 · ESC  창 닫기"])
+		lines.append_array(["G  그래프 추가 · E  수정 · D  삭제", "P  실행", "Enter  수식 확정 · ESC  창 닫기"])
 	lines.append("ESC  메뉴 · H  키 설명 닫기")
 	key_guide_label.text = "\n".join(lines)
 
@@ -1302,6 +1350,7 @@ func _update_hint_box() -> void:
 		return
 	var steps: PackedStringArray = _hint_steps()
 	star_goal_label.text = "별점 목표\n" + _star_goal_text().replace(" · ", "\n")
+	star_goal_label.visible = not current_stage.data.is_tutorial()
 	if _answer_hint_open():
 		star_goal_label.text += "\n힌트 3 사용 · 최대 ★★"
 	hint_label.text = "힌트 %d / %d 열림" % [mini(hint_level, steps.size()), steps.size()]
@@ -1390,7 +1439,7 @@ func _open_hint_window(step: int) -> void:
 	if not text.is_empty():
 		hint_body.add_child(_hint_text_label(text, 22))
 	hint_next_button.visible = hint_level < steps.size() and hint_view_step == hint_level
-	var answer_next: bool = steps.size() >= 3 and hint_level == steps.size() - 1
+	var answer_next: bool = steps.size() >= 3 and hint_level == steps.size() - 1 and not current_stage.data.is_tutorial()
 	hint_next_button.text = "예시 답 보기 (최대 ★★)" if answer_next else "다음 힌트"
 	if answer_next and hint_next_button.visible:
 		var warning: Label = _hint_text_label("다음 힌트는 예시 답입니다. 열면 이 스테이지는 최대 ★★까지만 받습니다.", 18)
@@ -1711,6 +1760,7 @@ func open_editor(
 	keypad_target = formula_input
 	_update_selection_outline()
 	_sync_formula_help()
+	_update_bar_buttons()
 	formula_input.grab_focus()
 
 	formula_input.select_all()
@@ -2049,6 +2099,12 @@ func _can_start_game() -> bool:
 		)
 		return false
 
+	if current_stage.data.is_tutorial():
+		_update_pass_points()
+		if _passed_count() < current_stage.data.pass_points.size():
+			status_label.text = "통과 점을 모두 지나게 그려 보세요 (%d / %d)" % [_passed_count(), current_stage.data.pass_points.size()]
+			return false
+
 	return true
 
 
@@ -2380,13 +2436,19 @@ func load_stage(index: int) -> void:
 		push_error("Stage scene requires stage.gd and StageData.")
 		return
 	current_stage_index = index
-	STAGE_PROGRESS.remember_played_stage(index) # Stage select opens on it.
+	if current_stage.data.is_tutorial():
+		TUTORIAL_PROGRESS.remember_step(index + 1) # Card 0 is the free graph.
+	else:
+		STAGE_PROGRESS.remember_played_stage(index) # Stage select opens on it.
 	if index != hint_stage_index: # Opened hints stay for this Stage (retry / restart).
 		hint_level = 0
 		hint_stage_index = index
 	hint_window.hide()
 	if gravity_map_overlay != null: gravity_map_overlay.hide()
 	stage_container.add_child(current_stage)
+	_build_tutorial_overlays()
+	if pause_select_button != null: # Tutorial practice returns to its own cards (2026-10-11).
+		pause_select_button.text = "튜토리얼 선택" if current_stage.data.is_tutorial() else "스테이지 선택"
 	graph_origin = current_stage.data.graph_origin
 	player.set("start_global_position", current_stage.to_global(current_stage.data.get_spawn_position()))
 	player.set("fall_death_y", current_stage.data.fall_death_y)
@@ -2413,6 +2475,70 @@ func is_play_active() -> bool:
 func _process(delta: float) -> void:
 	if not get_tree().paused and is_play_active():
 		attempt_time += delta
+	if current_stage != null and current_stage.data.is_tutorial() and not game_started:
+		_update_pass_points()
+
+
+## Tutorial practice step (T2): pass point rings and the concept text, both on
+## the Stage so they stay in place in EDIT and PLAY. Nothing for puzzle Stages.
+func _build_tutorial_overlays() -> void:
+	pass_markers = null
+	pass_states.clear()
+	var data: StageData = current_stage.data
+	if not data.is_tutorial():
+		return
+	pass_markers = PASS_MARKERS.new() as Node2D
+	pass_markers.name = "PassPoints"
+	pass_markers.z_index = 5
+	var marker_points: PackedVector2Array = PackedVector2Array() # Packed arrays are copies: set once.
+	for point: Vector2 in data.pass_points:
+		marker_points.append(data.math_to_stage_position(point))
+	pass_markers.set("points", marker_points)
+	current_stage.add_child(pass_markers)
+	if not data.lesson.is_empty():
+		var lesson: Label = Label.new()
+		lesson.name = "Lesson"
+		lesson.text = (data.lesson_title + "\n" if not data.lesson_title.is_empty() else "") + data.lesson
+		lesson.position = data.math_to_stage_position(data.lesson_position)
+		lesson.size = Vector2(560, 0)
+		lesson.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lesson.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lesson.add_theme_font_size_override("font_size", 22)
+		lesson.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.55))
+		lesson.z_index = -1 # Behind the World, like a chalkboard note.
+		current_stage.add_child(lesson)
+	_update_pass_points()
+
+
+## A point is passed when any shown Graph (or the one being typed) goes within
+## ±PASS_TOLERANCE of it at that x (user decision 2026-10-11: ±0.25 units).
+func _update_pass_points() -> void:
+	if pass_markers == null:
+		return
+	var data: StageData = current_stage.data
+	var candidates: Array[GraphPlatform] = []
+	for graph: GraphPlatform in graphs:
+		if graph.visible:
+			candidates.append(graph)
+	if editing_graph != null and is_instance_valid(editing_graph) and formula_valid:
+		candidates.append(editing_graph)
+	var states: Array[bool] = []
+	for point: Vector2 in data.pass_points:
+		var hit: bool = false
+		for graph: GraphPlatform in candidates:
+			if point.x < graph.get_effective_x_min() - 0.001 or point.x > graph.get_effective_x_max() + 0.001:
+				continue
+			var y: float = graph.calculate_y(point.x)
+			if is_finite(y) and absf(y - point.y) <= StageData.PASS_TOLERANCE + 0.0001:
+				hit = true
+				break
+		states.append(hit)
+	pass_states = states
+	pass_markers.call("set_states", states)
+
+
+func _passed_count() -> int:
+	return pass_states.count(true)
 
 
 func clear_stage() -> void:
@@ -2420,7 +2546,9 @@ func clear_stage() -> void:
 		return
 	var collected_coins: int = int(player.get("coin_count"))
 	last_score = current_stage.data.calculate_score(collected_coins, total_coins, graphs.size())
-	var progress_save_error: Error = STAGE_PROGRESS.record_clear(
+	if current_stage.data.is_tutorial(): # Own record; puzzle progress untouched.
+		TUTORIAL_PROGRESS.mark_cleared(current_stage.data.tutorial_id)
+	var progress_save_error: Error = OK if current_stage.data.is_tutorial() else STAGE_PROGRESS.record_clear(
 		current_stage_index,
 		collected_coins,
 		total_coins,
@@ -2455,6 +2583,14 @@ func _finish_clear() -> void:
 			int(last_score.get("total", 0)),
 		]
 	)
+	var tutorial: bool = current_stage.data.is_tutorial()
+	next_button.text = "다음 연습" if tutorial else "다음 스테이지"
+	clear_stage_select_button.text = "튜토리얼 선택" if tutorial else "스테이지 선택"
+	if tutorial: # No coins, score or stars in practice.
+		clear_title.text = "%s 클리어" % current_stage.data.lesson_title
+		clear_stars.text = ""
+		clear_goal.text = "통과 점 %d개를 모두 지나 탈출구에 도착했습니다." % current_stage.data.pass_points.size()
+		clear_details.text = "사용한 그래프  %d" % graphs.size()
 	next_button.disabled = current_stage_index + 1 >= stage_scenes.size()
 	next_button.visible = not next_button.disabled
 	# After the last Stage, retry is the main action (Enter).
@@ -2473,7 +2609,7 @@ func _on_stage_select_pressed() -> void:
 	get_node("/root/GameAudio").play_sound(&"ui")
 	get_node("/root/GameAudio").stop_world_sounds()
 	get_tree().paused = false
-	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)
+	get_tree().change_scene_to_file(stage_select_scene_path)
 
 
 func _on_next_pressed() -> void:
@@ -2582,7 +2718,7 @@ func _update_stage_hud() -> void:
 	var data: StageData = current_stage.data
 	var current_coins: int = int(player.get("coin_count"))
 	var current_score: Dictionary = data.calculate_score(current_coins, total_coins, graphs.size())
-	top_stage_label.text = "스테이지 %d" % (current_stage_index + 1)
+	top_stage_label.text = ("연습 %d" if data.is_tutorial() else "스테이지 %d") % (current_stage_index + 1)
 	coin_hud_label.text = "코인  %d / %d    점수  %d" % [
 		current_coins, total_coins, int(current_score.get("total", 0)),
 	]
@@ -3398,7 +3534,7 @@ func create_pause_ui() -> void:
 	_window_button(box, "처음부터", _restart_current_stage_from_pause)
 	pause_audio_button = _window_button(box, "오디오 설정", _open_audio_settings)
 	pause_audio_button.name = "AudioSettingsButton"
-	_window_button(box, "스테이지 선택", _leave_for_stage_select)
+	pause_select_button = _window_button(box, "스테이지 선택", _leave_for_stage_select)
 	for button: Node in box.get_children():
 		if button is Button:
 			(button as Button).custom_minimum_size = Vector2(280.0, 48.0)
@@ -3445,7 +3581,7 @@ func _restart_current_stage_from_pause() -> void:
 
 func _leave_for_stage_select() -> void:
 	_close_pause()
-	get_tree().change_scene_to_file(STAGE_SELECT_SCENE_PATH)
+	get_tree().change_scene_to_file(stage_select_scene_path)
 
 
 func _open_audio_settings() -> void:

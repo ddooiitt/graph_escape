@@ -36,6 +36,11 @@ var last_error: String = ""
 
 var source_formula: String = ""
 
+# Tutorial free graph only (2026-10-11): extra functions. Puzzle / Adventure keep
+# the base set, so their formulas and validation never change.
+const EXTENDED_FUNCTIONS: Array[String] = ["ln", "log10", "asin", "acos", "atan", "floor", "ceil", "round", "sign", "cbrt", "sec", "csc", "cot"]
+var allow_extended: bool = false
+
 
 # ==========================================
 # 수식 컴파일
@@ -266,6 +271,15 @@ func _tokenize(source: String) -> Array:
 				start,
 				i - start
 			)
+			# "log10" is the one name with digits (extended set only); spaces or
+			# tabs may sit before its "(" like any other function (Codex review T1).
+			if allow_extended and identifier == "log" and source.substr(i, 2) == "10":
+				var after: int = i + 2
+				while source.substr(after, 1) in [" ", "\t"]:
+					after += 1
+				if source.substr(after, 1) == "(":
+					identifier = "log10"
+					i += 2
 
 			if identifier == "x":
 				result.append(
@@ -737,6 +751,35 @@ func _calculate_function(
 
 			return log(value)
 
+	if allow_extended:
+		match function_name:
+			"ln":
+				return log(value) if value > 0.0 else NAN
+			"log10":
+				return log(value) / log(10.0) if value > 0.0 else NAN
+			"asin":
+				return asin(value) if absf(value) <= 1.0 else NAN
+			"acos":
+				return acos(value) if absf(value) <= 1.0 else NAN
+			"atan":
+				return atan(value)
+			"floor":
+				return floorf(value)
+			"ceil":
+				return ceilf(value)
+			"round":
+				return roundf(value)
+			"sign":
+				return signf(value)
+			"cbrt":
+				return signf(value) * pow(absf(value), 1.0 / 3.0)
+			"sec":
+				return 1.0 / cos(value)
+			"csc":
+				return 1.0 / sin(value)
+			"cot":
+				return cos(value) / sin(value)
+
 	return NAN
 
 
@@ -794,6 +837,8 @@ func _is_letter(ch: String) -> bool:
 
 
 func _is_function(name: String) -> bool:
+	if allow_extended and name in EXTENDED_FUNCTIONS:
+		return true
 	return (
 		name == "sin"
 		or name == "cos"
