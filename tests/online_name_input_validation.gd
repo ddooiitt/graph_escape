@@ -50,15 +50,23 @@ func _run() -> void:
 		_check(field.is_editing() and not field.has_selection(), "Focus return preserves native editing and caret")
 		_key(KEY_NONE, "8".unicode_at(0))
 		_check(field.text == value.left(-1) + "78", "Focus return does not replace earlier text")
-		_key(KEY_ESCAPE)
-		_check(transport.role == "idle" and not screen.is_queued_for_deletion(), "Name Escape does not trigger parent navigation")
 		field.edit()
 	field.text = "  김남형  "
 	(screen.get("host_button") as Button).pressed.emit()
 	_check(transport.role == "host" and transport.local_name == "김남형", "Real Host action reads full trimmed name")
+	# Lobby ESC (user decision 2026-10-11): hosting stays; no room goes Home.
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(transport.role == "host" and (screen.get("lobby_panel") as Control).visible, "Hosting: ESC never leaves the lobby")
 	transport.close_session()
 	await process_frame
-	screen.free()
+	current_scene = screen
+	_key(KEY_ESCAPE)
+	await process_frame
+	await process_frame
+	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/home.tscn", "No room: ESC returns Home")
+	if is_instance_valid(screen):
+		screen.free()
 	for failure: String in failures:
 		push_error(failure)
 	print("NAME INPUT VALIDATION " + ("PASSED" if failures.is_empty() else "FAILED") + "; committed Unicode/events, not Windows IME composition")

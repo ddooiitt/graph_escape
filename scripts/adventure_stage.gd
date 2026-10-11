@@ -210,11 +210,22 @@ func _build_zone() -> void:
 	if not cannons.is_empty():
 		door_lock_note = Label.new()
 		door_lock_note.text = "대포 3대의 경로를 모두 정해야 열립니다"
-		door_lock_note.position = Vector2(-300, -130)
-		door_lock_note.size = Vector2(340, 28)
+		door_lock_note.position = Vector2(-340, -132)
+		door_lock_note.size = Vector2(380, 32) # Right edge kept at x = 40 with the plate padding.
 		door_lock_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		door_lock_note.add_theme_font_size_override("font_size", 18)
 		door_lock_note.add_theme_color_override("font_color", Color("21384f"))
+		# Cream plate: Navy text alone vanished on the dark castle (user report 2026-10-11).
+		var plate: StyleBoxFlat = StyleBoxFlat.new()
+		plate.bg_color = Color(1.0, 0.953, 0.875, 0.94)
+		plate.border_color = Color("21384f")
+		plate.set_border_width_all(1)
+		plate.set_corner_radius_all(6)
+		plate.content_margin_left = 10.0
+		plate.content_margin_right = 10.0
+		plate.content_margin_top = 3.0
+		plate.content_margin_bottom = 3.0
+		door_lock_note.add_theme_stylebox_override("normal", plate)
 		door_lock_note.hide()
 		door_area.add_child(door_lock_note)
 	if layout.get("boss", false):

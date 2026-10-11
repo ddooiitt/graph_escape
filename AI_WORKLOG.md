@@ -838,3 +838,13 @@
 - Validation: SP 21/22 + warm_ui 포트 충돌, 모험 두 인스턴스(-TestPort) PASS, prediction_replay PASS. name_input·transport·warm_ui는 사용자 게임 창의 UDP 7777 점유로 Host 생성 실패(변경과 무관, 재실행 필요).
 - Human Verification: 없음. 두 PC 확인 요청(네트워크 형식 변경).
 - Notes: commit/push 없음. 열린 게임 창(PID 42204)은 종료하지 않음.
+
+## 2026-10-11 — 2주 마무리 수정 B8d
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 수정(LAN 확인 중 보고). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: adventure_stage.gd(3-2 문 안내 바탕), online_transport_screen.gd(로비 ESC), tests/online_name_input_validation.gd, STATUS·UI_GUIDE.
+- Validation: name_input·warm_ui·esc_navigation·transport PASS, 모험 두 인스턴스 PASS.
+- Human Verification: 사용자 LAN 확인(B8b·B8c 정상, 글자 가독성 지적).
+- Notes: commit/push 없음.

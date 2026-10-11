@@ -245,6 +245,15 @@ func _message(text: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# No room yet (not hosting / joined): ESC goes back Home, like the BACK button
+	# (user decision 2026-10-11). While a room exists ESC never leaves the lobby.
+	# An unfinished IME composition keeps its own ESC (cancel).
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE \
+			and transport.role == "idle" and transport.phase == "lobby" and lobby_panel.visible \
+			and not (DisplayServer.has_feature(DisplayServer.FEATURE_IME) and not DisplayServer.ime_get_text().is_empty()):
+		get_viewport().set_input_as_handled()
+		_back()
+		return
 	if player_name.has_focus() and player_name.editable:
 		return # All text/composition/cancel keys belong to the native LineEdit.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

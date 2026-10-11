@@ -3,6 +3,22 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-11 — 2주 마무리 수정 B8d (Claude 구현)
+
+**3-2 문 앞 안내 글자에 크림 바탕을 깔아 어두운 성 위에서도 읽히게 하고, 멀티플레이 로비에서 방이 없을 때(호스팅·참가 전) ESC로 홈으로 돌아가게 했다. 방이 있으면 ESC는 그대로 무시. 네트워크 동작 변경 없음, Codex Review 전, commit/push 없음.**
+
+- 사용자 보고(2026-10-11, LAN 확인 중): "대포 3대의 경로를 모두 정해야 열립니다"가 배경색 때문에 안 보임. 로비에서 ESC로 홈에 못 감 → 호스팅 상태는 그대로, 아닐 때는 ESC = 홈. 그 밖의 LAN 확인은 정상(사용자).
+- `adventure_stage.gd` 문 안내 Label에 크림 바탕·Navy 테두리(오른쪽 끝 위치 유지). `online_transport_screen.gd` `_input`: role idle·phase lobby·로비 보임이면 ESC = 뒤로(`_back`, 홈). IME 조합 중이면(지원하는 화면에서) ESC는 입력창 몫. 예전 "이름 입력 중 ESC는 이동 안 함" 검사는 새 규칙으로 교체(호스팅 중 ESC 무시, 방 없음 ESC → 홈).
+
+| 검증 (Godot 4.7.2, headless) | 결과 |
+| --- | --- |
+| online_name_input·warm_ui·esc_navigation·online_transport | PASS |
+| 멀티 모험 두 인스턴스 | Host·Client PASS |
+| `git diff --check` | PASS |
+
+- 문 안내 글자 모양은 실행 중 문 앞에서만 보여 렌더 확인 못 함 → 사용자 확인 권장.
+- 두 PC(LAN) 확인(2026-10-11 사용자): B8b·B8c 포함 모험 진행 정상, 위 글자 가독성만 지적.
+
 ## 2026-10-11 — 멀티 모험 B8c 점프·화살 표시 (Claude 구현, 사용자 부재 중)
 
 **멀티 모험 점프를 싱글과 같게 바꾸고(누르고 있으면 착지마다 재점프, 코요테·점프 예약 0.1초), Client 화면에서 방어막·몸에 닿은 화살이 바로 사라지게 했다. 판정은 그대로 Host. 네트워크 입력·스냅샷 형식 변경 있음 → localhost PASS, 두 PC 확인 권장. Codex Review 전, commit/push 없음.** 사용자 지시 Batch, Owner Claude, Review Codex.
