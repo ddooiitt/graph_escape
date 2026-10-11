@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 8 · 사인 함수"
+hint = "두 꼭대기 사이의 x 거리가 주기예요. 꼭대기 높이는 a예요."
+hint_steps = PackedStringArray("꼭대기가 x = 3.14와 15.71이라 주기 12.57 = 2π ÷ b, b = 0.5. 높이 1.5라 a = 1.5.", "")
+hint_graphs = PackedStringArray("1.5sin(0.5x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+graph_origin = Vector2(120, 410)
+graph_y_min = -4.0
+graph_y_max = 6.0
+spawn_position = Vector2(80, 395)
+pass_points = PackedVector2Array(3.14, 1.5, 9.42, -1.5, 15.71, 1.5)
+tutorial_id = "sin"
+only_functions = PackedStringArray("sin")
+allow_x = true
+lesson_title = "사인 함수  y = a·sin(bx)"
+lesson = "sin은 -1과 1 사이를 오가는 물결이에요. (0, 0)에서 올라가며 시작해요.
+a는 물결의 높이(진폭), b는 물결의 촘촘함이에요.
+한 번 반복하는 길이(주기)는 2π ÷ b예요."
+lesson_position = Vector2(4, 5.6)

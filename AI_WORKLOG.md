@@ -870,3 +870,14 @@
 - Validation: tutorial_validation PASS(렌더, 자동 보완 1회), SP 22종(STATUS 기록).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 퍼즐 스테이지는 is_tutorial() false라 기존 경로 그대로.
+
+## 2026-10-11 — 튜토리얼 소수정 + T3 남은 10단계
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(T3·소수정). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: graph_editor.gd(편집 줄 키 표시, 설명 글 공백 줄바꿈, 튜토리얼 그래프 격자 자르기), stage_13_ui.gd(추가 버튼 글자), tutorial.gd(ESC 메뉴), tutorial_steps.gd, 새 파일 stages/tutorial/t_{quadratic,abs,sqrt,exp,log,sin,cos,tan,shift,domain}.tres/.tscn, tests/tutorial_validation.gd, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-11 T3 절과 T2 절 소수정 줄. 사용자 질의 1회(ESC 메뉴 항목). 사용자가 자리를 비운 뒤 단계 지형·통과 점·문구·격자 자르기는 Claude 결정.
+- Validation: tutorial_validation PASS(렌더 캡처 확인, 자동 보완 1회), SP 22종 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 단계 파일은 scratchpad 생성 스크립트로 만들고 기울기·통과 점을 계산 확인.

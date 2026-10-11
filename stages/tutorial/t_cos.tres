@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 9 · 코사인 함수"
+hint = "출발점 높이가 a예요. 출발해서 첫 바닥까지가 주기의 절반이에요."
+hint_steps = PackedStringArray("출발 높이 2라 a = 2. 첫 바닥이 x = 7.85라 π ÷ b = 7.85, b = 0.4.", "")
+hint_graphs = PackedStringArray("2cos(0.4x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+graph_origin = Vector2(120, 410)
+graph_y_min = -4.0
+graph_y_max = 6.0
+spawn_position = Vector2(80, 295)
+pass_points = PackedVector2Array(3.93, 0, 7.85, -2, 15.71, 2)
+tutorial_id = "cos"
+only_functions = PackedStringArray("cos")
+allow_x = true
+lesson_title = "코사인 함수  y = a·cos(bx)"
+lesson = "cos은 sin과 같은 물결인데 x = 0에서 꼭대기(y = a)로 시작해요.
+a는 진폭이고, 주기는 2π ÷ b예요."
+lesson_position = Vector2(4, 5.6)

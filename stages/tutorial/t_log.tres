@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 7 · 로그 함수"
+hint = "x = e(약 2.72)인 점의 높이를 보세요. log(e) = 1이에요."
+hint_steps = PackedStringArray("x = 2.72에서 y = 2이니 a × 1 = 2, a = 2. x = 7.39(e²)에서도 2 × 2 = 4로 맞아요.", "")
+hint_graphs = PackedStringArray("2log(x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 457.5)
+pass_points = PackedVector2Array(2.72, 2, 7.39, 4, 12, 4.97)
+tutorial_id = "log"
+only_functions = PackedStringArray("log")
+allow_x = true
+lesson_title = "로그 함수  y = a·log(x - p)"
+lesson = "log(x)는 e를 몇 번 곱해야 x가 되는지예요. 밑은 e예요.
+log(1) = 0, log(e) = 1이고 x > p에서만 그려져요.
+갈수록 완만하게 올라가요. a는 높이를 a배로 늘려요."
+lesson_position = Vector2(4, 8.6)

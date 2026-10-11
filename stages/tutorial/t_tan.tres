@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 10 · 탄젠트 함수"
+hint = "y = 1을 지나는 점을 보세요. 그곳에서 bx = π/4(약 0.785)예요."
+hint_steps = PackedStringArray("x = 12.5에서 y = 1이니 b × 12.5 = 0.785, b = 0.0628. a = 1.", "")
+hint_graphs = PackedStringArray("tan(0.0628x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 545)
+pass_points = PackedVector2Array(5, 0.32, 12.5, 1, 17, 1.82)
+tutorial_id = "tan"
+only_functions = PackedStringArray("tan")
+allow_x = true
+lesson_title = "탄젠트 함수  y = a·tan(bx)"
+lesson = "tan은 0에서 시작해 갈수록 가팔라지다가 끊어지는 곡선이에요.
+bx = π/2(약 1.57)에서 끊어지고, 주기는 π ÷ b예요.
+tan(π/4) = 1이에요. y가 1이 되는 x를 찾아 보세요."
+lesson_position = Vector2(4, 8.6)

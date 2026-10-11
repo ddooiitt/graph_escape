@@ -107,6 +107,8 @@ var clear_retry_button: Button
 var clear_stage_select_button: Button
 var next_button: Button
 var pause_overlay: ColorRect
+var pass_warning_label: Label # Tutorial: red "pass every point" line above 실행 P.
+var pass_warning_armed: bool = false
 var pause_resume_button: Button
 var pause_audio_button: Button
 var audio_settings: Control
@@ -503,13 +505,13 @@ func create_bottom_ui() -> void:
 	# away from the add row, for the selected Graph. Keys G / E / D do the same.
 	bar_edit_button = Button.new()
 	bar_edit_button.name = "BarEditButton"
-	bar_edit_button.text = "수정"
+	bar_edit_button.text = "수정  E"
 	bar_edit_button.custom_minimum_size = Vector2(96.0, 38.0)
 	bar_edit_button.pressed.connect(_edit_selected_graph)
 	header.add_child(bar_edit_button)
 	bar_delete_button = Button.new()
 	bar_delete_button.name = "BarDeleteButton"
-	bar_delete_button.text = "삭제"
+	bar_delete_button.text = "삭제  D"
 	bar_delete_button.custom_minimum_size = Vector2(96.0, 38.0)
 	bar_delete_button.pressed.connect(_delete_selected_graph)
 	header.add_child(bar_delete_button)
@@ -525,6 +527,21 @@ func create_bottom_ui() -> void:
 	)
 
 	header.add_child(start_button)
+	pass_warning_label = Label.new()
+	pass_warning_label.name = "PassWarning"
+	pass_warning_label.anchor_left = 1.0
+	pass_warning_label.anchor_right = 1.0
+	pass_warning_label.offset_top = -36.0
+	pass_warning_label.offset_bottom = -6.0
+	pass_warning_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN # Right edge on the button's.
+	pass_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pass_warning_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pass_warning_label.add_theme_font_size_override("font_size", 22)
+	pass_warning_label.add_theme_color_override("font_color", Color("d23c3c"))
+	pass_warning_label.add_theme_color_override("font_outline_color", Color("fff3df"))
+	pass_warning_label.add_theme_constant_override("outline_size", 6)
+	pass_warning_label.hide()
+	start_button.add_child(pass_warning_label)
 
 
 	# ======================================
@@ -548,7 +565,7 @@ func create_bottom_ui() -> void:
 
 	add_button = Button.new()
 
-	add_button.text = "+  그래프 추가"
+	add_button.text = "+  그래프 추가  G"
 	add_button.custom_minimum_size = Vector2(0.0, 40.0)
 
 	add_button.pressed.connect(
@@ -1586,6 +1603,9 @@ func _on_add_pressed() -> void:
 	graph.domain_max = graph.x_max
 	graph.domain_enabled = false
 	graph.pixels_per_unit = current_stage.data.pixels_per_unit
+	if current_stage.data.is_tutorial(): # Practice keeps curves on the grid (log/tan tails, T3).
+		graph.clip_y_min = current_stage.data.graph_y_min
+		graph.clip_y_max = current_stage.data.graph_y_max
 	graph.formula = "0"
 
 
@@ -1647,6 +1667,8 @@ func _on_edit_pressed(
 	preview.line_width = graph.line_width
 	preview.max_segment_jump_pixels = graph.max_segment_jump_pixels
 	preview.max_abs_y_units = graph.max_abs_y_units
+	preview.clip_y_min = graph.clip_y_min
+	preview.clip_y_max = graph.clip_y_max
 	preview.formula = graph.formula
 	preview.graph_name = graph.graph_name
 	preview.graph_color = graph.graph_color
@@ -1956,6 +1978,7 @@ func _on_save_pressed() -> void:
 	refresh_graph_metadata()
 
 	refresh_graph_list()
+	pass_warning_armed = true # Tutorial: a confirmed Graph that misses points shows the red line.
 
 
 	status_label.text = (
@@ -2102,7 +2125,9 @@ func _can_start_game() -> bool:
 	if current_stage.data.is_tutorial():
 		_update_pass_points()
 		if _passed_count() < current_stage.data.pass_points.size():
-			status_label.text = "통과 점을 모두 지나게 그려 보세요 (%d / %d)" % [_passed_count(), current_stage.data.pass_points.size()]
+			status_label.text = "" # The red line above 실행 says it (user request 2026-10-11).
+			pass_warning_armed = true
+			_update_pass_warning()
 			return false
 
 	return true
@@ -2397,6 +2422,22 @@ func make_window_style(border: Color, width: int) -> StyleBoxFlat:
 	return style
 
 
+## Breaks each line at spaces so it fits `width` (a single over-long word stays whole).
+func _wrap_at_spaces(text: String, font: Font, font_size: int, width: float) -> String:
+	var out: PackedStringArray = PackedStringArray()
+	for paragraph: String in text.split("\n"):
+		var line: String = ""
+		for word: String in paragraph.split(" "):
+			var candidate: String = word if line.is_empty() else line + " " + word
+			if not line.is_empty() and font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+				out.append(line)
+				line = word
+			else:
+				line = candidate
+		out.append(line)
+	return "\n".join(out)
+
+
 ## Mouse-only window button; the main action is the Coral primary (Adventure style, B9c).
 func _window_button(parent: Node, text: String, action: Callable, primary: bool = false) -> Button:
 	var button: Button = Button.new()
@@ -2484,6 +2525,8 @@ func _process(delta: float) -> void:
 func _build_tutorial_overlays() -> void:
 	pass_markers = null
 	pass_states.clear()
+	pass_warning_armed = false
+	pass_warning_label.hide()
 	var data: StageData = current_stage.data
 	if not data.is_tutorial():
 		return
@@ -2498,15 +2541,17 @@ func _build_tutorial_overlays() -> void:
 	if not data.lesson.is_empty():
 		var lesson: Label = Label.new()
 		lesson.name = "Lesson"
-		lesson.text = (data.lesson_title + "\n" if not data.lesson_title.is_empty() else "") + data.lesson
 		lesson.position = data.math_to_stage_position(data.lesson_position)
-		lesson.size = Vector2(560, 0)
-		lesson.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lesson.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lesson.add_theme_font_size_override("font_size", 22)
+		# One line runs wide across the grid; a too-long line breaks only at
+		# spaces (user request 2026-10-11: Korean must not split mid-word).
+		var width: float = maxf(400.0, data.get_grid_bounds().end.x - lesson.position.x - 10.0)
+		var text: String = (data.lesson_title + "\n" if not data.lesson_title.is_empty() else "") + data.lesson
 		lesson.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.55))
 		lesson.z_index = -1 # Behind the World, like a chalkboard note.
-		current_stage.add_child(lesson)
+		current_stage.add_child(lesson) # In the tree first, so the measured font is the shown one.
+		lesson.text = _wrap_at_spaces(text, lesson.get_theme_font("font"), 22, width)
 	_update_pass_points()
 
 
@@ -2535,10 +2580,22 @@ func _update_pass_points() -> void:
 		states.append(hit)
 	pass_states = states
 	pass_markers.call("set_states", states)
+	_update_pass_warning()
 
 
 func _passed_count() -> int:
 	return pass_states.count(true)
+
+
+## Red line above 실행 P (user request 2026-10-11): after a confirm or a blocked
+## P, while some pass point is still missed in EDIT. Hidden once all are passed.
+func _update_pass_warning() -> void:
+	var total: int = current_stage.data.pass_points.size() if current_stage != null else 0
+	var show: bool = pass_warning_armed and total > 0 and not game_started and _passed_count() < total
+	pass_warning_label.visible = show
+	if show:
+		pass_warning_label.add_theme_color_override("font_color", Color("d23c3c")) # The skin pass greys every Label.
+		pass_warning_label.text ="통과 점을 모두 지나야 실행할 수 있어요  (%d / %d)" % [_passed_count(), total]
 
 
 func clear_stage() -> void:

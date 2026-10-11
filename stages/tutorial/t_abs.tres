@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 4 · 절댓값 함수"
+hint = "가장 높은 점이 꼭짓점이에요. 거기서 양쪽이 같은 기울기로 내려가요."
+hint_steps = PackedStringArray("꼭짓점 (10, 5)에서 x가 6 가면 y가 3 내려가요. 기울기 -0.5이니 a = -0.5.", "")
+hint_graphs = PackedStringArray("-0.5abs(x - 10) + 5||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 545)
+pass_points = PackedVector2Array(4, 2, 10, 5, 16, 2)
+tutorial_id = "abs"
+only_functions = PackedStringArray("abs")
+allow_x = true
+lesson_title = "절댓값 함수  y = a·abs(x - p) + q"
+lesson = "abs(x)는 x에서 부호를 뗀 값이라 V자가 돼요.
+꼭짓점은 (p, q), a는 양쪽 직선의 기울기예요.
+a < 0이면 V자가 위아래로 뒤집혀요."
+lesson_position = Vector2(4, 8.6)

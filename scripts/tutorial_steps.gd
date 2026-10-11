@@ -1,23 +1,23 @@
 extends RefCounted
 ## Tutorial (graph practice) steps and help texts (T1, 2026-10-11 user decisions:
 ## free graph + 10 basic families from the constant + 2 applied steps, all open).
-## `ready` turns true as each practice step is built (T2/T3); `scene` is its
+## Every step is built (T2/T3); `ready` gates a step still in progress; `scene` is its
 ## Stage, run in the puzzle editor (practice steps must stay in card order).
 
 const STEPS: Array[Dictionary] = [
 	{"id": "free", "title": "자유 그래프", "form": "y = f(x) 여러 개", "ready": true},
 	{"id": "constant", "title": "상수 함수", "form": "y = c", "ready": true, "scene": "res://stages/tutorial/t_constant.tscn"},
 	{"id": "linear", "title": "일차 함수", "form": "y = ax + b", "ready": true, "scene": "res://stages/tutorial/t_linear.tscn"},
-	{"id": "quadratic", "title": "이차 함수", "form": "y = a(x - p)^2 + q", "ready": false},
-	{"id": "abs", "title": "절댓값 함수", "form": "y = a·abs(x - p) + q", "ready": false},
-	{"id": "sqrt", "title": "제곱근 함수", "form": "y = a·sqrt(x - p)", "ready": false},
-	{"id": "exp", "title": "지수 함수", "form": "y = a·exp(bx)", "ready": false},
-	{"id": "log", "title": "로그 함수", "form": "y = a·log(x - p)", "ready": false},
-	{"id": "sin", "title": "사인 함수", "form": "y = a·sin(bx)", "ready": false},
-	{"id": "cos", "title": "코사인 함수", "form": "y = a·cos(bx)", "ready": false},
-	{"id": "tan", "title": "탄젠트 함수", "form": "y = a·tan(bx)", "ready": false},
-	{"id": "shift", "title": "평행이동", "form": "y = f(x - p) + q", "ready": false},
-	{"id": "domain", "title": "x 범위 자르기", "form": "x 최소 ~ 최대", "ready": false},
+	{"id": "quadratic", "title": "이차 함수", "form": "y = a(x - p)^2 + q", "ready": true, "scene": "res://stages/tutorial/t_quadratic.tscn"},
+	{"id": "abs", "title": "절댓값 함수", "form": "y = a·abs(x - p) + q", "ready": true, "scene": "res://stages/tutorial/t_abs.tscn"},
+	{"id": "sqrt", "title": "제곱근 함수", "form": "y = a·sqrt(x - p)", "ready": true, "scene": "res://stages/tutorial/t_sqrt.tscn"},
+	{"id": "exp", "title": "지수 함수", "form": "y = a·exp(bx)", "ready": true, "scene": "res://stages/tutorial/t_exp.tscn"},
+	{"id": "log", "title": "로그 함수", "form": "y = a·log(x - p)", "ready": true, "scene": "res://stages/tutorial/t_log.tscn"},
+	{"id": "sin", "title": "사인 함수", "form": "y = a·sin(bx)", "ready": true, "scene": "res://stages/tutorial/t_sin.tscn"},
+	{"id": "cos", "title": "코사인 함수", "form": "y = a·cos(bx)", "ready": true, "scene": "res://stages/tutorial/t_cos.tscn"},
+	{"id": "tan", "title": "탄젠트 함수", "form": "y = a·tan(bx)", "ready": true, "scene": "res://stages/tutorial/t_tan.tscn"},
+	{"id": "shift", "title": "평행이동", "form": "y = f(x - p) + q", "ready": true, "scene": "res://stages/tutorial/t_shift.tscn"},
+	{"id": "domain", "title": "x 범위 자르기", "form": "x 최소 ~ 최대", "ready": true, "scene": "res://stages/tutorial/t_domain.tscn"},
 ]
 
 ## Free graph help: every function it accepts, one line each.

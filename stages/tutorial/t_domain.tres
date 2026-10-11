@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 12 · x 범위 자르기"
+hint = "오르막 직선과 평평한 직선, 그래프 두 개가 필요해요."
+hint_steps = PackedStringArray("y = 0.5x는 x 0 ~ 8, y = 4는 x 8 ~ 20으로 잘라 보세요. 자르지 않으면 서로 길을 막아요.", "")
+hint_graphs = PackedStringArray("0.5x|0|8", "4|8|20")
+max_graph_count = 2
+recommended_graph_count = 2
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 545)
+pass_points = PackedVector2Array(4, 2, 12, 4, 18, 4)
+tutorial_id = "domain"
+only_functions = PackedStringArray()
+allow_x = true
+lesson_title = "x 범위 자르기"
+lesson = "그래프는 원래 왼쪽 끝부터 오른쪽 끝까지 이어져요.
+수식 창에서 x 범위를 켜면 최소 ~ 최대 사이만 남아요.
+겹친 그래프가 길을 막으면 범위를 잘라 이어 붙이세요."
+lesson_position = Vector2(4, 8.6)

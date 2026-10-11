@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 5 · 제곱근 함수"
+hint = "통과 점의 x가 1, 4, 9, 16이에요. 제곱수를 떠올려 보세요."
+hint_steps = PackedStringArray("sqrt(4) = 2, sqrt(9) = 3, sqrt(16) = 4로 점의 y와 같아요. a = 1, p = 0.", "")
+hint_graphs = PackedStringArray("sqrt(x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 500.3)
+pass_points = PackedVector2Array(1, 1, 4, 2, 9, 3, 16, 4)
+tutorial_id = "sqrt"
+only_functions = PackedStringArray("sqrt")
+allow_x = true
+lesson_title = "제곱근 함수  y = a·sqrt(x - p)"
+lesson = "sqrt(x)는 제곱해서 x가 되는 수예요. x ≥ p에서만 그려져요.
+처음엔 가파르다가 갈수록 완만해져요.
+a는 높이를 a배로 늘려요."
+lesson_position = Vector2(4, 8.6)

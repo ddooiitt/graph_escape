@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 6 · 지수 함수"
+hint = "x = 0일 때 높이가 a예요. 그다음 y가 e(약 2.72)가 되는 x를 찾아 보세요."
+hint_steps = PackedStringArray("a = 1이고, x = 10에서 y가 약 2.72 = e예요. b × 10 = 1 이니 b = 0.1.", "")
+hint_graphs = PackedStringArray("exp(0.1x)||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 495)
+pass_points = PackedVector2Array(0, 1, 5, 1.65, 10, 2.72, 15, 4.48)
+tutorial_id = "exp"
+only_functions = PackedStringArray("exp")
+allow_x = true
+lesson_title = "지수 함수  y = a·exp(bx)"
+lesson = "exp(x)는 e^x예요. e는 약 2.72예요.
+b > 0이면 갈수록 빠르게 커지고, b < 0이면 0에 가까워져요.
+x = 0일 때 y = a예요."
+lesson_position = Vector2(4, 8.6)

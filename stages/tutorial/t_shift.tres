@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 11 · 평행이동"
+hint = "사인 단계 물결은 (0, 0)에서 올라가기 시작했어요. 여기서는 어디서 시작하나요?"
+hint_steps = PackedStringArray("(3, 3)에서 올라가기 시작하니 오른쪽 3, 위로 3이에요. y = 1.5sin(0.5(x - 3)) + 3.", "")
+hint_graphs = PackedStringArray("1.5sin(0.5(x - 3)) + 3||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 469.8)
+pass_points = PackedVector2Array(3, 3, 6.14, 4.5, 12.42, 1.5)
+tutorial_id = "shift"
+only_functions = PackedStringArray("sin", "cos", "tan", "sqrt", "abs", "exp", "log")
+allow_x = true
+lesson_title = "평행이동  y = f(x - p) + q"
+lesson = "x 대신 x - p를 넣으면 그래프가 오른쪽으로 p만큼 옮겨져요.
+끝에 + q를 붙이면 위로 q만큼 옮겨져요.
+사인 단계의 1.5·sin(0.5x)와 같은 모양이에요. 얼마나 옮겼는지 찾아 보세요."
+lesson_position = Vector2(4, 8.6)

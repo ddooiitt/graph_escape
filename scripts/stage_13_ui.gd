@@ -311,7 +311,7 @@ func update(editor: Node) -> void:
 	_chip(controls, not playing) # Mint/Coin Yellow count semantics need a dark chip on cream.
 	controls.tooltip_text = "" if playing else "코인을 모두 모았을 때 그래프 효율 만점 기준입니다. 최대 %d개까지 추가할 수 있습니다." % data.max_graph_count
 	controls.visible = not playing # PLAY keys moved to the key guide (B9g).
-	(editor.get("add_button") as Button).text = "+  그래프 추가"
+	(editor.get("add_button") as Button).text = "+  그래프 추가  G"
 	(editor.get("context_edit_button") as Button).text = "수정"
 	var actions: Control = (editor.get("context_edit_button") as Control).get_parent()
 	actions.visible = not playing and int(editor.get("selected_graph_index")) >= 0

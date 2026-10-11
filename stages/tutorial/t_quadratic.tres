@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="StageData" format=3]
+
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+stage_title = "연습 3 · 이차 함수"
+hint = "가운데 가장 낮은 점이 꼭짓점이에요. 꼭짓점 (p, q)를 먼저 읽어 보세요."
+hint_steps = PackedStringArray("꼭짓점 (10, 1)에서 x가 5 가면 y가 1 올라요. a × 5² = 1 이니 a = 0.04.", "")
+hint_graphs = PackedStringArray("0.04(x - 10)^2 + 1||")
+max_graph_count = 1
+recommended_graph_count = 1
+allowed_functions = PackedStringArray()
+allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
+allowed_items = PackedStringArray()
+spawn_position = Vector2(80, 295)
+pass_points = PackedVector2Array(5, 2, 10, 1, 15, 2)
+tutorial_id = "quadratic"
+only_functions = PackedStringArray()
+allow_x = true
+lesson_title = "이차 함수  y = a(x - p)^2 + q"
+lesson = "꼭짓점 (p, q)에서 방향이 바뀌는 U자 곡선이에요.
+a > 0이면 아래로 볼록, a < 0이면 위로 볼록이에요.
+a가 0에 가까울수록 넓게 벌어져요.
+꼭짓점과 다른 한 점으로 a를 구해 보세요."
+lesson_position = Vector2(4, 8.6)

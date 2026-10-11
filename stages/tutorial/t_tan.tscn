@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Resource" path="res://stages/tutorial/t_tan.tres" id="Data"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
+
+[sub_resource type="RectangleShape2D" id="StartShape"]
+size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="GoalShape"]
+size = Vector2(160, 40)
+
+[node name="TutorialTan" type="Node2D"]
+script = ExtResource("Stage")
+data = ExtResource("Data")
+
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(80, 580)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("StartShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="Ground"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="GoalGround" type="StaticBody2D" parent="."]
+position = Vector2(1180, 438.3)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround"]
+shape = SubResource("GoalShape")
+
+[node name="Polygon2D" type="Polygon2D" parent="GoalGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(1150, 388.3)

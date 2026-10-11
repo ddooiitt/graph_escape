@@ -2,7 +2,7 @@ extends Control
 ## Tutorial (graph practice) mode (T1, 2026-10-11). Entered from the yellow
 ## Home corner button. Step cards slide like the Adventure Stage Select: drag or
 ## click a card (or ← →), then start. Every step is open (user decision).
-## ESC: inside a step opens the menu (계속하기 / 단계 선택으로), on the cards goes Home.
+## ESC: inside a step opens the menu (계속하기 / 오디오 설정 / 튜토리얼 선택), on the cards goes Home.
 
 const HOME_SCENE_PATH: String = "res://scenes/home.tscn"
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
@@ -14,6 +14,11 @@ const SCENE_PATH: String = "res://scenes/tutorial.tscn"
 const CARD_SIZE: Vector2 = Vector2(280, 200)
 const CARD_GAP: float = 36.0
 const CLICK_SLOP: float = 8.0
+const HOLD_DELAY: float = 0.4 # Holding ← →: one card, a pause, then a quick run.
+const HOLD_REPEAT: float = 0.08
+const PAUSE_THEME: Theme = preload("res://themes/prototype_ui_theme.tres") # Puzzle pause window.
+const AUDIO_SETTINGS: PackedScene = preload("res://scenes/audio_settings.tscn")
+const NAVY: Color = Color("21384f")
 
 var select_view: Control
 var strip_view: Control
@@ -22,11 +27,15 @@ var notice: Label
 var start_button: Button
 var step_view: Control # The running step (free graph now; practice steps in T2).
 var menu: ColorRect # ESC menu over a running step.
+var menu_audio_button: Button
+var audio_settings: Control
 var selected: int = 0
 var scroll: float = 0.0
 var dragging: bool = false
 var _drag_start_x: float = 0.0
 var _drag_start_scroll: float = 0.0
+var hold_direction: int = 0
+var hold_time: float = 0.0
 
 
 func _ready() -> void:
@@ -98,47 +107,66 @@ func _ready() -> void:
 	_build_menu()
 
 
-## ESC menu (user request 2026-10-11): continue, or back to the step cards.
+## ESC menu (user request 2026-10-11): the practice pause window's look
+## (warm dim, cream window, Navy edge) with the items that fit the free graph.
 func _build_menu() -> void:
 	menu = ColorRect.new()
 	menu.name = "StepMenu"
-	menu.color = Color(0.13, 0.22, 0.31, 0.45)
+	menu.color = Color(0.99, 0.95, 0.87, 0.86)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	menu.theme = PAUSE_THEME
 	add_child(menu)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(420, 0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color("fff3df")
+	style.border_color = NAVY
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 28.0
+	style.content_margin_right = 28.0
+	style.content_margin_top = 18.0
+	style.content_margin_bottom = 22.0
+	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
-	panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	margin.add_child(box)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
 	var title: Label = Label.new()
-	title.text = "메뉴"
+	title.text = "일시정지"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", NAVY)
 	box.add_child(title)
 	var resume: Button = _button(box, "계속하기", _close_menu)
 	resume.name = "ResumeButton"
 	resume.theme_type_variation = &"CoralButton"
-	resume.custom_minimum_size.y = 56.0
-	var back: Button = _button(box, "단계 선택으로", func() -> void:
+	menu_audio_button = _button(box, "오디오 설정", _open_audio_settings)
+	menu_audio_button.name = "AudioSettingsButton"
+	var back: Button = _button(box, "튜토리얼 선택", func() -> void:
 		menu.hide()
 		_close_step())
 	back.name = "BackButton"
-	var keys: Label = Label.new()
-	keys.text = "ESC  계속하기"
-	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	keys.add_theme_font_size_override("font_size", 15)
-	keys.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
-	box.add_child(keys)
+	for button: Node in box.get_children():
+		if button is Button:
+			(button as Button).custom_minimum_size = Vector2(280.0, 48.0)
+			(button as Button).add_theme_font_size_override("font_size", 18)
 	menu.hide()
+	audio_settings = AUDIO_SETTINGS.instantiate() as Control
+	audio_settings.theme = PAUSE_THEME
+	add_child(audio_settings)
+	audio_settings.connect("closed", func() -> void: menu.show())
+
+
+func _open_audio_settings() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
+	menu.hide()
+	move_child(audio_settings, get_child_count() - 1)
+	audio_settings.call("open_panel", menu_audio_button, true)
 
 
 func _open_menu() -> void:
@@ -270,9 +298,17 @@ func _go_home() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is not InputEventKey or not event.pressed or event.echo:
+	if event is not InputEventKey:
 		return
 	var key: InputEventKey = event as InputEventKey
+	if not key.pressed:
+		if key.keycode == KEY_LEFT and hold_direction < 0 or key.keycode == KEY_RIGHT and hold_direction > 0:
+			hold_direction = 0
+		return
+	if key.echo:
+		if key.keycode in [KEY_LEFT, KEY_RIGHT] and step_view == null:
+			get_viewport().set_input_as_handled() # _process repeats at its own pace.
+		return
 	if key.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if step_view == null:
@@ -281,7 +317,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if step_view != null:
 		return # Typing belongs to the step.
 	if key.keycode in [KEY_LEFT, KEY_RIGHT]:
-		_select(selected + (1 if key.keycode == KEY_RIGHT else -1))
+		hold_direction = 1 if key.keycode == KEY_RIGHT else -1
+		hold_time = 0.0
+		_select(selected + hold_direction)
 		get_viewport().set_input_as_handled()
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		_start_selected()
@@ -291,6 +329,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	# Inside a step ESC toggles the menu, even from a formula line (a LineEdit
 	# would eat it), unless an IME composition is in progress.
+	if audio_settings.visible:
+		audio_settings.call("handle_modal_input", event) # ESC there returns to the menu.
+		return
 	if step_view == null or event is not InputEventKey or not event.pressed or event.echo or (event as InputEventKey).keycode != KEY_ESCAPE:
 		return
 	if DisplayServer.has_feature(DisplayServer.FEATURE_IME) and not DisplayServer.ime_get_text().is_empty():
@@ -330,7 +371,13 @@ func _card_at(x: float) -> int:
 
 func _process(delta: float) -> void:
 	if not select_view.visible or dragging:
+		hold_direction = 0
 		return
+	if hold_direction != 0:
+		hold_time += delta
+		while hold_time >= HOLD_DELAY:
+			hold_time -= HOLD_REPEAT
+			_select(selected + hold_direction)
 	var target: float = selected * _step()
 	if not is_equal_approx(scroll, target):
 		scroll = lerpf(scroll, target, 1.0 - exp(-delta * 14.0))

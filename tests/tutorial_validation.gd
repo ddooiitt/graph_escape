@@ -45,6 +45,7 @@ func _run() -> void:
 	await _home_entry()
 	await _tutorial_flow()
 	await _practice_flow()
+	await _t3_flow()
 	for failure: String in failures:
 		push_error(failure)
 	print("TUTORIAL VALIDATION " + ("PASSED" if failures.is_empty() else "FAILED"))
@@ -113,9 +114,30 @@ func _tutorial_flow() -> void:
 	for press: int in range(3):
 		_key(KEY_RIGHT)
 	await process_frame
-	_check(int(tutorial.get("selected")) == 3 and (tutorial.get("start_button") as Button).disabled, "→ selects later cards; unbuilt steps cannot start yet")
+	_check(int(tutorial.get("selected")) == 3 and not (tutorial.get("start_button") as Button).disabled, "→ selects later cards; every step is built and can start (T3)")
 	for press: int in range(3):
 		_key(KEY_LEFT)
+	await process_frame
+	var hold: InputEventKey = InputEventKey.new()
+	hold.pressed = true
+	hold.keycode = KEY_RIGHT
+	root.push_input(hold, true)
+	for frame: int in range(12):
+		await process_frame
+	var after_tap: int = int(tutorial.get("selected"))
+	var started: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < 700:
+		await process_frame
+	var after_hold: int = int(tutorial.get("selected"))
+	hold = hold.duplicate() as InputEventKey
+	hold.pressed = false
+	root.push_input(hold, true)
+	await process_frame
+	var settled: int = int(tutorial.get("selected"))
+	for frame: int in range(20):
+		await process_frame
+	_check(after_tap == 1 and after_hold >= 4 and int(tutorial.get("selected")) == settled, "Holding → moves one card, pauses, then runs on; release stops (%d → %d)" % [after_tap, after_hold])
+	tutorial.call("_select", 0)
 	_key(KEY_ENTER)
 	await process_frame
 	var view: Control = tutorial.get("step_view") as Control
@@ -177,6 +199,17 @@ func _tutorial_flow() -> void:
 	await process_frame
 	_check(menu.visible and tutorial.get("step_view") != null and root.gui_get_focus_owner() == null, "ESC (even from a formula line) opens the menu")
 	await _capture("menu")
+	var menu_texts: Array[String] = []
+	for button: Node in menu.find_children("*", "Button", true, false):
+		menu_texts.append((button as Button).text)
+	_check(menu_texts == ["계속하기", "오디오 설정", "튜토리얼 선택"] and (menu.find_child("BackButton", true, false) as Button).size.x >= 280.0, "Free graph menu = practice pause look (계속하기 · 오디오 설정 · 튜토리얼 선택)")
+	(menu.find_child("AudioSettingsButton", true, false) as Button).pressed.emit()
+	await process_frame
+	var audio: Control = tutorial.get("audio_settings") as Control
+	_check(audio.visible and not menu.visible, "오디오 설정 opens from the free graph menu")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(not audio.visible and menu.visible and tutorial.get("step_view") != null, "ESC in 오디오 설정 returns to the menu")
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(not menu.visible and tutorial.get("step_view") != null, "ESC again = 계속하기")
@@ -225,14 +258,17 @@ func _practice_flow() -> void:
 	editor.call("_on_save_pressed")
 	editor.call("_update_pass_points")
 	editor.call("_on_start_pressed")
-	_check(not bool(editor.get("game_started")) and (editor.get("status_label") as Label).text.begins_with("통과 점") and int(editor.call("_passed_count")) == 0, "PLAY waits until every pass point is passed")
+	var warning: Label = editor.get("pass_warning_label") as Label
+	_check(not bool(editor.get("game_started")) and warning.visible and warning.text.begins_with("통과 점") and warning.text.contains("0 / 3") and warning.get_theme_color("font_color") == Color("d23c3c") and int(editor.call("_passed_count")) == 0, "PLAY waits until every pass point is passed (red line above 실행)")
+	await _capture("practice-warning")
 	editor.call("_on_edit_pressed", 0)
 	input.text = "3"
 	editor.call("_on_formula_text_changed", "3")
 	editor.call("_update_pass_points")
-	_check(int(editor.call("_passed_count")) == 3, "Typing y = 3 turns all three points green (live)")
+	_check(int(editor.call("_passed_count")) == 3 and not warning.visible, "Typing y = 3 turns all three points green (live) and hides the red line")
 	editor.call("_on_save_pressed")
 	await _capture("practice-edit")
+	_check((editor.get("add_button") as Button).text.ends_with("그래프 추가  G") and (editor.get("bar_edit_button") as Button).text == "수정  E" and (editor.get("bar_delete_button") as Button).text == "삭제  D", "Edit row buttons show their keys (G / E / D)")
 	editor.call("_on_start_pressed")
 	_check(bool(editor.get("game_started")), "All points passed: PLAY starts")
 	await _walk_to_clear(editor)
@@ -265,12 +301,88 @@ func _practice_flow() -> void:
 	progress.use_save_path(progress.SAVE_PATH)
 
 
-func _walk_to_clear(editor: Node) -> void:
+func _walk_to_clear(editor: Node, ticks: int = 600) -> void:
 	Input.action_press("adv_right")
-	for tick: int in range(600):
+	for tick: int in range(ticks):
 		await physics_frame
 		if bool(editor.get("stage_cleared")):
 			break
 	Input.action_release("adv_right")
 	await process_frame
 	await process_frame
+
+
+## T3 (2026-10-11): each of the ten remaining steps refuses another family,
+## draws its hint example through the hint button path, passes every point and
+## is walked to the exit (holding right only). Lesson lines break at spaces only.
+func _t3_flow() -> void:
+	var progress: GDScript = preload("res://scripts/tutorial_progress.gd")
+	var fixture: String = "res://.godot/tutorial-progress-fixture.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture))
+	progress.use_save_path(fixture)
+	for node: Node in root.get_children():
+		if node is Control or node.scene_file_path.ends_with(".tscn"):
+			node.queue_free()
+	await process_frame
+	var tutorial: Control = (load("res://scenes/tutorial.tscn") as PackedScene).instantiate() as Control
+	root.add_child(tutorial)
+	current_scene = tutorial
+	await process_frame
+	tutorial.call("_select", 3)
+	tutorial.call("_start_selected")
+	await process_frame
+	await process_frame
+	var editor: Node = current_scene.get_node("GraphEditor")
+	var input: LineEdit = editor.get("formula_input") as LineEdit
+	var refused: Dictionary = {"quadratic": "sqrt(x)", "abs": "sin(x)", "sqrt": "abs(x)", "exp": "log(x)", "log": "exp(x)",
+		"sin": "cos(x)", "cos": "sin(x)", "tan": "sin(x)", "domain": "sin(x)"}
+	for id: String in ["quadratic", "abs", "sqrt", "exp", "log", "sin", "cos", "tan", "shift", "domain"]:
+		var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+		var data: StageData = stage.data
+		_check(data.tutorial_id == id, "T3 order: %s (got %s)" % [id, data.tutorial_id])
+		var lesson: Label = stage.get_node_or_null("Lesson") as Label
+		var source: String = data.lesson_title + " " + data.lesson.replace("
+", " ")
+		_check(lesson != null and lesson.text.replace("
+", " ") == source and lesson.text.split("
+").size() >= data.lesson.split("
+").size() + 1, "%s lesson breaks only at spaces" % id)
+		if refused.has(id):
+			editor.call("_on_add_pressed")
+			input.text = String(refused[id])
+			editor.call("_on_formula_text_changed", input.text)
+			_check(not bool(editor.get("formula_valid")), "%s step refuses %s" % [id, refused[id]])
+			editor.call("_on_cancel_pressed")
+		if id == "domain": # Full-range lines block each other: x 범위 is needed.
+			for formula: String in ["0.5x", "4"]:
+				editor.call("_on_add_pressed")
+				input.text = formula
+				editor.call("_on_formula_text_changed", formula)
+				editor.call("_on_save_pressed")
+			editor.call("_update_pass_points")
+			editor.call("_on_start_pressed")
+			_check(bool(editor.get("game_started")), "domain: uncut lines still pass the points")
+			await _walk_to_clear(editor, 420)
+			_check(not bool(editor.get("stage_cleared")), "domain: uncut lines block the walk")
+			editor.call("return_to_edit_mode")
+			await process_frame
+		for example: int in range(data.hint_graphs.size()): # Each example button, slot by slot.
+			editor.call("_apply_hint_graph", example)
+		editor.call("_update_pass_points")
+		_check(int(editor.call("_passed_count")) == data.pass_points.size(), "%s hint example passes every point (%d / %d)" % [id, int(editor.call("_passed_count")), data.pass_points.size()])
+		await _capture("t3-" + id)
+		editor.call("_on_start_pressed")
+		_check(bool(editor.get("game_started")), "%s: PLAY starts" % id)
+		await _walk_to_clear(editor, 900)
+		_check(bool(editor.get("stage_cleared")), "%s: walking right reaches the exit" % id)
+		if id != "domain":
+			editor.call("_on_next_pressed")
+			await process_frame
+			await process_frame
+	_check(progress.cleared_steps().size() == 10, "T3: ten steps recorded")
+	var lesson_font: Font = (editor.get("current_stage") as EscapeStage).get_node("Lesson").get_theme_font("font")
+	var wrapped: String = String(editor.call("_wrap_at_spaces", "음수면 내려가요 기울기 a만큼 변해요", lesson_font, 22, 150.0))
+	_check(wrapped.split("
+").size() >= 2 and wrapped.replace("
+", " ") == "음수면 내려가요 기울기 a만큼 변해요", "Long lesson lines wrap at spaces, never inside a word")
+	progress.use_save_path(progress.SAVE_PATH)
