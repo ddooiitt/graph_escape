@@ -50,6 +50,7 @@ var _input_sequence: int = 0
 var _input_axis: float = 0.0
 var _input_defend: int = 0 # Adventure defense mask held by the Client (B5).
 var _input_turn: int = 0 # Adventure cannon turn (-1, 0, 1) held by the Client (B6).
+var _input_held: bool = false # Client's jump key still down (held-jump repeat, 2026-10-11).
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
@@ -1182,6 +1183,7 @@ func _reset_players() -> void:
 	last_input_sequence = 0
 	_input_sequence = 0
 	_input_axis = 0.0
+	_input_held = false
 	input_history.clear()
 	_host_inputs.clear()
 	_received_input_sequence = 0
@@ -1220,6 +1222,7 @@ func accept_objective_contact(coin_id: String, slot: int) -> bool:
 		if slot == 2:
 			_host_inputs.clear()
 			_input_axis = 0.0
+			_input_held = false
 		coop_clear = exited[1] and exited[2]
 		_commit_objectives("exit", {"exit_slot": slot})
 	else:
@@ -1269,7 +1272,7 @@ func objective_trace(event: String, details: Dictionary = {}) -> void:
 		print("OBJECTIVE_TRACE " + JSON.stringify(state))
 
 
-func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0) -> Error:
+func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0, held: bool = false) -> Error:
 	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear or coop_paused:
 		return ERR_UNAUTHORIZED
 	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend) or turn not in [-1, 0, 1]:
@@ -1284,8 +1287,8 @@ func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0
 		close_session()
 		return ERR_OUT_OF_MEMORY
 	_input_sequence += 1
-	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump})
-	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "defend": defend, "turn": turn}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump, "held": held})
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "held": held, "defend": defend, "turn": turn}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 	if jump or _input_sequence % 30 == 0:
 		physics_trace("input_sent", {"input_seq": _input_sequence, "axis": axis, "jump": jump, "unacked_count": input_history.size()})
 	return OK
@@ -1304,6 +1307,7 @@ func take_client_input() -> Dictionary:
 		return {"axis": 0.0, "jump": false}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
+		_input_held = false
 		_input_defend = 0 # A silent sender holds no shield.
 		_input_turn = 0
 		# Preserve each reliable edge for recovery, but do not run queued movement
@@ -1315,8 +1319,9 @@ func take_client_input() -> Dictionary:
 		_input_axis = float(input["axis"])
 		_input_defend = int(input["defend"])
 		_input_turn = int(input["turn"])
-		return {"axis": _input_axis, "jump": input["jump"]}
-	return {"axis": _input_axis, "jump": false}
+		_input_held = bool(input["held"])
+		return {"axis": _input_axis, "jump": input["jump"], "held": _input_held}
+	return {"axis": _input_axis, "jump": false, "held": _input_held}
 
 
 ## Host: the Client's held Adventure defense mask, as of the last
@@ -1368,14 +1373,14 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return
-		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)) or data.get("turn", 0) not in [-1, 0, 1, -1.0, 0.0, 1.0]:
+		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not data.get("held", false) is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)) or data.get("turn", 0) not in [-1, 0, 1, -1.0, 0.0, 1.0]:
 			physics_trace("packet_ignored", {"reason": "input_shape"})
 			return
 		if _host_inputs.size() >= MAX_INPUT_HISTORY:
 			physics_trace("packet_ignored", {"reason": "input_queue_limit"})
 			return
 		_received_input_sequence = int(data["sequence"])
-		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "defend": int(data.get("defend", 0)), "turn": int(data.get("turn", 0))})
+		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "held": bool(data.get("held", false)), "defend": int(data.get("defend", 0)), "turn": int(data.get("turn", 0))})
 		_input_received_ms = Time.get_ticks_msec()
 		if data["jump"] or _received_input_sequence % 30 == 0:
 			physics_trace("input_accepted", {"input_seq": _received_input_sequence, "host_applied_seq": last_input_sequence})
@@ -1390,6 +1395,11 @@ func _receive_players(id: int, data: Dictionary) -> void:
 			return
 		if not state.get("wedged") is bool or not state.get("steep") is bool or not _finite_pair(state.get("steep_normal")) or not _finite_pair(state.get("steep_direction")):
 			return
+		for timer: String in ["coyote", "buffer"]: # Jump timers (seconds), optional for older states.
+			var value: Variant = state.get(timer, 0.0)
+			if not (value is float or value is int) or not is_finite(float(value)) or float(value) < 0.0 or float(value) > 1.0:
+				physics_trace("packet_ignored", {"reason": "snapshot_jump_timer"})
+				return
 		var slot: int = int(state["slot"])
 		if state.get("generation") != respawn_generations[slot] or (respawn_states.has(slot) and int(data["tick"]) < int(respawn_states[slot]["tick"])):
 			return
@@ -1408,6 +1418,7 @@ func _reset_p2_inputs() -> void:
 	input_history.clear()
 	_host_inputs.clear()
 	_input_axis = 0.0
+	_input_held = false
 	_input_defend = 0
 	_input_sequence = 0
 	_received_input_sequence = 0

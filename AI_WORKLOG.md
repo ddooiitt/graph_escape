@@ -827,3 +827,14 @@
 - Validation: SP 22/22 PASS, 모험 두 인스턴스 PASS, online name_input·transport·prediction_replay PASS. online_lobby는 변경 전 HEAD에서도 실패(임시 worktree로 확인, 사용 후 제거).
 - Human Verification: 없음.
 - Notes: commit/push 없음. transport 안의 Co-op 코드·coop_graph_rules.gd는 유지(쓰이지 않음).
+
+## 2026-10-11 — 멀티 모험 B8c 점프·화살 표시
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell / WebSearch(2회)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(사용자 부재 중 진행). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: player.gd(_sp_jump_now 공용화), coop_player.gd(simulate held·타이머 스냅샷), online_transport.gd(입력 held·스냅샷 타이머 검증), adventure_stage.gd(held 전달, Client 화살 즉시 제거), tests/online_prediction_replay_validation.gd, UI_GUIDE·CURRENT_PLAN.
+- Main Changes: STATUS 2026-10-11 B8c 절. 자료조사 결과(클라이언트 예측 발사체 효과, 롤백 상태에 점프 타이머 포함)를 설계에 반영.
+- Validation: SP 21/22 + warm_ui 포트 충돌, 모험 두 인스턴스(-TestPort) PASS, prediction_replay PASS. name_input·transport·warm_ui는 사용자 게임 창의 UDP 7777 점유로 Host 생성 실패(변경과 무관, 재실행 필요).
+- Human Verification: 없음. 두 PC 확인 요청(네트워크 형식 변경).
+- Notes: commit/push 없음. 열린 게임 창(PID 42204)은 종료하지 않음.

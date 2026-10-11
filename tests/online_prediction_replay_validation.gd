@@ -4,6 +4,7 @@ func _run() -> void:
 	for kind: String in ["floor", "gentle", "steep", "valley", "intersection", "sin", "air", "wall"]:
 		await _replay_fixture(kind)
 	_input_contract()
+	await _jump_feel_replay()
 	for failure: String in failures:
 		push_error(failure)
 	print("MP8B2 REPLAY PHYSICS " + ("PASSED" if failures.is_empty() else "FAILED"))
@@ -110,7 +111,102 @@ func _input_contract() -> void:
 		sender.submit_player_input(0.0, sequence == 2)
 	sender.acknowledge_inputs(2)
 	_check(sender.input_history.size() == 2 and sender.input_history[0]["sequence"] == 3 and sender.last_ack == 2, "Host snapshot ACK removes exactly acknowledged history")
-	_check(sender.input_history[0].keys().size() == 4 and sender.input_history[0]["step"] == 1, "History stores only sequence/fixed step/axis/jump, no Node or Player state")
+	_check(sender.input_history[0].keys().size() == 5 and sender.input_history[0]["step"] == 1 and sender.input_history[0].has("held"), "History stores only sequence/fixed step/axis/jump/held, no Node or Player state")
 	sender.call("_reset_players")
 	_check(sender.input_history.is_empty() and sender.get("_input_sequence") == 0 and sender.last_ack == 0, "Reset clears Client sequence/history/ACK")
 	sender.free()
+
+## Adventure jump feel (2026-10-11): held jump repeats on landing, and a jump
+## buffered before landing survives reconciliation because the timers are part
+## of the Host snapshot (a drifted local timer is overwritten, then replayed).
+func _jump_feel_replay() -> void:
+	var holder: Node2D = Node2D.new()
+	root.add_child(holder)
+	_segment(holder, Vector2(-500, 0), Vector2(500, 0), 0)
+	var host: CharacterBody2D = load("res://scenes/coop_player.tscn").instantiate() as CharacterBody2D
+	var predicted_body: CharacterBody2D = load("res://scenes/coop_player.tscn").instantiate() as CharacterBody2D
+	host.set("authoritative", true)
+	host.set("slot", 2)
+	predicted_body.set("predicted", true)
+	predicted_body.set("slot", 2)
+	host.position = Vector2(0, -160)
+	predicted_body.position = host.position
+	holder.add_child(host)
+	holder.add_child(predicted_body)
+	var input_transport: Node = load("res://scripts/online_transport.gd").new()
+	input_transport.role = "client"
+	input_transport.remote_id = 1
+	input_transport.phase = "play"
+	holder.add_child(input_transport)
+	for tick: int in range(50):
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+	# Held: take-offs while the key stays down.
+	var takeoffs: int = 0
+	var was_floor: bool = host.is_on_floor()
+	for tick: int in range(150):
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, tick == 0, true)
+		if was_floor and not host.is_on_floor() and host.velocity.y < 0.0:
+			takeoffs += 1
+		was_floor = host.is_on_floor()
+	_check(takeoffs >= 2, "Adventure held jump repeats on landing (%d take-offs)" % takeoffs)
+	for tick: int in range(90): # Settle on the floor, key up.
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+	predicted_body.position = host.position
+	predicted_body.velocity = host.velocity
+	# One jump, then a press a few ticks before landing (buffered).
+	var air: int = 0
+	host.call("simulate", 1.0 / 60.0, 0.0, true)
+	while air < 200:
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+		air += 1
+		if host.is_on_floor() and air > 3:
+			break
+	for tick: int in range(30):
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+	host.call("simulate", 1.0 / 60.0, 0.0, true)
+	for tick: int in range(air - 4):
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+	await physics_frame
+	input_transport.submit_player_input(0.0, true)
+	host.call("simulate", 1.0 / 60.0, 0.0, true) # The buffered press (two ticks before landing).
+	var checkpoint: Dictionary = host.call("physical_state", 0)
+	_check(float(checkpoint.get("buffer", 0.0)) > 0.0 and not host.is_on_floor(), "Snapshot carries the pending jump buffer")
+	var rebounded: bool = false
+	for sequence: int in range(6):
+		await physics_frame
+		input_transport.submit_player_input(0.0, false)
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+		if host.velocity.y < -200.0:
+			rebounded = true
+	_check(rebounded, "Host performs the buffered jump on landing")
+	predicted_body.set("sp_jump_buffer_left", 0.0) # Local timer drift.
+	predicted_body.call("queue_snapshot", checkpoint, 1)
+	# The checkpoint already includes the buffered press: replay only the six steps after it.
+	input_transport.acknowledge_inputs(1)
+	predicted_body.call("reconcile", input_transport)
+	var error: float = predicted_body.position.distance_to(host.position)
+	_check(error < 1.0 and predicted_body.velocity.distance_to(host.velocity) < 1.0, "Replay restores the Host jump timers and matches the buffered jump (error %.3f)" % error)
+	# U11: a frozen editor standing on our head is a ceiling; a pending buffer
+	# must not fire under it (Codex review B8c: 0.08 s buffer jumped at -450).
+	for tick: int in range(90):
+		await physics_frame
+		host.call("simulate", 1.0 / 60.0, 0.0, false)
+	var editor_body: CharacterBody2D = load("res://scenes/coop_player.tscn").instantiate() as CharacterBody2D
+	editor_body.set("slot", 1)
+	editor_body.position = host.position + Vector2(0, -30)
+	holder.add_child(editor_body)
+	host.set("stack_partner", editor_body)
+	host.set("partner_frozen", true)
+	host.set("sp_jump_buffer_left", 0.08)
+	await physics_frame
+	for tick: int in range(3):
+		host.call("simulate", 1.0 / 60.0, 0.0, false, true)
+	_check(host.velocity.y >= 0.0 and is_zero_approx(float(host.get("sp_jump_buffer_left"))), "No buffered or held jump under the frozen editor (U11)")
+	holder.free()
+	await process_frame

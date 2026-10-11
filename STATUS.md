@@ -3,6 +3,28 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-11 — 멀티 모험 B8c 점프·화살 표시 (Claude 구현, 사용자 부재 중)
+
+**멀티 모험 점프를 싱글과 같게 바꾸고(누르고 있으면 착지마다 재점프, 코요테·점프 예약 0.1초), Client 화면에서 방어막·몸에 닿은 화살이 바로 사라지게 했다. 판정은 그대로 Host. 네트워크 입력·스냅샷 형식 변경 있음 → localhost PASS, 두 PC 확인 권장. Codex Review 전, commit/push 없음.** 사용자 지시 Batch, Owner Claude, Review Codex.
+
+- 사용자 보고·결정(2026-10-11): 개발자 모드가 아닌 2스테이지에서 Client 화면에만 화살이 플레이어를 관통하는 모습(Host는 정상) → 자연스럽게 사라지게. 멀티 점프는 싱글과 같은 동작. 핑 차이 자체는 감수. 작업 중 결정과 자료조사 기반 보완은 Claude가 판단.
+- **자료조사(간단, 웹 검색 2회)**: ① 발사체는 클라이언트가 충돌을 예측해 효과·제거를 먼저 보여 주고, 판정·피해는 서버만 확정하며, 미리 지운 것은 되살리지 않는 방식이 일반적. ② 예측/롤백에서는 점프 판단에 쓰는 상태(코요테·예약 타이머)를 되감기 상태에 포함해야 재계산이 서버와 같아지고, 점프는 누름 순간(edge)으로 다룸. 출처: Fab "Network Predicted Projectiles" 소개, Fish-Networking·coherence 예측/롤백 문서, 플랫포머 devlog(코요테·예약).
+- **화살(원인·수정)**: 화살 피격은 Host만 판단하고 막기만 Client에 알렸다. 막히지 않은 화살은 Host의 사망 처리(재시작)가 도착할 때까지 Client에서 계속 날아가 관통해 보임. → Client는 `_predict_arrow_end`로 화살이 방어막(각 플레이어의 현재 방어 마스크) 안이거나 몸에 닿으면 그 화살을 지우고 다시 만들지 않음. 사망·막기 횟수는 Host 결과만 사용(①을 그대로 적용).
+- **멀티 점프**: `player.gd` `_sp_jump_now`를 퍼즐·모험 공용으로(바닥 판정은 `_movement_grounded()` — 재계산 첫 step에 Host 접촉 플래그 사용). `coop_player.gd` `simulate(delta, axis, 누름, 누르고 있음)`. 머리 위에 편집자가 있으면 점프·누르고 있음 모두 무시(U11 그대로). 두 타이머를 `physical_state`의 `coyote`·`buffer`로 보내고 `_restore_physics`에서 복원(②). `online_transport.gd` 입력에 `held` 추가(Host 검증 bool, 기본 false), 침묵 250ms·퇴장·리셋 때 false, 스냅샷 타이머 0~1초 유한값 검증. `adventure_stage.gd` 메뉴·편집·Shift 대포·쓰러짐 중 `held` false.
+- 검사: online_prediction_replay에 Adventure 누르고 있기 재점프, 착지 직전 예약이 스냅샷에 실려 Host가 실행, 로컬 타이머가 어긋나도 재계산이 Host와 일치, 입력 기록에 held 포함.
+
+| 검증 (Godot 4.7.2, headless) | 결과 |
+| --- | --- |
+| SP 22종 | 21 PASS + warm_ui는 아래 포트 문제(직전 B10 실행에서는 PASS) |
+| 멀티 모험 두 인스턴스(`run_online_adventure.ps1 -TestPort`) | Host·Client PASS |
+| online_prediction_replay(점프 재계산 포함) | PASS |
+| online_name_input·online_transport·warm_ui | 이번 실행에서는 UDP 7777이 열려 있던 게임 창(PID 42204, Godot 일반 실행 파일)에 잡혀 ENet Host 생성 실패. 세 검사 모두 이번 변경 파일과 무관한 Host 생성 단계에서 실패했고 직전 B10 실행에서 PASS. 창을 닫은 뒤 재실행 필요(미확인) |
+| `git diff --check` | PASS |
+
+- **두 PC 확인 요청**: 입력 패킷(`held`)과 스냅샷(`coyote`·`buffer`) 형식이 바뀐 네트워크 동작 변경이다. 두 PC 모두 같은 빌드(push 후)로: ① Client가 점프 키를 누르고 있을 때 연속 점프가 끊기거나 튀지 않는지, ② 발판 끝 코요테·착지 직전 예약이 Client에서 Host와 같은 높이로 되는지(되감기 튐 없음), ③ 2-1 화살이 Client 화면에서 방어막·몸에 닿자마자 사라지는지, ④ 머리 위에 편집자가 있을 때 점프가 막히는지.
+- 사용자 직접 확인 권장: 멀티 점프 감각.
+- Codex Review 1차 수정: [P2] 머리 위 편집자(U11) 아래에서 입력만 막아 남은 점프 예약(0.08초)이 실행됨(속도 -450, 파트너 충돌 예외까지 적용) → `coop_player.gd`에서 그 상태면 예약·코요테를 0으로 지우고 점프 판단을 하지 않음. 검사 추가(편집자 아래 예약·누르고 있기 점프 없음, 예전 코드로 되돌리면 실패하는 것 확인). prediction_replay·name_input·transport·warm_ui PASS(포트 비어 있음), 모험 두 인스턴스(7777) Host·Client PASS, `git diff --check` PASS.
+
 ## 2026-10-11 — 멀티 모험 B10 기존 Co-op 보관 정리 (Claude 구현)
 
 **기존 Co-op 모드를 git 태그 `coop-legacy`(fe3e114)에 보관하고 main에서 Co-op 전용 파일을 지웠다. 멀티 모드는 모험만 남고, 네트워크 코어(online_transport) 안의 Co-op 처리 코드는 쓰이지 않는 채로 유지(방식 A). SP 22/22·모험 두 인스턴스 PASS, Codex Review 전, commit/push 없음.** 사용자 지시 Batch B10, Owner Claude, Review Codex.

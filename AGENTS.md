@@ -20,6 +20,8 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 
 [docs/archive/README.md](docs/archive/README.md)는 과거 문서의 분류표다. Archive 안의 명령·계획·완료 주장은 현재 작업 지침으로 사용하지 않는다. 기능별·Agent별 GOAL/PLAN이나 별도 지속형 PROMPT 문서를 추가하지 않는다.
 
+기존 Online Co-op 모드는 git 태그 `coop-legacy`에 보관했다(2026-10-11 B10). `online_transport.gd` 안에 남은 Co-op 처리 코드와 `coop_graph_rules.gd`는 쓰이지 않으며, 사용자가 멀티 퍼즐 모드 작업을 지정하기 전까지 조사·리뷰·리팩터링 대상으로 다루지 않는다(`coop_player.gd`·`coop_palette.gd`는 모험이 쓰는 공용 코드).
+
 ## 범위와 변경 원칙
 
 - 한 번에 사용자가 지정한 TASK 또는 Batch 하나만 수행한다. 별도로 명시한 문서 정리 등 요청은 그 요청의 범위를 따른다. 다음 Batch를 자동 진행하지 않는다.

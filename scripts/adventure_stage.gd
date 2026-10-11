@@ -618,6 +618,24 @@ func _step_arrows(tick: int) -> void:
 		(arrow["node"] as Node2D).position = next
 		if transport.role == "host":
 			_judge_arrow(id)
+		else:
+			_predict_arrow_end(id)
+
+
+## Client presentation only (user report 2026-10-11): an arrow that reaches a
+## shield or a body here disappears at once instead of flying through while the
+## Host's result is on its way. Deaths and block counts stay Host-confirmed; the
+## arrow is never brought back (common practice: predict the impact cosmetically,
+## keep the hit authoritative).
+func _predict_arrow_end(id: int) -> void:
+	var arrow: Dictionary = arrows[id]
+	for slot: int in [1, 2]:
+		if not _active(slot):
+			continue
+		var center: Vector2 = players[slot].position
+		if DEFENSE.blocks(defend_masks[slot], center, arrow["previous"], arrow["position"]) or (_alive(slot) and DEFENSE.hits_body(center, arrow["position"])):
+			_remove_arrow(id)
+			return
 
 
 func _spawn_arrow(id: int, launcher: Dictionary, fired: int) -> void:
@@ -1686,9 +1704,11 @@ func _physics_process(delta: float) -> void:
 	# Adventure-only actions: arrows move, ↑/Space jump; puzzle-mode keys unchanged.
 	var axis: float = Input.get_axis("adv_left", "adv_right")
 	var jump: bool = Input.is_action_just_pressed("adv_jump")
+	var held: bool = Input.is_action_pressed("adv_jump") # Held jump repeats on landing (2026-10-11).
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
+		held = false
 	for slot: int in [1, 2]:
 		players[slot].set("partner_frozen", transport.is_editing(3 - slot))
 		players[slot].set("edit_frozen", transport.is_editing(slot))
@@ -1697,9 +1717,11 @@ func _physics_process(delta: float) -> void:
 		turn = int(signf(axis)) # Shift+←/→ turns a cannon; no walking meanwhile (U22).
 		axis = 0.0
 		jump = false
+		held = false
 	if _downed(owner_slot):
 		axis = 0.0 # Lies still as a hard body (gravity only).
 		jump = false
+		held = false
 		turn = 0
 	var defend: int = _local_defend()
 	defend_masks[owner_slot] = defend
@@ -1708,8 +1730,8 @@ func _physics_process(delta: float) -> void:
 		players[1].call("resume_collision") # Solid remote body after a reset.
 		if _active(2):
 			players[2].call("reconcile", transport)
-			if transport.submit_player_input(axis, jump, defend, turn) == OK:
-				players[2].call("simulate", delta, axis, jump)
+			if transport.submit_player_input(axis, jump, defend, turn, held) == OK:
+				players[2].call("simulate", delta, axis, jump, held)
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
 		if not launchers.is_empty() or not spears.is_empty() or boss != null:
@@ -1739,9 +1761,9 @@ func _physics_process(delta: float) -> void:
 		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor / downed body.
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
-		players[1].call("simulate", delta, axis, jump)
+		players[1].call("simulate", delta, axis, jump, held)
 	if _active(2):
-		players[2].call("simulate", delta, intent["axis"], intent["jump"])
+		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)))
 	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])

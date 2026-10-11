@@ -97,7 +97,9 @@ func _play_jump_sound() -> void:
 	if not _replaying:
 		super._play_jump_sound()
 
-func simulate(delta: float, axis: float, jump_requested: bool) -> void:
+## jump_requested = the press edge, jump_held = the key still down (both from
+## the same input record on Host, prediction and replay).
+func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false) -> void:
 	if gameplay_enabled:
 		resume_collision()
 		if edit_frozen:
@@ -107,12 +109,19 @@ func simulate(delta: float, axis: float, jump_requested: bool) -> void:
 			return
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
-		if stacked and partner_frozen:
-			jump_requested = false # The editor on our head is a ceiling (U11).
+		var under_editor: bool = stacked and partner_frozen
+		if under_editor:
+			# The editor on our head is a ceiling (U11): no jump at all, and a
+			# pending buffer / coyote window is dropped, not kept for later (Codex review B8c).
+			sp_jump_buffer_left = 0.0
+			sp_coyote_left = 0.0
 			velocity.y = maxf(velocity.y, 0.0)
+		# Same jump feel as the puzzle mode (user decision 2026-10-11): held jump
+		# repeats on landing, coyote and buffer 0.1 s; the timers are snapshot state.
+		var jump_now: bool = false if under_editor else _sp_jump_now(delta, jump_requested, jump_held)
 		if stacked:
 			add_collision_exception_with(stack_partner)
-		_step_movement(delta, axis, jump_requested)
+		_step_movement(delta, axis, jump_now)
 		if stacked:
 			remove_collision_exception_with(stack_partner)
 		_try_step_up(delta, axis)
@@ -172,7 +181,8 @@ func _partner_on_top() -> bool:
 
 func physical_state(sequence: int) -> Dictionary:
 	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
-		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y]}
+		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y],
+		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
 	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
@@ -210,7 +220,7 @@ func reconcile(transport: Node) -> void:
 	for input: Dictionary in transport.input_history:
 		# move_and_slide uses the engine physics delta. Run replay here, inside
 		# the same fixed 60Hz callback as prediction, never in an RPC/_process.
-		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]))
+		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)))
 		replay_count += 1
 	_replaying = false
 	var correction: Vector2 = displayed - position
@@ -238,6 +248,9 @@ func _restore_physics(state: Dictionary) -> void:
 	steep_surface_normal = Vector2(state["steep_normal"][0], state["steep_normal"][1])
 	steep_slide_direction = Vector2(state["steep_direction"][0], state["steep_direction"][1])
 	simulation_rotation = float(state["rotation"])
+	# Jump timers are simulation state: a replay starts from the Host's values.
+	sp_coyote_left = float(state.get("coyote", 0.0))
+	sp_jump_buffer_left = float(state.get("buffer", 0.0))
 	_restored_contact = true
 
 func _process(delta: float) -> void:

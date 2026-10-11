@@ -101,9 +101,10 @@ func _physics_process(delta: float) -> void:
 	_try_sp_step_up(delta, direction)
 
 
-## Puzzle-only jump feel (user request 2026-10-10; Adventure jump unchanged):
+## Jump feel shared by puzzle and Adventure (user requests 2026-10-10 / 10-11):
 ## holding jump jumps again on every landing, a jump pressed just before landing
 ## is kept (buffer), and a jump just after walking off an edge still works (coyote).
+## Adventure keeps both timers in its snapshot so prediction replays them.
 const SP_COYOTE_TIME: float = 0.1
 const SP_JUMP_BUFFER: float = 0.1
 var sp_coyote_left: float = 0.0
@@ -113,8 +114,9 @@ var sp_jump_buffer_left: float = 0.0
 ## True when _step_movement should jump this frame. A coyote jump (already off
 ## the floor) is launched here, since _step_movement only jumps from support.
 func _sp_jump_now(delta: float, pressed: bool, held: bool) -> bool:
-	var supported: bool = is_on_floor() or wedged_support
-	sp_coyote_left = SP_COYOTE_TIME if is_on_floor() else maxf(0.0, sp_coyote_left - delta)
+	var grounded: bool = _movement_grounded() # Co-op: the Host contact flag on a replay's first step.
+	var supported: bool = grounded or wedged_support
+	sp_coyote_left = SP_COYOTE_TIME if grounded else maxf(0.0, sp_coyote_left - delta)
 	sp_jump_buffer_left = SP_JUMP_BUFFER if pressed else maxf(0.0, sp_jump_buffer_left - delta)
 	if sp_jump_buffer_left <= 0.0 and not held:
 		return false
