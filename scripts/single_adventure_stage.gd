@@ -101,6 +101,12 @@ const GHOST_LAYER: int = 64 # Dotted A/B Graphs: found by queries, solid to noth
 const REPAIR_FUNCS: Array[String] = ["sin", "cos", "tan", "sqrt", "abs", "exp", "log", "x", "x2", "x3"]
 const REPAIR_NAMES: Dictionary[String, String] = {"sqrt": "√", "x2": "x²", "x3": "x³"}
 const CARD_REPEAT_EVERY: int = 6 # A held arrow riffles the function cards every 0.1 s.
+# SA4b devices (2026-10-14 user decisions): gravity (F + arrow: four
+# directions, the player, boxes and balls all follow), derivative and integral
+# devices on a map Graph (F held: preview of one more step, F + ↓: back to the
+# map's Graph, release applies; any number of times). An integral keeps the
+# Graph's left end height (C = f(0) − F(0)) so the entrance never jumps.
+const GRAVITY_KEYS: Dictionary[Key, Vector2] = {KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN, KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT}
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -189,6 +195,10 @@ var dials: Dictionary[String, Dictionary] = {} # id -> {area, graph, preview, te
 var repairs: Dictionary[String, Dictionary] = {} # id -> {area, graph, preview, a, h, k, f, broken, label, pending}
 var phases: Array[Dictionary] = [] # A/B Graphs: {graph, group, lever, solid}
 var _dash_texture: Texture2D
+# SA4b
+var gravity_dir: Vector2 = Vector2.DOWN
+var gravity_devices: Array[Dictionary] = [] # {area, arrows: Array[Polygon2D]}
+var calculus: Dictionary[String, Dictionary] = {} # id -> {kind, area, graph, preview, base, formula, label, formula_label, pending}
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -298,6 +308,9 @@ func load_zone(index: int) -> void:
 	dials.clear()
 	repairs.clear()
 	phases.clear()
+	gravity_devices.clear()
+	calculus.clear()
+	gravity_dir = Vector2.DOWN
 	tick = 0
 	active_flag = -1
 	_death_pending = false
@@ -337,6 +350,10 @@ func load_zone(index: int) -> void:
 		_add_repair(data)
 	for data: Dictionary in zone.get("phase_graphs", []):
 		_add_phase(data)
+	for data: Dictionary in zone.get("gravity_devices", []):
+		_add_gravity_device(data)
+	for data: Dictionary in zone.get("calculus", []):
+		_add_calculus(data)
 	_spawn_player(spawn_position)
 	role_icon = _new_role_icon()
 	shield = _new_shield()
@@ -723,7 +740,7 @@ func _physics_process(delta: float) -> void:
 	for index: int in range(flags.size()):
 		if index != active_flag and flags[index].overlaps_body(player):
 			_activate_flag(index)
-	if player.position.y > zone_size.y + RULES.FALL_MARGIN:
+	if player.position.y > zone_size.y + RULES.FALL_MARGIN or player.position.y < -RULES.FALL_MARGIN - 30.0:
 		_die("fall")
 		return
 	for trap: Area2D in trap_areas:
@@ -1154,7 +1171,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1662,6 +1679,10 @@ func _step_interaction(axis: float, jump: bool) -> void:
 					_step_dial()
 				"repair":
 					_step_repair()
+				"gravity":
+					_step_gravity_pick()
+				"calculus":
+					_step_calculus()
 				_:
 					_step_adjust()
 		else:
@@ -1669,7 +1690,7 @@ func _step_interaction(axis: float, jump: bool) -> void:
 		return
 	if carried != null:
 		if held:
-			_place_body(carried, player.position + Vector2(0, -CARRY_LIFT), player.velocity)
+			_place_body(carried, player.position - gravity_dir * CARRY_LIFT, player.velocity)
 		else:
 			_drop_box()
 	if grabbed != null:
@@ -1685,6 +1706,18 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			grabbed.linear_velocity = pull
 			grabbed.angular_velocity = pull.x / BALL_RADIUS
 	if pressed and carried == null and grabbed == null:
+		for index: int in range(gravity_devices.size()):
+			if (gravity_devices[index]["area"] as Area2D).overlaps_body(player):
+				adjusting = {"kind": "gravity", "index": index, "pick": Vector2.ZERO}
+				_show_gravity_arrows(index)
+				get_node("/root/GameAudio").play_sound(&"ui")
+				return
+		for id: String in calculus:
+			if (calculus[id]["area"] as Area2D).overlaps_body(player):
+				adjusting = {"kind": "calculus", "id": id}
+				_preview_calculus(id, _calculus_step(id))
+				get_node("/root/GameAudio").play_sound(&"ui")
+				return
 		for kind: String in ["dial", "repair"]:
 			var devices: Dictionary = dials if kind == "dial" else repairs
 			for id: String in devices:
@@ -1830,7 +1863,7 @@ func _step_lost_objects() -> void:
 		var info: Dictionary = object_info.get(body, {})
 		if info.is_empty() or bool(info["parked"]) or body == carried:
 			continue
-		var lost: bool = body.position.y > zone_size.y + RULES.FALL_MARGIN + 40.0
+		var lost: bool = body.position.y > zone_size.y + RULES.FALL_MARGIN + 40.0 or body.position.y < -RULES.FALL_MARGIN - 70.0
 		for trap: Area2D in trap_areas:
 			lost = lost or trap.overlaps_body(body)
 		if not lost:
@@ -2073,6 +2106,14 @@ func _update_world_ui() -> void:
 			if (repairs[id]["area"] as Area2D).overlaps_body(player):
 				target = repairs[id]["area"]
 				text = "F + ← →  함수 · F + ↑ ↓  %s" % repairs[id]["broken"]
+		for device: Dictionary in gravity_devices:
+			if (device["area"] as Area2D).overlaps_body(player):
+				target = device["area"]
+				text = "F + 방향키  중력"
+		for id: String in calculus:
+			if (calculus[id]["area"] as Area2D).overlaps_body(player):
+				target = calculus[id]["area"]
+				text = "F  %s · F + ↓  초기화" % ("미분" if String(calculus[id]["kind"]) == "derivative" else "적분")
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				target = levers[id]["area"]
@@ -2087,6 +2128,8 @@ func _update_world_ui() -> void:
 	interact_hint.visible = target != null
 	if target != null:
 		var lift: float = -60.0 if target is not Area2D else (-112.0 if target.name.begins_with("RangeHandle") else (-136.0 if target.name.begins_with("Device") else -90.0))
+		if target.scale.y < 0.0:
+			lift = 70.0 # A device hanging from the ceiling: the hint goes below it.
 		interact_hint.position = target.position + Vector2(-interact_hint.size.x * 0.5, lift) # Above a device's own text.
 
 
@@ -2095,7 +2138,7 @@ func _update_world_ui() -> void:
 func _take_snapshot() -> void:
 	var places: Array[Vector2] = []
 	for body: RigidBody2D in boxes + balls:
-		places.append(body.position if body != carried else player.position + Vector2(0, -CARRY_LIFT))
+		places.append(body.position if body != carried else player.position - gravity_dir * CARRY_LIFT) # Over the head for any gravity (Codex review SA4b).
 	var lever_states: Dictionary[String, bool] = {}
 	for id: String in levers:
 		lever_states[id] = bool(levers[id]["on"])
@@ -2110,7 +2153,11 @@ func _take_snapshot() -> void:
 		device_states["dial:" + id] = _device_state("dial", id)
 	for id: String in repairs:
 		device_states["repair:" + id] = _device_state("repair", id)
-	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans, "devices": device_states}
+	var formulas: Dictionary = {}
+	for id: String in calculus:
+		formulas[id] = calculus[id]["formula"]
+	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans, "devices": device_states,
+		"gravity": gravity_dir, "calculus": formulas}
 
 
 func _restore_snapshot() -> void:
@@ -2121,9 +2168,8 @@ func _restore_snapshot() -> void:
 		carried = null
 	_release_ball()
 	_clear_arrows()
-	for body: RigidBody2D in wind_bodies:
-		body.gravity_scale = 1.0
 	wind_bodies.clear()
+	set_gravity(_snapshot.get("gravity", Vector2.DOWN), true) # Also resets every object's gravity.
 	var places: Array = _snapshot.get("places", [])
 	var bodies: Array[RigidBody2D] = boxes + balls
 	var parked: Array = _snapshot.get("parked", [])
@@ -2141,6 +2187,10 @@ func _restore_snapshot() -> void:
 		if ranges.has(id):
 			_set_range(id, (spans[id] as Vector2).x, (spans[id] as Vector2).y)
 	_restore_crumbles() # Back at a flag, every crumbled cell is whole again.
+	var formulas: Dictionary = _snapshot.get("calculus", {})
+	for id: String in formulas:
+		if calculus.has(id):
+			_apply_calculus(id, formulas[id])
 	var device_states: Dictionary = _snapshot.get("devices", {})
 	for key: String in device_states:
 		var parts: PackedStringArray = key.split(":", true, 1)
@@ -2271,9 +2321,10 @@ func _step_crumbles(delta: float) -> void:
 func _support_colliders(center: Vector2, half_width: float, half_height: float) -> Array[Object]:
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	var strip: RectangleShape2D = RectangleShape2D.new()
-	strip.size = Vector2(maxf(half_width * 2.0 - 4.0, 4.0), 6.0)
+	var sideways: bool = absf(gravity_dir.x) > 0.5 # Feet toward the gravity (SA4b).
+	strip.size = Vector2(6.0, maxf(half_width * 2.0 - 4.0, 4.0)) if sideways else Vector2(maxf(half_width * 2.0 - 4.0, 4.0), 6.0)
 	query.shape = strip
-	query.transform = Transform2D(0.0, center + Vector2(0, half_height + 1.0))
+	query.transform = Transform2D(0.0, center + gravity_dir * ((half_width if sideways else half_height) + 1.0))
 	query.collision_mask = 1
 	var found: Array[Object] = []
 	for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
@@ -2915,12 +2966,13 @@ func _step_wind_objects() -> void:
 			var hit: Dictionary = _wind_spot(body.position, Vector2(0, -lift))
 			if not hit.is_empty():
 				body.gravity_scale = 0.0
+				body.constant_force = Vector2.ZERO
 				body.linear_velocity = (hit["along"] as Vector2) * WIND_SPEED + ((hit["spot"] as Vector2) - body.position) * 8.0
 				wind_bodies[body] = true
 				continue
 		if wind_bodies.has(body):
 			wind_bodies.erase(body)
-			body.gravity_scale = 1.0
+			_apply_object_gravity(body)
 
 
 ## Floating along the wind path from the pencil end to the far end, no gravity.
@@ -3292,9 +3344,22 @@ func _step_repair() -> void:
 		get_node("/root/GameAudio").play_sound(&"ui")
 
 
-## F released: a dial or repair device applies its preview; a range handle just lets go.
+## F released: a dial, repair or calculus device applies its preview, a
+## gravity device its picked direction; a range handle just lets go.
 func _release_device() -> void:
 	var kind: String = adjusting.get("kind", "range")
+	if kind == "gravity":
+		var pick: Vector2 = adjusting["pick"]
+		_hide_gravity_arrows()
+		if pick != Vector2.ZERO and pick != gravity_dir:
+			set_gravity(pick)
+	elif kind == "calculus":
+		var id: String = adjusting["id"]
+		var pending: String = calculus[id]["pending"]
+		if not pending.is_empty():
+			_apply_calculus(id, pending)
+		else:
+			_show_calculus(id)
 	if kind == "dial" or kind == "repair":
 		var id: String = adjusting["id"]
 		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
@@ -3306,6 +3371,10 @@ func _release_device() -> void:
 ## Death or Backspace while holding a device: the preview is dropped.
 func _cancel_device() -> void:
 	var kind: String = adjusting.get("kind", "range")
+	if kind == "gravity":
+		_hide_gravity_arrows()
+	elif kind == "calculus":
+		_show_calculus(String(adjusting["id"]))
 	if kind == "dial" or kind == "repair":
 		var id: String = adjusting["id"]
 		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
@@ -3389,3 +3458,272 @@ func _phase_blocked(graph: GraphPlatform) -> bool:
 			if hit["collider"] == graph.collision_body:
 				return true
 	return false
+
+
+# ==========================================
+# SA4b: gravity, derivative and integral devices
+# Layout: "gravity_devices" [{position, up? (hangs from the ceiling)}],
+# "calculus" [{id, kind "derivative" | "integral", position, origin, x_max,
+# formula}] (a map Graph joined to its device by a line).
+# ==========================================
+
+func _add_gravity_device(data: Dictionary) -> void:
+	var area: Area2D = _device_area("Gravity%d" % gravity_devices.size(), data["position"], Color("6b5bbf"))
+	_icon_line(area, [Vector2(0, -50), Vector2(0, -34)], 3.0, Color("fff3df"))
+	_icon_line(area, [Vector2(-5, -40), Vector2(0, -34), Vector2(5, -40)], 3.0, Color("fff3df"))
+	var label: RichTextLabel = area.get_node("Value")
+	label.text = "[center]중력[/center]"
+	if bool(data.get("up", false)):
+		area.scale = Vector2(1, -1) # Hangs from the ceiling.
+		label.scale = Vector2(1, -1) # Text stays upright.
+	var arrows: Array[Polygon2D] = []
+	for direction: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var arrow: Polygon2D = Polygon2D.new()
+		var tip: Vector2 = Vector2(0, -42) + direction * 34.0
+		var side: Vector2 = direction.orthogonal() * 8.0
+		arrow.polygon = PackedVector2Array([tip, tip - direction * 12.0 + side, tip - direction * 12.0 - side])
+		arrow.set_meta("direction", direction)
+		arrow.hide()
+		area.add_child(arrow)
+		arrows.append(arrow)
+	gravity_devices.append({"area": area, "arrows": arrows})
+
+
+## Arrows around the held device: the current gravity green, a picked one yellow.
+func _show_gravity_arrows(index: int) -> void:
+	for arrow: Polygon2D in gravity_devices[index]["arrows"]:
+		var direction: Vector2 = arrow.get_meta("direction")
+		if (gravity_devices[index]["area"] as Area2D).scale.y < 0.0:
+			direction.y = -direction.y # Drawn flipped with the ceiling device.
+		var picked: bool = not adjusting.is_empty() and direction == adjusting.get("pick", Vector2.ZERO)
+		arrow.color = Color("f2b84b") if picked else (Color("2f9e5b") if direction == gravity_dir else Color(NAVY, 0.5))
+		arrow.show()
+
+
+func _hide_gravity_arrows() -> void:
+	for device: Dictionary in gravity_devices:
+		for arrow: Polygon2D in device["arrows"]:
+			arrow.hide()
+
+
+## F held: an arrow key picks the direction (applied on release).
+func _step_gravity_pick() -> void:
+	for key: Key in GRAVITY_KEYS:
+		if Input.is_physical_key_pressed(key) and adjusting["pick"] != GRAVITY_KEYS[key]:
+			adjusting["pick"] = GRAVITY_KEYS[key]
+			_show_gravity_arrows(int(adjusting["index"]))
+			get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## Gravity for the player, boxes and balls (snapshot restores pass quiet = true).
+func set_gravity(direction: Vector2, quiet: bool = false) -> void:
+	gravity_dir = direction
+	if player != null:
+		player.call("apply_shared_gravity", direction)
+	for body: RigidBody2D in boxes + balls:
+		_apply_object_gravity(body)
+	if not quiet:
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+func _apply_object_gravity(body: RigidBody2D) -> void:
+	if wind_bodies.has(body):
+		return # The wind holds it (no gravity until it leaves).
+	var down: bool = gravity_dir == Vector2.DOWN
+	body.gravity_scale = 1.0 if down else 0.0
+	body.constant_force = Vector2.ZERO if down else gravity_dir * float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0)) * body.mass
+
+
+# ------------------------------------------ derivative / integral
+
+func _add_calculus(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var kind: String = data["kind"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var color: Color = Color("8a4fbf") if kind == "derivative" else Color("3f7fbf")
+	var area: Area2D = _device_area("Calculus_" + id, data["position"], color)
+	var mark: Label = Label.new()
+	mark.text = "d/dx" if kind == "derivative" else "∫"
+	mark.position = Vector2(-20, -54)
+	mark.size = Vector2(40, 24)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.add_theme_font_size_override("font_size", 13 if kind == "derivative" else 18)
+	mark.add_theme_color_override("font_color", Color("fff3df"))
+	area.add_child(mark)
+	var graph: GraphPlatform = _map_graph(origin, x_max, String(data["formula"]), color)
+	# The joining line from the device to the Graph's left end.
+	var start: Vector2 = _graph_local(graph, 0.0)
+	var link: Line2D = Line2D.new()
+	link.points = PackedVector2Array([(data["position"] as Vector2) + Vector2(0, -42), origin + (start if start.is_finite() else Vector2.ZERO)])
+	link.width = 3.0
+	link.default_color = Color(color, 0.5)
+	world.add_child(link)
+	calculus[id] = {"kind": kind, "area": area, "graph": graph, "preview": _map_preview(origin, x_max, color), "base": String(data["formula"]),
+		"formula": String(data["formula"]), "label": area.get_node("Value"), "formula_label": _formula_label(), "pending": ""}
+	_show_calculus(id)
+
+
+## One more derivative or integral of the current formula; "" when it cannot be done.
+func _calculus_step(id: String) -> String:
+	var device: Dictionary = calculus[id]
+	var current: String = device["formula"]
+	if String(device["kind"]) == "derivative":
+		var derivative: MathDerivative = MathDerivative.new()
+		return derivative.differentiate(current)
+	var integration: MathIntegration = MathIntegration.new()
+	var anti: String = integration.integrate(current)
+	if anti.is_empty():
+		return ""
+	# Keep the left end height: C = f(0) − F(0) (the entrance never jumps).
+	var start: float = _evaluate(current, 0.0)
+	var anti_start: float = _evaluate(anti, 0.0)
+	if not is_finite(start) or not is_finite(anti_start):
+		return anti
+	var shift: float = start - anti_start
+	return anti if is_zero_approx(shift) else "(%s)+(%s)" % [anti, _exact(shift)] # Not rounded: the entrance stays exact (Codex review SA4b).
+
+
+## A constant written into a formula with full precision (no trailing zeros).
+func _exact(value: float) -> String:
+	var text: String = "%.12f" % value
+	while text.ends_with("0"):
+		text = text.left(-1)
+	text = text.trim_suffix(".")
+	return "0" if text == "-0" else text
+
+
+func _evaluate(formula: String, x: float) -> float:
+	var parser: MathFormula = MathFormula.new()
+	return parser.evaluate(x) if parser.compile(formula) else NAN
+
+
+func _preview_calculus(id: String, formula: String) -> void:
+	var device: Dictionary = calculus[id]
+	device["pending"] = formula
+	var preview: GraphPlatform = device["preview"]
+	if formula.is_empty() or not preview.try_set_formula(formula):
+		preview.hide()
+		(device["label"] as RichTextLabel).text = "[center]%s\n할 수 없는 식[/center]" % _calculus_name(id)
+		return
+	preview.build_graph()
+	preview.set_preview_mode()
+	preview.graph_label.hide()
+	_dash(preview, true)
+	var lines: Array[Line2D] = [preview.graph_line]
+	lines.append_array(preview.extra_lines)
+	for line: Line2D in lines:
+		line.default_color = Color((device["graph"] as GraphPlatform).graph_color, 0.9)
+	preview.show()
+	_place_formula(device["formula_label"], preview, "y = " + _paint(_readable(formula), COEF_COLOR))
+	(device["label"] as RichTextLabel).text = "[center]%s%s[/center]" % [_calculus_name(id), "  (초기화)" if formula == String(device["base"]) else ""]
+
+
+## F + ↓ while held: preview the map's own Graph (reset).
+func _step_calculus() -> void:
+	var id: String = adjusting["id"]
+	var base: String = calculus[id]["base"]
+	if Input.is_physical_key_pressed(KEY_DOWN) and String(calculus[id]["pending"]) != base:
+		_preview_calculus(id, base)
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+func _apply_calculus(id: String, formula: String) -> void:
+	var device: Dictionary = calculus[id]
+	var graph: GraphPlatform = device["graph"]
+	if graph.try_set_formula(formula):
+		device["formula"] = formula
+	graph.graph_label.hide()
+	_show_calculus(id)
+
+
+func _show_calculus(id: String) -> void:
+	var device: Dictionary = calculus[id]
+	device["pending"] = ""
+	(device["preview"] as GraphPlatform).hide()
+	_place_formula(device["formula_label"], device["graph"], "y = " + _readable(String(device["formula"])))
+	(device["label"] as RichTextLabel).text = "[center]%s[/center]" % _calculus_name(id)
+
+
+func _calculus_name(id: String) -> String:
+	return "미분" if String(calculus[id]["kind"]) == "derivative" else "적분"
+
+
+## A formula as people write it, for display only (the Graph keeps the exact
+## one): a polynomial up to x⁵ reads "0.1x² + 0.2x + 0.2"; anything else just
+## loses the brackets around single numbers and x, "*" becoming "·".
+func _readable(formula: String) -> String:
+	var parser: MathFormula = MathFormula.new()
+	if not parser.compile(formula):
+		return formula
+	# Only plain arithmetic of numbers and x can be a polynomial (Codex review
+	# SA4b: samples alone mistook cos(20πx) for 1).
+	var arithmetic: RegEx = RegEx.create_from_string("^[0-9x+*/^(). -]+$")
+	var coefficients: Array[float] = []
+	if arithmetic.search(formula) != null:
+		coefficients = _polynomial_fit(parser)
+	if not coefficients.is_empty():
+		var terms: PackedStringArray = PackedStringArray()
+		for power: int in range(coefficients.size() - 1, -1, -1):
+			var c: float = snappedf(coefficients[power], 0.001)
+			if is_zero_approx(c):
+				continue
+			var number: String = _shown(absf(c))
+			var body: String = number if power == 0 else ("" if is_equal_approx(absf(c), 1.0) else number) + "x" + ["", "", "²", "³", "⁴", "⁵"][power]
+			terms.append(("- " if c < 0.0 else "+ ") + body)
+		if terms.is_empty():
+			return "0"
+		var text: String = " ".join(terms)
+		return ("-" + text.substr(2)) if text.begins_with("- ") else text.substr(2)
+	var plain: String = formula
+	var simple: RegEx = RegEx.create_from_string("[(](-?[0-9.]+|x)[)]")
+	var before: String = ""
+	while before != plain:
+		before = plain
+		plain = simple.sub(plain, "$1", true)
+	return plain.replace("*", "·").replace("+-", "- ").replace("+", " + ")
+
+
+## Coefficients (power order) when the formula is a polynomial of degree ≤ 5,
+## found exactly from six samples and checked at others; empty otherwise.
+func _polynomial_fit(parser: MathFormula) -> Array[float]:
+	var size: int = 6
+	var rows: Array[Array] = []
+	for index: int in range(size):
+		var x: float = float(index) - 2.5
+		var y: float = parser.evaluate(x)
+		if not is_finite(y):
+			return []
+		var row: Array = []
+		for power: int in range(size):
+			row.append(pow(x, power))
+		row.append(y)
+		rows.append(row)
+	for column: int in range(size): # Gauss–Jordan elimination.
+		var pivot: int = column
+		for row: int in range(column + 1, size):
+			if absf(float(rows[row][column])) > absf(float(rows[pivot][column])):
+				pivot = row
+		var swap: Array = rows[column]
+		rows[column] = rows[pivot]
+		rows[pivot] = swap
+		var lead: float = rows[column][column]
+		for k: int in range(size + 1):
+			rows[column][k] = float(rows[column][k]) / lead
+		for row: int in range(size):
+			if row != column:
+				var factor: float = rows[row][column]
+				for k: int in range(size + 1):
+					rows[row][k] = float(rows[row][k]) - factor * float(rows[column][k])
+	var coefficients: Array[float] = []
+	for power: int in range(size):
+		coefficients.append(float(rows[power][size]))
+	for check: int in range(20):
+		var x: float = -6.13 + check * 0.71
+		var expected: float = parser.evaluate(x)
+		var got: float = 0.0
+		for power: int in range(size):
+			got += coefficients[power] * pow(x, power)
+		if not is_finite(expected) or absf(got - expected) > 0.0001 * maxf(1.0, absf(expected)):
+			return []
+	return coefficients

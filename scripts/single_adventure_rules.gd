@@ -14,7 +14,8 @@ extends RefCounted
 ## "handles" [left end device, right end device]; no pencil). SA3 adds
 ## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
 ## open while it is powered). SA4a adds "dials", "repairs" and
-## "phase_graphs" (see single_adventure_stage.gd). Every Graph's
+## "phase_graphs"; SA4b "gravity_devices" and "calculus" (see
+## single_adventure_stage.gd). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -125,6 +126,18 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"phase_graphs": [{"origin": Vector2(2000, 640), "x_max": 8.0, "formula": "3", "group": "A", "lever": "ab"},
 						{"origin": Vector2(2000, 640), "x_max": 8.0, "formula": "0", "group": "B", "lever": "ab"}],
 					"flags": [Vector2(1050, 640), Vector2(1750, 640)]},
+				# SA4b devices: gravity up to walk the ceiling over a tall wall and
+				# down again (a ceiling device), a derivative bridge (x²/8 twice →
+				# 0.25) and an integral ramp (0.2 twice → up to the high ledge).
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 1600, 60), Rect2(0, 0, 1600, 60), Rect2(1000, 160, 40, 480), Rect2(2000, 640, 100, 60), Rect2(2400, 390, 400, 310)],
+					"voids": [Rect2(1600, 640, 400, 60), Rect2(2100, 640, 300, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 390), "final": false},
+					"edit_points": [],
+					"gravity_devices": [{"position": Vector2(600, 640)}, {"position": Vector2(1300, 60), "up": true}],
+					"calculus": [{"id": "dv", "kind": "derivative", "position": Vector2(1500, 640), "origin": Vector2(1600, 640), "x_max": 8.0, "formula": "x^2/8"},
+						{"id": "iv", "kind": "integral", "position": Vector2(2070, 640), "origin": Vector2(2100, 640), "x_max": 6.0, "formula": "0.2"}],
+					"flags": [Vector2(1400, 640), Vector2(2030, 640)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],

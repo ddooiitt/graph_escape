@@ -947,3 +947,14 @@
 - Validation: --only=devices 헤드리스·캡처 PASS(자동 보완 2회). 사용자 지침으로 바꾼 기능만 검사.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 앞 SA3에서 Codex Review 수정(전선 조각·들고 있는 상자·단자 최근접 거리)도 반영되어 a866272로 push됨.
+
+## 2026-10-14 — 싱글 모험 SA4b 중력·미분·적분 장치
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA4b). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(중력·미분·적분 장치, 중력 방향 발밑 검사, 보기용 식), single_adventure_rules.gd(개발자 구역 6), tests/single_adventure_validation.gd(--only=calculus), docs/single_adventure_plan.md 6절, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA4b 절. 사용자 질의 1회(중력 방식·대상·적분상수(Claude에 위임)·횟수).
+- Validation: --only=calculus 헤드리스·캡처, 전체 실행 1회 PASS(자동 보완 1회).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 적분상수는 입구 높이 유지 방식(이유는 STATUS).

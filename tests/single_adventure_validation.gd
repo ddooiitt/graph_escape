@@ -97,6 +97,8 @@ func _run() -> void:
 			await _devices_flow()
 		elif only == "menu":
 			await _menu_flow()
+		elif only == "calculus":
+			await _calculus_flow()
 		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
 		_finish()
 		return
@@ -110,7 +112,8 @@ func _run() -> void:
 	await _carry_flow()
 	await _devices_flow()
 	await _menu_flow()
-	_check(finished_steps == 10, "Every test step ran to its end (%d / 10)" % finished_steps)
+	await _calculus_flow()
+	_check(finished_steps == 11, "Every test step ran to its end (%d / 11)" % finished_steps)
 	_finish()
 
 
@@ -271,7 +274,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 10, "Menu: collision outlines, zone restart + zone and flag jumps (6 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 11, "Menu: collision outlines, zone restart + zone and flag jumps (7 zones + 2 flags)")
 	await _capture("dev-menu")
 	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
@@ -1257,4 +1260,114 @@ func _menu_flow() -> void:
 	var hint: Label = stage.get("interact_hint")
 	_check(hint.visible and hint.text.contains("함수") and hint.modulate.a < 1.0 and hint.get_theme_stylebox("normal") is StyleBoxEmpty, "F hint at the repair device: text only, semi-transparent (%s)" % hint.text)
 	PROGRESS.set_dev_mode(false)
+	finished_steps += 1
+
+
+func _hold_device(arrow: Key) -> void:
+	Input.action_press("adv_interact")
+	await _frames(2)
+	if arrow != KEY_NONE:
+		_physical(arrow, true)
+		await _frames(2)
+		_physical(arrow, false)
+		await _frames(1)
+
+
+## SA4b (2026-10-14): developer zone 6 — gravity (F + arrow, applied on
+## release; boxes follow; a ceiling device brings it back down), derivative
+## and integral devices (preview while held, F + ↓ resets, any number of
+## times, the integral keeps the left end height), flag restore.
+func _calculus_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 5)
+	await _frames(3)
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(600, 610)
+	await _frames(4)
+	var box: RigidBody2D = stage.call("_add_object", Vector2(400, 620), false)
+	(stage.get("boxes") as Array).append(box)
+	await _hold_device(KEY_UP)
+	_check(stage.get("gravity_dir") == Vector2.DOWN, "F + ↑ held: not applied yet")
+	Input.action_release("adv_interact")
+	await _frames(80) # About 1 s to fall 560 px.
+	_check(stage.get("gravity_dir") == Vector2.UP and player.position.y < 120.0 and box.position.y < 120.0, "Released: gravity up, the player and the box fall to the ceiling (%.0f, %.0f)" % [player.position.y, box.position.y])
+	await _capture("sa4b-gravity")
+	await _walk_until(func() -> bool: return player.position.x > 1290.0, 300)
+	_check(player.position.x > 1040.0 and player.position.y < 120.0, "Walking the ceiling past the tall wall")
+	await _hold_device(KEY_DOWN)
+	Input.action_release("adv_interact")
+	await _frames(80)
+	_check(stage.get("gravity_dir") == Vector2.DOWN and player.position.y > 600.0, "The ceiling device brings gravity back down (%.0f)" % player.position.y)
+	# Derivative: x²/8 → x/4 → 1/4 (twice), F + ↓ resets.
+	var calculus: Dictionary = stage.get("calculus")
+	var dv: GraphPlatform = calculus["dv"]["graph"]
+	player.position = Vector2(1500, 610)
+	await _frames(4)
+	await _hold_device(KEY_NONE)
+	_check(String(calculus["dv"]["pending"]) != "" and (calculus["dv"]["preview"] as GraphPlatform).visible and dv.formula == "x^2/8", "Held: the derivative shows as a preview")
+	await _capture("sa4b-derivative")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	var once: String = dv.formula
+	await _hold_device(KEY_NONE)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(once != "x^2/8" and is_equal_approx(dv.calculate_y(3.0), 0.25) and is_equal_approx(dv.calculate_y(7.0), 0.25), "Twice: x²/8 → %s → %s (constant 1/4)" % [once, dv.formula])
+	await _hold_device(KEY_DOWN)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(dv.formula == "x^2/8", "F + ↓: back to the map's Graph")
+	await _hold_device(KEY_NONE)
+	Input.action_release("adv_interact")
+	await _hold_device(KEY_NONE)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	await _walk_until(func() -> bool: return int(stage.get("active_flag")) == 1, 300)
+	_check(int(stage.get("active_flag")) == 1, "Over the flattened derivative bridge to flag 2")
+	# Integral: keeps the left end height; twice reaches the ledge.
+	var iv: GraphPlatform = calculus["iv"]["graph"]
+	player.position = Vector2(2070, 610)
+	await _frames(4)
+	await _hold_device(KEY_NONE)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(is_equal_approx(iv.calculate_y(0.0), 0.2) and is_equal_approx(iv.calculate_y(5.0), 1.2), "Integral of 0.2 keeps the start height: %s" % iv.formula)
+	await _hold_device(KEY_NONE)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(is_equal_approx(iv.calculate_y(0.0), 0.2) and is_equal_approx(iv.calculate_y(6.0), 0.2 + 1.2 + 3.6), "Twice: %s (5 units up at the ledge)" % iv.formula)
+	await _capture("sa4b-integral")
+	var shown: String = ((stage.get("calculus") as Dictionary)["iv"]["formula_label"] as RichTextLabel).text
+	_check(shown == "y = 0.1x² + 0.2x + 0.2", "The formula over the Graph reads simply (%s)" % shown)
+	# Codex review SA4b: no polynomial look for other functions; the integral
+	# constant is not rounded; a held box's flag spot follows the gravity.
+	_check(String(stage.call("_readable", "cos(20*pi*x)")) != "1" and String(stage.call("_readable", "1000000+sin(x)")).contains("sin"), "Functions never read as a polynomial")
+	calculus["iv"]["formula"] = "0.004"
+	_check(is_equal_approx(float(stage.call("_evaluate", stage.call("_calculus_step", "iv"), 0.0)), 0.004), "The integral keeps a small start height exactly")
+	calculus["iv"]["formula"] = iv.formula
+	var held_box: RigidBody2D = stage.call("_add_object", Vector2(300, 400), false)
+	(stage.get("boxes") as Array).append(held_box)
+	stage.set("gravity_dir", Vector2.UP)
+	stage.set("carried", held_box)
+	player.position = Vector2(1400, 75)
+	var flag_state: Dictionary = (stage.get("_snapshot") as Dictionary).duplicate(true)
+	stage.call("_take_snapshot")
+	var spot: Vector2 = (stage.get("_snapshot") as Dictionary)["places"][(stage.get("boxes") as Array).size() - 1]
+	_check(spot.is_equal_approx(Vector2(1400, 114)), "Gravity up: a held box is saved below the player, over its head (%s)" % spot)
+	stage.set("carried", null)
+	stage.set("gravity_dir", Vector2.DOWN)
+	(stage.get("boxes") as Array).erase(held_box)
+	(stage.get("object_tops") as Dictionary)[held_box].queue_free()
+	(stage.get("object_tops") as Dictionary).erase(held_box)
+	held_box.queue_free()
+	stage.set("_snapshot", flag_state) # Keep the real flag-time state for the next check.
+	# Flag restore: back to the flag-time Graphs and gravity.
+	stage.call("_die", "test")
+	await _frames(4)
+	_check(is_equal_approx(iv.calculate_y(6.0), 0.2) and stage.get("gravity_dir") == Vector2.DOWN, "A flag return puts the integral Graph back (flag-time 0.2)")
+	(stage.get("boxes") as Array).erase(box)
+	(stage.get("object_tops") as Dictionary)[box].queue_free()
+	(stage.get("object_tops") as Dictionary).erase(box)
+	box.queue_free()
 	finished_steps += 1
