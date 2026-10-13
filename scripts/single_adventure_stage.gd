@@ -54,6 +54,23 @@ const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: the player slows to 
 const WEDGE_TICKS: int = 3 # Body stuck inside terrain / a Graph / a gate this long = death.
 const LEVER_COLOR_ON: Color = Color("2f9e5b")
 const LEVER_COLOR_OFF: Color = Color("b8473a")
+# SA2 edit point kinds (2026-10-13 user decisions): the map fixes the kind and
+# the icon shape shows it (colour only helps). These kinds draw simple Graphs.
+const KIND_NAMES: Dictionary[String, String] = {"normal": "일반", "crumble": "부서지는", "auto": "자동이동", "spike": "가시", "range": "범위"}
+const KIND_COLORS: Dictionary[String, Color] = {"normal": Color("3b5b7a"), "crumble": Color("a8774f"), "auto": Color("247b72"), "spike": Color("b8473a"), "range": Color("8e6bd6")}
+const CRUMBLE_SHAKE_TICKS: int = 60 # A stepped-on cell shakes 1 s, then falls.
+const CRUMBLE_GONE_DROP: float = 600.0 # A falling cell hides after dropping this far.
+const RIDE_SPEED: float = 400.0 # Auto-move: the same speed along the Graph on any slope (walk 250).
+const RIDE_HOP: Vector2 = Vector2(200, -230) # Leaving at an end: a small hop forward, not a launch.
+const RIDE_JUMP_SPEED: float = 450.0 # Same as the player's jump.
+const RIDE_JUMP_MAX_UP: float = 720.0 # Momentum adds height, up to 1.6× a normal jump (user feedback).
+const RIDE_REBOARD_TICKS: int = 12 # After a jump or a launch, no boarding for 0.2 s.
+const WALK_SPEED: float = 250.0 # The player's MOVE_SPEED: axis 1 = this many px/s.
+const FLIGHT_CONTROL: float = 0.4 # ← → share while flying off an auto-move Graph.
+const SPIKE_HALF_FOOT: float = 10.0 # Feet span (px each side of the center) that counts on spikes.
+const RANGE_STEP: float = 0.5
+const RANGE_REPEAT_DELAY: int = 18 # A held arrow repeats after 0.3 s ...
+const RANGE_REPEAT_EVERY: int = 6 # ... every 0.1 s.
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -102,6 +119,21 @@ var shield: Node2D
 var interact_hint: Label
 var _snapshot: Dictionary = {}
 var _wedged_ticks: int = 0
+# SA2 edit point kinds
+var point_kinds: Dictionary[String, String] = {}
+var crumble_cells: Dictionary[String, Array] = {} # id -> [{graph, home, state, ticks, fall}]
+var spike_spans: Dictionary[String, Array] = {} # id -> [Vector2(from, to)] in Graph x units
+var spike_marks: Dictionary[String, Node2D] = {}
+var ride: Dictionary = {} # Auto-move: {id, u (Graph x), direction}
+var _reboard_ticks: int = 0
+# Sideways speed kept after leaving an auto-move Graph until landing: the player
+# step sets its horizontal speed from the axis, so the flight is fed as axis.
+var _flight_vx: float = 0.0
+var _hop_landing: bool = false # The end hop lands with a squash ("탁" arrival, user feedback).
+var _left_graph: StaticBody2D # The Graph just left: passed through until boarding is allowed again.
+var ranges: Dictionary[String, Dictionary] = {} # id -> {graph, low, high, x_max, bars}
+var range_handles: Array[Dictionary] = [] # {area, id, end (0 = left end, 1 = right end)}
+var adjusting: Dictionary = {} # Held range handle: {id, end, held (ticks the arrow is held)}
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -190,6 +222,18 @@ func load_zone(index: int) -> void:
 	object_info.clear()
 	carried = null
 	grabbed = null
+	point_kinds.clear()
+	crumble_cells.clear()
+	spike_spans.clear()
+	spike_marks.clear()
+	ride.clear()
+	_reboard_ticks = 0
+	_left_graph = null # Freed with the old player and world.
+	_flight_vx = 0.0
+	_hop_landing = false
+	ranges.clear()
+	range_handles.clear()
+	adjusting.clear()
 	tick = 0
 	active_flag = -1
 	_death_pending = false
@@ -214,7 +258,10 @@ func load_zone(index: int) -> void:
 		_add_trap(rect)
 	_add_door(zone["door"])
 	for point: Dictionary in zone.get("edit_points", []):
-		_add_edit_point(point)
+		if point.get("kind", "normal") == "range":
+			_add_range_point(point)
+		else:
+			_add_edit_point(point)
 	for at: Vector2 in zone.get("flags", []):
 		_add_flag(at)
 	_build_devices()
@@ -358,9 +405,56 @@ func _add_flag(at: Vector2) -> void:
 	flag_marks.append(cloth)
 
 
-## Pencil spot on the floor (one Graph per edit point, decision #28).
+## Edit point icon by kind (SA2): every kind is a pencil (it is still a place
+## to draw), changed by kind: cracked = crumbling, with » = auto-move, with
+## small spikes = spikes (user feedback 2026-10-13). Range Graphs have none.
+func _kind_icon(kind: String) -> Node2D:
+	var icon: Node2D = Node2D.new()
+	icon.name = "Icon"
+	var pencil: Node2D = Node2D.new()
+	pencil.name = "Pencil"
+	pencil.rotation = 0.5
+	icon.add_child(pencil)
+	if kind == "spike":
+		for side: float in [-1.0, 1.0]:
+			for y: float in [-16.0, -5.0, 6.0]:
+				var spike: Polygon2D = Polygon2D.new()
+				spike.polygon = PackedVector2Array([Vector2(side * 6, y - 4), Vector2(side * 12, y), Vector2(side * 6, y + 4)])
+				spike.color = KIND_COLORS["spike"]
+				pencil.add_child(spike)
+	var body: Polygon2D = Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, 16), Vector2(0, 28), Vector2(-6, 16)])
+	body.color = Color("f2b84b")
+	pencil.add_child(body)
+	var tip: Polygon2D = Polygon2D.new()
+	tip.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, -18), Vector2(-6, -18)])
+	tip.color = CORAL
+	pencil.add_child(tip)
+	match kind:
+		"crumble":
+			_icon_line(pencil, [Vector2(-6, -6), Vector2(-1, -1), Vector2(-4, 4), Vector2(2, 9), Vector2(6, 6)], 2.5, NAVY)
+		"auto":
+			_icon_line(icon, [Vector2(14, -4), Vector2(21, 3), Vector2(14, 10)], 4.0, KIND_COLORS["auto"])
+			_icon_line(icon, [Vector2(23, -4), Vector2(30, 3), Vector2(23, 10)], 4.0, KIND_COLORS["auto"])
+	return icon
+
+
+func _icon_line(parent: Node, points: Array[Vector2], width: float, color: Color) -> void:
+	var line: Line2D = Line2D.new()
+	line.points = PackedVector2Array(points)
+	line.width = width
+	line.default_color = color
+	line.joint_mode = Line2D.LINE_JOINT_ROUND
+	parent.add_child(line)
+
+
+## Edit point on the floor (one Graph per edit point, decision #28). The kind
+## comes from the map (SA2): normal, crumble, auto or spike ("range" has no
+## pencil, see _add_range_point).
 func _add_edit_point(point: Dictionary) -> void:
 	var id: String = point["id"]
+	var kind: String = point.get("kind", "normal")
+	point_kinds[id] = kind
 	var area: Area2D = Area2D.new()
 	area.name = "EditPoint"
 	area.position = (point["position"] as Vector2) + Vector2(0, -30)
@@ -371,16 +465,7 @@ func _add_edit_point(point: Dictionary) -> void:
 	box.size = Vector2(90, 60)
 	shape.shape = box
 	area.add_child(shape)
-	var pencil: Polygon2D = Polygon2D.new()
-	pencil.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, 16), Vector2(0, 28), Vector2(-6, 16)])
-	pencil.color = Color("f2b84b")
-	pencil.rotation = 0.5
-	area.add_child(pencil)
-	var tip: Polygon2D = Polygon2D.new()
-	tip.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, -18), Vector2(-6, -18)])
-	tip.color = CORAL
-	tip.rotation = 0.5
-	area.add_child(tip)
+	area.add_child(_kind_icon(kind))
 	var hint: Label = Label.new()
 	hint.text = "G 편집"
 	hint.position = Vector2(-90, -90)
@@ -395,14 +480,35 @@ func _add_edit_point(point: Dictionary) -> void:
 	edit_points[id] = area
 	edit_hints[id] = hint
 	var origin: Vector2 = point["origin"]
-	edit_graphs[id] = _new_graph(origin, float(point["x_max"]), GRAPH_COLOR)
-	edit_previews[id] = _new_graph(origin, float(point["x_max"]), Color(GRAPH_COLOR, 0.45))
-	var y_min: float = float(point.get("y_min", -floorf((zone_size.y + RULES.FALL_MARGIN + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)))
-	var y_max: float = float(point.get("y_max", floorf(origin.y / RULES.PIXELS_PER_UNIT)))
+	var color: Color = KIND_COLORS.get(kind, GRAPH_COLOR)
+	edit_graphs[id] = _new_graph(origin, float(point["x_max"]), color)
+	edit_previews[id] = _new_graph(origin, float(point["x_max"]), Color(color, 0.45))
+	var y_min: float = _grid_y_min(point)
+	var y_max: float = _grid_y_max(point)
 	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, y_max)
 	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
 		graph.clip_y_min = y_min # Nothing drawn or solid outside the grid.
 		graph.clip_y_max = y_max
+	if kind == "crumble":
+		crumble_cells[id] = []
+	elif kind == "spike":
+		# The map fixes the spike stretches; the grid shows them while editing.
+		spike_spans[id] = Array(point.get("spikes", []))
+		for span: Vector2 in spike_spans[id]:
+			var mark: Line2D = Line2D.new()
+			mark.points = PackedVector2Array([Vector2(span.x, 0) * RULES.PIXELS_PER_UNIT, Vector2(span.y, 0) * RULES.PIXELS_PER_UNIT])
+			mark.width = 10.0
+			mark.default_color = Color(KIND_COLORS["spike"], 0.7)
+			edit_grids[id].add_child(mark)
+
+
+func _grid_y_min(point: Dictionary) -> float:
+	var origin: Vector2 = point["origin"]
+	return float(point.get("y_min", -floorf((zone_size.y + RULES.FALL_MARGIN + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)))
+
+
+func _grid_y_max(point: Dictionary) -> float:
+	return float(point.get("y_max", floorf((point["origin"] as Vector2).y / RULES.PIXELS_PER_UNIT)))
 
 
 func _new_graph(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
@@ -489,22 +595,48 @@ func _physics_process(delta: float) -> void:
 		jump = false
 		held = false
 	player.set("edit_frozen", not editing_point.is_empty())
+	if not adjusting.is_empty():
+		axis = 0.0 # F + ← → move a range handle, not the player.
+		jump = false
+		held = false
+	if _flight_vx != 0.0:
+		axis = _flight_vx / WALK_SPEED + axis * FLIGHT_CONTROL
 	if axis != 0.0:
 		facing = signf(axis)
 		axis *= _push_factor(axis)
 	_sync_tops()
-	player.call("simulate", delta, axis, jump, held)
+	if ride.is_empty():
+		var before: Vector2 = player.velocity
+		player.call("simulate", delta, axis, jump, held)
+		if _flight_vx != 0.0 and (player.is_on_floor() or player.is_on_wall()):
+			_flight_vx = 0.0 # Landed or hit a wall: walking again.
+		if _hop_landing and player.is_on_floor():
+			_hop_landing = false
+			_squash()
+		if editing_point.is_empty():
+			_try_board(before)
+	else:
+		player.call("resume_collision")
+		_step_ride(delta, jump)
+	if _reboard_ticks > 0:
+		_reboard_ticks -= 1
+		if _reboard_ticks == 0:
+			_release_left_graph()
 	tick += 1
 	_step_interaction(axis, jump)
 	_push_boxes(axis)
 	_limit_boxes()
 	_step_lost_objects()
 	_step_switches()
+	_step_crumbles(delta)
 	_step_arrows()
 	if _death_pending:
 		return # An arrow hit this tick.
 	if player.call("collision_pending"):
 		return # Just reset: stale overlaps of the old spot.
+	if ride.is_empty() and editing_point.is_empty() and _on_spikes():
+		_die("spike")
+		return
 	if _is_wedged():
 		_die("wedged")
 		return
@@ -545,6 +677,12 @@ func _respawn_at_flag() -> void:
 	var at: Vector2 = spawn_position if active_flag < 0 else (flags[active_flag].position + Vector2(0, -SPAWN_LIFT))
 	_respawn_generation += 1
 	_wedged_ticks = 0
+	ride.clear()
+	_reboard_ticks = 0
+	_flight_vx = 0.0
+	_hop_landing = false
+	_release_left_graph()
+	adjusting.clear()
 	_restore_snapshot()
 	player.call("reset_for_respawn", at, _respawn_generation, 0)
 	camera.position = _camera_target()
@@ -599,9 +737,14 @@ func open_edit(id: String) -> void:
 	if not edit_points.has(id) or not editing_point.is_empty():
 		return
 	editing_point = id
+	ride.clear() # Editing stops the body (auto-move included).
+	_flight_vx = 0.0
+	_hop_landing = false
+	adjusting.clear()
 	var graph: GraphPlatform = edit_graphs[id]
-	edit_window.call("open", graph.formula if graph.visible else "")
+	edit_window.call("open", graph.formula if graph.confirmed else "")
 	edit_grids[id].show()
+	edit_banner.text = "편집 중 · %s 그래프 · Enter 확정 · ESC 취소 · 세상은 계속 움직입니다" % KIND_NAMES.get(point_kinds.get(id, "normal"), "일반")
 	edit_banner.show()
 	key_guide.hide()
 	_set_overview(true)
@@ -640,9 +783,16 @@ func confirm_edit(formula: String) -> void:
 	var graph: GraphPlatform = edit_graphs[editing_point]
 	if graph.try_set_formula(formula):
 		graph.confirm_graph()
-		graph.activate_collision()
 		graph.graph_label.hide()
-		graph.show()
+		var kind: String = point_kinds.get(editing_point, "normal")
+		if kind == "crumble":
+			graph.hide() # Holds the formula; the 1-unit cells are the terrain.
+			_build_crumble(editing_point)
+		else:
+			graph.activate_collision()
+			graph.show()
+		if kind == "spike":
+			_build_spikes(editing_point)
 		get_node("/root/GameAudio").play_sound(&"ui")
 	_close_edit()
 
@@ -857,7 +1007,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nQ W E R  방어\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  범위 손잡이\nQ W E R  방어\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1335,6 +1485,12 @@ func _step_interaction(axis: float, jump: bool) -> void:
 	var busy: bool = menu.visible or back_dialog.visible or not editing_point.is_empty()
 	var held: bool = Input.is_action_pressed("adv_interact") and not busy
 	var pressed: bool = Input.is_action_just_pressed("adv_interact") and not busy
+	if not adjusting.is_empty():
+		if held:
+			_step_adjust()
+		else:
+			adjusting.clear()
+		return
 	if carried != null:
 		if held:
 			_place_body(carried, player.position + Vector2(0, -CARRY_LIFT), player.velocity)
@@ -1353,6 +1509,11 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			grabbed.linear_velocity = pull
 			grabbed.angular_velocity = pull.x / BALL_RADIUS
 	if pressed and carried == null and grabbed == null:
+		for handle: Dictionary in range_handles:
+			if (handle["area"] as Area2D).overlaps_body(player):
+				adjusting = {"id": handle["id"], "end": handle["end"], "held": 0}
+				get_node("/root/GameAudio").play_sound(&"ui")
+				return
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				_set_lever(id, not bool(levers[id]["on"]))
@@ -1423,6 +1584,8 @@ func _is_wedged() -> bool:
 	query.shape = core
 	query.transform = Transform2D(0.0, player.position)
 	query.collision_mask = 1
+	if not ride.is_empty():
+		query.exclude = [edit_graphs[String(ride["id"])].collision_body.get_rid()] # The ridden Graph is under the feet.
 	var stuck: bool = not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 	_wedged_ticks = _wedged_ticks + 1 if stuck else 0
 	return _wedged_ticks >= WEDGE_TICKS
@@ -1581,6 +1744,9 @@ func _step_arrows() -> void:
 			continue
 		arrow["position"] = next
 		(arrow["node"] as Node2D).position = next
+		if carried != null and Rect2(carried.position - Vector2.ONE * BOX_SIZE * 0.5, Vector2.ONE * BOX_SIZE).grow(2.0).has_point(next):
+			_remove_arrow(index) # A box held overhead has no collision but still shields (user video).
+			continue
 		if DEFENSE.blocks(defend_mask, player.position, previous, next):
 			_remove_arrow(index)
 			arrow_blocks += 1
@@ -1662,6 +1828,9 @@ func _update_world_ui() -> void:
 		return
 	var target: Node2D = null
 	if carried == null and grabbed == null and editing_point.is_empty():
+		for handle: Dictionary in range_handles:
+			if (handle["area"] as Area2D).overlaps_body(player):
+				target = handle["area"]
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				target = levers[id]["area"]
@@ -1671,7 +1840,8 @@ func _update_world_ui() -> void:
 			target = _reachable(balls)
 	interact_hint.visible = target != null
 	if target != null:
-		interact_hint.position = target.position + Vector2(-20, -90 if target is Area2D else -60)
+		var lift: float = -60.0 if target is not Area2D else (-112.0 if target.name.begins_with("RangeHandle") else -90.0)
+		interact_hint.position = target.position + Vector2(-20, lift) # Above a handle's name.
 
 
 # ------------------------------------------ checkpoint state (decision #22)
@@ -1686,7 +1856,10 @@ func _take_snapshot() -> void:
 	var parked: Array[bool] = []
 	for body: RigidBody2D in boxes + balls:
 		parked.append(bool(object_info.get(body, {}).get("parked", false)))
-	_snapshot = {"places": places, "levers": lever_states, "parked": parked}
+	var spans: Dictionary[String, Vector2] = {}
+	for id: String in ranges:
+		spans[id] = Vector2(float(ranges[id]["low"]), float(ranges[id]["high"]))
+	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans}
 
 
 func _restore_snapshot() -> void:
@@ -1709,3 +1882,390 @@ func _restore_snapshot() -> void:
 	for id: String in lever_states:
 		if levers.has(id):
 			_set_lever(id, bool(lever_states[id]))
+	var spans: Dictionary = _snapshot.get("ranges", {})
+	for id: String in spans:
+		if ranges.has(id):
+			_set_range(id, (spans[id] as Vector2).x, (spans[id] as Vector2).y)
+	_restore_crumbles() # Back at a flag, every crumbled cell is whole again.
+
+
+# ==========================================
+# SA2: edit point kinds (crumble, auto-move, spike, range)
+# Layout: edit point "kind" = "crumble" | "auto" | "spike" (+ "spikes"
+# [Vector2(from, to)] in Graph x units) | "range" (+ "formula", "range"
+# Vector2(low, high), "handles" [left end device, right end device]).
+# ==========================================
+
+## Graph point (local to the Graph node) at Graph x; INF where it is not drawn.
+func _graph_local(graph: GraphPlatform, u: float) -> Vector2:
+	if u < graph.get_effective_x_min() - 0.001 or u > graph.get_effective_x_max() + 0.001:
+		return Vector2.INF
+	var y: float = graph.calculate_y(u)
+	if not is_finite(y) or absf(y) > graph.max_abs_y_units or y < graph.clip_y_min or y > graph.clip_y_max:
+		return Vector2.INF
+	return graph.math_to_local(u, y)
+
+
+## Pixels moved per Graph x unit toward +x (not normalized); INF where undefined.
+func _graph_slope(graph: GraphPlatform, u: float) -> Vector2:
+	var h: float = 0.01
+	var a: float = graph.calculate_y(u - h)
+	var b: float = graph.calculate_y(u + h)
+	if not is_finite(a) or not is_finite(b):
+		return Vector2.INF
+	return (graph.math_to_local(u + h, b) - graph.math_to_local(u - h, a)) / (2.0 * h)
+
+
+## Upward normal of a direction along a Graph toward +x.
+func _up_of(along: Vector2) -> Vector2:
+	return Vector2(along.y, -along.x)
+
+
+# ------------------------------------------ crumbling Graph
+
+## The confirmed formula as 1-unit cells: each is its own Graph so one cell can
+## shake and fall alone (real segment collision, never coordinate checks).
+func _build_crumble(id: String) -> void:
+	for cell: Dictionary in crumble_cells[id]:
+		(cell["graph"] as GraphPlatform).queue_free()
+	crumble_cells[id] = []
+	var main: GraphPlatform = edit_graphs[id]
+	for index: int in range(ceili(main.x_max - 0.001)):
+		var color: Color = KIND_COLORS["crumble"]
+		var cell: GraphPlatform = _new_graph(main.position, main.x_max, color.lightened(0.2) if index % 2 == 1 else color)
+		cell.name = "Crumble%d" % index
+		cell.clip_y_min = main.clip_y_min
+		cell.clip_y_max = main.clip_y_max
+		cell.try_set_formula(main.formula)
+		cell.set_domain(true, float(index), minf(index + 1.0, main.x_max))
+		cell.confirm_graph()
+		cell.graph_label.hide()
+		var entry: Dictionary = {"graph": cell, "home": main.position, "state": "solid", "ticks": 0, "fall": 0.0}
+		crumble_cells[id].append(entry)
+		_set_cell(entry, "solid")
+
+
+func _set_cell(cell: Dictionary, state: String) -> void:
+	var graph: GraphPlatform = cell["graph"]
+	cell["state"] = state
+	cell["ticks"] = CRUMBLE_SHAKE_TICKS if state == "shake" else 0
+	cell["fall"] = 0.0
+	_shake_offset(graph, 0.0)
+	match state:
+		"solid":
+			graph.position = cell["home"]
+			graph.modulate.a = 1.0
+			graph.show()
+			graph.activate_collision()
+		"fall":
+			graph.deactivate_collision()
+		"gone":
+			graph.hide()
+
+
+## Lines only: the collision stays put while a cell shakes.
+func _shake_offset(graph: GraphPlatform, offset: float) -> void:
+	graph.graph_line.position.x = offset
+	for line: Line2D in graph.extra_lines:
+		line.position.x = offset
+
+
+func _restore_crumbles() -> void:
+	for id: String in crumble_cells:
+		for cell: Dictionary in crumble_cells[id]:
+			_set_cell(cell, "solid")
+
+
+## A cell under the player, a box or a ball shakes for 1 s, then falls (user
+## decision 2026-10-13: the player and objects both break it).
+func _step_crumbles(delta: float) -> void:
+	if crumble_cells.is_empty():
+		return
+	var under: Array[Object] = _support_colliders(player.position, 15.0, 15.0)
+	for body: RigidBody2D in boxes + balls:
+		if body == carried or _is_parked(body):
+			continue
+		var half: float = BALL_RADIUS if body in balls else BOX_SIZE * 0.5
+		under.append_array(_support_colliders(body.position, 6.0 if body in balls else half, half))
+	for id: String in crumble_cells:
+		for cell: Dictionary in crumble_cells[id]:
+			var graph: GraphPlatform = cell["graph"]
+			match String(cell["state"]):
+				"solid":
+					if under.has(graph.collision_body):
+						_set_cell(cell, "shake")
+				"shake":
+					cell["ticks"] = int(cell["ticks"]) - 1
+					_shake_offset(graph, sin(float(cell["ticks"]) * 1.9) * 3.0)
+					if int(cell["ticks"]) <= 0:
+						_set_cell(cell, "fall")
+				"fall":
+					cell["fall"] = float(cell["fall"]) + 980.0 * delta
+					graph.position.y += float(cell["fall"]) * delta
+					var drop: float = graph.position.y - (cell["home"] as Vector2).y
+					graph.modulate.a = clampf(1.0 - drop / CRUMBLE_GONE_DROP, 0.0, 1.0)
+					if drop > CRUMBLE_GONE_DROP:
+						_set_cell(cell, "gone")
+
+
+## Layer-1 bodies right under a body's bottom (what it stands on).
+func _support_colliders(center: Vector2, half_width: float, half_height: float) -> Array[Object]:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var strip: RectangleShape2D = RectangleShape2D.new()
+	strip.size = Vector2(maxf(half_width * 2.0 - 4.0, 4.0), 6.0)
+	query.shape = strip
+	query.transform = Transform2D(0.0, center + Vector2(0, half_height + 1.0))
+	query.collision_mask = 1
+	var found: Array[Object] = []
+	for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
+		found.append(hit["collider"])
+	return found
+
+
+# ------------------------------------------ spike Graph
+
+## Small spikes along the confirmed Graph on the map's stretches, safe gaps between.
+func _build_spikes(id: String) -> void:
+	if spike_marks.has(id):
+		spike_marks[id].queue_free()
+	var graph: GraphPlatform = edit_graphs[id]
+	var marks: Node2D = Node2D.new()
+	marks.name = "Spikes"
+	marks.position = graph.position
+	for span: Vector2 in spike_spans[id]:
+		var u: float = span.x + 0.1
+		while u < span.y:
+			var at: Vector2 = _graph_local(graph, u)
+			var slope: Vector2 = _graph_slope(graph, u)
+			if at.is_finite() and slope.is_finite() and slope.length() > 0.001:
+				var along: Vector2 = slope.normalized()
+				var up: Vector2 = _up_of(along)
+				var spike: Polygon2D = Polygon2D.new()
+				spike.polygon = PackedVector2Array([at - along * 5.0 + up * 2.0, at + up * 11.0, at + along * 5.0 + up * 2.0])
+				spike.color = KIND_COLORS["spike"]
+				marks.add_child(spike)
+			u += 0.2
+	world.add_child(marks)
+	spike_marks[id] = marks
+
+
+## The body touches a spike Graph with its feet over a spike stretch. Contacts
+## come from the slide (a side or a landing) and from right under the feet:
+## walking along a flat Graph reports no slide contact (user video 2026-10-13).
+func _on_spikes() -> bool:
+	if spike_spans.is_empty():
+		return false
+	var touched: Array[Object] = _support_colliders(player.position, 15.0, 15.0)
+	for index: int in range(player.get_slide_collision_count()):
+		touched.append(player.get_slide_collision(index).get_collider())
+	for id: String in spike_spans:
+		var graph: GraphPlatform = edit_graphs[id]
+		if not graph.visible or not touched.has(graph.collision_body):
+			continue
+		var from: float = (player.position.x - SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var to: float = (player.position.x + SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		for span: Vector2 in spike_spans[id]:
+			if to > span.x and from < span.y:
+				return true
+	return false
+
+
+# ------------------------------------------ auto-move Graph
+
+## Touching an auto-move Graph from above boards it, moving the way the body
+## was going (user decision 2026-10-13); any spot on it boards again.
+func _try_board(before: Vector2) -> void:
+	if _reboard_ticks > 0 or not ride.is_empty():
+		return
+	# From above only (a 70° slope still counts): slide contacts plus the feet
+	# check, as walking along a flat Graph reports no slide contact.
+	var touched: Array[Object] = _support_colliders(player.position, 15.0, 15.0)
+	for index: int in range(player.get_slide_collision_count()):
+		var contact: KinematicCollision2D = player.get_slide_collision(index)
+		if contact.get_normal().y < -0.1:
+			touched.append(contact.get_collider())
+	for id: String in point_kinds:
+		if point_kinds[id] != "auto":
+			continue
+		var graph: GraphPlatform = edit_graphs[id]
+		if not graph.visible or not touched.has(graph.collision_body):
+			continue
+		var u: float = clampf((player.position.x - graph.position.x) / RULES.PIXELS_PER_UNIT, graph.get_effective_x_min(), graph.get_effective_x_max())
+		var slope: Vector2 = _graph_slope(graph, u)
+		if not slope.is_finite() or slope.length() < 0.001:
+			continue
+		var direction: float = signf(before.x) if absf(before.x) > 1.0 else facing
+		ride = {"id": id, "u": u, "direction": direction}
+		return
+
+
+## Riding (user decision 2026-10-13): the same speed along the Graph on any
+## slope, so steep climbs work. A jump leaves along the Graph's normal with the
+## ride speed (higher with it, capped); an end (or the line leaving the grid)
+## lets go with a small hop forward that lands with a squash, not a launch.
+func _step_ride(delta: float, jump: bool) -> void:
+	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
+	var u: float = ride["u"]
+	var direction: float = ride["direction"]
+	var slope: Vector2 = _graph_slope(graph, u)
+	if not graph.visible or not slope.is_finite() or slope.length() < 0.001:
+		_end_ride(player.velocity)
+		return
+	var along: Vector2 = slope.normalized()
+	if jump:
+		var leap: Vector2 = along * RIDE_SPEED * direction + _up_of(along) * RIDE_JUMP_SPEED
+		leap.y = maxf(leap.y, -RIDE_JUMP_MAX_UP)
+		_end_ride(leap)
+		get_node("/root/GameAudio").play_sound(&"jump")
+		return
+	var low: float = graph.get_effective_x_min()
+	var high: float = graph.get_effective_x_max()
+	var next: float = clampf(u + direction * RIDE_SPEED * delta / slope.length(), low, high)
+	var at: Vector2 = _graph_local(graph, next)
+	if not at.is_finite():
+		_hop_off(direction) # The drawn line stops (outside the grid).
+		return
+	slope = _graph_slope(graph, next)
+	if slope.is_finite() and slope.length() > 0.001:
+		along = slope.normalized()
+	var up: Vector2 = _up_of(along)
+	# The 30×30 body rests on the line: its support distance along the normal.
+	player.position = graph.position + at + up * (15.0 * (absf(up.x) + absf(up.y)) + 0.5)
+	player.velocity = along * RIDE_SPEED * direction
+	ride["u"] = next
+	if (direction > 0.0 and next >= high) or (direction < 0.0 and next <= low):
+		_hop_off(direction)
+
+
+func _release_left_graph() -> void:
+	if is_instance_valid(_left_graph) and player != null:
+		player.remove_collision_exception_with(_left_graph)
+	_left_graph = null
+
+
+func _hop_off(direction: float) -> void:
+	_end_ride(Vector2(RIDE_HOP.x * direction, RIDE_HOP.y))
+	_hop_landing = true
+
+
+## Short squash of the body picture on the hop landing (the body itself keeps its size).
+func _squash() -> void:
+	var visual: Node2D = player.get("visual")
+	visual.scale = Vector2(1.25, 0.75)
+	visual.create_tween().tween_property(visual, "scale", Vector2.ONE, 0.18)
+
+
+## While riding the player step does not run, so its floor contact and jump
+## timers are stale from before boarding: clear them, or the next step jumps
+## again from "the floor" (a double-height super jump, user video 2026-10-13).
+func _end_ride(velocity: Vector2) -> void:
+	_release_left_graph()
+	_left_graph = edit_graphs[String(ride["id"])].collision_body
+	player.add_collision_exception_with(_left_graph) # Leaving never snags on its own end.
+	ride.clear()
+	_hop_landing = false
+	player.set("snapshot_grounded", false)
+	player.set("_restored_contact", true) # The next step reads "not grounded" (coop_player.gd).
+	player.set("sp_coyote_left", 0.0)
+	player.set("sp_jump_buffer_left", 0.0)
+	player.velocity = velocity
+	_flight_vx = velocity.x
+	_reboard_ticks = RIDE_REBOARD_TICKS
+
+
+# ------------------------------------------ range Graph
+
+## A Graph drawn by the map (fixed shape, no pencil): the two handle devices
+## move its left / right end with F + ← → (0.5 per press, repeating when held).
+func _add_range_point(point: Dictionary) -> void:
+	var id: String = point["id"]
+	point_kinds[id] = "range" # No pencil icon: the handles are the way to change it.
+	var x_max: float = float(point["x_max"])
+	var graph: GraphPlatform = _new_graph(point["origin"], x_max, KIND_COLORS["range"])
+	graph.name = "Range"
+	graph.clip_y_min = _grid_y_min(point)
+	graph.clip_y_max = _grid_y_max(point)
+	if not graph.try_set_formula(String(point.get("formula", "0"))):
+		push_warning("Range Graph %s: the formula does not parse" % id)
+	graph.confirm_graph()
+	graph.activate_collision()
+	graph.show()
+	var bars: Array[Line2D] = []
+	for end: int in range(2):
+		var bar: Line2D = Line2D.new()
+		bar.width = 6.0
+		bar.default_color = NAVY
+		world.add_child(bar)
+		bars.append(bar)
+	ranges[id] = {"graph": graph, "low": 0.0, "high": x_max, "x_max": x_max, "bars": bars}
+	var span: Vector2 = point.get("range", Vector2(0, x_max))
+	_set_range(id, span.x, span.y)
+	var handles: Array = point.get("handles", [])
+	for end: int in range(mini(handles.size(), 2)):
+		_add_range_handle(id, end, handles[end])
+
+
+## Applies the ends (at least 1 unit apart, inside 0 … x_max) and moves the end bars.
+func _set_range(id: String, low: float, high: float) -> void:
+	var data: Dictionary = ranges[id]
+	high = clampf(high, 1.0, float(data["x_max"]))
+	low = clampf(low, 0.0, high - 1.0)
+	data["low"] = low
+	data["high"] = high
+	var graph: GraphPlatform = data["graph"]
+	graph.set_domain(true, low, high)
+	graph.graph_label.hide()
+	var bars: Array[Line2D] = data["bars"]
+	for end: int in range(2):
+		var at: Vector2 = _graph_local(graph, low if end == 0 else high)
+		bars[end].visible = at.is_finite()
+		if at.is_finite():
+			bars[end].points = PackedVector2Array([graph.position + at + Vector2(0, -18), graph.position + at + Vector2(0, 18)])
+
+
+func _add_range_handle(id: String, end: int, at: Vector2) -> void:
+	var area: Area2D = Area2D.new()
+	area.name = "RangeHandle%d" % end
+	area.position = at
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	_icon_line(area, [Vector2(0, 0), Vector2(0, -38)], 6.0, NAVY)
+	_icon_line(area, [Vector2(-12, -44), Vector2(12, -44)], 12.0, KIND_COLORS["range"])
+	var label: Label = Label.new()
+	label.text = "왼쪽 끝" if end == 0 else "오른쪽 끝"
+	label.position = Vector2(-60, -78)
+	label.size = Vector2(120, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", NAVY)
+	area.add_child(label)
+	world.add_child(area)
+	range_handles.append({"area": area, "id": id, "end": end})
+
+
+## F held at a handle: ← → move that end, once per press, repeating when held.
+func _step_adjust() -> void:
+	var step: float = Input.get_axis("adv_left", "adv_right")
+	if step == 0.0:
+		adjusting["held"] = 0
+		return
+	var held: int = adjusting["held"]
+	adjusting["held"] = held + 1
+	if held != 0 and (held < RANGE_REPEAT_DELAY or (held - RANGE_REPEAT_DELAY) % RANGE_REPEAT_EVERY != 0):
+		return
+	var id: String = adjusting["id"]
+	var data: Dictionary = ranges[id]
+	var low: float = data["low"]
+	var high: float = data["high"]
+	if int(adjusting["end"]) == 0:
+		low = clampf(low + signf(step) * RANGE_STEP, 0.0, high - 1.0)
+	else:
+		high = clampf(high + signf(step) * RANGE_STEP, low + 1.0, float(data["x_max"]))
+	_set_range(id, low, high)
+	get_node("/root/GameAudio").play_sound(&"ui")

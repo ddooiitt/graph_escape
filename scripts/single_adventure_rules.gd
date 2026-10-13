@@ -8,7 +8,10 @@ extends RefCounted
 ## origin, x_max, y_min?, y_max?}] and "flags" [floor points]. SA1 adds
 ## "levers", "plates", "gates", "launchers", "boxes"/"balls" (a center, or
 ## {at, until}: a lost object comes back only before flag index "until") and
-## "object_spawns" (per flag, where a lost object comes back). Every Graph's
+## "object_spawns" (per flag, where a lost object comes back). SA2 edit point
+## kinds: "normal", "crumble", "auto", "spike" (+ "spikes" [Vector2(from, to)]
+## in Graph x units) and "range" (+ "formula", "range" Vector2(low, high),
+## "handles" [left end device, right end device]; no pencil). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -76,6 +79,20 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"balls": [{"at": Vector2(1350, 622), "until": 1}],
 					"launchers": [{"position": Vector2(1100, 40), "angle": -90.0, "period": 90, "offset": 60, "speed": 380.0, "off_when": ["p1"]},
 						{"position": Vector2(2790, 625), "angle": 180.0, "period": 150, "offset": 90, "speed": 360.0}]},
+				# SA2 edit point kinds: a crumbling bridge, a spike bridge (jump
+				# the spikes), an auto-move Graph up to a ledge 6 units higher
+				# and a fixed Graph whose ends move with the two handles.
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 500, 60), Rect2(900, 640, 200, 60), Rect2(1500, 640, 150, 60), Rect2(2100, 340, 250, 360), Rect2(2650, 340, 150, 360)],
+					"voids": [Rect2(500, 640, 400, 60), Rect2(1100, 640, 400, 60), Rect2(1650, 640, 450, 60), Rect2(2350, 640, 300, 60)],
+					"traps": [],
+					"door": {"position": Vector2(2730, 340), "final": false},
+					"edit_points": [{"id": "dev/crumble", "kind": "crumble", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 8.0},
+						{"id": "dev/spike", "kind": "spike", "position": Vector2(1040, 640), "origin": Vector2(1100, 640), "x_max": 8.0, "spikes": [Vector2(2, 3), Vector2(5, 6)]},
+						{"id": "dev/auto", "kind": "auto", "position": Vector2(1600, 640), "origin": Vector2(1650, 640), "x_max": 9.0},
+						{"id": "dev/range", "kind": "range", "origin": Vector2(2350, 340), "x_max": 6.0,
+							"formula": "0.4sin(x)", "range": Vector2(0, 2), "handles": [Vector2(2185, 340), Vector2(2255, 340)]}],
+					"flags": [Vector2(950, 640), Vector2(1530, 640), Vector2(2120, 340)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],

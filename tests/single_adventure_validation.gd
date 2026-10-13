@@ -80,7 +80,8 @@ func _run() -> void:
 	await _stage_flow()
 	await _dev_stage()
 	await _interaction_flow()
-	_check(finished_steps == 5, "Every test step ran to its end (%d / 5)" % finished_steps)
+	await _edit_kinds_flow()
+	_check(finished_steps == 6, "Every test step ran to its end (%d / 6)" % finished_steps)
 	PROGRESS.use_save_path(PROGRESS.SAVE_PATH)
 	PROGRESS.set_dev_mode(false)
 	for failure: String in failures:
@@ -237,7 +238,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 6, "Menu: collision outlines + zone and flag jumps (3 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 7, "Menu: collision outlines + zone and flag jumps (4 zones + 2 flags)")
 	await _capture("dev-menu")
 	(jump.find_children("*", "Button", true, false)[2] as Button).pressed.emit()
 	await _frames(3)
@@ -570,4 +571,224 @@ func _interaction_flow() -> void:
 	_check(held_behind and stage.get("grabbed") == slope_ball and slope_ball.position.x > 1560.0, "Downhill with the ball behind: pulled along")
 	Input.action_release("adv_interact")
 	await _frames(2)
+	finished_steps += 1
+
+
+## Ticks until the condition holds (or the budget runs out).
+func _wait_until(condition: Callable, ticks: int) -> void:
+	for tick: int in range(ticks):
+		await physics_frame
+		if condition.call():
+			return
+
+
+## SA2 (2026-10-13): edit point kinds in developer zone 3 — a crumbling bridge
+## (a stepped cell shakes 1 s and falls, a box breaks it too, a flag return
+## mends it), a spike Graph (spike stretches kill, the gaps are safe), an
+## auto-move Graph (uphill rolls back, a steep jump drops off, an end launches
+## onto the next floor) and a range Graph whose ends move with F + ← →.
+func _edit_kinds_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 2)
+	await _frames(3)
+	var kinds: Dictionary = stage.get("point_kinds")
+	var edit_points: Dictionary = stage.get("edit_points")
+	_check(kinds.get("dev/crumble") == "crumble" and kinds.get("dev/spike") == "spike" and kinds.get("dev/auto") == "auto" and kinds.get("dev/range") == "range", "Developer zone 3 has the four SA2 kinds")
+	_check(edit_points.size() == 3 and not edit_points.has("dev/range") and (stage.get("range_handles") as Array).size() == 2, "Range has no pencil, two handles instead")
+	var crumble_icon: Node = (edit_points["dev/crumble"] as Node).get_node("Icon")
+	var auto_icon: Node = (edit_points["dev/auto"] as Node).get_node("Icon")
+	var spike_icon: Node = (edit_points["dev/spike"] as Node).get_node("Icon")
+	var spike_pencil: Node = spike_icon.get_node("Pencil")
+	_check(crumble_icon.get_node("Pencil").get_child(2) is Line2D and auto_icon.get_child_count() == 3 and spike_pencil.get_child_count() == 8, "Every kind is a pencil: cracked, with », with spikes")
+	# User video 2026-10-13: a box held overhead shields arrows from above.
+	var shield_box: RigidBody2D = stage.call("_add_object", Vector2(335, 620), false)
+	(stage.get("boxes") as Array).append(shield_box)
+	var holder: CharacterBody2D = stage.get("player")
+	holder.position = Vector2(300, 610)
+	await _frames(6)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	_check(stage.get("carried") == shield_box, "Holding a box overhead")
+	var held_deaths: int = int(stage.get("deaths"))
+	stage.call("_spawn_arrow", {"position": holder.position + Vector2(0, -260), "direction": Vector2.DOWN, "speed": 380.0})
+	await _frames(60)
+	_check(int(stage.get("deaths")) == held_deaths and (stage.get("arrows") as Array).is_empty(), "An arrow from above stops at the box held overhead")
+	Input.action_release("adv_interact")
+	await _frames(3)
+	(stage.get("boxes") as Array).erase(shield_box)
+	(stage.get("object_tops") as Dictionary)[shield_box].queue_free()
+	(stage.get("object_tops") as Dictionary).erase(shield_box)
+	shield_box.queue_free()
+	var graphs: Dictionary = stage.get("edit_graphs")
+	# Crumbling bridge.
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(440, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/crumble")
+	_check((stage.get("edit_banner") as Label).text.contains("부서지는"), "The edit banner names the kind")
+	stage.call("confirm_edit", "0")
+	var cells: Array = (stage.get("crumble_cells") as Dictionary)["dev/crumble"]
+	_check(cells.size() == 8 and not (graphs["dev/crumble"] as GraphPlatform).visible and (cells[0]["graph"] as GraphPlatform).visible, "Confirm: the crumbling Graph is 8 one-unit cells")
+	player.position = Vector2(625, 600) # On cell 2.
+	await _frames(20)
+	_check(String(cells[2]["state"]) == "shake" and String(cells[1]["state"]) == "solid" and String(cells[3]["state"]) == "solid", "Standing on a cell shakes only that cell")
+	await _capture("sa2-crumble")
+	var deaths: int = int(stage.get("deaths"))
+	await _wait_until(func() -> bool: return int(stage.get("deaths")) > deaths, 200)
+	_check(int(stage.get("deaths")) == deaths + 1, "After 1 s the cell falls and the player with it")
+	await _frames(3)
+	var mended: bool = true
+	for cell: Dictionary in cells:
+		mended = mended and String(cell["state"]) == "solid" and (cell["graph"] as GraphPlatform).position == Vector2(500, 640)
+	_check(mended, "Back at the flag (zone start) every cell is whole again")
+	var box: RigidBody2D = stage.call("_add_object", Vector2(775, 600), false)
+	(stage.get("boxes") as Array).append(box)
+	await _frames(20)
+	_check(String(cells[5]["state"]) == "shake", "A box on a cell breaks it too")
+	(stage.get("boxes") as Array).erase(box)
+	(stage.get("object_tops") as Dictionary)[box].queue_free()
+	(stage.get("object_tops") as Dictionary).erase(box)
+	box.queue_free()
+	stage.call("_die", "test") # Mend the bridge.
+	await _frames(4)
+	player = stage.get("player")
+	player.position = Vector2(440, 610)
+	await _frames(4)
+	await _walk_until(func() -> bool: return player.position.x > 920.0 or int(stage.get("deaths")) > deaths + 2, 300)
+	_check(player.position.x > 920.0 and int(stage.get("deaths")) == deaths + 2, "Walking on without stopping crosses the crumbling bridge")
+	# Spike Graph: stretches 2–3 and 5–6 kill, the rest is safe.
+	player.position = Vector2(1040, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/spike")
+	await _capture("sa2-spike-edit")
+	stage.call("confirm_edit", "0")
+	_check((stage.get("spike_marks") as Dictionary)["dev/spike"].get_child_count() >= 8, "Small spikes are drawn on the stretches")
+	deaths = int(stage.get("deaths"))
+	player.position = Vector2(1300, 600) # x 4: safe gap.
+	await _frames(30)
+	_check(int(stage.get("deaths")) == deaths and bool(player.is_on_floor()), "The gap between spikes is safe")
+	player.position = Vector2(1225, 600) # x 2.5: spikes.
+	await _wait_until(func() -> bool: return int(stage.get("deaths")) > deaths, 30)
+	_check(int(stage.get("deaths")) == deaths + 1, "Stepping on a spike stretch kills")
+	await _frames(3)
+	# User video 2026-10-13: walking straight along the flat Graph onto the spikes kills too.
+	player = stage.get("player")
+	player.position = Vector2(1060, 610)
+	await _frames(4)
+	await _walk_until(func() -> bool: return int(stage.get("deaths")) > deaths + 1 or player.position.x > 1480.0, 200)
+	_check(int(stage.get("deaths")) == deaths + 2, "Walking along the Graph into the spikes kills")
+	await _frames(3)
+	# Auto-move (user decision 2026-10-13): the same speed on any slope, a jump
+	# leaves along the normal, an end lets go with a small hop.
+	player = stage.get("player")
+	player.position = Vector2(1600, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/auto")
+	stage.call("confirm_edit", "3x")
+	var riding: Callable = func() -> bool: return not (stage.get("ride") as Dictionary).is_empty()
+	# Boarding from a walk; the jump comes on the next tick.
+	Input.action_press("adv_right")
+	await _wait_until(riding, 60)
+	Input.action_release("adv_right")
+	var ride: Dictionary = stage.get("ride")
+	_check(riding.call() and float(ride.get("direction", 0.0)) > 0.0, "Walking onto the auto-move Graph boards it, moving right")
+	var was_riding: bool = riding.call()
+	Input.action_press("adv_jump")
+	await _frames(2)
+	Input.action_release("adv_jump")
+	_check(was_riding and not riding.call() and player.velocity.x < -200.0, "A jump on a 72° slope leaves away from it (%.0f, %.0f)" % [player.velocity.x, player.velocity.y])
+	await _frames(60)
+	# User video 2026-10-13: no super jump — a jump while riding (held key too)
+	# is one jump; the ride speed may add height, up to 1.6× a normal jump.
+	stage.call("open_edit", "dev/auto")
+	stage.call("confirm_edit", "0")
+	player = stage.get("player")
+	player.position = Vector2(1600, 610)
+	await _frames(4)
+	Input.action_press("adv_right")
+	await _wait_until(riding, 60)
+	Input.action_release("adv_right")
+	await _frames(10)
+	var ride_y: float = player.position.y
+	var top: Array[float] = [ride_y]
+	Input.action_press("adv_jump")
+	for frame: int in range(50):
+		await physics_frame
+		top[0] = minf(top[0], player.position.y)
+	Input.action_release("adv_jump")
+	_check(ride_y - top[0] > 60.0 and ride_y - top[0] < 280.0, "A jump while riding is one jump, no super jump (rise %.0f px; normal ≈ 103)" % (ride_y - top[0]))
+	stage.call("_die", "test")
+	await _frames(4)
+	# A climb ending at 64° up a 6-unit ledge: never slows or rolls back, the end
+	# hops onto the ledge (flag 3) with a small hop, not a launch.
+	stage.call("open_edit", "dev/auto")
+	stage.call("confirm_edit", "x^3/115")
+	player = stage.get("player")
+	player.position = Vector2(1600, 610)
+	await _frames(4)
+	await _walk_until(riding, 60)
+	var last_x: Array[float] = [player.position.x]
+	var steady: Array[bool] = [true]
+	var climb: Callable = func() -> bool:
+		if riding.call():
+			steady[0] = steady[0] and player.position.x >= last_x[0] - 0.01
+			last_x[0] = player.position.x
+		return not riding.call()
+	await _wait_until(climb, 20)
+	_check(riding.call(), "Riding moves on with no key held")
+	await _capture("sa2-auto")
+	await _wait_until(climb, 300)
+	var end_y: float = player.position.y
+	var hop_top: Array[float] = [end_y]
+	var landing: Callable = func() -> bool:
+		hop_top[0] = minf(hop_top[0], player.position.y)
+		return bool(player.is_on_floor())
+	await _wait_until(landing, 90)
+	await _frames(2)
+	_check(steady[0], "The rider never slows to a stop or rolls back on the steep climb")
+	_check(int(stage.get("active_flag")) == 2 and player.position.y < 340.0 and player.position.x > 2100.0 and player.position.x < 2350.0, "The end hops the rider onto the ledge (%.0f, %.0f)" % [player.position.x, player.position.y])
+	_check(end_y - hop_top[0] < 60.0 and float(stage.get("_flight_vx")) == 0.0, "A small hop, not a launch (rise %.0f px), then walking again" % (end_y - hop_top[0]))
+	# Range: F at the right-end handle, ← → move that end (0.5 a press, repeat).
+	var ranges: Dictionary = stage.get("ranges")
+	var range_graph: GraphPlatform = ranges["dev/range"]["graph"]
+	_check(is_equal_approx(float(ranges["dev/range"]["high"]), 2.0) and is_equal_approx(range_graph.domain_max, 2.0), "The range Graph starts at x 0 … 2")
+	player.position = Vector2(2255, 310)
+	await _frames(6)
+	_check((stage.get("interact_hint") as Label).visible, "F hint at a range handle")
+	var hold_x: float = player.position.x
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_press("adv_right")
+	await _frames(1)
+	Input.action_release("adv_right")
+	await _frames(2)
+	_check(is_equal_approx(float(ranges["dev/range"]["high"]), 2.5), "One press moves the right end 0.5")
+	Input.action_press("adv_right")
+	await _frames(60)
+	Input.action_release("adv_right")
+	_check(is_equal_approx(float(ranges["dev/range"]["high"]), 6.0) and is_equal_approx(range_graph.domain_max, 6.0), "Holding repeats up to the end of the grid")
+	_check(absf(player.position.x - hold_x) < 2.0, "The player stays put while holding the handle")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check((stage.get("adjusting") as Dictionary).is_empty(), "Releasing F lets the handle go")
+	await _capture("sa2-range")
+	player.position = Vector2(2185, 310)
+	await _frames(6)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_press("adv_right")
+	await _frames(1)
+	Input.action_release("adv_right")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	_check(is_equal_approx(float(ranges["dev/range"]["low"]), 0.5), "The left handle moves the left end")
+	# Flag return: the range goes back to its flag-time ends.
+	stage.call("_die", "test")
+	await _frames(4)
+	_check(is_equal_approx(float(ranges["dev/range"]["low"]), 0.0) and is_equal_approx(float(ranges["dev/range"]["high"]), 2.0), "A flag return restores the range ends")
+	stage.call("_set_range", "dev/range", 0.0, 6.0)
+	player = stage.get("player")
+	await _walk_until(func() -> bool: return int(stage.get("zone_index")) == 3, 400)
+	_check(int(stage.get("zone_index")) == 3, "Across the widened range Graph to the door")
 	finished_steps += 1
