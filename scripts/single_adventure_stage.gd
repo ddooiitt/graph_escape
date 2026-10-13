@@ -93,6 +93,14 @@ const WIND_LIFT: Vector2 = Vector2(0, -18) # The body floats just above the path
 const WIND_LEAVE_UP: float = 300.0 # A jump out of the wind.
 const SPARK_SECONDS: float = 0.06 # Live wires crackle: new sparks this often.
 const EDIT_MAX_ZOOM: float = 4.0 # Wheel zoom over the whole-zone edit view.
+# SA4a devices (2026-10-14 user decisions): a coefficient dial and a function
+# repair device change a map Graph while F is held (dotted preview, applied on
+# release); an A/B lever swaps two sets of Graphs (solid = walkable, dotted =
+# passed through; a Graph turning solid waits until nothing is inside it).
+const GHOST_LAYER: int = 64 # Dotted A/B Graphs: found by queries, solid to nothing.
+const REPAIR_FUNCS: Array[String] = ["sin", "cos", "tan", "sqrt", "abs", "exp", "log", "x", "x2", "x3"]
+const REPAIR_NAMES: Dictionary[String, String] = {"sqrt": "√", "x2": "x²", "x3": "x³"}
+const CARD_REPEAT_EVERY: int = 6 # A held arrow riffles the function cards every 0.1 s.
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -176,6 +184,11 @@ var wire_sparks: Dictionary[String, Node2D] = {}
 var _spark_clock: float = 0.0
 var wind_bodies: Dictionary[RigidBody2D, bool] = {} # Boxes and balls floating in a wind.
 var edit_zoom: float = 1.0 # Wheel zoom while editing (1 = the whole zone).
+# SA4a
+var dials: Dictionary[String, Dictionary] = {} # id -> {area, graph, preview, template, value, min, max, step, label, pending}
+var repairs: Dictionary[String, Dictionary] = {} # id -> {area, graph, preview, a, h, k, f, broken, label, pending}
+var phases: Array[Dictionary] = [] # A/B Graphs: {graph, group, lever, solid}
+var _dash_texture: Texture2D
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -282,6 +295,9 @@ func load_zone(index: int) -> void:
 	wind_marks.clear()
 	wire_sparks.clear()
 	wind_bodies.clear()
+	dials.clear()
+	repairs.clear()
+	phases.clear()
 	tick = 0
 	active_flag = -1
 	_death_pending = false
@@ -315,6 +331,12 @@ func load_zone(index: int) -> void:
 	_build_devices()
 	for data: Dictionary in zone.get("towers", []):
 		_add_tower(data)
+	for data: Dictionary in zone.get("dials", []):
+		_add_dial(data)
+	for data: Dictionary in zone.get("repairs", []):
+		_add_repair(data)
+	for data: Dictionary in zone.get("phase_graphs", []):
+		_add_phase(data)
 	_spawn_player(spawn_position)
 	role_icon = _new_role_icon()
 	shield = _new_shield()
@@ -680,6 +702,7 @@ func _physics_process(delta: float) -> void:
 	_limit_boxes()
 	_step_lost_objects()
 	_step_wind_objects()
+	_step_phases()
 	_step_power()
 	_step_switches()
 	_step_crumbles(delta)
@@ -739,6 +762,7 @@ func _respawn_at_flag() -> void:
 	_flight_vx = 0.0
 	_hop_landing = false
 	_release_left_graph()
+	_cancel_device()
 	adjusting.clear()
 	_restore_snapshot()
 	player.call("reset_for_respawn", at, _respawn_generation, 0)
@@ -794,6 +818,7 @@ func open_edit(id: String) -> void:
 	if not edit_points.has(id) or not editing_point.is_empty():
 		return
 	editing_point = id
+	_cancel_device() # A held device preview never outlives the edit (Codex review SA4a).
 	ride.clear() # Editing stops the body (auto-move included).
 	_flight_vx = 0.0
 	_hop_landing = false
@@ -1129,7 +1154,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  범위 손잡이\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1180,7 +1205,7 @@ func _build_menu() -> void:
 	box.add_child(title)
 	menu_resume = _menu_button(box, "계속하기", _close_menu)
 	menu_resume.theme_type_variation = &"CoralButton"
-	var back: Button = _menu_button(box, "깃발에서 다시", func() -> void:
+	var back: Button = _menu_button(box, "체크포인트로", func() -> void:
 		_close_menu()
 		open_back_dialog())
 	var leave: Button = _menu_button(box, "스테이지 선택으로", func() -> void:
@@ -1195,16 +1220,25 @@ func _build_menu() -> void:
 	box.add_child(menu_dev)
 	menu_jump = VBoxContainer.new()
 	box.add_child(menu_jump)
-	# Developer: collision outlines (the zone is rebuilt so every shape shows them).
+	# Developer: collision outlines shown at once (every shape redraws), and a
+	# separate zone restart (user feedback 2026-10-14).
 	var outlines: CheckButton = CheckButton.new()
 	outlines.name = "CollisionOutlines"
-	outlines.text = "충돌 경계 보기 (구역 다시 시작)"
+	outlines.text = "충돌 경계 보기"
 	outlines.focus_mode = Control.FOCUS_NONE
 	outlines.toggled.connect(func(on: bool) -> void:
 		get_tree().debug_collisions_hint = on
+		for shape: Node in world.find_children("*", "CollisionShape2D", true, false):
+			(shape as CollisionShape2D).queue_redraw())
+	menu_jump.add_child(outlines)
+	var restart: Button = Button.new()
+	restart.name = "RestartZone"
+	restart.text = "구역 다시 시작"
+	restart.focus_mode = Control.FOCUS_NONE
+	restart.pressed.connect(func() -> void:
 		_close_menu()
 		load_zone(zone_index))
-	menu_jump.add_child(outlines)
+	menu_jump.add_child(restart)
 	# Keyboard too (Codex review SA0): ↑ ↓ cycle the four items, Enter picks.
 	var order: Array[Control] = [menu_resume, back, leave, menu_dev]
 	for index: int in range(order.size()):
@@ -1217,21 +1251,29 @@ func _build_menu() -> void:
 	menu.hide()
 
 
+## A titled row of jump buttons (zones and flags apart, user feedback 2026-10-14).
+func _jump_row(text: String) -> GridContainer:
+	var title: Label = Label.new()
+	title.text = text
+	title.add_theme_font_size_override("font_size", 16)
+	menu_jump.add_child(title)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 4
+	menu_jump.add_child(grid)
+	return grid
+
+
 ## Developer mode: jump to any zone of this stage or any flag of this zone.
 func _rebuild_jump_menu() -> void:
 	for child: Node in menu_jump.get_children():
 		if child.name == "CollisionOutlines":
 			(child as CheckButton).set_pressed_no_signal(get_tree().debug_collisions_hint)
 			continue # Kept: only the jump buttons depend on the zone.
+		if child.name == "RestartZone":
+			continue
 		menu_jump.remove_child(child)
 		child.queue_free()
-	var title: Label = Label.new()
-	title.text = "개발자 · 구역 / 깃발 이동"
-	title.add_theme_font_size_override("font_size", 16)
-	menu_jump.add_child(title)
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 4
-	menu_jump.add_child(grid)
+	var grid: GridContainer = _jump_row("개발자 · 구역 이동")
 	for index: int in range(RULES.zone_count(stage_id)):
 		var jump: Button = Button.new()
 		jump.text = "구역 %d" % (index + 1)
@@ -1240,6 +1282,8 @@ func _rebuild_jump_menu() -> void:
 			_close_menu()
 			load_zone(index))
 		grid.add_child(jump)
+	if not flags.is_empty():
+		grid = _jump_row("개발자 · 깃발 이동")
 	for index: int in range(flags.size()):
 		var jump: Button = Button.new()
 		jump.text = "깃발 %d" % (index + 1)
@@ -1584,14 +1628,15 @@ func _sync_tops() -> void:
 		_sync_top(body)
 
 
+## Text-only, semi-transparent like "G 편집" (user feedback 2026-10-14): what F does here.
 func _world_hint() -> Label:
 	var label: Label = Label.new()
 	label.text = "F"
-	label.size = Vector2(40, 28)
+	label.size = Vector2(320, 28)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", NAVY)
-	label.add_theme_stylebox_override("normal", _note_style(Color("edc76b")))
+	label.modulate.a = 0.75
 	label.hide()
 	world.add_child(label)
 	return label
@@ -1608,10 +1653,19 @@ func _step_interaction(axis: float, jump: bool) -> void:
 	var held: bool = Input.is_action_pressed("adv_interact") and not busy
 	var pressed: bool = Input.is_action_just_pressed("adv_interact") and not busy
 	if not adjusting.is_empty():
-		if held:
-			_step_adjust()
-		else:
+		if busy:
+			_cancel_device() # A menu or the Backspace window drops a held preview (Codex review SA4a).
 			adjusting.clear()
+		elif held:
+			match String(adjusting.get("kind", "range")):
+				"dial":
+					_step_dial()
+				"repair":
+					_step_repair()
+				_:
+					_step_adjust()
+		else:
+			_release_device()
 		return
 	if carried != null:
 		if held:
@@ -1631,9 +1685,18 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			grabbed.linear_velocity = pull
 			grabbed.angular_velocity = pull.x / BALL_RADIUS
 	if pressed and carried == null and grabbed == null:
+		for kind: String in ["dial", "repair"]:
+			var devices: Dictionary = dials if kind == "dial" else repairs
+			for id: String in devices:
+				if (devices[id]["area"] as Area2D).overlaps_body(player):
+					adjusting = {"kind": kind, "id": id, "held": 0, "held_v": 0}
+					devices[id]["pending"] = _device_state(kind, id)
+					_preview_device(kind, id)
+					get_node("/root/GameAudio").play_sound(&"ui")
+					return
 		for handle: Dictionary in range_handles:
 			if (handle["area"] as Area2D).overlaps_body(player):
-				adjusting = {"id": handle["id"], "end": handle["end"], "held": 0}
+				adjusting = {"kind": "range", "id": handle["id"], "end": handle["end"], "held": 0}
 				get_node("/root/GameAudio").play_sound(&"ui")
 				return
 		for id: String in levers:
@@ -1997,20 +2060,34 @@ func _update_world_ui() -> void:
 		return
 	var target: Node2D = null
 	if carried == null and grabbed == null and editing_point.is_empty():
+		var text: String = ""
 		for handle: Dictionary in range_handles:
 			if (handle["area"] as Area2D).overlaps_body(player):
 				target = handle["area"]
+				text = "F + ← →  끝 옮기기"
+		for id: String in dials:
+			if (dials[id]["area"] as Area2D).overlaps_body(player):
+				target = dials[id]["area"]
+				text = "F + ← →  계수"
+		for id: String in repairs:
+			if (repairs[id]["area"] as Area2D).overlaps_body(player):
+				target = repairs[id]["area"]
+				text = "F + ← →  함수 · F + ↑ ↓  %s" % repairs[id]["broken"]
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				target = levers[id]["area"]
+				text = "F  레버"
 		if target == null:
 			target = _reachable(boxes)
+			text = "F  들기"
 		if target == null:
 			target = _reachable(balls)
+			text = "F  잡기"
+		interact_hint.text = text
 	interact_hint.visible = target != null
 	if target != null:
-		var lift: float = -60.0 if target is not Area2D else (-112.0 if target.name.begins_with("RangeHandle") else -90.0)
-		interact_hint.position = target.position + Vector2(-20, lift) # Above a handle's name.
+		var lift: float = -60.0 if target is not Area2D else (-112.0 if target.name.begins_with("RangeHandle") else (-136.0 if target.name.begins_with("Device") else -90.0))
+		interact_hint.position = target.position + Vector2(-interact_hint.size.x * 0.5, lift) # Above a device's own text.
 
 
 # ------------------------------------------ checkpoint state (decision #22)
@@ -2028,7 +2105,12 @@ func _take_snapshot() -> void:
 	var spans: Dictionary[String, Vector2] = {}
 	for id: String in ranges:
 		spans[id] = Vector2(float(ranges[id]["low"]), float(ranges[id]["high"]))
-	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans}
+	var device_states: Dictionary = {}
+	for id: String in dials:
+		device_states["dial:" + id] = _device_state("dial", id)
+	for id: String in repairs:
+		device_states["repair:" + id] = _device_state("repair", id)
+	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans, "devices": device_states}
 
 
 func _restore_snapshot() -> void:
@@ -2059,6 +2141,11 @@ func _restore_snapshot() -> void:
 		if ranges.has(id):
 			_set_range(id, (spans[id] as Vector2).x, (spans[id] as Vector2).y)
 	_restore_crumbles() # Back at a flag, every crumbled cell is whole again.
+	var device_states: Dictionary = _snapshot.get("devices", {})
+	for key: String in device_states:
+		var parts: PackedStringArray = key.split(":", true, 1)
+		if (parts[0] == "dial" and dials.has(parts[1])) or (parts[0] == "repair" and repairs.has(parts[1])):
+			_apply_device(parts[0], parts[1], device_states[key])
 
 
 # ==========================================
@@ -2375,6 +2462,7 @@ func _add_range_point(point: Dictionary) -> void:
 	ranges[id] = {"graph": graph, "low": 0.0, "high": x_max, "x_max": x_max, "bars": bars}
 	var span: Vector2 = point.get("range", Vector2(0, x_max))
 	_set_range(id, span.x, span.y)
+	_place_formula(_formula_label(), graph, "y = " + String(point.get("formula", "0")))
 	var handles: Array = point.get("handles", [])
 	for end: int in range(mini(handles.size(), 2)):
 		_add_range_handle(id, end, handles[end])
@@ -2912,3 +3000,392 @@ func _crackle() -> void:
 			for step: int in range(5):
 				points.append(at + along * (step * 5.0 - 10.0) + up * randf_range(-7.0, 7.0))
 			_icon_line(node, points, 2.0, Color("fff6b0"))
+
+
+# ==========================================
+# SA4a: coefficient dial, function repair, A/B lever
+# Layout: "dials" [{id, position, origin, x_max, template ("{a}" = the
+# coefficient), value, min, max, step?}], "repairs" [{id, position, origin,
+# x_max, a, h, k, f, broken ("a" | "h" | "k")}] for a·f(x−h)+k, and
+# "phase_graphs" [{origin, x_max, formula, group "A" | "B", lever}]: group A is
+# solid while the lever is off, group B while it is on.
+# ==========================================
+
+## A Graph drawn by the map (solid) with a faint preview twin.
+func _map_graph(origin: Vector2, x_max: float, formula: String, color: Color) -> GraphPlatform:
+	var graph: GraphPlatform = _new_graph(origin, x_max, color)
+	graph.clip_y_min = _grid_y_min({"origin": origin})
+	graph.clip_y_max = _grid_y_max({"origin": origin})
+	if not graph.try_set_formula(formula):
+		push_warning("Map Graph formula does not parse: " + formula)
+	graph.confirm_graph()
+	graph.activate_collision()
+	graph.graph_label.hide()
+	graph.show()
+	return graph
+
+
+func _map_preview(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
+	var preview: GraphPlatform = _new_graph(origin, x_max, Color(color, 0.6))
+	preview.clip_y_min = _grid_y_min({"origin": origin})
+	preview.clip_y_max = _grid_y_max({"origin": origin})
+	return preview
+
+
+## Device on the floor (a post with a panel) with a value label above it.
+func _device_area(name: String, at: Vector2, color: Color) -> Area2D:
+	var area: Area2D = Area2D.new()
+	area.name = "Device" + name
+	area.position = at
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	_icon_line(area, [Vector2(0, 0), Vector2(0, -30)], 6.0, NAVY)
+	var face: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(16):
+		ring.append(Vector2(0, -42) + Vector2.from_angle(TAU * step / 16.0) * 13.0)
+	face.polygon = ring
+	face.color = color
+	area.add_child(face)
+	var label: RichTextLabel = _rich_label(16)
+	label.name = "Value"
+	label.position = Vector2(-150, -108)
+	label.size = Vector2(300, 50)
+	area.add_child(label)
+	world.add_child(area)
+	return area
+
+
+func _rich_label(font_size: int) -> RichTextLabel:
+	var label: RichTextLabel = RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("normal_font_size", font_size)
+	label.add_theme_color_override("default_color", NAVY)
+	return label
+
+
+## The formula over a map Graph (user feedback 2026-10-14): above its highest
+## point near the left end, the changeable part coloured.
+func _formula_label() -> RichTextLabel:
+	var label: RichTextLabel = _rich_label(18)
+	label.size = Vector2(320, 30)
+	world.add_child(label)
+	return label
+
+
+func _place_formula(label: RichTextLabel, graph: GraphPlatform, bbcode: String) -> void:
+	label.text = bbcode
+	var top: float = INF
+	var low: float = graph.get_effective_x_min()
+	var u: float = low
+	while u <= minf(low + 2.0, graph.get_effective_x_max()):
+		var at: Vector2 = _graph_local(graph, u)
+		if at.is_finite():
+			top = minf(top, at.y)
+		u += 0.1
+	if not is_finite(top):
+		top = 0.0
+	label.position = graph.position + Vector2(low * RULES.PIXELS_PER_UNIT, top - 40.0)
+
+
+func _add_dial(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var color: Color = Color("c77d2e")
+	var area: Area2D = _device_area("Dial_" + id, data["position"], color)
+	_icon_line(area, [Vector2(0, -42), Vector2(8, -50)], 3.0, Color("fff3df")) # The pointer.
+	dials[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color),
+		"template": String(data["template"]), "value": float(data.get("value", 1.0)), "min": float(data.get("min", -3.0)),
+		"max": float(data.get("max", 3.0)), "step": float(data.get("step", RANGE_STEP)), "label": area.get_node("Value"), "pending": {}}
+	_apply_device("dial", id, {"value": float(data.get("value", 1.0))})
+
+
+func _add_repair(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var color: Color = Color("4f8a8b")
+	var area: Area2D = _device_area("Repair_" + id, data["position"], color)
+	_icon_line(area, [Vector2(-6, -46), Vector2(6, -38)], 3.0, Color("fff3df")) # A wrench mark.
+	repairs[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color),
+		"broken": String(data.get("broken", "k")), "label": area.get_node("Value"), "pending": {}}
+	_apply_device("repair", id, {"a": float(data.get("a", 1.0)), "h": float(data.get("h", 0.0)), "k": float(data.get("k", 0.0)), "f": String(data.get("f", "sin"))})
+
+
+func _device_state(kind: String, id: String) -> Dictionary:
+	var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+	if kind == "dial":
+		return {"value": device["value"]}
+	return {"a": device["a"], "h": device["h"], "k": device["k"], "f": device["f"]}
+
+
+func _device_formula(kind: String, id: String, state: Dictionary) -> String:
+	if kind == "dial":
+		return String(dials[id]["template"]).replace("{a}", "(%s)" % _number(float(state["value"])))
+	var inner: String = "(x-(%s))" % _number(float(state["h"]))
+	var body: String = inner
+	match String(state["f"]):
+		"x2":
+			body = inner + "^2"
+		"x3":
+			body = inner + "^3"
+		"x":
+			body = inner
+		_:
+			body = String(state["f"]) + inner
+	return "(%s)*%s+(%s)" % [_number(float(state["a"])), body, _number(float(state["k"]))]
+
+
+func _number(value: float) -> String:
+	return str(snappedf(value, 0.01))
+
+
+## A number as people write it: 2, -1.5 (no trailing .0).
+func _shown(value: float) -> String:
+	var rounded: float = snappedf(value, 0.01)
+	return str(int(rounded)) if is_equal_approx(rounded, roundf(rounded)) else str(rounded)
+
+
+const FUNC_COLOR: String = "#2a8f8f" # The function a repair device changes.
+const COEF_COLOR: String = "#d2691e" # A coefficient a dial or repair device changes.
+
+
+func _paint(text: String, color: String) -> String:
+	return "[color=%s]%s[/color]" % [color, text]
+
+
+## The formula as read: dial "2·sin(x)" (coefficient coloured), repair
+## "0.5·sin(x−1)+[k]" (function and broken coefficient coloured).
+func _pretty_formula(kind: String, id: String, state: Dictionary) -> String:
+	if kind == "dial":
+		return String(dials[id]["template"]).replace("{a}", _paint(_shown(float(state["value"])), COEF_COLOR)).replace("*", "·")
+	var broken: String = repairs[id]["broken"]
+	var parts: Dictionary = {}
+	for key: String in ["a", "h", "k"]:
+		parts[key] = _shown(float(state[key]))
+		if key == broken:
+			parts[key] = _paint(parts[key], COEF_COLOR)
+	var f: String = state["f"]
+	var inner: String = "x" if (broken != "h" and is_zero_approx(float(state["h"]))) else "x−(%s)" % parts["h"]
+	var body: String = "(%s)" % inner
+	match f:
+		"x":
+			body = _paint("(%s)" % inner, FUNC_COLOR)
+		"x2":
+			body = "(%s)%s" % [inner, _paint("²", FUNC_COLOR)]
+		"x3":
+			body = "(%s)%s" % [inner, _paint("³", FUNC_COLOR)]
+		_:
+			body = _paint(REPAIR_NAMES.get(f, f), FUNC_COLOR) + "(%s)" % inner
+	var text: String = "%s·%s" % [parts["a"], body]
+	if broken == "k" or not is_zero_approx(float(state["k"])):
+		text += " + %s" % parts["k"]
+	return text
+
+
+## Device text: dial "a = 2"; repair the function cards (current one coloured)
+## and the broken coefficient. Held: the cards around the current one show.
+func _device_text(kind: String, id: String, state: Dictionary, held: bool) -> String:
+	if kind == "dial":
+		return "[center]a = %s[/center]" % _paint(_shown(float(state["value"])), COEF_COLOR)
+	var f: String = state["f"]
+	var name: String = _paint(REPAIR_NAMES.get(f, f), FUNC_COLOR)
+	var index: int = REPAIR_FUNCS.find(f)
+	var before: String = REPAIR_FUNCS[posmod(index - 1, REPAIR_FUNCS.size())]
+	var after: String = REPAIR_FUNCS[posmod(index + 1, REPAIR_FUNCS.size())]
+	var cards: String = "%s ‹ %s › %s" % [REPAIR_NAMES.get(before, before), name, REPAIR_NAMES.get(after, after)] if held else name
+	var broken: String = repairs[id]["broken"]
+	return "[center]%s\n%s = %s[/center]" % [cards, broken, _paint(_shown(float(state[broken])), COEF_COLOR)]
+
+
+## Makes a state the device's real Graph (solid) and its shown value.
+func _apply_device(kind: String, id: String, state: Dictionary) -> void:
+	var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+	for key: String in state:
+		device[key] = state[key]
+	var graph: GraphPlatform = device["graph"]
+	graph.try_set_formula(_device_formula(kind, id, state))
+	graph.graph_label.hide()
+	(device["preview"] as GraphPlatform).hide()
+	device["pending"] = {}
+	(device["label"] as RichTextLabel).text = _device_text(kind, id, state, false)
+	_place_formula(device["formula_label"], graph, _pretty_formula(kind, id, state))
+
+
+func _preview_device(kind: String, id: String) -> void:
+	var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+	var pending: Dictionary = device["pending"]
+	var preview: GraphPlatform = device["preview"]
+	if preview.try_set_formula(_device_formula(kind, id, pending)):
+		preview.build_graph()
+		preview.set_preview_mode()
+		preview.graph_label.hide()
+		_dash(preview, true)
+		var lines: Array[Line2D] = [preview.graph_line]
+		lines.append_array(preview.extra_lines)
+		for line: Line2D in lines:
+			line.default_color = Color((device["graph"] as GraphPlatform).graph_color, 0.9) # Preview mode alone is too faint.
+		preview.show()
+		_place_formula(device["formula_label"], preview, _pretty_formula(kind, id, pending)) # The formula follows the preview.
+	(device["label"] as RichTextLabel).text = _device_text(kind, id, pending, true)
+
+
+## True on the first tick of a press and then every `every` ticks after `delay`.
+func _repeat_step(held: int, delay: int, every: int) -> bool:
+	return held == 0 or (held >= delay and (held - delay) % every == 0)
+
+
+func _step_dial() -> void:
+	var step: float = Input.get_axis("adv_left", "adv_right")
+	if step == 0.0:
+		adjusting["held"] = 0
+		return
+	var held: int = adjusting["held"]
+	adjusting["held"] = held + 1
+	if not _repeat_step(held, RANGE_REPEAT_DELAY, RANGE_REPEAT_EVERY):
+		return
+	var id: String = adjusting["id"]
+	var dial: Dictionary = dials[id]
+	var pending: Dictionary = dial["pending"]
+	pending["value"] = clampf(float(pending["value"]) + signf(step) * float(dial["step"]), float(dial["min"]), float(dial["max"]))
+	_preview_device("dial", id)
+	get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## ← → turn the function cards (held: riffling), ↑ ↓ fix the broken coefficient by 0.5.
+func _step_repair() -> void:
+	var id: String = adjusting["id"]
+	var pending: Dictionary = repairs[id]["pending"]
+	var changed: bool = false
+	var turn: float = Input.get_axis("adv_left", "adv_right")
+	if turn == 0.0:
+		adjusting["held"] = 0
+	else:
+		var held: int = adjusting["held"]
+		adjusting["held"] = held + 1
+		if _repeat_step(held, RANGE_REPEAT_DELAY, CARD_REPEAT_EVERY):
+			var index: int = REPAIR_FUNCS.find(String(pending["f"]))
+			pending["f"] = REPAIR_FUNCS[posmod(index + int(signf(turn)), REPAIR_FUNCS.size())]
+			changed = true
+	var lift: float = (1.0 if Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
+	if lift == 0.0:
+		adjusting["held_v"] = 0
+	else:
+		var held_v: int = adjusting["held_v"]
+		adjusting["held_v"] = held_v + 1
+		if _repeat_step(held_v, RANGE_REPEAT_DELAY, RANGE_REPEAT_EVERY):
+			var key: String = repairs[id]["broken"]
+			pending[key] = float(pending[key]) + lift * RANGE_STEP
+			changed = true
+	if changed:
+		_preview_device("repair", id)
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## F released: a dial or repair device applies its preview; a range handle just lets go.
+func _release_device() -> void:
+	var kind: String = adjusting.get("kind", "range")
+	if kind == "dial" or kind == "repair":
+		var id: String = adjusting["id"]
+		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+		if not (device["pending"] as Dictionary).is_empty():
+			_apply_device(kind, id, device["pending"])
+	adjusting.clear()
+
+
+## Death or Backspace while holding a device: the preview is dropped.
+func _cancel_device() -> void:
+	var kind: String = adjusting.get("kind", "range")
+	if kind == "dial" or kind == "repair":
+		var id: String = adjusting["id"]
+		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+		(device["preview"] as GraphPlatform).hide()
+		device["pending"] = {}
+		_apply_device(kind, id, _device_state(kind, id)) # Text and formula back to the real Graph.
+
+
+## Dotted line look (Line2D texture tiled along the line).
+func _dash(graph: GraphPlatform, dotted: bool) -> void:
+	if _dash_texture == null:
+		var image: Image = Image.create(16, 4, false, Image.FORMAT_RGBA8)
+		image.fill(Color(1, 1, 1, 0))
+		image.fill_rect(Rect2i(0, 0, 9, 4), Color.WHITE)
+		_dash_texture = ImageTexture.create_from_image(image)
+	var lines: Array[Line2D] = [graph.graph_line]
+	lines.append_array(graph.extra_lines)
+	for line: Line2D in lines:
+		line.texture = _dash_texture if dotted else null
+		line.texture_mode = Line2D.LINE_TEXTURE_TILE if dotted else Line2D.LINE_TEXTURE_NONE
+		line.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED if dotted else CanvasItem.TEXTURE_REPEAT_PARENT_NODE
+
+
+# ------------------------------------------ A/B lever
+
+func _add_phase(data: Dictionary) -> void:
+	var group: String = data.get("group", "A")
+	var graph: GraphPlatform = _map_graph(data["origin"], float(data["x_max"]), String(data["formula"]), Color("5b6bbf") if group == "A" else Color("bf5b8a"))
+	var entry: Dictionary = {"graph": graph, "group": group, "lever": String(data["lever"]), "solid": true}
+	_place_formula(_formula_label(), graph, "%s: y = %s" % [group, String(data["formula"])])
+	phases.append(entry)
+	_set_phase(entry, _phase_wanted(entry))
+
+
+func _phase_wanted(entry: Dictionary) -> bool:
+	var on: bool = bool(levers.get(String(entry["lever"]), {}).get("on", false))
+	return on == (String(entry["group"]) == "B")
+
+
+## Solid = walkable (layer 1); dotted = on GHOST_LAYER, passed by every body.
+func _set_phase(entry: Dictionary, solid: bool) -> void:
+	entry["solid"] = solid
+	var graph: GraphPlatform = entry["graph"]
+	graph.collision_body.collision_layer = 1 if solid else GHOST_LAYER
+	graph.collision_body.collision_mask = 1 if solid else 0
+	graph.modulate.a = 1.0 if solid else 0.55
+	_dash(graph, not solid)
+
+
+## A Graph switched on stays dotted while the player, a box or a ball is inside
+## it, and turns solid once they are out (no wedge deaths from the lever).
+func _step_phases() -> void:
+	for entry: Dictionary in phases:
+		var want: bool = _phase_wanted(entry)
+		if want == bool(entry["solid"]):
+			continue
+		if not want:
+			_set_phase(entry, false)
+		elif not _phase_blocked(entry["graph"]):
+			_set_phase(entry, true)
+
+
+func _phase_blocked(graph: GraphPlatform) -> bool:
+	var bodies: Array[Dictionary] = [{"at": player.position, "half": 15.0, "round": false}]
+	for body: RigidBody2D in boxes + balls:
+		if body != carried and not _is_parked(body):
+			bodies.append({"at": body.position, "half": BALL_RADIUS if body in balls else BOX_SIZE * 0.5, "round": body in balls})
+	for body: Dictionary in bodies:
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		if bool(body["round"]):
+			var circle: CircleShape2D = CircleShape2D.new()
+			circle.radius = float(body["half"])
+			query.shape = circle
+		else:
+			var square: RectangleShape2D = RectangleShape2D.new()
+			square.size = Vector2.ONE * float(body["half"]) * 2.0
+			query.shape = square
+		query.transform = Transform2D(0.0, body["at"])
+		query.collision_mask = GHOST_LAYER
+		for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
+			if hit["collider"] == graph.collision_body:
+				return true
+	return false

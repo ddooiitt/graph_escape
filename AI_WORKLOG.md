@@ -936,3 +936,14 @@
 - Validation: single_adventure_validation 헤드리스·렌더 PASS(자동 보완 2회).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 공용 편집 창은 수정 없이 칩을 화면 쪽에 붙임.
+
+## 2026-10-14 — 싱글 모험 SA4a 다이얼·함수 수리·A/B 전환
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA4, 사용자 결정으로 SA4a/b/c 분할 중 SA4a). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(다이얼·수리·A/B·점선), single_adventure_rules.gd(개발자 구역 5), tests/single_adventure_validation.gd(--only=devices), docs/single_adventure_plan.md 6절, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA4a 절. 사용자 질의 1회(분할·적용 시점·다이얼 단위·A/B 겹침).
+- Validation: --only=devices 헤드리스·캡처 PASS(자동 보완 2회). 사용자 지침으로 바꾼 기능만 검사.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 앞 SA3에서 Codex Review 수정(전선 조각·들고 있는 상자·단자 최근접 거리)도 반영되어 a866272로 push됨.

@@ -93,6 +93,10 @@ func _run() -> void:
 			await _roles_flow()
 		elif only == "carry":
 			await _carry_flow()
+		elif only == "devices":
+			await _devices_flow()
+		elif only == "menu":
+			await _menu_flow()
 		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
 		_finish()
 		return
@@ -103,7 +107,10 @@ func _run() -> void:
 	await _interaction_flow()
 	await _edit_kinds_flow()
 	await _roles_flow()
-	_check(finished_steps == 7, "Every test step ran to its end (%d / 7)" % finished_steps)
+	await _carry_flow()
+	await _devices_flow()
+	await _menu_flow()
+	_check(finished_steps == 10, "Every test step ran to its end (%d / 10)" % finished_steps)
 	_finish()
 
 
@@ -264,9 +271,9 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 8, "Menu: collision outlines + zone and flag jumps (5 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 10, "Menu: collision outlines, zone restart + zone and flag jumps (6 zones + 2 flags)")
 	await _capture("dev-menu")
-	(jump.find_children("*", "Button", true, false)[2] as Button).pressed.emit()
+	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
 	_check(int(stage.get("zone_index")) == 1 and not (stage.get("menu") as Control).visible, "Jump to zone 2")
 	# Keyboard menu (Codex review SA0): ESC focuses 계속하기, ↓ ↓ Enter = 스테이지 선택으로.
@@ -552,13 +559,15 @@ func _interaction_flow() -> void:
 	await _frames(4)
 	_check(not bool(info[box]["parked"]) and box.visible and box.position.distance_to(Vector2(760, 620)) < 30.0, "A flag restore brings it back with its flag-time place")
 	PROGRESS.set_dev_mode(false)
-	# Collision outlines (developer menu) rebuild the zone with outlines on.
+	# Collision outlines (developer menu) show at once, no zone rebuild.
 	_key(KEY_ESCAPE)
 	await process_frame
 	var outlines: CheckButton = (stage.get("menu_jump") as Control).find_child("CollisionOutlines", true, false) as CheckButton
 	outlines.button_pressed = true
 	await _frames(3)
-	_check(debug_collisions_hint and not (stage.get("menu") as Control).visible and int(stage.get("zone_index")) == 1, "Collision outlines on: zone rebuilt")
+	_check(debug_collisions_hint and int(stage.get("zone_index")) == 1, "Collision outlines on")
+	_key(KEY_ESCAPE)
+	await process_frame
 	await _capture("sa1-outlines")
 	debug_collisions_hint = false
 	PROGRESS.set_dev_mode(false)
@@ -1081,4 +1090,171 @@ func _carry_flow() -> void:
 		pushes.append(box.position.x - box_start)
 		await _frames(4)
 	_check(pushes[1] > 3.0 and pushes[1] < pushes[0] * 0.6, "Pushing a box up slope 0.8 is slower than on the flat (%.0f vs %.0f px)" % [pushes[1], pushes[0]])
+	finished_steps += 1
+
+
+## SA4a (2026-10-14): developer zone 5 — a dial (F held: ← → change a by 0.5,
+## dotted preview, applied on release), the repair device (← → turn function
+## cards, ↑ ↓ fix the broken k), the A/B lever (a Graph turning solid waits
+## while a body is inside it). A death drops a held preview.
+func _devices_flow() -> void:
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 4)
+	await _frames(3)
+	var dials: Dictionary = stage.get("dials")
+	var repairs: Dictionary = stage.get("repairs")
+	var dial_graph: GraphPlatform = dials["d1"]["graph"]
+	_check(is_equal_approx(float(dials["d1"]["value"]), 2.0) and dial_graph.formula == "(2.0)*sin(x)", "Dial starts at a = 2 (%s)" % dial_graph.formula)
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(450, 610)
+	await _frames(4)
+	_check((stage.get("interact_hint") as Label).visible, "F hint at the dial")
+	var stand_x: float = player.position.x
+	Input.action_press("adv_interact")
+	await _frames(2)
+	for press: int in range(4):
+		Input.action_press("adv_left")
+		await _frames(1)
+		Input.action_release("adv_left")
+		await _frames(1)
+	var preview: GraphPlatform = dials["d1"]["preview"]
+	_check(preview.visible and float(dials["d1"]["pending"]["value"]) == 0.0 and dial_graph.formula == "(2.0)*sin(x)", "While F is held: dotted preview a = 0, the real Graph unchanged")
+	_check((preview.graph_line.texture != null) and absf(player.position.x - stand_x) < 2.0, "The preview is dotted and the player stays put")
+	await _capture("sa4a-dial")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(dial_graph.formula == "(0.0)*sin(x)" and not preview.visible, "Releasing F applies a = 0")
+	var start_deaths: int = int(stage.get("deaths")) # Earlier steps already died (full run).
+	await _walk_until(func() -> bool: return int(stage.get("active_flag")) == 0 or int(stage.get("deaths")) > start_deaths, 200)
+	_check(player.position.x > 1010.0 and int(stage.get("active_flag")) == 0, "The flat bridge is walked to flag 1")
+	# Repair: tan → sin (one card right), k −2 → 0 (↑ ↑ ↑ ↑).
+	var repair_graph: GraphPlatform = repairs["r1"]["graph"]
+	player.position = Vector2(1150, 610)
+	await _frames(4)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_press("adv_left")
+	await _frames(1)
+	Input.action_release("adv_left")
+	await _frames(1)
+	_check(String(repairs["r1"]["pending"]["f"]) == "cos", "← turns one card back (tan → cos)")
+	Input.action_press("adv_left")
+	await _frames(1)
+	Input.action_release("adv_left")
+	await _frames(1)
+	for press: int in range(4):
+		_physical(KEY_UP, true)
+		await _frames(1)
+		_physical(KEY_UP, false)
+		await _frames(1)
+	var label: RichTextLabel = repairs["r1"]["label"]
+	_check(String(repairs["r1"]["pending"]["f"]) == "sin" and is_equal_approx(float(repairs["r1"]["pending"]["k"]), 0.0) and label.text.contains("sin"), "Cards to sin, ↑ fixes k to 0 (%s)" % label.text.replace("
+", " / "))
+	await _capture("sa4a-repair")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(repair_graph.formula == "(0.5)*sin(x-(0.0))+(0.0)", "Released: the repaired Graph (%s)" % repair_graph.formula)
+	# Codex review SA4a: a menu or the Backspace window while F is still held
+	# drops the preview, never applies it.
+	for key: Key in [KEY_ESCAPE, KEY_BACKSPACE]:
+		Input.action_press("adv_interact")
+		await _frames(2)
+		Input.action_press("adv_left")
+		await _frames(1)
+		Input.action_release("adv_left")
+		await _frames(1)
+		_key(key)
+		await _frames(2)
+		_check(repair_graph.formula == "(0.5)*sin(x-(0.0))+(0.0)" and not (repairs["r1"]["preview"] as GraphPlatform).visible and (stage.get("adjusting") as Dictionary).is_empty(), "%s with F held drops the preview" % OS.get_keycode_string(key))
+		_key(KEY_ESCAPE) # Close the menu / the Backspace window.
+		await process_frame
+		Input.action_release("adv_interact")
+		await _frames(2)
+	# Held arrow riffles the cards.
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_press("adv_right")
+	await _frames(40)
+	Input.action_release("adv_right")
+	var riffled: String = repairs["r1"]["pending"]["f"]
+	_check(REPAIR_FUNCS_INDEX(riffled) >= 4, "Holding → riffles several cards (now %s)" % riffled)
+	# A death while holding drops the preview; the flag return also puts the
+	# device back to its flag-time state (flag 1 was passed before the repair).
+	stage.call("_die", "test")
+	await _frames(4)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(repair_graph.formula == "(0.5)*tan(x-(0.0))+(-2.0)" and not (repairs["r1"]["preview"] as GraphPlatform).visible and (stage.get("adjusting") as Dictionary).is_empty(), "A death drops the held preview; the device is back to its flag-time state")
+	# A/B: A (high shelf) solid, B (bridge) dotted; the lever swaps them; B waits
+	# while the player is inside it.
+	var phases: Array = stage.get("phases")
+	_check(bool(phases[0]["solid"]) and not bool(phases[1]["solid"]), "Lever off: A solid, B dotted")
+	var blocker: RigidBody2D = stage.call("_add_object", Vector2(2100, 640), false) # Held inside where B will be.
+	(stage.get("boxes") as Array).append(blocker)
+	blocker.freeze = true
+	player = stage.get("player")
+	player.position = Vector2(1900, 610)
+	await _frames(3)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(bool((stage.get("levers") as Dictionary)["ab"]["on"]) and not bool(phases[0]["solid"]) and not bool(phases[1]["solid"]), "F on the lever with a box in B: A off, B waits (dotted)")
+	stage.call("_place_body", blocker, Vector2(1800, 620), Vector2.ZERO)
+	await _frames(3)
+	_check(bool(phases[1]["solid"]), "Box out of B: B turns solid")
+	await _capture("sa4a-ab")
+	await _walk_until(func() -> bool: return player.position.x > 2420.0 or player.position.y > 700.0, 200)
+	_check(player.position.x > 2420.0, "Across the B bridge")
+	finished_steps += 1
+
+
+func REPAIR_FUNCS_INDEX(name: String) -> int:
+	return ["sin", "cos", "tan", "sqrt", "abs", "exp", "log", "x", "x2", "x3"].find(name)
+
+
+func _menu_text_button(root_node: Node, text: String) -> Button:
+	for button: Node in root_node.find_children("*", "Button", true, false):
+		if (button as Button).text == text:
+			return button as Button
+	return null
+
+
+## User feedback 2026-10-14: "체크포인트로", outlines apart from the zone
+## restart, zone and flag jumps in their own rows; device formulas over the
+## Graphs and text-only F hints.
+func _menu_flow() -> void:
+	PROGRESS.set_dev_mode(true)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 4)
+	await _frames(3)
+	_key(KEY_ESCAPE)
+	await process_frame
+	var menu: Control = stage.get("menu")
+	var jump: VBoxContainer = stage.get("menu_jump")
+	_check(_menu_text_button(menu, "체크포인트로") != null and _menu_text_button(menu, "깃발에서 다시") == null, "Menu: 체크포인트로")
+	var titles: Array[String] = []
+	for child: Node in jump.get_children():
+		if child is Label:
+			titles.append((child as Label).text)
+	_check(titles == ["개발자 · 구역 이동", "개발자 · 깃발 이동"] and _menu_text_button(jump, "구역 다시 시작") != null, "Zone and flag rows apart, a zone restart button (%s)" % ", ".join(titles))
+	var outlines: CheckButton = jump.find_child("CollisionOutlines", true, false) as CheckButton
+	outlines.button_pressed = true
+	await _frames(2)
+	_check(debug_collisions_hint and menu.visible and outlines.text == "충돌 경계 보기", "Outlines switch on at once, the menu stays")
+	await _capture("menu-dev")
+	outlines.button_pressed = false
+	_menu_text_button(jump, "구역 다시 시작").pressed.emit()
+	await _frames(3)
+	_check(not menu.visible and int(stage.get("zone_index")) == 4, "Zone restart reloads this zone")
+	var dial_label: RichTextLabel = (stage.get("dials") as Dictionary)["d1"]["formula_label"]
+	_check(dial_label.text.contains("sin(x)") and dial_label.text.contains("[color="), "The dial Graph shows its formula, the coefficient coloured (%s)" % dial_label.text)
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(1150, 610)
+	await _frames(4)
+	await process_frame # The hint text is set on a drawn frame.
+	await process_frame
+	var hint: Label = stage.get("interact_hint")
+	_check(hint.visible and hint.text.contains("함수") and hint.modulate.a < 1.0 and hint.get_theme_stylebox("normal") is StyleBoxEmpty, "F hint at the repair device: text only, semi-transparent (%s)" % hint.text)
+	PROGRESS.set_dev_mode(false)
 	finished_steps += 1

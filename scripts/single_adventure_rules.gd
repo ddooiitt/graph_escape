@@ -13,7 +13,8 @@ extends RefCounted
 ## in Graph x units) and "range" (+ "formula", "range" Vector2(low, high),
 ## "handles" [left end device, right end device]; no pencil). SA3 adds
 ## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
-## open while it is powered). Every Graph's
+## open while it is powered). SA4a adds "dials", "repairs" and
+## "phase_graphs" (see single_adventure_stage.gd). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -108,6 +109,22 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"gates": [{"rect": Rect2(1480, 440, 40, 200), "needs": ["t2"]}],
 					"boxes": [Vector2(900, 620)],
 					"flags": [Vector2(1600, 640), Vector2(2450, 340)]},
+				# SA4a devices: a dial flattens a sine bridge (a = 0), the repair
+				# device turns a broken tan(x)−2 into a walkable sine (k back to 0),
+				# the A/B lever swaps a useless high shelf (A) for a bridge (B).
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 300, 60), Rect2(1700, 640, 300, 60), Rect2(2400, 640, 400, 60)],
+					"voids": [Rect2(600, 640, 400, 60), Rect2(1300, 640, 400, 60), Rect2(2000, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [],
+					"dials": [{"id": "d1", "position": Vector2(450, 640), "origin": Vector2(600, 640), "x_max": 8.0,
+						"template": "{a}*sin(x)", "value": 2.0, "min": -3.0, "max": 3.0}],
+					"repairs": [{"id": "r1", "position": Vector2(1150, 640), "origin": Vector2(1300, 640), "x_max": 8.0,
+						"a": 0.5, "h": 0.0, "k": -2.0, "f": "tan", "broken": "k"}],
+					"levers": [{"id": "ab", "position": Vector2(1900, 640)}],
+					"phase_graphs": [{"origin": Vector2(2000, 640), "x_max": 8.0, "formula": "3", "group": "A", "lever": "ab"},
+						{"origin": Vector2(2000, 640), "x_max": 8.0, "formula": "0", "group": "B", "lever": "ab"}],
+					"flags": [Vector2(1050, 640), Vector2(1750, 640)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
