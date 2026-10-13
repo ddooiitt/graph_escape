@@ -3,6 +3,19 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-13 — 싱글 모험 SA0 뼈대 (Claude 구현)
+
+**싱글 → "모험 모드"로 들어가는 싱글 모험의 뼈대를 만들었다: 월드 선택 → 스테이지 선택, Host 없는 1인 플레이 화면(이동·점프·카메라·휠 확대·구역·문·탈출구), 일반 편집점(단순 그래프 1개), 깃발 체크포인트, Backspace 확인 창, 클리어 저장, 개발자 모드·개발자 스테이지. 멀티 모험·퍼즐 코드 변경 없음(홈의 모드 창에 버튼 1개만 추가), 네트워크 변경 없음, Codex Review 전, commit/push 없음.** 사용자 지시 SA0, Owner Claude, Review Codex. 설계 [docs/single_adventure_plan.md](docs/single_adventure_plan.md).
+
+- **새 파일**: `single_adventure_rules.gd`(월드·스테이지·구역 데이터, 멀티 구역과 같은 키 + `flags`), `single_adventure_progress.gd`(클리어 기록 `user://single_adventure_progress.cfg`, 개발자 모드·마지막 선택은 세션만), `single_adventure_select.gd/.tscn`(카드: 마우스·← →·Enter·ESC, 하단 개발자 모드 스위치), `single_adventure_stage.gd/.tscn`, `tests/single_adventure_validation.gd`.
+- **재사용(수정 없음)**: 플레이어 `coop_player.gd`(slot 1, authoritative, 지형·그래프만 충돌, 이름표 숨김, 화면이 직접 `simulate`), 편집 창 `adventure_edit_window.gd`. 지형·가시·문·편집점·격자·편집 중 전체 보기 코드는 `adventure_stage.gd`에서 옮겨 네트워크 부분을 뺐다.
+- **플레이 규칙**: 편집 중 플레이어는 멈추고 세상은 계속(사망 시 확정 안 한 식은 버림, 확정 그래프 유지). 깃발에 닿으면 체크포인트(마지막에 닿은 깃발), 낙사·가시 → 다음 tick에 그 깃발(없으면 구역 시작)로. 문 → 다음 구역(그래프·깃발은 새 구역 기준), 탈출구 → 클리어 저장 후 1.6초 뒤 스테이지 선택. 카메라는 플레이어를 따라가고 높이 700px가 보이는 기본 배율, 휠 위 = 확대(최대 2배), 아래 = 기본까지만. Backspace → 확인 창(Backspace 다시 = 돌아가기, ESC = 취소, 버튼은 마우스). ESC 메뉴: 계속하기·깃발에서 다시·스테이지 선택으로·개발자 모드(켜면 구역·깃발 이동 버튼). 키 안내에 아이템 칸 없음.
+- **선택 화면**: 월드 1(스테이지 순서대로 열림, 클리어 표시), 월드 2(준비 중), 개발자 모드면 "개발자 스테이지" 카드와 모든 스테이지 열림. 개발자 스테이지 클리어는 기록하지 않음.
+- **Claude 판단(사용자 확인 필요)**: 월드 1에 흐름 확인용 임시 스테이지 1-1(구역 2개)을 넣음(실제 스테이지는 SA6). 개발자 모드의 무적·충돌 경계 보기는 화살이 생기는 SA1로 미룸(지금 위험은 낙사·가시뿐). 모험 모드 버튼은 퍼즐 모드와 같은 Coral.
+- 검증: `single_adventure_validation` 헤드리스·창 실행(--render-ui, 1280·1900 캡처 9장 확인) PASS, 공용 `home.gd` 변경으로 `home_validation`·`esc_navigation_validation` PASS. `git diff --check` PASS. 자동 보완 1회(상수로 불러온 스크립트의 정적 변수 직접 대입이 파싱 오류 → 설정 함수 `set_dev_mode`·`remember`).
+- 직접 확인 필요: 이동·점프 감각, 카메라 위치·휠 확대 체감, 카드·메뉴 UI(구현 때 멀티 모양에 맞춰 다듬을 예정).
+- Codex Review 1차 수정: [P2] ESC 메뉴 버튼이 모두 마우스 전용(FOCUS_NONE)이라 키보드로 고를 수 없음 → 계속하기·깃발에서 다시·스테이지 선택으로·개발자 모드에 포커스 허용, ↑↓ 순환, 메뉴를 열면 계속하기에 포커스, 닫으면 포커스 해제(Backspace 확인 창은 전용 키 그대로). 검사 추가(ESC → ↓ ↓ → Enter = 스테이지 선택). single_adventure_validation 헤드리스 PASS, `git diff --check` PASS.
+
 ## 2026-10-12 — SP 퍼즐 힌트 개편 H1 (Claude 구현)
 
 **퍼즐 스테이지 힌트를 4단계로: 1·2 = 글(별 제한 없음), 3 = 그래프가 지나갈 길을 맵에 원(통과 점)으로 표시(최대 ★★), 4 = 예시 답 버튼(기존 힌트 3, 최대 ★). 통과 점은 편집 화면에서만 보이고 실행을 막지 않는다. 튜토리얼 동작 변경 없음, 네트워크 변경 없음, Codex Review 전, commit/push 없음.** 사용자 지시(2026-10-11 요구사항 저장 → 2026-10-12 "다음 작업"), Owner Claude, Review Codex.

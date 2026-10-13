@@ -892,3 +892,14 @@
 - Validation: post_play_fix --hints-only(렌더 16스테이지 캡처 확인, 자동 보완 2회: 자동 점 규칙·글자), tutorial_validation, SP 22종 PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-13 — 싱글 모험 설계 확정과 SA0 뼈대
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python(PIL 목업) / WebSearch
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 자료조사(Codex 조사와 통합)·설계 질의·목업 작성, 사용자 지시 Implementation Owner(SA0). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: docs/single_adventure_research.md·single_adventure_plan.md·single_adventure/(목업), 새 파일 scripts/single_adventure_{rules,progress,select,stage}.gd·scenes/single_adventure_{select,stage}.tscn·tests/single_adventure_validation.gd, home.gd(모험 모드 버튼), PLAN·CURRENT_PLAN·STATUS.
+- Main Changes: STATUS 2026-10-13 SA0 절. 사용자와 모호성 질의 여러 차례(문서 3·7절 결정 반영).
+- Validation: single_adventure_validation 헤드리스·렌더 PASS, home_validation·esc_navigation_validation PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 멀티 모험·퍼즐 코드는 변경하지 않음.

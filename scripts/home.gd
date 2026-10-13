@@ -12,9 +12,10 @@ var audio_settings: Control
 @onready var quit_overlay: Control = $QuitOverlay
 @onready var quit_button: Button = $QuitOverlay/Center/Panel/Content/Actions/QuitButton
 @onready var continue_button: Button = $QuitOverlay/Center/Panel/Content/Actions/ContinueButton
-# Single-player mode window (puzzle mode only for now; Adventure joins later).
+# Single-player mode window: puzzle mode or the Single Adventure (SA0, 2026-10-13).
 var mode_overlay: ColorRect
 var puzzle_button: Button
+var adventure_button: Button
 var mode_back_button: Button
 
 
@@ -111,15 +112,24 @@ func _build_mode_overlay() -> void:
 	mode_back_button.name = "ModeBackButton"
 	mode_back_button.text = "뒤로"
 	mode_back_button.theme_type_variation = &""
-	for button: Button in [puzzle_button, mode_back_button]:
-		var other: Button = mode_back_button if button == puzzle_button else puzzle_button
-		var path: NodePath = button.get_path_to(other)
-		button.focus_neighbor_left = path
-		button.focus_neighbor_right = path
-		button.focus_neighbor_top = path
-		button.focus_neighbor_bottom = path
-		button.focus_next = path
-		button.focus_previous = path
+	adventure_button = puzzle_button.duplicate() as Button
+	adventure_button.name = "AdventureButton"
+	adventure_button.text = "모험 모드"
+	puzzle_button.add_sibling(adventure_button)
+	var order: Array[Button] = [puzzle_button, adventure_button, mode_back_button]
+	for index: int in range(order.size()):
+		var button: Button = order[index]
+		var next_path: NodePath = button.get_path_to(order[(index + 1) % order.size()])
+		var previous_path: NodePath = button.get_path_to(order[(index + order.size() - 1) % order.size()])
+		button.focus_neighbor_left = previous_path
+		button.focus_neighbor_right = next_path
+		button.focus_neighbor_top = previous_path
+		button.focus_neighbor_bottom = next_path
+		button.focus_next = next_path
+		button.focus_previous = previous_path
+	adventure_button.pressed.connect(func() -> void:
+		get_node("/root/GameAudio").play_sound(&"ui")
+		get_tree().change_scene_to_file("res://scenes/single_adventure_select.tscn"))
 	puzzle_button.pressed.connect(func() -> void:
 		mode_overlay.hide()
 		start_requested.emit()

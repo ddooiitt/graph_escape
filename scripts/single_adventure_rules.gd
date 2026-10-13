@@ -1,0 +1,89 @@
+extends RefCounted
+## Single Adventure data (SA0, 2026-10-13 user decisions, docs/single_adventure_plan.md).
+## Its own file: the multiplayer Adventure rules are never touched. Same units
+## and layout keys as the multiplayer zones (adventure_rules.gd), plus flags.
+##   World > Stage (any count) > zone (a room, door to the next) > flags.
+## A zone layout: "size" (px, default 2800×700), "spawn", "solids", "traps",
+## "voids", "door" {position, final}, "edit_points" [{id, kind, position,
+## origin, x_max, y_min?, y_max?}] and "flags" [floor points]. Every Graph's
+## y=0 is the height of its own pencil (origin = left end of its region).
+
+const PIXELS_PER_UNIT: float = 50.0
+const ZONE_SIZE: Vector2 = Vector2(2800, 700)
+const VIEW_HEIGHT: float = 700.0 # The base zoom shows this many px of height.
+const FALL_MARGIN: float = 30.0 # Below the zone bottom + this = fall death.
+const MAX_ZOOM: float = 2.0 # Mouse wheel: zoom in only, back down to the base view.
+const DEV_STAGE: String = "dev"
+
+const WORLDS: Array[Dictionary] = [
+	{"id": 1, "title": "월드 1", "stages": ["1-1"]},
+	{"id": 2, "title": "월드 2", "stages": []},
+]
+
+
+static func stage_title(stage_id: String) -> String:
+	return "개발자 스테이지" if stage_id == DEV_STAGE else stage_id
+
+
+static func zone_count(stage_id: String) -> int:
+	return zones(stage_id).size()
+
+
+## Zone layouts of a Stage, in play order.
+static func zones(stage_id: String) -> Array[Dictionary]:
+	match stage_id:
+		# Temporary first stage (SA0 skeleton): a gap to bridge, then a spike pit.
+		"1-1":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
+					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 490), "final": false},
+					"edit_points": [{"id": "1-1/a", "kind": "normal", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 20.0}],
+					"flags": [Vector2(2000, 490)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 500, 60), Rect2(2300, 340, 500, 360)],
+					"traps": [Rect2(500, 660, 1800, 40)],
+					"door": {"position": Vector2(2650, 340), "final": true},
+					"edit_points": [{"id": "1-1/b", "kind": "normal", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 36.0}],
+					"flags": [Vector2(2400, 340)]},
+			]
+		# Developer stage: every mechanic lands here first (SA1~SA5 add zones).
+		"dev":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 700, 60), Rect2(1350, 440, 100, 260), Rect2(2100, 640, 700, 60)],
+					"traps": [Rect2(700, 660, 650, 40), Rect2(1450, 660, 650, 40)],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "dev/a", "kind": "normal", "position": Vector2(640, 640), "origin": Vector2(700, 640), "x_max": 13.0},
+						{"id": "dev/b", "kind": "normal", "position": Vector2(1415, 440), "origin": Vector2(1450, 440), "x_max": 13.0}],
+					"flags": [Vector2(1400, 440), Vector2(2200, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
+					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 490), "final": true},
+					"edit_points": [{"id": "dev/c", "kind": "normal", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 20.0}],
+					"flags": [Vector2(2000, 490)]},
+			]
+	return []
+
+
+## Stages of a world in order; the developer stage is not part of any world.
+static func world_stages(world_id: int) -> PackedStringArray:
+	for world: Dictionary in WORLDS:
+		if int(world["id"]) == world_id:
+			return PackedStringArray(world["stages"])
+	return PackedStringArray()
+
+
+## A stage opens when the one before it in its world is cleared (the first is
+## always open). Developer mode opens everything.
+static func is_open(stage_id: String, cleared: PackedStringArray, dev: bool) -> bool:
+	if dev:
+		return true
+	for world: Dictionary in WORLDS:
+		var stages: Array = world["stages"]
+		var index: int = stages.find(stage_id)
+		if index >= 0:
+			return index == 0 or cleared.has(String(stages[index - 1]))
+	return false
