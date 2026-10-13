@@ -958,3 +958,14 @@
 - Validation: --only=calculus 헤드리스·캡처, 전체 실행 1회 PASS(자동 보완 1회).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 적분상수는 입구 높이 유지 방식(이유는 STATUS).
+
+## 2026-10-14 — 싱글 모험 SA4c 대포·연결 문
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA4c). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(대포·과녁·함수 창·연결 문), single_adventure_rules.gd(개발자 구역 7), tests/single_adventure_validation.gd(--only=cannon), docs/single_adventure_plan.md 6절, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA4c 절. 사용자 질의 1회(발사·과녁, 연결 문 진입, 최소 속력).
+- Validation: --only=cannon 헤드리스·캡처, 전체 실행 1회 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 멀티 adventure_rules.gd는 상수만 읽음(수정 없음).

@@ -14,7 +14,8 @@ extends RefCounted
 ## "handles" [left end device, right end device]; no pencil). SA3 adds
 ## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
 ## open while it is powered). SA4a adds "dials", "repairs" and
-## "phase_graphs"; SA4b "gravity_devices" and "calculus" (see
+## "phase_graphs"; SA4b "gravity_devices" and "calculus"; SA4c "cannons",
+## "cannon_targets" and "portals" (see
 ## single_adventure_stage.gd). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
@@ -138,6 +139,19 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"calculus": [{"id": "dv", "kind": "derivative", "position": Vector2(1500, 640), "origin": Vector2(1600, 640), "x_max": 8.0, "formula": "x^2/8"},
 						{"id": "iv", "kind": "integral", "position": Vector2(2070, 640), "origin": Vector2(2100, 640), "x_max": 6.0, "formula": "0.2"}],
 					"flags": [Vector2(1400, 640), Vector2(2030, 640)]},
+				# SA4c: aim the cannon (y = x at about 42°) at the target to open the
+				# gate, then a linked door up to the high ledge (and back).
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2100, 60), Rect2(2100, 340, 700, 360)], "traps": [],
+					"door": {"position": Vector2(2720, 340), "final": false},
+					"edit_points": [],
+					"cannons": [{"id": "c1", "position": Vector2(400, 640)}],
+					"cannon_targets": [{"id": "tc", "position": Vector2(800, 250)}],
+					"gates": [{"rect": Rect2(1200, 440, 40, 200), "needs": ["tc"]}],
+					"portals": [{"id": "A", "position": Vector2(1700, 640), "pair": "B", "dir": Vector2.RIGHT},
+						{"id": "B", "position": Vector2(2250, 340), "pair": "A", "dir": Vector2.RIGHT}],
+					"boxes": [Vector2(1500, 620)],
+					"flags": [Vector2(1000, 640), Vector2(1400, 640)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],

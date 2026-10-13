@@ -54,6 +54,8 @@ const REACH_Y: float = 40.0
 const PLATE_HEIGHT: float = 8.0
 const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
 const BALL_DAMP: float = 1.2 # A rolled ball slows down (user feedback 2026-10-13).
+const THROW_SPEED: Vector2 = Vector2(380, -260) # A box let go in the air with ← or → held.
+const THROW_TICKS: int = 90 # A thrown box flies free of the push speed limit this long.
 const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: the player slows to 75 % (heavier ball).
 const CARRY_EASY_SLOPE: float = 0.1 # Carrying or pushing a box uphill: slower from this slope ...
 const CARRY_STEEP_FACTOR: float = 0.15 # ... step by step down to 15 % at slope 1.0 (user feedback: worth using the wind).
@@ -107,6 +109,18 @@ const CARD_REPEAT_EVERY: int = 6 # A held arrow riffles the function cards every
 # map's Graph, release applies; any number of times). An integral keeps the
 # Graph's left end height (C = f(0) − F(0)) so the entrance never jumps.
 const GRAVITY_KEYS: Dictionary[Key, Vector2] = {KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN, KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT}
+# SA4c (2026-10-14 user decisions): a cannon like the multiplayer one (G at its
+# pencil = function buttons, Shift + ← → on its lever = angle, F on the lever =
+# fire; the shot follows the blue path, terrain and Graphs stop it, a target it
+# hits stays on) and linked doors (F in front of one = out of its pair, facing
+# the pair's way, keeping the speed but at least a walk; boxes and balls pass
+# by touching).
+const ADV_RULES: GDScript = preload("res://scripts/adventure_rules.gd") # Read-only: the multiplayer cannon list.
+const CANNON_BLUE: Color = Color("5aa0ff")
+const SHOT_SPEED: float = 700.0
+const TARGET_RADIUS: float = 22.0
+const PORTAL_MIN_SPEED: float = 250.0
+const PORTAL_COOLDOWN_TICKS: int = 20
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -144,6 +158,7 @@ var object_tops: Dictionary[RigidBody2D, AnimatableBody2D] = {}
 # flag index from which the object is no longer needed (-1 = always needed).
 var object_info: Dictionary[RigidBody2D, Dictionary] = {}
 var carried: RigidBody2D # Box held overhead while F is held.
+var thrown: Dictionary[RigidBody2D, int] = {} # Box -> ticks left free of the push speed limit.
 var grabbed: RigidBody2D # Ball held beside while F is held.
 var grab_side: float = 1.0
 var facing: float = 1.0
@@ -199,6 +214,14 @@ var _dash_texture: Texture2D
 var gravity_dir: Vector2 = Vector2.DOWN
 var gravity_devices: Array[Dictionary] = [] # {area, arrows: Array[Polygon2D]}
 var calculus: Dictionary[String, Dictionary] = {} # id -> {kind, area, graph, preview, base, formula, label, formula_label, pending}
+# SA4c
+var cannons: Dictionary[String, Dictionary] = {} # id -> {pencil, lever, barrel, pivot, path, label, fn, angle}
+var targets: Dictionary[String, Dictionary] = {} # id -> {position, ring, on}
+var shots: Array[Dictionary] = [] # {points, travelled, node}
+var portals: Dictionary[String, Dictionary] = {} # id -> {area, pair, dir}
+var portal_cooldown: Dictionary[Node2D, int] = {}
+var cannon_window: PanelContainer
+var cannon_editing: String = ""
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -245,6 +268,7 @@ func _ready() -> void:
 	viewport.add_child(camera)
 	_build_hud()
 	_build_edit_ui()
+	_build_cannon_window()
 	_build_menu()
 	_build_back_dialog()
 	_build_clear_panel()
@@ -264,6 +288,7 @@ func load_zone(index: int) -> void:
 	zone_index = clampi(index, 0, layouts.size() - 1)
 	zone = layouts[zone_index]
 	_close_edit()
+	cannon_editing = ""
 	for child: Node in world.get_children():
 		world.remove_child(child)
 		child.queue_free()
@@ -287,6 +312,7 @@ func load_zone(index: int) -> void:
 	object_info.clear()
 	carried = null
 	grabbed = null
+	thrown.clear()
 	point_kinds.clear()
 	crumble_cells.clear()
 	spike_spans.clear()
@@ -310,6 +336,11 @@ func load_zone(index: int) -> void:
 	phases.clear()
 	gravity_devices.clear()
 	calculus.clear()
+	cannons.clear()
+	targets.clear()
+	shots.clear()
+	portals.clear()
+	portal_cooldown.clear()
 	gravity_dir = Vector2.DOWN
 	tick = 0
 	active_flag = -1
@@ -354,6 +385,12 @@ func load_zone(index: int) -> void:
 		_add_gravity_device(data)
 	for data: Dictionary in zone.get("calculus", []):
 		_add_calculus(data)
+	for data: Dictionary in zone.get("cannon_targets", []):
+		_add_target(data)
+	for data: Dictionary in zone.get("cannons", []):
+		_add_cannon(data)
+	for data: Dictionary in zone.get("portals", []):
+		_add_portal(data)
 	_spawn_player(spawn_position)
 	role_icon = _new_role_icon()
 	shield = _new_shield()
@@ -685,6 +722,8 @@ func _physics_process(delta: float) -> void:
 		jump = false
 		held = false
 	player.set("edit_frozen", not editing_point.is_empty())
+	if _turn_cannons(delta, axis):
+		axis = 0.0 # Shift + ← → on a cannon lever turns it, the player stays.
 	if not adjusting.is_empty():
 		axis = 0.0 # F + ← → move a range handle, not the player.
 		jump = false
@@ -719,6 +758,8 @@ func _physics_process(delta: float) -> void:
 	_limit_boxes()
 	_step_lost_objects()
 	_step_wind_objects()
+	_step_portal_objects()
+	_step_shots(delta)
 	_step_phases()
 	_step_power()
 	_step_switches()
@@ -862,6 +903,9 @@ func _close_edit() -> void:
 		edit_grids[editing_point].hide()
 		edit_previews[editing_point].hide()
 	editing_point = ""
+	cannon_editing = ""
+	if cannon_window != null:
+		cannon_window.hide()
 	if edit_window != null:
 		edit_window.call("close")
 	edit_banner.hide()
@@ -1044,6 +1088,11 @@ func _process(delta: float) -> void:
 # ==========================================
 
 func _input(event: InputEvent) -> void:
+	if cannon_window != null and cannon_window.visible:
+		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_close_edit() # The cannon window: ESC cancels, the buttons take ← → Enter.
+		return
 	if edit_window.visible and event is InputEventMouseButton and event.pressed:
 		var wheel: MouseButton = (event as InputEventMouseButton).button_index
 		var at: Vector2 = (event as InputEventMouseButton).position
@@ -1094,6 +1143,11 @@ func _input(event: InputEvent) -> void:
 		if not id.is_empty():
 			get_viewport().set_input_as_handled()
 			open_edit(id)
+			return
+		for cannon_id: String in cannons:
+			if (cannons[cannon_id]["pencil"] as Area2D).overlaps_body(player):
+				get_viewport().set_input_as_handled()
+				open_cannon(cannon_id)
 
 
 # ==========================================
@@ -1171,7 +1225,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nShift + ← →  대포 각도\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1566,6 +1620,7 @@ func _add_object(at: Vector2, ball: bool) -> RigidBody2D:
 	body.collision_layer = OBJECT_LAYER
 	body.collision_mask = OBJECT_MASK
 	body.lock_rotation = not ball
+	body.z_index = 1 # In front of doors and devices (user feedback 2026-10-14).
 	body.linear_damp = BALL_DAMP if ball else 0.0
 	body.can_sleep = false
 	body.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
@@ -1689,10 +1744,14 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			_release_device()
 		return
 	if carried != null:
-		if held:
+		if held or busy: # A menu or window never counts as letting go (Codex review SA4c).
 			_place_body(carried, player.position - gravity_dir * CARRY_LIFT, player.velocity)
 		else:
-			_drop_box()
+			var aim: float = Input.get_axis("adv_left", "adv_right")
+			if not player.is_on_floor() and aim != 0.0:
+				_throw_box(signf(aim)) # Jump with the box, let go of F with ← or → (user feedback 2026-10-14).
+			else:
+				_drop_box()
 	if grabbed != null:
 		# Floor sloping down toward the ball (normal leaning that way, about 9° and more).
 		var downhill_ahead: bool = axis != 0.0 and signf(axis) == grab_side and player.is_on_floor() and player.get_floor_normal().x * grab_side > 0.15
@@ -1706,6 +1765,14 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			grabbed.linear_velocity = pull
 			grabbed.angular_velocity = pull.x / BALL_RADIUS
 	if pressed and carried == null and grabbed == null:
+		for id: String in portals:
+			if (portals[id]["area"] as Area2D).overlaps_body(player):
+				_enter_portal(id, player)
+				return
+		for id: String in cannons:
+			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
+				_fire(id)
+				return
 		for index: int in range(gravity_devices.size()):
 			if (gravity_devices[index]["area"] as Area2D).overlaps_body(player):
 				adjusting = {"kind": "gravity", "index": index, "pick": Vector2.ZERO}
@@ -1833,8 +1900,12 @@ func _box_slope_factor(slope: float) -> float:
 ## A box never slides faster than BOX_PUSH_SPEED sideways, whatever pushes it
 ## (a ball pushed into it, another object): boxes feel heavy (user feedback).
 func _limit_boxes() -> void:
+	for box: RigidBody2D in thrown.keys():
+		thrown[box] = thrown[box] - 1
+		if thrown[box] <= 0 or box == carried:
+			thrown.erase(box)
 	for box: RigidBody2D in boxes:
-		if box != carried and not _is_parked(box) and not wind_bodies.has(box) and absf(box.linear_velocity.x) > BOX_PUSH_SPEED:
+		if box != carried and not _is_parked(box) and not wind_bodies.has(box) and not thrown.has(box) and absf(box.linear_velocity.x) > BOX_PUSH_SPEED:
 			box.linear_velocity.x = signf(box.linear_velocity.x) * BOX_PUSH_SPEED
 
 
@@ -1945,6 +2016,19 @@ func _drop_box() -> void:
 	_sync_top(box)
 
 
+## Thrown from overhead the way the arrow points, plus some of the jump's speed.
+func _throw_box(direction: float) -> void:
+	var box: RigidBody2D = carried
+	carried = null
+	box.collision_layer = OBJECT_LAYER
+	box.collision_mask = OBJECT_MASK
+	_place_body(box, box.position, Vector2(direction * THROW_SPEED.x, THROW_SPEED.y) + player.velocity * 0.5)
+	box.freeze = false
+	_sync_top(box)
+	thrown[box] = THROW_TICKS
+	get_node("/root/GameAudio").play_sound(&"jump")
+
+
 func _place_body(body: RigidBody2D, at: Vector2, velocity: Vector2) -> void:
 	body.global_position = at
 	PhysicsServer2D.body_set_state(body.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, at))
@@ -1976,7 +2060,7 @@ func _all_on(ids: PackedStringArray) -> bool:
 	if ids.is_empty():
 		return false
 	for id: String in ids:
-		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else bool(towers.get(id, {}).get("powered", false)))
+		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else (bool(targets[id]["on"]) if targets.has(id) else bool(towers.get(id, {}).get("powered", false))))
 		if not on:
 			return false
 	return true
@@ -2110,6 +2194,17 @@ func _update_world_ui() -> void:
 			if (device["area"] as Area2D).overlaps_body(player):
 				target = device["area"]
 				text = "F + 방향키  중력"
+		for id: String in portals:
+			if (portals[id]["area"] as Area2D).overlaps_body(player):
+				target = portals[id]["area"]
+				text = "F  연결 문"
+		for id: String in cannons:
+			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
+				target = cannons[id]["lever"]
+				text = "F  발사 · Shift + ← →  각도" if not String(cannons[id]["fn"]).is_empty() else "G 편집으로 함수부터"
+			elif (cannons[id]["pencil"] as Area2D).overlaps_body(player):
+				target = cannons[id]["pencil"]
+				text = "G  대포 함수"
 		for id: String in calculus:
 			if (calculus[id]["area"] as Area2D).overlaps_body(player):
 				target = calculus[id]["area"]
@@ -2156,8 +2251,14 @@ func _take_snapshot() -> void:
 	var formulas: Dictionary = {}
 	for id: String in calculus:
 		formulas[id] = calculus[id]["formula"]
+	var aims: Dictionary = {}
+	for id: String in cannons:
+		aims[id] = {"fn": cannons[id]["fn"], "angle": cannons[id]["angle"]}
+	var hits: Dictionary = {}
+	for id: String in targets:
+		hits[id] = targets[id]["on"]
 	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans, "devices": device_states,
-		"gravity": gravity_dir, "calculus": formulas}
+		"gravity": gravity_dir, "calculus": formulas, "cannons": aims, "targets": hits}
 
 
 func _restore_snapshot() -> void:
@@ -2187,6 +2288,17 @@ func _restore_snapshot() -> void:
 		if ranges.has(id):
 			_set_range(id, (spans[id] as Vector2).x, (spans[id] as Vector2).y)
 	_restore_crumbles() # Back at a flag, every crumbled cell is whole again.
+	_clear_shots()
+	var aims: Dictionary = _snapshot.get("cannons", {})
+	for id: String in aims:
+		if cannons.has(id):
+			cannons[id]["fn"] = aims[id]["fn"]
+			cannons[id]["angle"] = aims[id]["angle"]
+			_show_cannon(id)
+	var hits: Dictionary = _snapshot.get("targets", {})
+	for id: String in hits:
+		if targets.has(id):
+			_set_target(id, bool(hits[id]))
 	var formulas: Dictionary = _snapshot.get("calculus", {})
 	for id: String in formulas:
 		if calculus.has(id):
@@ -3727,3 +3839,428 @@ func _polynomial_fit(parser: MathFormula) -> Array[float]:
 		if not is_finite(expected) or absf(got - expected) > 0.0001 * maxf(1.0, absf(expected)):
 			return []
 	return coefficients
+
+
+# ==========================================
+# SA4c: cannon and linked doors
+# Layout: "cannons" [{id, position (floor)}], "cannon_targets" [{id, position}]
+# (a gate may need a target id: open once it is hit), "portals" [{id, position
+# (floor), pair, dir (exit direction)}].
+# ==========================================
+
+func _add_cannon(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var base: Vector2 = data["position"]
+	var pencil: Area2D = _small_area(base + Vector2(-70, -30))
+	var icon: Node2D = _kind_icon("normal")
+	for part: Node in icon.get_node("Pencil").get_children():
+		(part as Polygon2D).color = CANNON_BLUE if part.get_index() == 0 else NAVY # The cannon pencil, as in multiplayer.
+	pencil.add_child(icon)
+	var lever: Area2D = _small_area(base + Vector2(70, -30))
+	_icon_line(lever, [Vector2(-16, 30), Vector2(16, 30)], 6.0, NAVY)
+	var stick: Node2D = Node2D.new()
+	stick.name = "Stick"
+	stick.position = Vector2(0, 26)
+	_icon_line(stick, [Vector2.ZERO, Vector2(0, -40)], 3.0, NAVY)
+	var knob: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(16):
+		ring.append(Vector2(0, -44) + Vector2.from_angle(TAU * step / 16.0) * 7.0)
+	knob.polygon = ring
+	knob.color = CORAL
+	stick.add_child(knob)
+	lever.add_child(stick)
+	var pivot: Vector2 = base + Vector2(0, -30)
+	var stand: Polygon2D = Polygon2D.new()
+	stand.polygon = PackedVector2Array([Vector2(-22, 0), Vector2(22, 0), Vector2(10, -30), Vector2(-10, -30)])
+	stand.position = base
+	stand.color = Color("5b4636")
+	world.add_child(stand)
+	var barrel: Node2D = Node2D.new()
+	barrel.position = pivot
+	var tube: Polygon2D = Polygon2D.new()
+	tube.polygon = PackedVector2Array([Vector2(-4, -10), Vector2(42, -7), Vector2(42, 7), Vector2(-4, 10)])
+	tube.color = Color("2e3a4a")
+	barrel.add_child(tube)
+	world.add_child(barrel)
+	var path: Line2D = Line2D.new()
+	path.width = 4.0
+	path.default_color = Color(CANNON_BLUE, 0.5)
+	world.add_child(path)
+	var label: Label = Label.new()
+	label.position = base + Vector2(-90, -96)
+	label.size = Vector2(180, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", NAVY)
+	world.add_child(label)
+	cannons[id] = {"pencil": pencil, "lever": lever, "barrel": barrel, "pivot": pivot, "path": path, "label": label,
+		"fn": String(data.get("fn", "")), "angle": float(data.get("angle", 0.0))}
+	_show_cannon(id)
+
+
+func _small_area(at: Vector2) -> Area2D:
+	var area: Area2D = Area2D.new()
+	area.position = at
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(56, 60)
+	shape.shape = box
+	area.add_child(shape)
+	world.add_child(area)
+	return area
+
+
+## Barrel, lever tilt, label and the blue path (cut by terrain and Graphs).
+func _show_cannon(id: String) -> void:
+	var cannon: Dictionary = cannons[id]
+	var angle: float = cannon["angle"]
+	(cannon["barrel"] as Node2D).rotation = -deg_to_rad(angle)
+	((cannon["lever"] as Area2D).get_node("Stick") as Node2D).rotation = -deg_to_rad(angle - 90.0)
+	var text: String = "대포"
+	for entry: Array in ADV_RULES.CANNON_FUNCTIONS:
+		if entry[1] == cannon["fn"]:
+			text += " · y = %s" % entry[0]
+	(cannon["label"] as Label).text = text
+	(cannon["path"] as Line2D).points = _cannon_path(id)
+
+
+## y = f(x), x ≥ 0 from the muzzle, turned to the cannon angle, 600 px long at
+## most, ending where it meets terrain or a Graph (layer 1) or leaves the zone.
+func _cannon_path(id: String) -> PackedVector2Array:
+	var cannon: Dictionary = cannons[id]
+	var points: PackedVector2Array = PackedVector2Array()
+	var formula: MathFormula = MathFormula.new()
+	if String(cannon["fn"]).is_empty() or not formula.compile(cannon["fn"]):
+		return points
+	var turn: float = -deg_to_rad(float(cannon["angle"]))
+	var muzzle: Vector2 = (cannon["pivot"] as Vector2) + Vector2.from_angle(turn) * 46.0
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	var bounds: Rect2 = Rect2(Vector2.ZERO, zone_size)
+	var length: float = 0.0
+	var previous: Vector2 = Vector2.ZERO
+	var x: float = 0.0
+	points.append(muzzle)
+	while x < 60.0 and length < ADV_RULES.CANNON_RANGE_PX:
+		x += 0.05
+		var y: float = formula.evaluate(x)
+		if not is_finite(y):
+			break
+		var local: Vector2 = Vector2(x, -y) * RULES.PIXELS_PER_UNIT
+		length += local.distance_to(previous)
+		previous = local
+		var point: Vector2 = muzzle + local.rotated(turn)
+		if not bounds.has_point(point):
+			break
+		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters2D.create(points[points.size() - 1], point, 1))
+		if not hit.is_empty():
+			points.append(hit["position"])
+			break
+		points.append(point)
+	return points
+
+
+## Shift + ← → while standing on a cannon lever: Shift + → turns clockwise.
+func _turn_cannons(delta: float, axis: float) -> bool:
+	if cannons.is_empty() or not Input.is_key_pressed(KEY_SHIFT) or not editing_point.is_empty():
+		return false
+	for id: String in cannons:
+		if (cannons[id]["lever"] as Area2D).overlaps_body(player) and not String(cannons[id]["fn"]).is_empty():
+			if axis != 0.0:
+				cannons[id]["angle"] = fposmod(float(cannons[id]["angle"]) - signf(axis) * ADV_RULES.CANNON_TURN_SPEED * delta, 360.0)
+				_show_cannon(id)
+			return true
+	return false
+
+
+func _fire(id: String) -> void:
+	_show_cannon(id) # The path as it is now (a Graph or gate may have appeared since).
+	var points: PackedVector2Array = (cannons[id]["path"] as Line2D).points
+	if points.size() < 2:
+		return
+	var node: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(12):
+		ring.append(Vector2.from_angle(TAU * step / 12.0) * 8.0)
+	node.polygon = ring
+	node.color = Color("2e3a4a")
+	node.position = points[0]
+	world.add_child(node)
+	shots.append({"points": points, "travelled": 0.0, "node": node})
+	get_node("/root/GameAudio").play_sound(&"jump")
+
+
+## A shot runs along its path; within TARGET_RADIUS of a target it lights it.
+func _step_shots(delta: float) -> void:
+	for index: int in range(shots.size() - 1, -1, -1):
+		var shot: Dictionary = shots[index]
+		var before: Vector2 = (shot["node"] as Node2D).position
+		shot["travelled"] = float(shot["travelled"]) + SHOT_SPEED * delta
+		var at: Vector2 = _along(shot["points"], float(shot["travelled"]))
+		var done: bool = float(shot["travelled"]) >= _length(shot["points"])
+		# Anything solid that appears in flight stops the shot (Codex review SA4c).
+		var hit: Dictionary = world.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(before, at, 1))
+		if not hit.is_empty():
+			at = hit["position"]
+			done = true
+		(shot["node"] as Node2D).position = at
+		for id: String in targets:
+			if not bool(targets[id]["on"]) and _shot_reaches(before, at, targets[id]["position"]):
+				_set_target(id, true)
+				get_node("/root/GameAudio").play_sound(&"clear")
+				done = true
+		if done:
+			(shot["node"] as Node2D).queue_free()
+			shots.remove_at(index)
+
+
+## The shot's step passes within TARGET_RADIUS of the target and the target's
+## center is not behind anything solid seen from where the step began (Codex
+## review SA4c: a shot stopped by a wall just in front never lights it).
+func _shot_reaches(from: Vector2, to: Vector2, target: Vector2) -> bool:
+	if Geometry2D.get_closest_point_to_segment(target, from, to).distance_to(target) > TARGET_RADIUS:
+		return false
+	return world.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from, target, 1)).is_empty()
+
+
+func _clear_shots() -> void:
+	for shot: Dictionary in shots:
+		(shot["node"] as Node2D).queue_free()
+	shots.clear()
+
+
+func _length(points: PackedVector2Array) -> float:
+	var total: float = 0.0
+	for index: int in range(1, points.size()):
+		total += points[index - 1].distance_to(points[index])
+	return total
+
+
+func _along(points: PackedVector2Array, distance: float) -> Vector2:
+	for index: int in range(1, points.size()):
+		var step: float = points[index - 1].distance_to(points[index])
+		if distance <= step:
+			return points[index - 1].lerp(points[index], distance / maxf(step, 0.001))
+		distance -= step
+	return points[points.size() - 1]
+
+
+func _add_target(data: Dictionary) -> void:
+	var at: Vector2 = data["position"]
+	var ring: Node2D = Node2D.new()
+	ring.position = at
+	for radius: float in [TARGET_RADIUS, TARGET_RADIUS * 0.55]:
+		var disc: Polygon2D = Polygon2D.new()
+		var points: PackedVector2Array = PackedVector2Array()
+		for step: int in range(20):
+			points.append(Vector2.from_angle(TAU * step / 20.0) * radius)
+		disc.polygon = points
+		ring.add_child(disc)
+	world.add_child(ring)
+	targets[String(data["id"])] = {"position": at, "ring": ring, "on": false}
+	_set_target(String(data["id"]), false)
+
+
+func _set_target(id: String, on: bool) -> void:
+	targets[id]["on"] = on
+	var ring: Node2D = targets[id]["ring"]
+	(ring.get_child(0) as Polygon2D).color = Color("2f9e5b") if on else Color("b8473a")
+	(ring.get_child(1) as Polygon2D).color = Color("fff3df")
+
+
+# ------------------------------------------ cannon function window
+
+func _build_cannon_window() -> void:
+	cannon_window = PanelContainer.new()
+	cannon_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	cannon_window.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	cannon_window.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	cannon_window.offset_bottom = -16
+	var margin: MarginContainer = MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	cannon_window.add_child(margin)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	var title: Label = Label.new()
+	title.text = "대포 함수 · 누르면 바로 확정 (← → Enter, ESC 취소)"
+	title.add_theme_font_size_override("font_size", 20)
+	box.add_child(title)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "Row"
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	for entry: Array in ADV_RULES.CANNON_FUNCTIONS:
+		var button: Button = Button.new()
+		button.text = "y = " + String(entry[0])
+		button.custom_minimum_size = Vector2(110, 52)
+		button.add_theme_font_size_override("font_size", 20)
+		var formula: String = entry[1]
+		button.pressed.connect(func() -> void: choose_cannon_function(formula))
+		row.add_child(button)
+	cannon_window.hide()
+	add_child(cannon_window)
+
+
+func open_cannon(id: String) -> void:
+	if not editing_point.is_empty():
+		return
+	_cancel_device()
+	adjusting.clear()
+	ride.clear()
+	editing_point = "cannon/" + id # Freezes the editor like a pencil (no grid).
+	cannon_editing = id
+	cannon_window.show()
+	key_guide.hide()
+	var row: Node = cannon_window.find_child("Row", true, false)
+	var focus: int = 0 # The cannon's current function, else the first one.
+	for index: int in range(ADV_RULES.CANNON_FUNCTIONS.size()):
+		if ADV_RULES.CANNON_FUNCTIONS[index][1] == cannons[id]["fn"]:
+			focus = index
+	(row.get_child(focus) as Button).grab_focus()
+
+
+func choose_cannon_function(formula: String) -> void:
+	if cannon_editing.is_empty():
+		return
+	cannons[cannon_editing]["fn"] = formula
+	_show_cannon(cannon_editing)
+	get_node("/root/GameAudio").play_sound(&"ui")
+	_close_edit()
+
+
+# ------------------------------------------ linked doors
+
+func _add_portal(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var area: Area2D = Area2D.new()
+	area.name = "Portal_" + id
+	area.position = (data["position"] as Vector2) + Vector2(0, -45)
+	area.collision_layer = 0
+	area.collision_mask = 2 | OBJECT_LAYER
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 90)
+	shape.shape = box
+	area.add_child(shape)
+	var frame: ColorRect = ColorRect.new()
+	frame.position = Vector2(-34, -49)
+	frame.size = Vector2(68, 94)
+	frame.color = NAVY
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(frame)
+	var panel: ColorRect = ColorRect.new()
+	panel.position = Vector2(-28, -43)
+	panel.size = Vector2(56, 88)
+	panel.color = Color("8e6bd6")
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(panel)
+	var dir: Vector2 = (data.get("dir", Vector2.RIGHT) as Vector2).normalized()
+	var arrow: Polygon2D = Polygon2D.new() # Which way one comes out of this door.
+	arrow.polygon = PackedVector2Array([dir * 18.0, dir.orthogonal() * 9.0 - dir * 6.0, -dir.orthogonal() * 9.0 - dir * 6.0])
+	arrow.color = Color("fff3df")
+	area.add_child(arrow)
+	var label: Label = Label.new()
+	label.text = "연결 문 " + id
+	label.position = Vector2(-60, -82)
+	label.size = Vector2(120, 26)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", NAVY)
+	area.add_child(label)
+	world.add_child(area)
+	portals[id] = {"area": area, "pair": String(data["pair"]), "dir": dir}
+
+
+## Out of the pair door, facing its way, at least walking speed; a few steps
+## further out when the spot in front is blocked, not at all when all are.
+func _enter_portal(id: String, body: Node2D) -> bool:
+	var exit: Dictionary = portals[String(portals[id]["pair"])]
+	var dir: Vector2 = exit["dir"]
+	var half: float = 15.0 if body == player else (BALL_RADIUS if body in balls else BOX_SIZE * 0.5)
+	var center: Vector2 = (exit["area"] as Area2D).position
+	var reach: float = (30.0 if absf(dir.x) > 0.5 else 45.0) + half + 4.0
+	if absf(dir.x) > 0.5:
+		center.y += 45.0 - half - 0.5 # Out on the floor in front of the door, not at mid-door.
+	var spot: Vector2 = Vector2.INF
+	for extra: float in [0.0, 20.0, 40.0]:
+		var test: Vector2 = center + dir * (reach + extra)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2.ONE * (half * 2.0 - 2.0)
+		query.shape = square
+		query.transform = Transform2D(0.0, test)
+		query.collision_mask = 1 # Terrain only: a box or ball there is moved on below.
+		if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+			spot = test
+			break
+	if not spot.is_finite() or not _clear_exit(spot, half, dir, body):
+		return false # The way out is blocked: stay.
+	var velocity: Vector2 = (body as CharacterBody2D).velocity if body == player else (body as RigidBody2D).linear_velocity
+	var speed: float = maxf(velocity.length(), PORTAL_MIN_SPEED)
+	portal_cooldown[body] = PORTAL_COOLDOWN_TICKS
+	if body == player:
+		ride.clear()
+		_release_ball()
+		player.position = spot
+		player.velocity = dir * speed
+		_flight_vx = player.velocity.x # Kept until landing (the walk would overwrite it).
+		player.set("snapshot_grounded", false)
+		player.set("_restored_contact", true)
+	else:
+		if body == grabbed:
+			_release_ball()
+		_place_body(body as RigidBody2D, spot, dir * speed)
+		_sync_top(body as RigidBody2D)
+	get_node("/root/GameAudio").play_sound(&"ui")
+	return true
+
+
+## A box or ball resting where the body comes out (one sent through first,
+## user report 2026-10-14) is moved further out the door's way; false when it
+## cannot be, so the door then refuses instead of overlapping them.
+func _clear_exit(spot: Vector2, half: float, dir: Vector2, coming: Node2D) -> bool:
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	for body: RigidBody2D in boxes + balls:
+		if body == coming or body == carried or _is_parked(body):
+			continue
+		var other: float = BALL_RADIUS if body in balls else BOX_SIZE * 0.5
+		var gap: Vector2 = (body.position - spot).abs()
+		if gap.x >= half + other or gap.y >= half + other:
+			continue # Not in the way.
+		var moved: Vector2 = spot + dir * (half + other + 6.0)
+		if absf(dir.x) > 0.5:
+			moved.y = body.position.y # Slide it along the floor.
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2.ONE * (other * 2.0 - 2.0)
+		query.shape = square
+		query.transform = Transform2D(0.0, moved)
+		query.collision_mask = 1 | OBJECT_LAYER
+		query.exclude = [body.get_rid()]
+		if not space.intersect_shape(query, 1).is_empty():
+			return false
+		_place_body(body, moved, Vector2.ZERO)
+		_sync_top(body)
+	return true
+
+
+## Boxes and balls go through a linked door by touching it (the player uses
+## F, so not while holding something: user decision 2026-10-14).
+func _step_portal_objects() -> void:
+	for body: Node2D in portal_cooldown.keys():
+		portal_cooldown[body] = int(portal_cooldown[body]) - 1
+		if int(portal_cooldown[body]) <= 0:
+			portal_cooldown.erase(body)
+	if portals.is_empty():
+		return
+	for body: RigidBody2D in boxes + balls:
+		if body == carried or _is_parked(body) or portal_cooldown.has(body):
+			continue
+		for id: String in portals:
+			if (portals[id]["area"] as Area2D).overlaps_body(body):
+				_enter_portal(id, body)
+				break

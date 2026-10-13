@@ -99,6 +99,8 @@ func _run() -> void:
 			await _menu_flow()
 		elif only == "calculus":
 			await _calculus_flow()
+		elif only == "cannon":
+			await _cannon_flow()
 		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
 		_finish()
 		return
@@ -113,7 +115,8 @@ func _run() -> void:
 	await _devices_flow()
 	await _menu_flow()
 	await _calculus_flow()
-	_check(finished_steps == 11, "Every test step ran to its end (%d / 11)" % finished_steps)
+	await _cannon_flow()
+	_check(finished_steps == 12, "Every test step ran to its end (%d / 12)" % finished_steps)
 	_finish()
 
 
@@ -274,7 +277,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 11, "Menu: collision outlines, zone restart + zone and flag jumps (7 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 12, "Menu: collision outlines, zone restart + zone and flag jumps (8 zones + 2 flags)")
 	await _capture("dev-menu")
 	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
@@ -1370,4 +1373,166 @@ func _calculus_flow() -> void:
 	(stage.get("object_tops") as Dictionary)[box].queue_free()
 	(stage.get("object_tops") as Dictionary).erase(box)
 	box.queue_free()
+	finished_steps += 1
+
+
+## SA4c (2026-10-14): developer zone 7 — the cannon (G: function buttons,
+## Shift + ← → on the lever turns it, F fires; the shot lights the target and
+## the gate opens; terrain cuts the path; a flag return resets both) and the
+## linked doors (F: out of the pair facing its way, at least walking speed; a
+## box passes by touching).
+func _cannon_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 6)
+	await _frames(3)
+	var cannons: Dictionary = stage.get("cannons")
+	var targets: Dictionary = stage.get("targets")
+	var gates: Array = stage.get("gates")
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(330, 610)
+	await _frames(4)
+	_key(KEY_G)
+	await process_frame
+	var window: Control = stage.get("cannon_window")
+	_check(window.visible and root.gui_get_focus_owner() is Button, "G at the cannon pencil opens the function buttons, focused")
+	await _capture("sa4c-window")
+	_key(KEY_ENTER) # The first button: y = x.
+	await process_frame
+	await process_frame
+	_check(not window.visible and String(cannons["c1"]["fn"]) == "x" and (cannons["c1"]["path"] as Line2D).points.size() > 2, "Enter picks y = x: the blue path shows")
+	player.position = Vector2(470, 610)
+	await _frames(4)
+	var stand_x: float = player.position.x
+	_physical(KEY_SHIFT, true)
+	await _frames(1)
+	Input.action_press("adv_left")
+	await _frames(28)
+	Input.action_release("adv_left")
+	_physical(KEY_SHIFT, false)
+	var turned: float = float(cannons["c1"]["angle"])
+	_check(turned > 35.0 and turned < 50.0 and absf(player.position.x - stand_x) < 2.0, "Shift + ← turns the cannon up (%.0f°), the player stays" % turned)
+	# y = x already rises 45° from the barrel: find the barrel angle whose path
+	# passes closest to the target, as a player would aim.
+	var best_angle: float = 0.0
+	var best_gap: float = INF
+	for step: int in range(-60, 61):
+		cannons["c1"]["angle"] = fposmod(step * 0.5, 360.0)
+		stage.call("_show_cannon", "c1")
+		for point: Vector2 in (cannons["c1"]["path"] as Line2D).points:
+			if point.distance_to(Vector2(800, 250)) < best_gap:
+				best_gap = point.distance_to(Vector2(800, 250))
+				best_angle = fposmod(step * 0.5, 360.0)
+	cannons["c1"]["angle"] = best_angle
+	stage.call("_show_cannon", "c1")
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _wait_until(func() -> bool: return bool(targets["tc"]["on"]), 90)
+	await _frames(2)
+	_check(bool(targets["tc"]["on"]) and bool(gates[0]["open"]), "F fires: the shot lights the target and the gate opens")
+	# Codex review SA4c: a wall appearing in flight stops the shot.
+	stage.call("_set_target", "tc", false)
+	stage.call("_fire", "c1")
+	var wall: StaticBody2D = StaticBody2D.new()
+	var wall_shape: CollisionShape2D = CollisionShape2D.new()
+	var wall_box: RectangleShape2D = RectangleShape2D.new()
+	wall_box.size = Vector2(20, 400)
+	wall_shape.shape = wall_box
+	wall.add_child(wall_shape)
+	wall.position = Vector2(650, 400)
+	(stage.get("world") as Node2D).add_child(wall)
+	await _frames(70)
+	_check(not bool(targets["tc"]["on"]) and (stage.get("shots") as Array).is_empty(), "A wall put up after firing stops the shot")
+	# Codex review SA4c (2): a wall right in front of the target (within its
+	# radius) stops the shot without lighting it.
+	wall.position = Vector2(796, 250)
+	wall_box.size = Vector2(2, 200)
+	await _frames(2)
+	stage.call("_fire", "c1")
+	await _frames(70)
+	_check(not bool(targets["tc"]["on"]), "A wall just in front of the target: the target stays off")
+	wall.queue_free()
+	stage.call("_set_target", "tc", true)
+	await _frames(2)
+	await _capture("sa4c-cannon")
+	cannons["c1"]["angle"] = 300.0 # The path heads 15° down, into the floor.
+	stage.call("_show_cannon", "c1")
+	var path: PackedVector2Array = (cannons["c1"]["path"] as Line2D).points
+	_check(path[path.size() - 1].y > 630.0 and path[path.size() - 1].x < 800.0, "Terrain cuts the path (%s)" % path[path.size() - 1])
+	stage.call("_die", "test")
+	await _frames(4)
+	_check(not bool(targets["tc"]["on"]) and String(cannons["c1"]["fn"]).is_empty() and not bool(gates[0]["open"]), "A flag return (zone start) resets the cannon and the target")
+	# Linked doors.
+	player = stage.get("player")
+	player.position = Vector2(1700, 610)
+	await _frames(4)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(30)
+	_check(player.position.x > 2280.0 and player.position.y < 340.0, "F at door A: out of door B on the ledge, moving right (%s)" % player.position)
+	await _capture("sa4c-portal")
+	var box: RigidBody2D = (stage.get("boxes") as Array)[0]
+	stage.call("_place_body", box, Vector2(1680, 620), Vector2.ZERO) # Touching door A.
+	await _wait_until(func() -> bool: return box.position.x > 2200.0, 60)
+	_check(box.position.x > 2280.0 and box.position.y < 340.0, "A box rolling into door A comes out of door B (%s)" % box.position)
+	# User feedback 2026-10-14: holding a box the door does nothing (F is busy);
+	# jumping with it and letting go of F with → throws it; F works again after.
+	player = stage.get("player")
+	player.position = Vector2(1560, 610)
+	stage.call("_place_body", box, Vector2(1600, 620), Vector2.ZERO)
+	await _frames(8)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	_check(stage.get("carried") == box and box.z_index > 0, "F held: the box is overhead, drawn in front")
+	player.position = Vector2(1690, 610) # Inside door A while holding.
+	await _frames(10)
+	_check(player.position.x < 1800.0 and stage.get("carried") == box, "Holding a box, the linked door does nothing")
+	# Codex review SA4c: ESC in the air with F and → still held keeps the box.
+	player.position = Vector2(1400, 610)
+	await _frames(4)
+	Input.action_press("adv_jump")
+	await _frames(8)
+	Input.action_press("adv_right")
+	_key(KEY_ESCAPE)
+	await _frames(3)
+	_check(stage.get("carried") == box and not (stage.get("thrown") as Dictionary).has(box), "The menu opened with F held does not throw the box")
+	_key(KEY_ESCAPE)
+	Input.action_release("adv_right")
+	Input.action_release("adv_jump")
+	await _frames(40)
+	player.position = Vector2(1400, 610)
+	await _frames(4)
+	Input.action_press("adv_jump")
+	await _frames(8)
+	Input.action_press("adv_right")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_right")
+	Input.action_release("adv_jump")
+	var throw_x: float = player.position.x
+	await _frames(40)
+	_check(stage.get("carried") == null and box.position.x > throw_x + 120.0, "Jump + let go of F with →: the box is thrown (%.0f px ahead)" % (box.position.x - throw_x))
+	await _frames(40)
+	player.position = box.position + Vector2(-35, -10)
+	await _frames(8)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	_check(stage.get("carried") == box, "After the throw F picks the box up again")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	# User report 2026-10-14: a box sent through first rests at door B's exit;
+	# F at door A must still take the player through (the box moves on).
+	stage.call("_place_body", box, Vector2(1680, 620), Vector2.ZERO)
+	await _wait_until(func() -> bool: return box.position.x > 2200.0, 30)
+	await _frames(60)
+	player = stage.get("player")
+	player.position = Vector2(1700, 610)
+	await _frames(4)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(10)
+	_check(player.position.x > 2280.0 and player.position.y < 340.0 and box.position.x > player.position.x + 20.0, "Box sent first: F at door A still works, the box is moved on (%s, %s)" % [player.position, box.position])
 	finished_steps += 1
