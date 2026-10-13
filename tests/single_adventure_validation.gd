@@ -9,6 +9,7 @@ const PROGRESS: GDScript = preload("res://scripts/single_adventure_progress.gd")
 const FIXTURE: String = "res://.godot/single-adventure-progress-fixture.cfg"
 var failures: Array[String] = []
 var render_ui: bool = false
+var finished_steps: int = 0 # A script error ends a step early: count the ones that ran to the end.
 
 
 func _init() -> void:
@@ -78,6 +79,8 @@ func _run() -> void:
 	await _select_flow()
 	await _stage_flow()
 	await _dev_stage()
+	await _interaction_flow()
+	_check(finished_steps == 5, "Every test step ran to its end (%d / 5)" % finished_steps)
 	PROGRESS.use_save_path(PROGRESS.SAVE_PATH)
 	PROGRESS.set_dev_mode(false)
 	for failure: String in failures:
@@ -102,6 +105,7 @@ func _home_entry() -> void:
 	await process_frame
 	await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/single_adventure_select.tscn", "모험 모드 opens the Single Adventure select")
+	finished_steps += 1
 
 
 func _select_flow() -> void:
@@ -130,6 +134,7 @@ func _select_flow() -> void:
 	await process_frame
 	await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/single_adventure_stage.tscn", "Enter starts the stage")
+	finished_steps += 1
 
 
 func _stage_flow() -> void:
@@ -217,6 +222,7 @@ func _stage_flow() -> void:
 	await process_frame
 	var select: Control = current_scene as Control
 	_check(select.scene_file_path == "res://scenes/single_adventure_select.tscn" and int(select.get("world_id")) == 1 and ((select.get("cards") as Array)[0] as Button).text.contains("클리어"), "Back on the stage cards, 1-1 shows 클리어")
+	finished_steps += 1
 
 
 func _dev_stage() -> void:
@@ -231,9 +237,9 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 4, "Menu: zone and flag jumps (2 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 6, "Menu: collision outlines + zone and flag jumps (3 zones + 2 flags)")
 	await _capture("dev-menu")
-	(jump.find_children("*", "Button", true, false)[1] as Button).pressed.emit()
+	(jump.find_children("*", "Button", true, false)[2] as Button).pressed.emit()
 	await _frames(3)
 	_check(int(stage.get("zone_index")) == 1 and not (stage.get("menu") as Control).visible, "Jump to zone 2")
 	# Keyboard menu (Codex review SA0): ESC focuses 계속하기, ↓ ↓ Enter = 스테이지 선택으로.
@@ -249,3 +255,319 @@ func _dev_stage() -> void:
 	await process_frame
 	await process_frame
 	_check(current_scene != null and current_scene.scene_file_path == "res://scenes/single_adventure_select.tscn", "Enter picks it with the keyboard")
+	finished_steps += 1
+
+
+func _physical(code: Key, pressed: bool) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = pressed
+	event.keycode = code
+	event.physical_keycode = code
+	Input.parse_input_event(event)
+
+
+## SA1 (2026-10-13): F lever → gate, a box held overhead and put on a plate
+## stops the ceiling arrows, flag state restore, a ball pushed onto a plate
+## opens the next gate (a jump lets go), arrows blocked with R, the developer
+## flash, collision outlines.
+func _interaction_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	(current_scene as Control).call("start_stage", "dev")
+	await process_frame
+	await process_frame
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 1)
+	await _frames(3)
+	var player: CharacterBody2D = stage.get("player")
+	var levers: Dictionary = stage.get("levers")
+	var gates: Array = stage.get("gates")
+	var boxes: Array = stage.get("boxes")
+	var balls: Array = stage.get("balls")
+	var plates: Dictionary = stage.get("plates")
+	_check(levers.size() == 1 and gates.size() == 2 and boxes.size() == 1 and balls.size() == 1 and plates.size() == 2 and (stage.get("launchers") as Array).size() == 2, "Developer zone 2 has the SA1 devices")
+	var guide: String = ((stage.get("key_guide") as PanelContainer).get_child(0) as Label).text
+	_check(guide.contains("F  잡기") and guide.contains("Q W E R  방어"), "Key guide lists F and Q W E R")
+	# Lever: F once at the lever opens the first gate.
+	player.position = Vector2(420, 610)
+	await _frames(4)
+	_check((stage.get("interact_hint") as Label).visible, "F hint shows at the lever")
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(bool(levers["l1"]["on"]) and bool(gates[0]["open"]), "F on the lever opens the gate")
+	# Box: held overhead while F is held, put down in front on release.
+	var box: RigidBody2D = boxes[0]
+	player.position = Vector2(715, 610)
+	await _frames(6)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	_check(stage.get("carried") == box and box.position.y < player.position.y - 30.0, "F held: the box goes overhead")
+	await _walk_until(func() -> bool: return player.position.x >= 1058.0, 300)
+	await _frames(2)
+	_check(stage.get("carried") == box and int(stage.get("active_flag")) == 0, "Carried past the first flag")
+	await _capture("sa1-carry")
+	Input.action_release("adv_interact")
+	await _frames(30)
+	_check(stage.get("carried") == null and bool(plates["p1"]["on"]), "Released in front: the box lands on plate 1")
+	var launcher: Dictionary = (stage.get("launchers") as Array)[0]
+	var before: int = (stage.get("arrows") as Array).size()
+	await _frames(100)
+	_check(stage.call("_all_on", launcher["off_when"]) and (stage.get("arrows") as Array).size() <= before, "Plate 1 on: the ceiling launcher stops")
+	# Restore: the flag was touched while carrying, so a death puts the box
+	# back overhead-height near the flag (not on the plate); the lever stays on.
+	stage.call("_die", "test")
+	await _frames(40)
+	_check(not bool(plates["p1"]["on"]) and box.position.distance_to(Vector2(1000, 640)) < 120.0 and bool(levers["l1"]["on"]), "Flag restore: box back to its flag-time place, lever stays on")
+	# Put it back and push the ball onto plate 2.
+	stage.call("_place_body", box, Vector2(1100, 615), Vector2.ZERO)
+	await _frames(20)
+	var ball: RigidBody2D = balls[0]
+	player.position = Vector2(1305, 610)
+	await _frames(8)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	_check(stage.get("grabbed") == ball, "F held beside the ball grabs it")
+	await _walk_until(func() -> bool: return ball.position.x >= 1640.0, 400)
+	await _frames(10)
+	Input.action_release("adv_interact")
+	await _frames(40)
+	_check(stage.get("grabbed") == null and bool(plates["p2"]["on"]) and bool(gates[1]["open"]), "Ball pushed onto plate 2 opens the second gate")
+	await _capture("sa1-ball")
+	# A jump lets the ball go.
+	player.position = ball.position + Vector2(-37, -10)
+	await _frames(8)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_press("adv_jump")
+	await _frames(2)
+	Input.action_release("adv_jump")
+	Input.action_release("adv_interact")
+	_check(stage.get("grabbed") == null, "Jumping lets go of the ball")
+	# Arrows from the right wall: R blocks them; unblocked they kill.
+	player.position = Vector2(2300, 610)
+	await _frames(4)
+	var deaths: int = int(stage.get("deaths"))
+	_physical(KEY_R, true)
+	var blocks: int = int(stage.get("arrow_blocks"))
+	for frame: int in range(240):
+		await physics_frame
+		if int(stage.get("arrow_blocks")) > blocks:
+			break
+	await _capture("sa1-shield")
+	_physical(KEY_R, false)
+	_check(int(stage.get("arrow_blocks")) > blocks and int(stage.get("deaths")) == deaths, "Holding R blocks the arrow from the right")
+	player = stage.get("player")
+	player.position = Vector2(2300, 610)
+	for frame: int in range(240):
+		await physics_frame
+		if int(stage.get("deaths")) > deaths:
+			break
+	_check(int(stage.get("deaths")) > deaths, "An unblocked arrow kills")
+	await _frames(3)
+	PROGRESS.set_dev_mode(true)
+	player = stage.get("player")
+	player.position = Vector2(2300, 610)
+	deaths = int(stage.get("deaths"))
+	await _frames(200)
+	_check(int(stage.get("deaths")) == deaths, "Developer mode: arrow hits only flash")
+	# User video 2026-10-13: a box landing on the head never sinks the player,
+	# and a box on the floor still stops arrows.
+	PROGRESS.set_dev_mode(false)
+	player = stage.get("player")
+	player.position = Vector2(2200, 610)
+	await _frames(20)
+	var standing_y: float = player.position.y
+	stage.call("_place_body", box, player.position + Vector2(0, -90), Vector2.ZERO)
+	await _frames(120)
+	_check(absf(player.position.y - standing_y) < 3.0 and player.position.y < 640.0, "A box falling on the head does not push the player into the floor (%.1f → %.1f)" % [standing_y, player.position.y])
+	stage.call("_place_body", box, Vector2(2400, 615), Vector2.ZERO)
+	player.position = Vector2(2300, 610)
+	await _frames(20)
+	deaths = int(stage.get("deaths"))
+	await _frames(200)
+	_check(int(stage.get("deaths")) == deaths and absf(box.position.x - 2400.0) < 20.0, "A box on the floor stops the arrows")
+	# The player stands on a box (its one-way top) and shoves it by walking.
+	PROGRESS.set_dev_mode(true) # No arrow deaths during these checks.
+	stage.call("_place_body", box, Vector2(2200, 615), Vector2.ZERO)
+	await _frames(10)
+	player = stage.get("player")
+	player.position = Vector2(2200, 540)
+	await _frames(40)
+	_check(absf(player.position.y - (box.position.y - 35.0)) < 4.0 and bool(player.is_on_floor()), "The player stands on top of a box")
+	# User video 2026-10-13 (2): a box against the wall stops the player (no
+	# slipping under it); the ball cannot be ridden; walking into it rolls it.
+	stage.call("_place_body", box, Vector2(22, 615), Vector2.ZERO) # Against the left wall.
+	player.position = Vector2(150, 610)
+	await _frames(10)
+	var floor_y: float = player.position.y
+	Input.action_press("adv_left")
+	await _frames(120)
+	Input.action_release("adv_left")
+	await _frames(2)
+	_check(player.position.x > box.position.x + 33.0 and absf(player.position.y - floor_y) < 3.0, "A box against the wall blocks the player (%.1f, %.1f)" % [player.position.x, player.position.y])
+	stage.call("_place_body", ball, Vector2(2200, 622), Vector2.ZERO)
+	player.position = Vector2(2200, 540)
+	await _frames(60)
+	_check(absf(player.position.y - floor_y) < 3.0, "The player cannot ride the ball")
+	stage.call("_place_body", ball, Vector2(2300, 622), Vector2.ZERO)
+	player.position = Vector2(2200, 610)
+	await _frames(10)
+	await _walk_until(func() -> bool: return ball.position.x > 2340.0, 120)
+	_check(ball.position.x > 2340.0, "Walking into the ball rolls it")
+	# User feedback 2026-10-13: a box pushes (slower than walking), a ball
+	# slows down a little, being stuck inside terrain or a gate is a death.
+	_check(is_equal_approx(ball.linear_damp, 1.2) and is_equal_approx(box.linear_damp, 0.0), "Ball has damping, the box none")
+	stage.call("_place_body", box, Vector2(2200, 615), Vector2.ZERO)
+	player.position = Vector2(2150, 610)
+	await _frames(10)
+	var push_start: float = box.position.x
+	Input.action_press("adv_right")
+	await _frames(60)
+	Input.action_release("adv_right")
+	var pushed: float = box.position.x - push_start
+	_check(pushed > 60.0 and pushed < 250.0 * 1.0 * 0.8, "Walking into a box pushes it, slower than walking (%.0f px in 1 s)" % pushed)
+	await _frames(20)
+	# Box, ball, player in a row: pushing the ball into the box never moves the
+	# box faster than its own push speed; pushing a ball slows the player.
+	stage.call("_place_body", box, Vector2(2320, 615), Vector2.ZERO)
+	stage.call("_place_body", ball, Vector2(2275, 622), Vector2.ZERO)
+	player.position = Vector2(2236, 610)
+	await _frames(10)
+	var chain_start: float = box.position.x
+	Input.action_press("adv_right")
+	await _frames(60)
+	Input.action_release("adv_right")
+	var chain: float = box.position.x - chain_start
+	_check(chain > 30.0 and chain < 150.0, "Box pushed through a ball stays at box speed (%.0f px in 1 s)" % chain)
+	stage.call("_place_body", ball, Vector2(1300, 622), Vector2.ZERO)
+	player.position = Vector2(1255, 610)
+	await _frames(10)
+	var walk_start: float = player.position.x
+	Input.action_press("adv_right")
+	await _frames(60)
+	Input.action_release("adv_right")
+	var walked: float = player.position.x - walk_start
+	_check(walked > 120.0 and walked < 225.0, "Pushing a ball slows the player (%.0f px in 1 s, walk 250)" % walked)
+	await _frames(20)
+	var before_wedge: int = int(stage.get("deaths"))
+	# The user's screenshot: plate 2 empty, its gate closed, the body pressed
+	# into the floor under it (no way out) = death.
+	_check(not bool(plates["p2"]["on"]) and not bool(gates[1]["open"]), "Gate 2 is closed again (plate 2 empty)")
+	player.position = Vector2(1780, 655)
+	await _frames(8)
+	_check(int(stage.get("deaths")) == before_wedge + 1, "Stuck in the floor under a closed gate is a death")
+	await _frames(4)
+	player = stage.get("player")
+	var still: int = int(stage.get("deaths"))
+	await _frames(30)
+	_check(int(stage.get("deaths")) == still, "Standing normally is never a wedge death")
+	# Codex review SA1: a box moved over a flying arrow still stops it.
+	PROGRESS.set_dev_mode(true)
+	player = stage.get("player")
+	player.position = Vector2(1500, 610)
+	var live: Array = stage.get("arrows")
+	for frame: int in range(300):
+		await physics_frame
+		var found: bool = false
+		for arrow: Dictionary in live:
+			found = found or (float(arrow["position"].x) < 2600.0 and float(arrow["position"].x) > 1900.0)
+		if found:
+			break
+	var target: Dictionary = {}
+	for arrow: Dictionary in live:
+		if float(arrow["position"].x) < 2600.0 and float(arrow["position"].x) > 1900.0:
+			target = arrow
+	_check(not target.is_empty(), "An arrow from the right wall is in flight")
+	if not target.is_empty():
+		box.freeze = true
+		stage.call("_place_body", box, target["position"] + Vector2(-6, -10), Vector2.ZERO)
+		await _frames(2)
+		_check(not live.has(target), "An arrow inside a box moved over it is stopped")
+		box.freeze = false
+	# Lost objects (user decision 2026-10-13): back home before any flag, beside
+	# the last flag after one, gone when no longer needed; a flag restore
+	# brings a gone object back with its flag-time state.
+	var info: Dictionary = stage.get("object_info")
+	stage.set("active_flag", -1)
+	stage.call("_place_body", box, Vector2(500, 900), Vector2.ZERO)
+	await _frames(3)
+	_check(box.position.distance_to(Vector2(760, 620)) < 30.0 and box.visible, "Before any flag a lost box comes back to its first place")
+	stage.call("_activate_flag", 0)
+	player.position = Vector2(2300, 610)
+	stage.call("_place_body", ball, Vector2(1300, 900), Vector2.ZERO)
+	await _frames(3)
+	_check(absf(ball.position.x - 1070.0) < 30.0 and ball.visible, "After flag 1 a lost ball comes back beside that flag")
+	player.position = Vector2(1070, 610)
+	await _frames(2)
+	stage.call("_place_body", ball, Vector2(1300, 900), Vector2.ZERO)
+	await _frames(3)
+	_check(absf(ball.position.x - 930.0) < 30.0, "The spot moves to the other side when the player stands on it")
+	stage.call("_activate_flag", 1)
+	stage.call("_place_body", box, Vector2(2300, 900), Vector2.ZERO)
+	await _frames(3)
+	_check(bool(info[box]["parked"]) and not box.visible, "After flag 2 (no longer needed) a lost box stays gone")
+	# Codex review SA1 (2): a hidden box has no solid copy, cannot be grabbed and
+	# does not block, even sitting right on the floor beside the player.
+	stage.call("_place_body", box, Vector2(2330, 615), Vector2.ZERO)
+	player = stage.get("player")
+	player.position = Vector2(2290, 610)
+	await _frames(10)
+	var solid: AnimatableBody2D = (stage.get("object_tops") as Dictionary)[box]
+	_check((solid.get_child(0) as CollisionShape2D).disabled and stage.call("_reachable", boxes) == null, "A hidden box keeps its solid copy off and is not grabbable")
+	Input.action_press("adv_interact")
+	await _frames(3)
+	Input.action_release("adv_interact")
+	_check(stage.get("carried") == null, "F next to a hidden box picks up nothing")
+	await _walk_until(func() -> bool: return player.position.x > 2380.0, 60)
+	_check(player.position.x > 2380.0, "A hidden box does not block the player")
+	stage.call("_die", "test")
+	await _frames(4)
+	_check(not bool(info[box]["parked"]) and box.visible and box.position.distance_to(Vector2(760, 620)) < 30.0, "A flag restore brings it back with its flag-time place")
+	PROGRESS.set_dev_mode(false)
+	# Collision outlines (developer menu) rebuild the zone with outlines on.
+	_key(KEY_ESCAPE)
+	await process_frame
+	var outlines: CheckButton = (stage.get("menu_jump") as Control).find_child("CollisionOutlines", true, false) as CheckButton
+	outlines.button_pressed = true
+	await _frames(3)
+	_check(debug_collisions_hint and not (stage.get("menu") as Control).visible and int(stage.get("zone_index")) == 1, "Collision outlines on: zone rebuilt")
+	await _capture("sa1-outlines")
+	debug_collisions_hint = false
+	PROGRESS.set_dev_mode(false)
+	# Downhill on a Graph (y = -0.3x from the pillar): a ball held in front
+	# slips away; a ball held behind is pulled down along.
+	stage.call("load_zone", 0)
+	await _frames(3)
+	player = stage.get("player")
+	player.position = Vector2(1415, 410)
+	await _frames(4)
+	stage.call("open_edit", "dev/b")
+	stage.call("confirm_edit", "-0.3x")
+	var slope_ball: RigidBody2D = stage.call("_add_object", Vector2(1537, 452), true)
+	(stage.get("balls") as Array).append(slope_ball)
+	player.position = Vector2(1500, 435)
+	await _frames(10)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	var held_front: bool = stage.get("grabbed") == slope_ball
+	Input.action_press("adv_right")
+	await _frames(20)
+	Input.action_release("adv_right")
+	_check(held_front and stage.get("grabbed") == null, "Downhill with the ball in front: it slips away")
+	Input.action_release("adv_interact")
+	await _frames(60)
+	player = stage.get("player")
+	stage.call("_place_body", slope_ball, Vector2(1500, 445), Vector2.ZERO)
+	player.position = Vector2(1545, 450)
+	await _frames(6)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	var held_behind: bool = stage.get("grabbed") == slope_ball
+	Input.action_press("adv_right")
+	await _frames(40)
+	Input.action_release("adv_right")
+	_check(held_behind and stage.get("grabbed") == slope_ball and slope_ball.position.x > 1560.0, "Downhill with the ball behind: pulled along")
+	Input.action_release("adv_interact")
+	await _frames(2)
+	finished_steps += 1

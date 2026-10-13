@@ -903,3 +903,14 @@
 - Validation: single_adventure_validation 헤드리스·렌더 PASS, home_validation·esc_navigation_validation PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 멀티 모험·퍼즐 코드는 변경하지 않음.
+
+## 2026-10-13 — 싱글 모험 SA1 상호작용 기본
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA1). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(상호작용·스위치·화살·방어·복원·개발자 도구), single_adventure_rules.gd(개발자 구역 2), project.godot(adv_interact), tests/single_adventure_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: STATUS 2026-10-13 SA1 절. 사용자 질의 1회(상자 들기 방식, 화살과 물체).
+- Validation: single_adventure_validation 헤드리스·렌더 PASS(자동 보완 2회).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 멀티 adventure_defense.gd는 수정 없이 재사용.

@@ -5,7 +5,10 @@ extends RefCounted
 ##   World > Stage (any count) > zone (a room, door to the next) > flags.
 ## A zone layout: "size" (px, default 2800×700), "spawn", "solids", "traps",
 ## "voids", "door" {position, final}, "edit_points" [{id, kind, position,
-## origin, x_max, y_min?, y_max?}] and "flags" [floor points]. Every Graph's
+## origin, x_max, y_min?, y_max?}] and "flags" [floor points]. SA1 adds
+## "levers", "plates", "gates", "launchers", "boxes"/"balls" (a center, or
+## {at, until}: a lost object comes back only before flag index "until") and
+## "object_spawns" (per flag, where a lost object comes back). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -58,6 +61,21 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"edit_points": [{"id": "dev/a", "kind": "normal", "position": Vector2(640, 640), "origin": Vector2(700, 640), "x_max": 13.0},
 						{"id": "dev/b", "kind": "normal", "position": Vector2(1415, 440), "origin": Vector2(1450, 440), "x_max": 13.0}],
 					"flags": [Vector2(1400, 440), Vector2(2200, 640)]},
+				# SA1 interaction test: lever → gate, a box carried onto a plate
+				# stops the arrows from the ceiling, a ball pushed onto a plate opens
+				# the second gate, arrows from the right wall to block with R.
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [],
+					"flags": [Vector2(1000, 640), Vector2(2050, 640)],
+					"levers": [{"id": "l1", "position": Vector2(420, 640)}],
+					"gates": [{"rect": Rect2(560, 440, 40, 200), "needs": ["l1"]}, {"rect": Rect2(1760, 440, 40, 200), "needs": ["p2"]}],
+					"boxes": [{"at": Vector2(760, 620), "until": 1}], # Needed before flag 2 (index 1).
+					"plates": [{"id": "p1", "position": Vector2(1100, 640)}, {"id": "p2", "position": Vector2(1650, 640)}],
+					"balls": [{"at": Vector2(1350, 622), "until": 1}],
+					"launchers": [{"position": Vector2(1100, 40), "angle": -90.0, "period": 90, "offset": 60, "speed": 380.0, "off_when": ["p1"]},
+						{"position": Vector2(2790, 625), "angle": 180.0, "period": 150, "offset": 90, "speed": 360.0}]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],

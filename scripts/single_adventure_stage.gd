@@ -25,6 +25,35 @@ const FLAG_ON: Color = Color("2f9e5b")
 const STEP_HEIGHT: float = 5.0 # Walk-up ledge, same as the multiplayer Adventure.
 const SPAWN_LIFT: float = 40.0 # A flag respawn drops the body from just above the floor.
 const CLEAR_SECONDS: float = 1.6
+# SA1 interaction (2026-10-13 user decisions): F, levers, plates, gates, boxes
+# (held overhead), balls (held beside), arrows stopped by terrain, Graphs and
+# objects, defense Q W E R whenever the edit window is closed.
+const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
+# Boxes and balls are rigid bodies on OBJECT_LAYER: they hit terrain, Graphs,
+# each other and the player body, but the player never collides with the rigid
+# bodies themselves, so nothing can press the player into the floor (user video
+# 2026-10-13). A box is solid to the player through a kinematic copy of it
+# (TOP_LAYER) that follows the box and stops 4px short of its bottom: the
+# player stands on it and is stopped by its sides (no slipping under a box
+# against a wall), and a box resting on the head never overlaps the body.
+# A ball has no copy: it cannot be ridden and walking into it rolls it.
+const OBJECT_LAYER: int = 16
+const TOP_LAYER: int = 8
+const ARROW_MASK: int = 1 | OBJECT_LAYER
+const ARROW_LENGTH: float = 30.0
+const BOX_SIZE: float = 40.0
+const BALL_RADIUS: float = 18.0
+const CARRY_LIFT: float = 39.0 # Box center above the player center while held.
+const BALL_GAP: float = 37.0 # Ball center beside the player center while held.
+const REACH_X: float = 55.0
+const REACH_Y: float = 40.0
+const PLATE_HEIGHT: float = 8.0
+const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
+const BALL_DAMP: float = 1.2 # A rolled ball slows down (user feedback 2026-10-13).
+const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: the player slows to 75 % (heavier ball).
+const WEDGE_TICKS: int = 3 # Body stuck inside terrain / a Graph / a gate this long = death.
+const LEVER_COLOR_ON: Color = Color("2f9e5b")
+const LEVER_COLOR_OFF: Color = Color("b8473a")
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -50,6 +79,29 @@ var edit_previews: Dictionary[String, GraphPlatform] = {}
 var edit_grids: Dictionary[String, Node2D] = {}
 var editing_point: String = ""
 var deaths: int = 0
+var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle, on}
+var plates: Dictionary[String, Dictionary] = {} # id -> {area, top, on}
+var gates: Array[Dictionary] = [] # {shape, visual, needs, open}
+var launchers: Array[Dictionary] = [] # {position, direction, period, offset, speed, node, off_when}
+var arrows: Array[Dictionary] = [] # {position, previous, direction, speed, node}
+var boxes: Array[RigidBody2D] = []
+var balls: Array[RigidBody2D] = []
+var object_tops: Dictionary[RigidBody2D, AnimatableBody2D] = {}
+# Lost objects (user decision 2026-10-13): {home, until, parked}. "until" = the
+# flag index from which the object is no longer needed (-1 = always needed).
+var object_info: Dictionary[RigidBody2D, Dictionary] = {}
+var carried: RigidBody2D # Box held overhead while F is held.
+var grabbed: RigidBody2D # Ball held beside while F is held.
+var grab_side: float = 1.0
+var facing: float = 1.0
+var tick: int = 0
+var arrow_blocks: int = 0
+var defend_mask: int = 0
+var _defend_order: Array[int] = []
+var shield: Node2D
+var interact_hint: Label
+var _snapshot: Dictionary = {}
+var _wedged_ticks: int = 0
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -127,6 +179,18 @@ func load_zone(index: int) -> void:
 	edit_graphs.clear()
 	edit_previews.clear()
 	edit_grids.clear()
+	levers.clear()
+	plates.clear()
+	gates.clear()
+	launchers.clear()
+	arrows.clear()
+	boxes.clear()
+	balls.clear()
+	object_tops.clear()
+	object_info.clear()
+	carried = null
+	grabbed = null
+	tick = 0
 	active_flag = -1
 	_death_pending = false
 	zone_size = zone.get("size", RULES.ZONE_SIZE)
@@ -153,7 +217,11 @@ func load_zone(index: int) -> void:
 		_add_edit_point(point)
 	for at: Vector2 in zone.get("flags", []):
 		_add_flag(at)
+	_build_devices()
 	_spawn_player(spawn_position)
+	shield = _new_shield()
+	interact_hint = _world_hint()
+	_take_snapshot()
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = roundi(zone_size.x)
@@ -199,7 +267,7 @@ func _add_trap(rect: Rect2) -> void:
 	area.name = "Trap%d" % trap_areas.size()
 	area.position = rect.get_center()
 	area.collision_layer = 0
-	area.collision_mask = 2
+	area.collision_mask = 2 | OBJECT_LAYER # Spikes also take a box or a ball (lost object).
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	var box: RectangleShape2D = RectangleShape2D.new()
 	box.size = rect.size
@@ -393,7 +461,7 @@ func _spawn_player(at: Vector2) -> void:
 	player.name = "Player"
 	player.set("slot", 1)
 	player.set("authoritative", true)
-	player.set("player_mask", 1) # Terrain and Graphs only (no partner).
+	player.set("player_mask", 1 | TOP_LAYER) # Terrain, Graphs and the tops of boxes/balls.
 	player.set("step_height", STEP_HEIGHT)
 	player.set("play_bounds", Rect2(Vector2.ZERO, zone_size))
 	player.position = at
@@ -421,9 +489,25 @@ func _physics_process(delta: float) -> void:
 		jump = false
 		held = false
 	player.set("edit_frozen", not editing_point.is_empty())
+	if axis != 0.0:
+		facing = signf(axis)
+		axis *= _push_factor(axis)
+	_sync_tops()
 	player.call("simulate", delta, axis, jump, held)
+	tick += 1
+	_step_interaction(axis, jump)
+	_push_boxes(axis)
+	_limit_boxes()
+	_step_lost_objects()
+	_step_switches()
+	_step_arrows()
+	if _death_pending:
+		return # An arrow hit this tick.
 	if player.call("collision_pending"):
 		return # Just reset: stale overlaps of the old spot.
+	if _is_wedged():
+		_die("wedged")
+		return
 	for index: int in range(flags.size()):
 		if index != active_flag and flags[index].overlaps_body(player):
 			_activate_flag(index)
@@ -440,6 +524,7 @@ func _physics_process(delta: float) -> void:
 
 func _activate_flag(index: int) -> void:
 	active_flag = index
+	_take_snapshot() # Objects and levers come back to this moment (decision #22).
 	for flag: int in range(flag_marks.size()):
 		flag_marks[flag].color = FLAG_ON if flag == index else FLAG_OFF
 	get_node("/root/GameAudio").play_sound(&"ui")
@@ -459,6 +544,8 @@ func _die(_reason: String) -> void:
 func _respawn_at_flag() -> void:
 	var at: Vector2 = spawn_position if active_flag < 0 else (flags[active_flag].position + Vector2(0, -SPAWN_LIFT))
 	_respawn_generation += 1
+	_wedged_ticks = 0
+	_restore_snapshot()
 	player.call("reset_for_respawn", at, _respawn_generation, 0)
 	camera.position = _camera_target()
 	camera.reset_smoothing()
@@ -650,6 +737,7 @@ func _process(_delta: float) -> void:
 	var standing: String = _standing_point()
 	for id: String in edit_hints:
 		edit_hints[id].visible = id == standing and editing_point.is_empty()
+	_update_world_ui()
 
 
 # ==========================================
@@ -769,7 +857,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nQ W E R  방어\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -835,6 +923,16 @@ func _build_menu() -> void:
 	box.add_child(menu_dev)
 	menu_jump = VBoxContainer.new()
 	box.add_child(menu_jump)
+	# Developer: collision outlines (the zone is rebuilt so every shape shows them).
+	var outlines: CheckButton = CheckButton.new()
+	outlines.name = "CollisionOutlines"
+	outlines.text = "충돌 경계 보기 (구역 다시 시작)"
+	outlines.focus_mode = Control.FOCUS_NONE
+	outlines.toggled.connect(func(on: bool) -> void:
+		get_tree().debug_collisions_hint = on
+		_close_menu()
+		load_zone(zone_index))
+	menu_jump.add_child(outlines)
 	# Keyboard too (Codex review SA0): ↑ ↓ cycle the four items, Enter picks.
 	var order: Array[Control] = [menu_resume, back, leave, menu_dev]
 	for index: int in range(order.size()):
@@ -850,6 +948,9 @@ func _build_menu() -> void:
 ## Developer mode: jump to any zone of this stage or any flag of this zone.
 func _rebuild_jump_menu() -> void:
 	for child: Node in menu_jump.get_children():
+		if child.name == "CollisionOutlines":
+			(child as CheckButton).set_pressed_no_signal(get_tree().debug_collisions_hint)
+			continue # Kept: only the jump buttons depend on the zone.
 		menu_jump.remove_child(child)
 		child.queue_free()
 	var title: Label = Label.new()
@@ -989,3 +1090,622 @@ func _build_clear_panel() -> void:
 	box.add_child(note)
 	clear_panel.hide()
 	add_child(clear_panel)
+
+
+# ==========================================
+# SA1: devices, F interaction, arrows and defense
+# Layout keys: "levers" [{id, position}], "plates" [{id, position, width?}],
+# "gates" [{rect, needs}], "launchers" [{position, angle | aim, period,
+# offset, speed, off_when?}], "boxes" [center], "balls" [center]. A gate opens
+# and a launcher stops while every switch in its list is on.
+# ==========================================
+
+func _build_devices() -> void:
+	for data: Dictionary in zone.get("levers", []):
+		_add_lever(data)
+	for data: Dictionary in zone.get("plates", []):
+		_add_plate(data)
+	for data: Dictionary in zone.get("gates", []):
+		_add_gate(data)
+	for data: Dictionary in zone.get("launchers", []):
+		_add_launcher(data)
+	for entry: Variant in zone.get("boxes", []):
+		boxes.append(_add_tracked_object(entry, false))
+	for entry: Variant in zone.get("balls", []):
+		balls.append(_add_tracked_object(entry, true))
+
+
+## Entry = a center, or {at, until}: needed only before flag "until".
+func _add_tracked_object(entry: Variant, ball: bool) -> RigidBody2D:
+	var at: Vector2 = entry if entry is Vector2 else (entry as Dictionary)["at"]
+	var body: RigidBody2D = _add_object(at, ball)
+	object_info[body] = {"home": at, "until": int(entry.get("until", -1)) if entry is Dictionary else -1, "parked": false}
+	return body
+
+
+## Up/down lever on the floor: F toggles it while the player stands at it.
+func _add_lever(data: Dictionary) -> void:
+	var area: Area2D = Area2D.new()
+	area.name = "Lever_" + String(data["id"])
+	area.position = data["position"]
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	var base: ColorRect = ColorRect.new()
+	base.position = Vector2(-16, -14)
+	base.size = Vector2(32, 14)
+	base.color = Color("3c4650")
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(base)
+	var handle: Line2D = Line2D.new()
+	handle.points = PackedVector2Array([Vector2(0, -12), Vector2(0, -44)])
+	handle.width = 6.0
+	handle.rotation = -0.5
+	handle.default_color = LEVER_COLOR_OFF
+	area.add_child(handle)
+	world.add_child(area)
+	levers[String(data["id"])] = {"area": area, "handle": handle, "on": false}
+
+
+func _set_lever(id: String, on: bool) -> void:
+	var lever: Dictionary = levers[id]
+	lever["on"] = on
+	var handle: Line2D = lever["handle"]
+	handle.rotation = 0.5 if on else -0.5
+	handle.default_color = LEVER_COLOR_ON if on else LEVER_COLOR_OFF
+
+
+## Pressure plate: on while the player, a box or a ball rests on it.
+func _add_plate(data: Dictionary) -> void:
+	var width: float = float(data.get("width", 80.0))
+	var area: Area2D = Area2D.new()
+	area.name = "Plate_" + String(data["id"])
+	area.position = data["position"]
+	area.collision_layer = 0
+	area.collision_mask = 2 | OBJECT_LAYER
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(width - 8.0, 16)
+	shape.shape = box
+	shape.position = Vector2(0, -10)
+	area.add_child(shape)
+	var top: ColorRect = ColorRect.new()
+	top.position = Vector2(-width * 0.5, -PLATE_HEIGHT)
+	top.size = Vector2(width, PLATE_HEIGHT)
+	top.color = Color("edc76b")
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(top)
+	world.add_child(area)
+	plates[String(data["id"])] = {"area": area, "top": top, "on": false}
+
+
+## Gate: a real solid block while closed; open = no collision, faint outline.
+func _add_gate(data: Dictionary) -> void:
+	var rect: Rect2 = data["rect"]
+	var body: StaticBody2D = StaticBody2D.new()
+	body.name = "Gate%d" % gates.size()
+	body.position = rect.get_center()
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	body.add_child(shape)
+	var visual: ColorRect = ColorRect.new()
+	visual.position = -rect.size * 0.5
+	visual.size = rect.size
+	visual.color = Color("6b7480")
+	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(visual)
+	world.add_child(body)
+	gates.append({"shape": shape, "visual": visual, "needs": PackedStringArray(data["needs"]), "open": false})
+
+
+func _add_launcher(data: Dictionary) -> void:
+	var at: Vector2 = data["position"]
+	var direction: Vector2 = Vector2.from_angle(-deg_to_rad(float(data.get("angle", 0.0))))
+	if data.has("aim"):
+		for point: Dictionary in zone.get("edit_points", []):
+			if point["id"] == data["aim"]:
+				direction = ((point["position"] as Vector2) + Vector2(0, -DEFENSE.BODY_HALF) - at).normalized()
+	var node: Node2D = Node2D.new()
+	node.position = at
+	node.rotation = direction.angle()
+	var body: Polygon2D = Polygon2D.new()
+	body.polygon = PackedVector2Array([Vector2(-14, -12), Vector2(10, -12), Vector2(18, 0), Vector2(10, 12), Vector2(-14, 12)])
+	body.color = NAVY
+	node.add_child(body)
+	world.add_child(node)
+	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]),
+		"speed": float(data["speed"]), "node": node, "off_when": PackedStringArray(data.get("off_when", []))})
+
+
+## Box (held overhead) or ball (held beside): real rigid bodies on their own
+## layer, solid to the player, terrain, Graphs and each other.
+func _add_object(at: Vector2, ball: bool) -> RigidBody2D:
+	var body: RigidBody2D = RigidBody2D.new()
+	body.name = ("Ball%d" % balls.size()) if ball else ("Box%d" % boxes.size())
+	body.position = at
+	body.collision_layer = OBJECT_LAYER
+	body.collision_mask = 1 | OBJECT_LAYER | 2
+	body.lock_rotation = not ball
+	body.linear_damp = BALL_DAMP if ball else 0.0
+	body.can_sleep = false
+	body.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
+	var material: PhysicsMaterial = PhysicsMaterial.new()
+	material.friction = 0.8 if ball else 1.0
+	material.bounce = 0.05
+	body.physics_material_override = material
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	if ball:
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = BALL_RADIUS
+		shape.shape = circle
+		var disc: Polygon2D = Polygon2D.new()
+		var points: PackedVector2Array = PackedVector2Array()
+		for step: int in range(24):
+			points.append(Vector2.from_angle(TAU * step / 24.0) * BALL_RADIUS)
+		disc.polygon = points
+		disc.color = Color("f0963c")
+		body.add_child(disc)
+		var stripe: Line2D = Line2D.new()
+		stripe.points = PackedVector2Array([Vector2(-BALL_RADIUS + 4, 0), Vector2(BALL_RADIUS - 4, 0)])
+		stripe.width = 3.0
+		stripe.default_color = NAVY
+		body.add_child(stripe) # Shows the roll.
+	else:
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2(BOX_SIZE, BOX_SIZE)
+		shape.shape = square
+		var crate: ColorRect = ColorRect.new()
+		crate.position = Vector2(-BOX_SIZE * 0.5, -BOX_SIZE * 0.5)
+		crate.size = Vector2(BOX_SIZE, BOX_SIZE)
+		crate.color = Color("c4965f")
+		crate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(crate)
+		var cross: Line2D = Line2D.new()
+		cross.points = PackedVector2Array([Vector2(-16, -16), Vector2(16, 16)])
+		cross.width = 3.0
+		cross.default_color = Color("8a6238")
+		body.add_child(cross)
+	body.add_child(shape)
+	world.add_child(body)
+	if ball:
+		return body
+	var top: AnimatableBody2D = AnimatableBody2D.new()
+	top.name = body.name + "Solid"
+	top.collision_layer = TOP_LAYER
+	top.collision_mask = 0
+	top.sync_to_physics = false # Moved by _sync_tops() every physics step.
+	var top_shape: CollisionShape2D = CollisionShape2D.new()
+	var solid: RectangleShape2D = RectangleShape2D.new()
+	solid.size = Vector2(BOX_SIZE - 2.0, BOX_SIZE - 4.0)
+	top_shape.shape = solid
+	top_shape.position = Vector2(0, -2.0) # Top flush with the box, bottom 4px up.
+	top.add_child(top_shape)
+	world.add_child(top)
+	object_tops[body] = top
+	_sync_top(body)
+	return body
+
+
+func _sync_top(body: RigidBody2D) -> void:
+	if not object_tops.has(body):
+		return
+	var top: AnimatableBody2D = object_tops[body]
+	top.global_position = body.global_position
+	(top.get_child(0) as CollisionShape2D).disabled = body == carried or _is_parked(body)
+
+
+## A lost object that is no longer needed (hidden; Codex review SA1): no solid
+## copy, never grabbed, pushed or speed-limited until a flag restore.
+func _is_parked(body: RigidBody2D) -> bool:
+	return bool(object_info.get(body, {}).get("parked", false))
+
+
+func _sync_tops() -> void:
+	for body: RigidBody2D in object_tops:
+		_sync_top(body)
+
+
+func _world_hint() -> Label:
+	var label: Label = Label.new()
+	label.text = "F"
+	label.size = Vector2(40, 28)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", NAVY)
+	label.add_theme_stylebox_override("normal", _note_style(Color("edc76b")))
+	label.hide()
+	world.add_child(label)
+	return label
+
+
+# ------------------------------------------ F interaction
+
+## F tap: a lever at hand toggles. F held: a box goes overhead, a ball is held
+## beside (decision #14/S4). Releasing F puts the box down in front / lets the
+## ball go; a jump also lets the ball go; a ball held in front while walking
+## downhill slips away (pull it from behind instead).
+func _step_interaction(axis: float, jump: bool) -> void:
+	var busy: bool = menu.visible or back_dialog.visible or not editing_point.is_empty()
+	var held: bool = Input.is_action_pressed("adv_interact") and not busy
+	var pressed: bool = Input.is_action_just_pressed("adv_interact") and not busy
+	if carried != null:
+		if held:
+			_place_body(carried, player.position + Vector2(0, -CARRY_LIFT), player.velocity)
+		else:
+			_drop_box()
+	if grabbed != null:
+		# Floor sloping down toward the ball (normal leaning that way, about 9° and more).
+		var downhill_ahead: bool = axis != 0.0 and signf(axis) == grab_side and player.is_on_floor() and player.get_floor_normal().x * grab_side > 0.15
+		var target: Vector2 = player.position + Vector2(grab_side * BALL_GAP, -3.0)
+		# Off the floor (a jump, a held-jump repeat, a ledge) also lets go, so a
+		# held ball is never dragged up into the air (user video 2026-10-13).
+		if not held or jump or not player.is_on_floor() or downhill_ahead or grabbed.position.distance_to(target) > 60.0:
+			_release_ball()
+		else:
+			var pull: Vector2 = ((target - grabbed.position) * 12.0).limit_length(600.0)
+			grabbed.linear_velocity = pull
+			grabbed.angular_velocity = pull.x / BALL_RADIUS
+	if pressed and carried == null and grabbed == null:
+		for id: String in levers:
+			if (levers[id]["area"] as Area2D).overlaps_body(player):
+				_set_lever(id, not bool(levers[id]["on"]))
+				get_node("/root/GameAudio").play_sound(&"ui")
+				return
+		var box: RigidBody2D = _reachable(boxes)
+		if box != null:
+			carried = box
+			box.freeze = true
+			box.collision_layer = 0 # Overhead: no collision until it is put down.
+			box.collision_mask = 0
+			_sync_top(box)
+			return
+		var ball: RigidBody2D = _reachable(balls)
+		if ball != null:
+			grabbed = ball
+			ball.collision_mask = 1 | OBJECT_LAYER # Held: no shoving against the holder.
+			grab_side = signf(ball.position.x - player.position.x) if ball.position.x != player.position.x else facing
+
+
+## Walking into a box on the floor pushes it at BOX_PUSH_SPEED (the box's solid
+## copy stops the player itself; user feedback 2026-10-13: boxes move, but
+## heavier than a ball).
+func _push_boxes(axis: float) -> void:
+	if axis == 0.0 or not player.is_on_floor() or not editing_point.is_empty():
+		return
+	for box: RigidBody2D in boxes:
+		if box == carried or _is_parked(box):
+			continue
+		var offset: Vector2 = box.position - player.position
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BOX_SIZE * 0.5 + 3.0 and absf(offset.y + 5.0) < 12.0:
+			box.linear_velocity.x = signf(axis) * BOX_PUSH_SPEED
+
+
+## Walking straight into a ball that is not held: the player slows to 75 %;
+## with a box right in front of that ball, to the box push speed, so a ball
+## squeezed between never hands the walk speed on to the box (user feedback).
+func _push_factor(axis: float) -> float:
+	if not player.is_on_floor():
+		return 1.0
+	for ball: RigidBody2D in balls:
+		if ball == grabbed or _is_parked(ball):
+			continue
+		var offset: Vector2 = ball.position - player.position
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BALL_RADIUS + 3.0 and absf(offset.y + 3.0) < 14.0:
+			for box: RigidBody2D in boxes:
+				var ahead: Vector2 = box.position - ball.position
+				if box != carried and not _is_parked(box) and signf(ahead.x) == signf(axis) and absf(ahead.x) <= BALL_RADIUS + BOX_SIZE * 0.5 + 3.0 and absf(ahead.y + 3.0) < 16.0:
+					return BOX_PUSH_SPEED / 250.0
+			return BALL_PUSH_FACTOR
+	return 1.0
+
+
+## A box never slides faster than BOX_PUSH_SPEED sideways, whatever pushes it
+## (a ball pushed into it, another object): boxes feel heavy (user feedback).
+func _limit_boxes() -> void:
+	for box: RigidBody2D in boxes:
+		if box != carried and not _is_parked(box) and absf(box.linear_velocity.x) > BOX_PUSH_SPEED:
+			box.linear_velocity.x = signf(box.linear_velocity.x) * BOX_PUSH_SPEED
+
+
+## The body stuck inside terrain, a Graph or a closing gate (layer 1) for a few
+## ticks is a death (user decision 2026-10-13); objects squeezing it are fine.
+func _is_wedged() -> bool:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var core: RectangleShape2D = RectangleShape2D.new()
+	core.size = Vector2(20, 20) # Inner core of the 30×30 body: a resting contact never counts.
+	query.shape = core
+	query.transform = Transform2D(0.0, player.position)
+	query.collision_mask = 1
+	var stuck: bool = not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+	_wedged_ticks = _wedged_ticks + 1 if stuck else 0
+	return _wedged_ticks >= WEDGE_TICKS
+
+
+## A box or ball that fell out of the zone or onto spikes comes back while it is
+## still needed: to its first place before any flag, else to the last flag's
+## object spot (layout "object_spawns", else beside the flag), never on the
+## player. Not needed any more (past its "until" flag): it stays gone.
+func _step_lost_objects() -> void:
+	for body: RigidBody2D in boxes + balls:
+		var info: Dictionary = object_info.get(body, {})
+		if info.is_empty() or bool(info["parked"]) or body == carried:
+			continue
+		var lost: bool = body.position.y > zone_size.y + RULES.FALL_MARGIN + 40.0
+		for trap: Area2D in trap_areas:
+			lost = lost or trap.overlaps_body(body)
+		if not lost:
+			continue
+		if body == grabbed:
+			_release_ball()
+		var until: int = int(info["until"])
+		if until >= 0 and active_flag >= until:
+			_park(body, true)
+		else:
+			_place_body(body, _object_spawn(body), Vector2.ZERO)
+			_sync_top(body)
+
+
+func _object_spawn(body: RigidBody2D) -> Vector2:
+	if active_flag < 0:
+		return object_info[body]["home"]
+	var lift: float = BALL_RADIUS if body in balls else BOX_SIZE * 0.5
+	var spawns: Array = zone.get("object_spawns", [])
+	var flag_at: Vector2 = flags[active_flag].position
+	var spot: Vector2 = (spawns[active_flag] as Vector2) if active_flag < spawns.size() else flag_at + Vector2(70.0, -lift - 2.0)
+	if spot.distance_to(player.position) < 50.0:
+		spot.x = flag_at.x - (spot.x - flag_at.x) # Mirror to the other side of the flag.
+	return spot
+
+
+## Parked = gone from play (hidden, no collision); a flag restore brings it back.
+func _park(body: RigidBody2D, parked: bool) -> void:
+	object_info[body]["parked"] = parked
+	body.visible = parked == false
+	body.freeze = parked
+	body.collision_layer = 0 if parked else OBJECT_LAYER
+	body.collision_mask = 0 if parked else (1 | OBJECT_LAYER | 2)
+	if object_tops.has(body):
+		(object_tops[body].get_child(0) as CollisionShape2D).disabled = parked
+
+
+## Physics takes over; the ball keeps its velocity and meets the player again.
+func _release_ball() -> void:
+	if grabbed != null:
+		grabbed.collision_mask = 1 | OBJECT_LAYER | 2
+	grabbed = null
+
+
+func _reachable(bodies: Array[RigidBody2D]) -> RigidBody2D:
+	var best: RigidBody2D = null
+	var best_distance: float = INF
+	for body: RigidBody2D in bodies:
+		if _is_parked(body):
+			continue
+		var offset: Vector2 = body.position - player.position
+		if absf(offset.x) <= REACH_X and absf(offset.y) <= REACH_Y and offset.length() < best_distance:
+			best = body
+			best_distance = offset.length()
+	return best
+
+
+## In front at floor height when there is room, otherwise straight down from overhead.
+func _drop_box() -> void:
+	var box: RigidBody2D = carried
+	carried = null
+	# Front first, then behind; with both blocked it drops from overhead.
+	var spot: Vector2 = box.position
+	for side: float in [facing, -facing]:
+		var at: Vector2 = player.position + Vector2(side * (15.0 + BOX_SIZE * 0.5 + 4.0), -5.0)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2(BOX_SIZE - 2.0, BOX_SIZE - 2.0)
+		query.shape = square
+		query.transform = Transform2D(0.0, at)
+		query.collision_mask = 1 | OBJECT_LAYER | 2
+		if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+			spot = at
+			break
+	box.collision_layer = OBJECT_LAYER
+	box.collision_mask = 1 | OBJECT_LAYER | 2
+	_place_body(box, spot, Vector2.ZERO)
+	box.freeze = false
+	_sync_top(box)
+
+
+func _place_body(body: RigidBody2D, at: Vector2, velocity: Vector2) -> void:
+	body.global_position = at
+	PhysicsServer2D.body_set_state(body.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, at))
+	body.linear_velocity = velocity
+	body.angular_velocity = 0.0
+
+
+# ------------------------------------------ switches, gates, launchers
+
+func _step_switches() -> void:
+	for id: String in plates:
+		var plate: Dictionary = plates[id]
+		var on: bool = false
+		for body: Node2D in (plate["area"] as Area2D).get_overlapping_bodies():
+			on = on or body == player or body is RigidBody2D
+		if on != bool(plate["on"]):
+			plate["on"] = on
+			(plate["top"] as ColorRect).position.y = -PLATE_HEIGHT * (0.4 if on else 1.0)
+			(plate["top"] as ColorRect).color = Color("2f9e5b") if on else Color("edc76b")
+	for gate: Dictionary in gates:
+		var open: bool = _all_on(gate["needs"])
+		if open != bool(gate["open"]):
+			gate["open"] = open
+			(gate["shape"] as CollisionShape2D).set_deferred("disabled", open)
+			(gate["visual"] as ColorRect).modulate.a = 0.18 if open else 1.0
+
+
+func _all_on(ids: PackedStringArray) -> bool:
+	if ids.is_empty():
+		return false
+	for id: String in ids:
+		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else false)
+		if not on:
+			return false
+	return true
+
+
+## Straight arrows on a fixed timetable (warning flash for half a second).
+## Terrain, Graphs and boxes/balls stop them; a held defense arc stops them;
+## touching the body kills (developer mode: a white flash instead).
+func _step_arrows() -> void:
+	for launcher: Dictionary in launchers:
+		var silent: bool = _all_on(launcher["off_when"])
+		var since: int = tick - int(launcher["offset"])
+		var until: int = posmod(-since, int(launcher["period"])) if since >= -30 else 999
+		(launcher["node"] as Node2D).modulate = Color(0.55, 0.55, 0.6) if silent else (Color(1.6, 0.6, 0.5) if until <= 30 else Color.WHITE)
+		if not silent and since >= 0 and since % int(launcher["period"]) == 0:
+			_spawn_arrow(launcher)
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	var bounds: Rect2 = Rect2(-60, -60, zone_size.x + 120, zone_size.y + 180)
+	defend_mask = _local_defend()
+	for index: int in range(arrows.size() - 1, -1, -1):
+		var arrow: Dictionary = arrows[index]
+		var previous: Vector2 = arrow["position"]
+		var next: Vector2 = previous + (arrow["direction"] as Vector2) * float(arrow["speed"]) / float(Engine.physics_ticks_per_second)
+		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, ARROW_MASK)
+		query.hit_from_inside = true # A box or ball moved over the arrow still stops it (Codex review SA1).
+		if not bounds.has_point(next) or not space.intersect_ray(query).is_empty():
+			_remove_arrow(index)
+			continue
+		arrow["position"] = next
+		(arrow["node"] as Node2D).position = next
+		if DEFENSE.blocks(defend_mask, player.position, previous, next):
+			_remove_arrow(index)
+			arrow_blocks += 1
+			continue
+		if DEFENSE.hits_body(player.position, next):
+			_remove_arrow(index)
+			if PROGRESS.dev_mode:
+				player.modulate = Color(3, 3, 3)
+				player.create_tween().tween_property(player, "modulate", Color.WHITE, 0.25)
+			else:
+				_die("arrow")
+
+
+func _spawn_arrow(launcher: Dictionary) -> void:
+	var node: Node2D = Node2D.new()
+	node.position = launcher["position"]
+	node.rotation = (launcher["direction"] as Vector2).angle()
+	var shaft: Line2D = Line2D.new()
+	shaft.points = PackedVector2Array([Vector2(-ARROW_LENGTH, 0), Vector2(0, 0)])
+	shaft.width = 4.0
+	shaft.default_color = Color("5a3a35")
+	node.add_child(shaft)
+	var head: Polygon2D = Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(6, 0), Vector2(-4, -6), Vector2(-4, 6)])
+	head.color = Color("b8473a")
+	node.add_child(head)
+	world.add_child(node)
+	arrows.append({"position": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node})
+
+
+func _remove_arrow(index: int) -> void:
+	(arrows[index]["node"] as Node2D).queue_free()
+	arrows.remove_at(index)
+
+
+func _clear_arrows() -> void:
+	for index: int in range(arrows.size() - 1, -1, -1):
+		_remove_arrow(index)
+
+
+## Q W E R: one direction at a time, whenever the edit window and menus are closed.
+func _local_defend() -> int:
+	if menu.visible or back_dialog.visible or not editing_point.is_empty():
+		_defend_order.clear()
+		return 0
+	var pressed: Array[bool] = []
+	for key: Key in DEFENSE.KEYS:
+		pressed.append(Input.is_physical_key_pressed(key))
+	DEFENSE.update_order(_defend_order, pressed)
+	return DEFENSE.mask_from_order(_defend_order)
+
+
+func _new_shield() -> Node2D:
+	var node: Node2D = Node2D.new()
+	node.name = "Shield"
+	for index: int in range(DEFENSE.KEYS.size()):
+		var arc: Line2D = Line2D.new()
+		var center: float = DEFENSE.sector_center(index)
+		for step: int in range(9):
+			var angle: float = deg_to_rad(center - DEFENSE.SECTOR_WIDTH * 0.5 + step * DEFENSE.SECTOR_WIDTH / 8.0)
+			arc.add_point(Vector2(cos(angle), -sin(angle)) * DEFENSE.SHIELD_RADIUS)
+		arc.width = 6.0
+		arc.default_color = Color(0.45, 0.88, 0.8, 0.85)
+		arc.visible = false
+		arc.name = "Arc%d" % index
+		node.add_child(arc)
+	world.add_child(node)
+	return node
+
+
+func _update_world_ui() -> void:
+	if player == null:
+		return
+	if shield != null:
+		shield.position = player.position
+		for index: int in range(DEFENSE.KEYS.size()):
+			(shield.get_node("Arc%d" % index) as Line2D).visible = (defend_mask >> index) & 1 == 1
+	if interact_hint == null:
+		return
+	var target: Node2D = null
+	if carried == null and grabbed == null and editing_point.is_empty():
+		for id: String in levers:
+			if (levers[id]["area"] as Area2D).overlaps_body(player):
+				target = levers[id]["area"]
+		if target == null:
+			target = _reachable(boxes)
+		if target == null:
+			target = _reachable(balls)
+	interact_hint.visible = target != null
+	if target != null:
+		interact_hint.position = target.position + Vector2(-20, -90 if target is Area2D else -60)
+
+
+# ------------------------------------------ checkpoint state (decision #22)
+
+func _take_snapshot() -> void:
+	var places: Array[Vector2] = []
+	for body: RigidBody2D in boxes + balls:
+		places.append(body.position if body != carried else player.position + Vector2(0, -CARRY_LIFT))
+	var lever_states: Dictionary[String, bool] = {}
+	for id: String in levers:
+		lever_states[id] = bool(levers[id]["on"])
+	var parked: Array[bool] = []
+	for body: RigidBody2D in boxes + balls:
+		parked.append(bool(object_info.get(body, {}).get("parked", false)))
+	_snapshot = {"places": places, "levers": lever_states, "parked": parked}
+
+
+func _restore_snapshot() -> void:
+	if carried != null:
+		carried.collision_layer = OBJECT_LAYER
+		carried.collision_mask = 1 | OBJECT_LAYER | 2
+		carried.freeze = false
+		carried = null
+	_release_ball()
+	_clear_arrows()
+	var places: Array = _snapshot.get("places", [])
+	var bodies: Array[RigidBody2D] = boxes + balls
+	var parked: Array = _snapshot.get("parked", [])
+	for index: int in range(mini(places.size(), bodies.size())):
+		if object_info.has(bodies[index]):
+			_park(bodies[index], index < parked.size() and bool(parked[index]))
+		_place_body(bodies[index], places[index], Vector2.ZERO)
+	_sync_tops()
+	var lever_states: Dictionary = _snapshot.get("levers", {})
+	for id: String in lever_states:
+		if levers.has(id):
+			_set_lever(id, bool(lever_states[id]))
