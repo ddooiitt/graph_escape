@@ -75,13 +75,39 @@ func _run() -> void:
 	PROGRESS.set_dev_mode(false)
 	PROGRESS.remember(0, "")
 	root.size = Vector2i(1900, 960)
+	# `--only=kinds` / `--only=roles`: just that developer-stage step (test only
+	# what changed, user rule 2026-10-14).
+	var only: String = ""
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=")
+	if not only.is_empty():
+		PROGRESS.remember(0, "dev")
+		change_scene_to_file("res://scenes/single_adventure_stage.tscn")
+		await process_frame
+		await process_frame
+		await _frames(3)
+		if only == "kinds":
+			await _edit_kinds_flow()
+		elif only == "roles":
+			await _roles_flow()
+		elif only == "carry":
+			await _carry_flow()
+		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
+		_finish()
+		return
 	await _home_entry()
 	await _select_flow()
 	await _stage_flow()
 	await _dev_stage()
 	await _interaction_flow()
 	await _edit_kinds_flow()
-	_check(finished_steps == 6, "Every test step ran to its end (%d / 6)" % finished_steps)
+	await _roles_flow()
+	_check(finished_steps == 7, "Every test step ran to its end (%d / 7)" % finished_steps)
+	_finish()
+
+
+func _finish() -> void:
 	PROGRESS.use_save_path(PROGRESS.SAVE_PATH)
 	PROGRESS.set_dev_mode(false)
 	for failure: String in failures:
@@ -238,7 +264,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 7, "Menu: collision outlines + zone and flag jumps (4 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 8, "Menu: collision outlines + zone and flag jumps (5 zones + 2 flags)")
 	await _capture("dev-menu")
 	(jump.find_children("*", "Button", true, false)[2] as Button).pressed.emit()
 	await _frames(3)
@@ -791,4 +817,268 @@ func _edit_kinds_flow() -> void:
 	player = stage.get("player")
 	await _walk_until(func() -> bool: return int(stage.get("zone_index")) == 3, 400)
 	_check(int(stage.get("zone_index")) == 3, "Across the widened range Graph to the door")
+	finished_steps += 1
+
+
+func _ctrl_key(code: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = true
+	event.ctrl_pressed = true
+	event.keycode = code
+	event.physical_keycode = code
+	root.push_input(event, true)
+	event = event.duplicate() as InputEventKey
+	event.pressed = false
+	root.push_input(event, true)
+
+
+## SA3 (2026-10-14): roles in developer zone 4 — Ctrl+Q/W/E/R pick the role
+## (head icon, chips over the edit window, Ctrl never defends or types), an
+## electric wire between the towers opens the gate, kills while live, is cut by
+## a box resting on it; a wind path carries the body up to the ledge; fuse has
+## no collision; re-editing opens with the Graph's own role.
+func _roles_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 3)
+	await _frames(3)
+	var towers: Dictionary = stage.get("towers")
+	var gates: Array = stage.get("gates")
+	_check(towers.size() == 2 and bool(towers["t1"]["powered"]) and not bool(towers["t2"]["powered"]) and not bool(gates[0]["open"]), "Zone 4: a powered source tower, a dark receiving tower, a closed gate")
+	var guide: String = ((stage.get("key_guide") as PanelContainer).get_child(0) as Label).text
+	_check(guide.contains("Ctrl + Q W E R  그래프 역할"), "Key guide lists the roles")
+	_check(String(stage.get("current_role")) == "simple" and stage.get("role_icon") != null, "Simple role at first, icon over the head")
+	_ctrl_key(KEY_W)
+	await process_frame
+	var icon: Node2D = stage.get("role_icon")
+	_check(String(stage.get("current_role")) == "electric" and is_equal_approx((icon.get_child(0) as Polygon2D).color.r, Color("e0a81c").r), "Ctrl+W picks electric; the head icon turns its colour")
+	# Ctrl held: Q W E R never defend.
+	_physical(KEY_CTRL, true)
+	_physical(KEY_W, true)
+	await _frames(2)
+	_check(int(stage.get("defend_mask")) == 0, "Ctrl+W does not raise a defense")
+	_physical(KEY_W, false)
+	_physical(KEY_CTRL, false)
+	await _frames(1)
+	# Edit window: chips, Ctrl changes the role, never typed into the formula.
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(600, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/wire")
+	await process_frame
+	var chips: Control = stage.get("role_chips")
+	var row: Node = chips.get_node("Row")
+	_check(chips.visible and row.get_child_count() == 4 and (row.get_child(1) as Label).text.contains("Ctrl+W") and String(stage.get("edit_role")) == "electric", "Chips over the edit window, electric in use")
+	var window: Control = stage.get("edit_window")
+	var field: LineEdit = window.get("formula_input")
+	field.text = "0.1x+1.9"
+	_ctrl_key(KEY_Q)
+	await process_frame
+	_check(String(stage.get("edit_role")) == "simple" and field.text == "0.1x+1.9", "Ctrl+Q in the window switches the chip, nothing typed")
+	# Wheel over the edit view zooms about the cursor (user feedback 2026-10-14).
+	var camera: Camera2D = stage.get("camera")
+	var whole: float = camera.zoom.x
+	var cursor: Vector2 = Vector2(400, 300)
+	var under: Vector2 = camera.position + (cursor - stage.size * 0.5) / camera.zoom.x
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await process_frame
+	var kept: Vector2 = camera.position + (cursor - stage.size * 0.5) / camera.zoom.x
+	_check(float(stage.get("edit_zoom")) > 1.2 and camera.zoom.x > whole * 1.2 and kept.distance_to(under) < 1.0, "Wheel zooms the edit view in about the cursor")
+	await _capture("sa3-edit-zoom")
+	await _capture("sa3-chips")
+	_ctrl_key(KEY_W)
+	await process_frame
+	window.call("try_confirm")
+	await _frames(3)
+	_check(is_equal_approx(camera.zoom.x, maxf(stage.size.y / 700.0, 0.25) * float(stage.get("zoom_factor"))) and is_equal_approx(float(stage.get("edit_zoom")), 1.0), "Confirming returns to the play zoom")
+	var wires: Dictionary = stage.get("wires")
+	_check(wires.has("dev/wire") and Array(wires["dev/wire"]["pieces"]).size() == 1 and Array(wires["dev/wire"]["pieces"][0]).size() == 2 and bool(wires["dev/wire"]["powered"]), "The wire passes both terminals and carries current")
+	_check(bool(towers["t2"]["powered"]) and bool(gates[0]["open"]), "The receiving tower lights and opens the gate")
+	await _capture("sa3-wire")
+	# A live wire kills; the player passes through (never stands on it).
+	var deaths: int = int(stage.get("deaths"))
+	player.position = Vector2(950, 420)
+	await _wait_until(func() -> bool: return int(stage.get("deaths")) > deaths, 60)
+	_check(int(stage.get("deaths")) == deaths + 1, "Touching the live wire is a shock death")
+	await _frames(3)
+	# Boxes and balls pass through wires and are insulators (user feedback
+	# 2026-10-14): inside the wire it is cut, through it the current is back.
+	var box: RigidBody2D = (stage.get("boxes") as Array)[0]
+	var cut_seen: Array[bool] = [false]
+	stage.call("_place_body", box, Vector2(900, 440), Vector2.ZERO)
+	for frame: int in range(60):
+		await physics_frame
+		cut_seen[0] = cut_seen[0] or (not bool(wires["dev/wire"]["powered"]) and not bool(towers["t2"]["powered"]))
+	_check(cut_seen[0], "A box passing through the wire cuts it while inside (insulator)")
+	_check(box.position.y > 600.0 and bool(wires["dev/wire"]["powered"]) and bool(gates[0]["open"]), "It falls on through and the current comes back (box y %.0f)" % box.position.y)
+	box.freeze = true
+	stage.call("_place_body", box, Vector2(900, 520), Vector2.ZERO) # Held inside the wire.
+	await _frames(3)
+	_check(not bool(towers["t2"]["powered"]) and not bool(gates[0]["open"]), "Box inside the wire: the gate closes")
+	player = stage.get("player")
+	player.position = Vector2(1050, 420)
+	await _frames(50)
+	_check(int(stage.get("deaths")) == deaths + 1 and player.position.y > 600.0, "A dead wire is passed through, no shock")
+	box.freeze = false
+	stage.call("_place_body", box, Vector2(300, 620), Vector2.ZERO)
+	await _frames(5)
+	_check(bool(wires["dev/wire"]["powered"]) and bool(gates[0]["open"]), "Box gone: current again")
+	var sparks: Node2D = (stage.get("wire_sparks") as Dictionary).get("dev/wire")
+	_check(sparks != null and sparks.visible and sparks.get_child_count() > 0, "A live wire crackles")
+	# Codex review SA3: a box held overhead inside the wire cuts it too.
+	stage.set("carried", box)
+	stage.call("_place_body", box, Vector2(900, 520), Vector2.ZERO)
+	stage.call("_step_power")
+	_check(not bool(wires["dev/wire"]["powered"]) and not bool(towers["t2"]["powered"]), "A held box inside the wire cuts it")
+	stage.set("carried", null)
+	stage.call("_place_body", box, Vector2(300, 620), Vector2.ZERO)
+	await _frames(3)
+	player = stage.get("player")
+	player.position = Vector2(600, 610)
+	await _frames(4)
+	# Codex review SA3: a Graph torn at an asymptote is two wires — the source
+	# side carries current, the far side (with the receiving tower) stays dead.
+	stage.call("open_edit", "dev/wire")
+	stage.call("confirm_edit", "3/(x-6)+2.5")
+	await _frames(3)
+	var torn: Dictionary = wires["dev/wire"]
+	_check(Array(torn["pieces"]).size() >= 2 and not bool(towers["t2"]["powered"]) and not bool(gates[0]["open"]), "A torn wire does not carry current across the break")
+	_check(Array(torn["live"]).has(true) and Array(torn["live"]).has(false), "Only the piece at the source is live")
+	# Codex review SA3: a steep wire crossing the terminal ring connects (nearest
+	# distance 7.9 px, though 25 px straight above it).
+	stage.call("open_edit", "dev/wire")
+	stage.call("confirm_edit", "3x-0.5")
+	await _frames(3)
+	_check(Array(wires["dev/wire"]["pieces"][0]).has("t1"), "A wire through the ring at a slant connects")
+	stage.call("open_edit", "dev/wire")
+	stage.call("confirm_edit", "0.1x+1.9")
+	await _frames(3)
+	_check(bool(towers["t2"]["powered"]), "The straight wire carries current again")
+	# Re-editing opens with the Graph's own role, whatever is chosen now.
+	_ctrl_key(KEY_Q)
+	await process_frame
+	player.position = Vector2(600, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/wire")
+	_check(String(stage.get("edit_role")) == "electric" and String(stage.get("current_role")) == "simple", "A drawn Graph opens with its own role")
+	stage.call("_close_edit")
+	# Wind: walking into the path floats the body along it up to the ledge.
+	_ctrl_key(KEY_R)
+	await process_frame
+	player.position = Vector2(1640, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/wind")
+	stage.call("confirm_edit", "0.55x")
+	var wind: GraphPlatform = (stage.get("edit_graphs") as Dictionary)["dev/wind"]
+	_check(wind.collision_body.collision_layer == 0 and ((stage.get("wind_marks") as Dictionary)["dev/wind"] as Array).size() == 6, "Wind: no collision, flowing marks")
+	stage.call("_place_body", box, Vector2(1770, 615), Vector2.ZERO)
+	var box_y: float = box.position.y
+	await _frames(40)
+	_check((stage.get("wind_bodies") as Dictionary).has(box) and box.position.y < box_y - 60.0, "The wind lifts a box along the path too")
+	await _frames(150)
+	_check(not (stage.get("wind_bodies") as Dictionary).has(box) and is_equal_approx(box.gravity_scale, 1.0), "Past the end the box falls normally again")
+	stage.call("_place_body", box, Vector2(300, 620), Vector2.ZERO)
+	var floating: Callable = func() -> bool: return bool((stage.get("ride") as Dictionary).get("wind", false))
+	await _walk_until(floating, 90)
+	_check(floating.call(), "Walking into the wind path catches the body")
+	var low_y: float = player.position.y
+	await _frames(40)
+	_check(floating.call() and player.position.y < low_y - 60.0, "It floats up along the path")
+	await _capture("sa3-wind")
+	await _wait_until(func() -> bool: return not floating.call(), 200)
+	await _wait_until(func() -> bool: return bool(player.is_on_floor()), 90)
+	_check(int(stage.get("active_flag")) == 1 and player.position.y < 340.0 and player.position.x > 2400.0, "The path end puts it on the ledge (%.0f, %.0f)" % [player.position.x, player.position.y])
+	# Fuse: shape only, nothing to stand on; the wind marks go away.
+	player = stage.get("player")
+	player.position = Vector2(1640, 610)
+	stage.call("_activate_flag", 0)
+	stage.call("_respawn_at_flag")
+	player.position = Vector2(1700, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/wind")
+	_ctrl_key(KEY_E)
+	await process_frame
+	stage.call("confirm_edit", "0.55x")
+	_check(wind.collision_body.collision_layer == 0 and not (stage.get("wind_marks") as Dictionary).has("dev/wind") and String((stage.get("graph_roles") as Dictionary)["dev/wind"]) == "fuse", "Fuse: no collision, no wind")
+	# Other kinds: simple only.
+	stage.call("load_zone", 2)
+	await _frames(3)
+	player = stage.get("player")
+	player.position = Vector2(440, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/crumble")
+	row = (stage.get("role_chips") as Control).get_node("Row")
+	await process_frame
+	_check(row.get_child_count() == 1 and (row.get_child(0) as Label).text.contains("단순 고정") and String(stage.get("edit_role")) == "simple", "A crumbling edit point shows simple only")
+	stage.call("_close_edit")
+	_ctrl_key(KEY_Q)
+	await process_frame
+	finished_steps += 1
+
+
+## User feedback 2026-10-14: with a box overhead a slope up to 0.5 is walked
+## as usual, steeper is hard (still climbable), so the wind is worth using.
+func _carry_flow() -> void:
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 3)
+	await _frames(3)
+	var player: CharacterBody2D = stage.get("player")
+	var box: RigidBody2D = (stage.get("boxes") as Array)[0]
+	var climbs: Dictionary = {}
+	for formula: String in ["0.4x", "0.8x"]:
+		player.position = Vector2(1700, 610)
+		await _frames(4)
+		stage.call("open_edit", "dev/wind")
+		stage.call("confirm_edit", formula) # A simple Graph (the role starts simple).
+		for carrying: bool in [false, true]:
+			player.position = Vector2(1850, 640 - 2.0 * float(formula.trim_suffix("x")) * 50.0 - 20.0) # x 2 on the Graph.
+			stage.call("_place_body", box, player.position + Vector2(10, 0) if carrying else Vector2(300, 620), Vector2.ZERO)
+			await _frames(8)
+			if carrying:
+				Input.action_press("adv_interact")
+				await _frames(3)
+			var start: float = player.position.x
+			Input.action_press("adv_right")
+			await _frames(30)
+			Input.action_release("adv_right")
+			climbs["%s %s" % [formula, carrying]] = player.position.x - start
+			Input.action_release("adv_interact")
+			await _frames(4)
+			stage.call("_place_body", box, Vector2(300, 620), Vector2.ZERO)
+	var easy: float = float(climbs["0.4x true"]) / float(climbs["0.4x false"])
+	var hard: float = float(climbs["0.8x true"]) / float(climbs["0.8x false"])
+	_check(easy > 0.55 and easy < 0.9, "Slope 0.4 with a box: a little slower (%.2f of empty-handed)" % easy)
+	_check(hard > 0.1 and hard < 0.5 and hard < easy, "Slope 0.8 with a box: much slower, still climbs (%.2f of empty-handed)" % hard)
+	# Hopping up the steep slope with the box is no faster than walking it.
+	player.position = Vector2(1850, 640 - 2.0 * 0.8 * 50.0 - 20.0)
+	stage.call("_place_body", box, player.position + Vector2(36, -32), Vector2.ZERO) # Beside it, up the slope.
+	await _frames(12)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	var held_box: bool = stage.get("carried") == box
+	var hop_start: float = player.position.x
+	Input.action_press("adv_right")
+	Input.action_press("adv_jump") # Held: a new jump on every landing.
+	await _frames(30)
+	Input.action_release("adv_jump")
+	Input.action_release("adv_right")
+	var hopped: float = player.position.x - hop_start
+	Input.action_release("adv_interact")
+	await _frames(4)
+	_check(held_box and hopped <= float(climbs["0.8x true"]) * 1.15, "Hopping up with a box is no faster than walking (%.0f vs %.0f px)" % [hopped, float(climbs["0.8x true"])])
+	# Pushing a box (not carried) uphill slows the same way.
+	var pushes: Array[float] = []
+	for spot: Vector2 in [Vector2(1300, 625), Vector2(1850, 640 - 2.0 * 0.8 * 50.0 - 20.0)]:
+		player.position = spot
+		var slope: float = 0.0 if spot.x < 1750.0 else 0.8
+		stage.call("_place_body", box, spot + Vector2(36, -36.0 * slope - 6.0), Vector2.ZERO)
+		await _frames(12)
+		var box_start: float = box.position.x
+		Input.action_press("adv_right")
+		await _frames(30)
+		Input.action_release("adv_right")
+		pushes.append(box.position.x - box_start)
+		await _frames(4)
+	_check(pushes[1] > 3.0 and pushes[1] < pushes[0] * 0.6, "Pushing a box up slope 0.8 is slower than on the flat (%.0f vs %.0f px)" % [pushes[1], pushes[0]])
 	finished_steps += 1

@@ -40,6 +40,10 @@ const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
 const OBJECT_LAYER: int = 16
 const TOP_LAYER: int = 8
 const ARROW_MASK: int = 1 | OBJECT_LAYER
+# SA3 electric Graphs are wires on their own layer, found by queries only:
+# the player, boxes and balls all pass through (user feedback 2026-10-14).
+const WIRE_LAYER: int = 32
+const OBJECT_MASK: int = 1 | OBJECT_LAYER | 2
 const ARROW_LENGTH: float = 30.0
 const BOX_SIZE: float = 40.0
 const BALL_RADIUS: float = 18.0
@@ -51,6 +55,8 @@ const PLATE_HEIGHT: float = 8.0
 const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
 const BALL_DAMP: float = 1.2 # A rolled ball slows down (user feedback 2026-10-13).
 const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: the player slows to 75 % (heavier ball).
+const CARRY_EASY_SLOPE: float = 0.1 # Carrying or pushing a box uphill: slower from this slope ...
+const CARRY_STEEP_FACTOR: float = 0.15 # ... step by step down to 15 % at slope 1.0 (user feedback: worth using the wind).
 const WEDGE_TICKS: int = 3 # Body stuck inside terrain / a Graph / a gate this long = death.
 const LEVER_COLOR_ON: Color = Color("2f9e5b")
 const LEVER_COLOR_OFF: Color = Color("b8473a")
@@ -71,6 +77,22 @@ const SPIKE_HALF_FOOT: float = 10.0 # Feet span (px each side of the center) tha
 const RANGE_STEP: float = 0.5
 const RANGE_REPEAT_DELAY: int = 18 # A held arrow repeats after 0.3 s ...
 const RANGE_REPEAT_EVERY: int = 6 # ... every 0.1 s.
+# SA3 Graph roles (2026-10-14 user decisions): Ctrl+Q/W/E/R pick the role of
+# the next Graph (normal edit points only), shown over the head and as chips
+# over the edit window. Electric = a wire between towers (the player passes
+# through, a live wire kills, an object on it cuts it), fuse = shape only (no
+# collision), wind = a path the body floats along.
+const ROLE_KEYS: Dictionary[Key, String] = {KEY_Q: "simple", KEY_W: "electric", KEY_E: "fuse", KEY_R: "wind"}
+const ROLE_NAMES: Dictionary[String, String] = {"simple": "단순", "electric": "전기", "fuse": "도화선", "wind": "바람"}
+const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c"), "fuse": Color("8a5a2b"), "wind": Color("6fb7d8")}
+const WIRE_OFF: Color = Color("a89c74")
+const TERMINAL_REACH: float = 0.25 # A wire passing this close (Graph units) to a terminal connects it.
+const WIND_SPEED: float = 300.0
+const WIND_REACH: float = 22.0 # The body center this close to its float spot is caught.
+const WIND_LIFT: Vector2 = Vector2(0, -18) # The body floats just above the path (a path from the floor never buries it).
+const WIND_LEAVE_UP: float = 300.0 # A jump out of the wind.
+const SPARK_SECONDS: float = 0.06 # Live wires crackle: new sparks this often.
+const EDIT_MAX_ZOOM: float = 4.0 # Wheel zoom over the whole-zone edit view.
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -119,6 +141,12 @@ var shield: Node2D
 var interact_hint: Label
 var _snapshot: Dictionary = {}
 var _wedged_ticks: int = 0
+# Carrying uphill: the slowdown where the jump started holds in the air until
+# landing (sideways only; gravity and the jump are untouched), so hopping up a
+# steep slope is no faster than walking (user feedback 2026-10-14).
+var _air_carry_factor: float = 1.0
+var _carry_cos: float = 1.0 # Walking moves along the slope; in the air the same sideways speed needs this.
+var _air_uphill: float = 0.0 # Uphill direction at take-off (-1 / +1, 0 = flat).
 # SA2 edit point kinds
 var point_kinds: Dictionary[String, String] = {}
 var crumble_cells: Dictionary[String, Array] = {} # id -> [{graph, home, state, ticks, fall}]
@@ -134,6 +162,20 @@ var _left_graph: StaticBody2D # The Graph just left: passed through until boardi
 var ranges: Dictionary[String, Dictionary] = {} # id -> {graph, low, high, x_max, bars}
 var range_handles: Array[Dictionary] = [] # {area, id, end (0 = left end, 1 = right end)}
 var adjusting: Dictionary = {} # Held range handle: {id, end, held (ticks the arrow is held)}
+# SA3 roles
+var current_role: String = "simple" # Applies to the next new Graph (kept across zones).
+var edit_role: String = "simple" # Role of the Graph in the open edit window.
+var graph_roles: Dictionary[String, String] = {} # Confirmed Graph id -> role.
+var towers: Dictionary[String, Dictionary] = {} # id -> {terminal, source, powered, ring}
+var wires: Dictionary[String, Dictionary] = {} # Electric Graph id -> {towers, cut, powered}
+var wind_marks: Dictionary[String, Array] = {} # Wind Graph id -> flowing chevrons
+var _wind_clock: float = 0.0
+var role_icon: Node2D
+var role_chips: PanelContainer
+var wire_sparks: Dictionary[String, Node2D] = {}
+var _spark_clock: float = 0.0
+var wind_bodies: Dictionary[RigidBody2D, bool] = {} # Boxes and balls floating in a wind.
+var edit_zoom: float = 1.0 # Wheel zoom while editing (1 = the whole zone).
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -234,6 +276,12 @@ func load_zone(index: int) -> void:
 	ranges.clear()
 	range_handles.clear()
 	adjusting.clear()
+	graph_roles.clear()
+	towers.clear()
+	wires.clear()
+	wind_marks.clear()
+	wire_sparks.clear()
+	wind_bodies.clear()
 	tick = 0
 	active_flag = -1
 	_death_pending = false
@@ -265,7 +313,10 @@ func load_zone(index: int) -> void:
 	for at: Vector2 in zone.get("flags", []):
 		_add_flag(at)
 	_build_devices()
+	for data: Dictionary in zone.get("towers", []):
+		_add_tower(data)
 	_spawn_player(spawn_position)
+	role_icon = _new_role_icon()
 	shield = _new_shield()
 	interact_hint = _world_hint()
 	_take_snapshot()
@@ -603,7 +654,7 @@ func _physics_process(delta: float) -> void:
 		axis = _flight_vx / WALK_SPEED + axis * FLIGHT_CONTROL
 	if axis != 0.0:
 		facing = signf(axis)
-		axis *= _push_factor(axis)
+		axis *= _push_factor(axis) * _carry_slope_factor(axis) * _uphill_push_factor(axis)
 	_sync_tops()
 	if ride.is_empty():
 		var before: Vector2 = player.velocity
@@ -615,6 +666,7 @@ func _physics_process(delta: float) -> void:
 			_squash()
 		if editing_point.is_empty():
 			_try_board(before)
+			_try_wind()
 	else:
 		player.call("resume_collision")
 		_step_ride(delta, jump)
@@ -627,6 +679,8 @@ func _physics_process(delta: float) -> void:
 	_push_boxes(axis)
 	_limit_boxes()
 	_step_lost_objects()
+	_step_wind_objects()
+	_step_power()
 	_step_switches()
 	_step_crumbles(delta)
 	_step_arrows()
@@ -636,6 +690,9 @@ func _physics_process(delta: float) -> void:
 		return # Just reset: stale overlaps of the old spot.
 	if ride.is_empty() and editing_point.is_empty() and _on_spikes():
 		_die("spike")
+		return
+	if _touches_live_wire():
+		_die("shock")
 		return
 	if _is_wedged():
 		_die("wedged")
@@ -742,10 +799,16 @@ func open_edit(id: String) -> void:
 	_hop_landing = false
 	adjusting.clear()
 	var graph: GraphPlatform = edit_graphs[id]
+	# A drawn Graph opens with its own role, a new one with the chosen role.
+	edit_role = graph_roles.get(id, current_role) if graph.confirmed else current_role
+	if point_kinds.get(id, "normal") != "normal":
+		edit_role = "simple" # The other kinds draw simple Graphs only.
+	_refresh_chips()
 	edit_window.call("open", graph.formula if graph.confirmed else "")
 	edit_grids[id].show()
 	edit_banner.text = "편집 중 · %s 그래프 · Enter 확정 · ESC 취소 · 세상은 계속 움직입니다" % KIND_NAMES.get(point_kinds.get(id, "normal"), "일반")
 	edit_banner.show()
+	role_chips.show()
 	key_guide.hide()
 	_set_overview(true)
 
@@ -760,6 +823,7 @@ func _close_edit() -> void:
 	if edit_window != null:
 		edit_window.call("close")
 	edit_banner.hide()
+	role_chips.hide()
 	key_guide.show()
 	_set_overview(false)
 
@@ -768,6 +832,7 @@ func _on_draft(formula: String) -> void:
 	if editing_point.is_empty():
 		return
 	var preview: GraphPlatform = edit_previews[editing_point]
+	_tint_preview()
 	if formula.is_empty() or not preview.try_set_formula(formula):
 		preview.hide()
 		return
@@ -793,6 +858,9 @@ func confirm_edit(formula: String) -> void:
 			graph.show()
 		if kind == "spike":
 			_build_spikes(editing_point)
+		if kind == "normal":
+			graph_roles[editing_point] = edit_role
+			_apply_role(editing_point)
 		get_node("/root/GameAudio").play_sound(&"ui")
 	_close_edit()
 
@@ -815,6 +883,16 @@ func _build_edit_ui() -> void:
 	edit_window.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	edit_window.offset_bottom = -16
 	add_child(edit_window)
+	role_chips = PanelContainer.new()
+	role_chips.name = "RoleChips"
+	role_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	role_chips.add_theme_stylebox_override("panel", _note_style(NAVY))
+	var chip_row: HBoxContainer = HBoxContainer.new()
+	chip_row.name = "Row"
+	chip_row.add_theme_constant_override("separation", 8)
+	role_chips.add_child(chip_row)
+	role_chips.hide()
+	add_child(role_chips)
 	edit_window.connect("draft_changed", _on_draft)
 	edit_window.connect("confirm_requested", confirm_edit)
 	edit_window.connect("cancel_requested", _close_edit)
@@ -835,6 +913,7 @@ func _fit_camera() -> void:
 	if camera == null or size.y <= 0.0:
 		return
 	if _overview:
+		edit_zoom = 1.0 # A resize shows the whole zone again.
 		_apply_overview()
 		return
 	camera.zoom = Vector2.ONE * maxf(size.y / RULES.VIEW_HEIGHT, 0.25) * zoom_factor
@@ -846,6 +925,7 @@ func set_zoom_factor(value: float) -> void:
 
 
 func _set_overview(enabled: bool) -> void:
+	edit_zoom = 1.0 # Every edit starts at the whole zone; closing returns to the play zoom.
 	if _overview == enabled:
 		return
 	_overview = enabled
@@ -871,7 +951,7 @@ func _apply_overview() -> void:
 	var top: float = 84.0
 	var bottom: float = size.y - 12.0
 	if edit_window.visible:
-		bottom = size.y - edit_window.get_combined_minimum_size().y - 28.0
+		bottom = size.y - edit_window.get_combined_minimum_size().y - 28.0 - role_chips.get_combined_minimum_size().y - 8.0
 	var area: Rect2 = Rect2(12.0, top, size.x - 24.0, maxf(bottom - top, 80.0))
 	var shown: Vector2 = Vector2(zone_size.x, zone_size.y + 60.0)
 	var zoom: float = minf(area.size.x / shown.x, area.size.y / shown.y)
@@ -881,9 +961,36 @@ func _apply_overview() -> void:
 	camera.force_update_scroll()
 
 
-func _process(_delta: float) -> void:
+## Wheel over the edit view (user feedback 2026-10-14: Graphs are small on a
+## big screen): zooms about the cursor, back out to the whole zone at most.
+func zoom_edit_view(value: float, at: Vector2) -> void:
+	value = clampf(value, 1.0, EDIT_MAX_ZOOM)
+	if is_equal_approx(value, edit_zoom):
+		return
+	var spot: Vector2 = camera.position + (at - size * 0.5) / camera.zoom.x
+	edit_zoom = value
+	if is_equal_approx(value, 1.0):
+		_apply_overview()
+		return
+	_apply_overview() # The whole-zone zoom is the base.
+	var base: float = camera.zoom.x
+	camera.zoom = Vector2.ONE * base * value
+	camera.position = spot - (at - size * 0.5) / camera.zoom.x
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+
+
+func _process(delta: float) -> void:
 	if player != null and not _overview:
 		camera.position = _camera_target()
+	if role_chips.visible:
+		role_chips.position = Vector2(edit_window.position.x, edit_window.position.y - role_chips.size.y - 8.0)
+	_wind_clock += delta
+	_flow_wind()
+	_spark_clock += delta
+	if _spark_clock >= SPARK_SECONDS:
+		_spark_clock = 0.0
+		_crackle()
 	var standing: String = _standing_point()
 	for id: String in edit_hints:
 		edit_hints[id].visible = id == standing and editing_point.is_empty()
@@ -895,6 +1002,21 @@ func _process(_delta: float) -> void:
 # ==========================================
 
 func _input(event: InputEvent) -> void:
+	if edit_window.visible and event is InputEventMouseButton and event.pressed:
+		var wheel: MouseButton = (event as InputEventMouseButton).button_index
+		var at: Vector2 = (event as InputEventMouseButton).position
+		if wheel in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not edit_window.get_global_rect().has_point(at) and not role_chips.get_global_rect().has_point(at):
+			get_viewport().set_input_as_handled()
+			zoom_edit_view(edit_zoom * (1.15 if wheel == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), at)
+			return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).ctrl_pressed and not cleared and not menu.visible and not back_dialog.visible:
+		var code: Key = (event as InputEventKey).physical_keycode
+		if not ROLE_KEYS.has(code):
+			code = (event as InputEventKey).keycode
+		if ROLE_KEYS.has(code):
+			get_viewport().set_input_as_handled() # Never typed into the formula.
+			choose_role(ROLE_KEYS[code])
+			return
 	if edit_window.visible or cleared:
 		return # The edit window owns typing, Enter and ESC.
 	if event is InputEventMouseButton and event.pressed and not menu.visible and not back_dialog.visible:
@@ -1007,7 +1129,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  범위 손잡이\nQ W E R  방어\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  범위 손잡이\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1381,7 +1503,7 @@ func _add_object(at: Vector2, ball: bool) -> RigidBody2D:
 	body.name = ("Ball%d" % balls.size()) if ball else ("Box%d" % boxes.size())
 	body.position = at
 	body.collision_layer = OBJECT_LAYER
-	body.collision_mask = 1 | OBJECT_LAYER | 2
+	body.collision_mask = OBJECT_MASK
 	body.lock_rotation = not ball
 	body.linear_damp = BALL_DAMP if ball else 0.0
 	body.can_sleep = false
@@ -1530,7 +1652,7 @@ func _step_interaction(axis: float, jump: bool) -> void:
 		var ball: RigidBody2D = _reachable(balls)
 		if ball != null:
 			grabbed = ball
-			ball.collision_mask = 1 | OBJECT_LAYER # Held: no shoving against the holder.
+			ball.collision_mask = OBJECT_MASK & ~2 # Held: no shoving against the holder.
 			grab_side = signf(ball.position.x - player.position.x) if ball.position.x != player.position.x else facing
 
 
@@ -1540,12 +1662,33 @@ func _step_interaction(axis: float, jump: bool) -> void:
 func _push_boxes(axis: float) -> void:
 	if axis == 0.0 or not player.is_on_floor() or not editing_point.is_empty():
 		return
+	var box: RigidBody2D = _box_ahead(axis)
+	if box != null:
+		box.linear_velocity.x = signf(axis) * BOX_PUSH_SPEED * _uphill_push_factor(axis)
+
+
+## The box right in front of the walking player (higher up when on a slope).
+func _box_ahead(axis: float) -> RigidBody2D:
+	var normal: Vector2 = player.get_floor_normal()
+	var rise: float = absf(normal.x / normal.y) if absf(normal.y) > 0.001 else 0.0
 	for box: RigidBody2D in boxes:
 		if box == carried or _is_parked(box):
 			continue
 		var offset: Vector2 = box.position - player.position
-		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BOX_SIZE * 0.5 + 3.0 and absf(offset.y + 5.0) < 12.0:
-			box.linear_velocity.x = signf(axis) * BOX_PUSH_SPEED
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BOX_SIZE * 0.5 + 3.0 and absf(offset.y + 5.0) < 12.0 + absf(offset.x) * rise:
+			return box
+	return null
+
+
+## Pushing a box uphill slows the player and the box like carrying does
+## (user feedback 2026-10-14); the walk would otherwise shove it at full speed.
+func _uphill_push_factor(axis: float) -> float:
+	if axis == 0.0 or carried != null or not player.is_on_floor():
+		return 1.0
+	var normal: Vector2 = player.get_floor_normal()
+	if normal.x * axis >= 0.0 or absf(normal.y) < 0.001 or _box_ahead(axis) == null:
+		return 1.0
+	return _box_slope_factor(absf(normal.x / normal.y))
 
 
 ## Walking straight into a ball that is not held: the player slows to 75 %;
@@ -1567,11 +1710,35 @@ func _push_factor(axis: float) -> float:
 	return 1.0
 
 
+## Walking uphill with a box overhead: slower and slower from a slope of 0.1 to
+## CARRY_STEEP_FACTOR at slope 1.0 (still climbable, just hard).
+## In the air the take-off slope still counts (only toward its uphill side).
+func _carry_slope_factor(axis: float) -> float:
+	if carried == null or _flight_vx != 0.0:
+		_air_carry_factor = 1.0
+		_air_uphill = 0.0
+		return 1.0
+	if player.is_on_floor():
+		var normal: Vector2 = player.get_floor_normal()
+		_air_uphill = -signf(normal.x) if absf(normal.y) > 0.001 else 0.0
+		var slope: float = absf(normal.x / normal.y) if absf(normal.y) > 0.001 else 0.0
+		_air_carry_factor = _box_slope_factor(slope)
+		_carry_cos = absf(normal.y)
+		return _air_carry_factor if _air_uphill != 0.0 and signf(axis) == _air_uphill else 1.0
+	if _air_carry_factor >= 1.0 or _air_uphill == 0.0 or signf(axis) != _air_uphill:
+		return 1.0
+	return _air_carry_factor * _carry_cos
+
+
+func _box_slope_factor(slope: float) -> float:
+	return lerpf(1.0, CARRY_STEEP_FACTOR, clampf((slope - CARRY_EASY_SLOPE) / (1.0 - CARRY_EASY_SLOPE), 0.0, 1.0))
+
+
 ## A box never slides faster than BOX_PUSH_SPEED sideways, whatever pushes it
 ## (a ball pushed into it, another object): boxes feel heavy (user feedback).
 func _limit_boxes() -> void:
 	for box: RigidBody2D in boxes:
-		if box != carried and not _is_parked(box) and absf(box.linear_velocity.x) > BOX_PUSH_SPEED:
+		if box != carried and not _is_parked(box) and not wind_bodies.has(box) and absf(box.linear_velocity.x) > BOX_PUSH_SPEED:
 			box.linear_velocity.x = signf(box.linear_velocity.x) * BOX_PUSH_SPEED
 
 
@@ -1633,7 +1800,7 @@ func _park(body: RigidBody2D, parked: bool) -> void:
 	body.visible = parked == false
 	body.freeze = parked
 	body.collision_layer = 0 if parked else OBJECT_LAYER
-	body.collision_mask = 0 if parked else (1 | OBJECT_LAYER | 2)
+	body.collision_mask = 0 if parked else OBJECT_MASK
 	if object_tops.has(body):
 		(object_tops[body].get_child(0) as CollisionShape2D).disabled = parked
 
@@ -1641,7 +1808,7 @@ func _park(body: RigidBody2D, parked: bool) -> void:
 ## Physics takes over; the ball keeps its velocity and meets the player again.
 func _release_ball() -> void:
 	if grabbed != null:
-		grabbed.collision_mask = 1 | OBJECT_LAYER | 2
+		grabbed.collision_mask = OBJECT_MASK
 	grabbed = null
 
 
@@ -1676,7 +1843,7 @@ func _drop_box() -> void:
 			spot = at
 			break
 	box.collision_layer = OBJECT_LAYER
-	box.collision_mask = 1 | OBJECT_LAYER | 2
+	box.collision_mask = OBJECT_MASK
 	_place_body(box, spot, Vector2.ZERO)
 	box.freeze = false
 	_sync_top(box)
@@ -1713,7 +1880,7 @@ func _all_on(ids: PackedStringArray) -> bool:
 	if ids.is_empty():
 		return false
 	for id: String in ids:
-		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else false)
+		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else bool(towers.get(id, {}).get("powered", false)))
 		if not on:
 			return false
 	return true
@@ -1789,8 +1956,8 @@ func _clear_arrows() -> void:
 
 ## Q W E R: one direction at a time, whenever the edit window and menus are closed.
 func _local_defend() -> int:
-	if menu.visible or back_dialog.visible or not editing_point.is_empty():
-		_defend_order.clear()
+	if menu.visible or back_dialog.visible or not editing_point.is_empty() or Input.is_key_pressed(KEY_CTRL):
+		_defend_order.clear() # Ctrl+Q/W/E/R pick a role, never a defense.
 		return 0
 	var pressed: Array[bool] = []
 	for key: Key in DEFENSE.KEYS:
@@ -1820,6 +1987,8 @@ func _new_shield() -> Node2D:
 func _update_world_ui() -> void:
 	if player == null:
 		return
+	if role_icon != null:
+		role_icon.position = player.position + Vector2(0, -42)
 	if shield != null:
 		shield.position = player.position
 		for index: int in range(DEFENSE.KEYS.size()):
@@ -1865,11 +2034,14 @@ func _take_snapshot() -> void:
 func _restore_snapshot() -> void:
 	if carried != null:
 		carried.collision_layer = OBJECT_LAYER
-		carried.collision_mask = 1 | OBJECT_LAYER | 2
+		carried.collision_mask = OBJECT_MASK
 		carried.freeze = false
 		carried = null
 	_release_ball()
 	_clear_arrows()
+	for body: RigidBody2D in wind_bodies:
+		body.gravity_scale = 1.0
+	wind_bodies.clear()
 	var places: Array = _snapshot.get("places", [])
 	var bodies: Array[RigidBody2D] = boxes + balls
 	var parked: Array = _snapshot.get("parked", [])
@@ -2104,6 +2276,9 @@ func _try_board(before: Vector2) -> void:
 ## ride speed (higher with it, capped); an end (or the line leaving the grid)
 ## lets go with a small hop forward that lands with a squash, not a launch.
 func _step_ride(delta: float, jump: bool) -> void:
+	if bool(ride.get("wind", false)):
+		_step_wind(delta, jump)
+		return
 	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
 	var u: float = ride["u"]
 	var direction: float = ride["direction"]
@@ -2269,3 +2444,471 @@ func _step_adjust() -> void:
 		high = clampf(high + signf(step) * RANGE_STEP, low + 1.0, float(data["x_max"]))
 	_set_range(id, low, high)
 	get_node("/root/GameAudio").play_sound(&"ui")
+
+
+# ==========================================
+# SA3: Graph roles (Ctrl+Q simple · W electric · E fuse · R wind)
+# Layout: "towers" [{id, position (floor), terminal (world point), source?}];
+# a gate or launcher list may name a tower id (on while the tower is powered).
+# ==========================================
+
+## Ctrl+Q/W/E/R: the role of the next Graph; with the edit window open on a
+## normal edit point, also the role of the Graph being edited.
+func choose_role(role: String) -> void:
+	current_role = role
+	if not editing_point.is_empty() and point_kinds.get(editing_point, "normal") == "normal":
+		edit_role = role
+	_refresh_role_icon()
+	_refresh_chips()
+	_tint_preview()
+	get_node("/root/GameAudio").play_sound(&"ui")
+
+
+func _new_role_icon() -> Node2D:
+	var icon: Node2D = Node2D.new()
+	icon.name = "RoleIcon"
+	world.add_child(icon)
+	role_icon = icon
+	_refresh_role_icon()
+	return icon
+
+
+## Colour disc with a small mark per role: line, zigzag, dashes, waves.
+func _refresh_role_icon() -> void:
+	if role_icon == null:
+		return
+	for child: Node in role_icon.get_children():
+		child.queue_free()
+	var disc: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(16):
+		ring.append(Vector2.from_angle(TAU * step / 16.0) * 10.0)
+	disc.polygon = ring
+	disc.color = ROLE_COLORS[current_role]
+	role_icon.add_child(disc)
+	var white: Color = Color("fff3df")
+	match current_role:
+		"electric":
+			_icon_line(role_icon, [Vector2(-5, -5), Vector2(1, -1), Vector2(-2, 1), Vector2(5, 5)], 2.0, white)
+		"fuse":
+			_icon_line(role_icon, [Vector2(-6, 2), Vector2(-3, 0)], 2.0, white)
+			_icon_line(role_icon, [Vector2(-1, -1), Vector2(2, -3)], 2.0, white)
+			_icon_line(role_icon, [Vector2(4, -4), Vector2(6, -6)], 2.0, white)
+		"wind":
+			_icon_line(role_icon, [Vector2(-6, -3), Vector2(-2, -5), Vector2(2, -3), Vector2(6, -5)], 2.0, white)
+			_icon_line(role_icon, [Vector2(-6, 3), Vector2(-2, 1), Vector2(2, 3), Vector2(6, 1)], 2.0, white)
+		_:
+			_icon_line(role_icon, [Vector2(-6, 0), Vector2(6, 0)], 2.0, white)
+
+
+## Chips over the edit window: the four roles with their keys, the one in use
+## filled. Other edit point kinds draw simple Graphs only.
+func _refresh_chips() -> void:
+	var row: HBoxContainer = role_chips.get_node("Row")
+	for child: Node in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	var kind: String = point_kinds.get(editing_point, "normal")
+	if kind != "normal":
+		row.add_child(_chip("%s 그래프 · 역할은 단순 고정" % KIND_NAMES.get(kind, ""), KIND_COLORS.get(kind, NAVY), true))
+		return
+	for code: Key in ROLE_KEYS:
+		var role: String = ROLE_KEYS[code]
+		row.add_child(_chip("Ctrl+%s  %s" % [OS.get_keycode_string(code), ROLE_NAMES[role]], ROLE_COLORS[role], role == edit_role))
+
+
+func _chip(text: String, color: Color, selected: bool) -> Label:
+	var chip: Label = Label.new()
+	chip.text = text
+	chip.add_theme_font_size_override("font_size", 16)
+	chip.add_theme_color_override("font_color", Color("fff3df") if selected else NAVY)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color if selected else Color("fff3df")
+	style.border_color = color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 3
+	chip.add_theme_stylebox_override("normal", style)
+	return chip
+
+
+func _tint_preview() -> void:
+	if editing_point.is_empty() or point_kinds.get(editing_point, "normal") != "normal":
+		return
+	var preview: GraphPlatform = edit_previews[editing_point]
+	preview.graph_color = Color(ROLE_COLORS[edit_role], 0.45)
+	preview.update_graph_state()
+
+
+## Look and collision of a confirmed normal Graph by its role.
+func _apply_role(id: String) -> void:
+	var graph: GraphPlatform = edit_graphs[id]
+	var role: String = graph_roles.get(id, "simple")
+	graph.graph_color = ROLE_COLORS[role]
+	graph.line_width = 6.0
+	wires.erase(id)
+	if wind_marks.has(id):
+		for mark: Node2D in wind_marks[id]:
+			mark.queue_free()
+		wind_marks.erase(id)
+	if role == "simple":
+		graph.activate_collision()
+		_rebuild_lines(graph)
+		return
+	graph.deactivate_collision() # Fuse and wind: nothing to stand on.
+	match role:
+		"electric":
+			graph.collision_body.collision_layer = WIRE_LAYER # Found by queries only (all bodies pass).
+			graph.collision_body.collision_mask = 0
+			graph.line_width = 5.0
+			graph.graph_color = WIRE_OFF # Dead until the next power step lights it.
+		"fuse":
+			graph.line_width = 4.0
+			graph.graph_color = Color(ROLE_COLORS["fuse"], 0.85)
+		"wind":
+			graph.line_width = 3.0
+			graph.graph_color = Color(ROLE_COLORS["wind"], 0.55)
+			var marks: Array[Node2D] = []
+			for index: int in range(6):
+				var mark: Node2D = Node2D.new()
+				_icon_line(mark, [Vector2(-6, -6), Vector2(2, 0), Vector2(-6, 6)], 3.0, ROLE_COLORS["wind"])
+				world.add_child(mark)
+				marks.append(mark)
+			wind_marks[id] = marks
+	_rebuild_lines(graph)
+	if role == "electric":
+		wires[id] = _new_wire(graph) # After the rebuild: its pieces follow the final segments.
+
+
+## Line2D width is set when the lines are built: rebuild for a new width.
+func _rebuild_lines(graph: GraphPlatform) -> void:
+	var layer: int = graph.collision_body.collision_layer
+	var mask: int = graph.collision_body.collision_mask
+	graph.build_graph()
+	graph.graph_label.hide()
+	graph.collision_body.collision_layer = layer
+	graph.collision_body.collision_mask = mask
+
+
+# ------------------------------------------ towers and wires
+
+## Tower on the floor with a terminal ring the wire must pass (±0.25 unit).
+func _add_tower(data: Dictionary) -> void:
+	var at: Vector2 = data["position"]
+	var terminal: Vector2 = data["terminal"]
+	var source: bool = bool(data.get("source", false))
+	var node: Node2D = Node2D.new()
+	node.name = "Tower_" + String(data["id"])
+	_icon_line(node, [at, terminal + Vector2(0, 12)], 6.0, NAVY)
+	_icon_line(node, [at + Vector2(-18, 0), terminal + Vector2(0, 30), at + Vector2(18, 0)], 3.0, NAVY)
+	var ring: Line2D = Line2D.new()
+	for step: int in range(17):
+		ring.add_point(terminal + Vector2.from_angle(TAU * step / 16.0) * TERMINAL_REACH * RULES.PIXELS_PER_UNIT)
+	ring.width = 3.0
+	node.add_child(ring)
+	var label: Label = Label.new()
+	label.text = "전원" if source else "받는 탑"
+	label.position = terminal + Vector2(-50, -46)
+	label.size = Vector2(100, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", NAVY)
+	node.add_child(label)
+	world.add_child(node)
+	towers[String(data["id"])] = {"terminal": terminal, "source": source, "powered": source, "ring": ring}
+	_show_tower(String(data["id"]))
+
+
+func _show_tower(id: String) -> void:
+	(towers[id]["ring"] as Line2D).default_color = ROLE_COLORS["electric"] if bool(towers[id]["powered"]) else WIRE_OFF
+
+
+## A wire is split into unbroken pieces (Codex review SA3): a piece is a run of
+## the Graph's own collision segments joined end to end, so a Graph torn apart
+## (an asymptote, the grid edge) is several wires. Each piece conducts, is cut
+## and kills on its own. A terminal is on a piece when the piece passes within
+## TERMINAL_REACH of it (nearest distance, not only straight below or above).
+## {pieces: [towers per piece], shape_piece: piece of each collision shape,
+## live: [bool per piece], powered: any piece live}.
+func _new_wire(graph: GraphPlatform) -> Dictionary:
+	var reach: float = TERMINAL_REACH * RULES.PIXELS_PER_UNIT + 0.01
+	var piece_of: Dictionary[String, int] = {}
+	var best: Dictionary[String, float] = {}
+	var shape_piece: PackedInt32Array = PackedInt32Array()
+	var piece: int = -1
+	var last_end: Vector2 = Vector2.INF
+	for segment: SegmentShape2D in _wire_segments(graph):
+		if not segment.a.is_equal_approx(last_end):
+			piece += 1 # Not joined to the previous segment: a new piece.
+		last_end = segment.b
+		shape_piece.append(piece)
+		for id: String in towers:
+			var terminal: Vector2 = (towers[id]["terminal"] as Vector2) - graph.position
+			var gap: float = Geometry2D.get_closest_point_to_segment(terminal, segment.a, segment.b).distance_to(terminal)
+			if gap <= reach and gap < float(best.get(id, INF)):
+				best[id] = gap
+				piece_of[id] = piece
+	var pieces: Array[PackedStringArray] = []
+	var live: Array[bool] = []
+	for index: int in range(piece + 1):
+		var group: PackedStringArray = PackedStringArray()
+		for id: String in piece_of:
+			if piece_of[id] == index:
+				group.append(id)
+		pieces.append(group)
+		live.append(false)
+	return {"pieces": pieces, "shape_piece": shape_piece, "live": live, "powered": false}
+
+
+## The Graph's collision segments in build order (shape index order).
+func _wire_segments(graph: GraphPlatform) -> Array[SegmentShape2D]:
+	var segments: Array[SegmentShape2D] = []
+	for child: Node in graph.collision_body.get_children():
+		if child is CollisionShape2D and (child as CollisionShape2D).shape is SegmentShape2D:
+			segments.append((child as CollisionShape2D).shape as SegmentShape2D)
+	return segments
+
+
+## Current flows from the source towers through every uncut wire piece; a box
+## or ball inside a piece (held overhead too, Codex review SA3) cuts that piece.
+## Receiving towers light up and open their gates.
+func _step_power() -> void:
+	if towers.is_empty():
+		return
+	var cut: Dictionary[String, Dictionary] = {} # Wire id -> {piece: true}
+	for body: RigidBody2D in boxes + balls:
+		if _is_parked(body):
+			continue
+		for hit: Dictionary in _wire_hits(body.position, BALL_RADIUS + 3.0 if body in balls else BOX_SIZE * 0.5 + 3.0, body in balls):
+			var hit_piece: Vector2i = _hit_piece(hit)
+			if hit_piece.y >= 0:
+				var wire_id: String = wires.keys()[hit_piece.x]
+				if not cut.has(wire_id):
+					cut[wire_id] = {}
+				cut[wire_id][hit_piece.y] = true
+	var powered: Dictionary[String, bool] = {}
+	for id: String in towers:
+		if bool(towers[id]["source"]):
+			powered[id] = true
+	var spread: bool = true
+	while spread:
+		spread = false
+		for id: String in wires:
+			var pieces: Array[PackedStringArray] = wires[id]["pieces"]
+			for index: int in range(pieces.size()):
+				if cut.get(id, {}).has(index):
+					continue
+				var live: bool = false
+				for tower: String in pieces[index]:
+					live = live or powered.has(tower)
+				if live:
+					for tower: String in pieces[index]:
+						if not powered.has(tower):
+							powered[tower] = true
+							spread = true
+	for id: String in wires:
+		var pieces: Array[PackedStringArray] = wires[id]["pieces"]
+		var live: Array[bool] = []
+		for index: int in range(pieces.size()):
+			var on: bool = false
+			if not cut.get(id, {}).has(index):
+				for tower: String in pieces[index]:
+					on = on or powered.has(tower)
+			live.append(on)
+		if live != wires[id]["live"]:
+			wires[id]["live"] = live
+			wires[id]["powered"] = live.has(true)
+			_show_wire(id)
+	for id: String in towers:
+		if powered.has(id) != bool(towers[id]["powered"]):
+			towers[id]["powered"] = powered.has(id)
+			_show_tower(id)
+
+
+## Lit pieces glow, dead ones are dull. The Graph draws one line per unbroken
+## run in the same order as the pieces, so line i is piece i.
+func _show_wire(id: String) -> void:
+	var graph: GraphPlatform = edit_graphs[id]
+	var live: Array[bool] = wires[id]["live"]
+	var lines: Array[Line2D] = [graph.graph_line]
+	lines.append_array(graph.extra_lines)
+	for index: int in range(lines.size()):
+		var on: bool = index < live.size() and live[index]
+		lines[index].default_color = ROLE_COLORS["electric"] if on else WIRE_OFF
+		lines[index].width = 7.0 if on else 5.0
+
+
+## Wire shapes overlapping a box square or a ball circle (or the player body) at a spot.
+func _wire_hits(center: Vector2, half: float, round_shape: bool) -> Array[Dictionary]:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	if round_shape:
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = half
+		query.shape = circle
+	else:
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2.ONE * half * 2.0
+		query.shape = square
+	query.transform = Transform2D(0.0, center)
+	query.collision_mask = WIRE_LAYER
+	return world.get_world_2d().direct_space_state.intersect_shape(query, 32)
+
+
+## (wire index, piece) of a wire shape hit, piece -1 when it is no wire.
+func _hit_piece(hit: Dictionary) -> Vector2i:
+	var ids: Array = wires.keys()
+	for index: int in range(ids.size()):
+		if edit_graphs[ids[index]].collision_body == hit["collider"]:
+			var shape_piece: PackedInt32Array = wires[ids[index]]["shape_piece"]
+			var shape: int = int(hit["shape"])
+			return Vector2i(index, shape_piece[shape] if shape < shape_piece.size() else -1)
+	return Vector2i(-1, -1)
+
+
+## The body touching a live wire piece is a shock death (dead pieces are passed).
+func _touches_live_wire() -> bool:
+	if wires.is_empty():
+		return false
+	var ids: Array = wires.keys()
+	for hit: Dictionary in _wire_hits(player.position, 15.0, false):
+		var hit_piece: Vector2i = _hit_piece(hit)
+		if hit_piece.y >= 0:
+			var live: Array[bool] = wires[ids[hit_piece.x]]["live"]
+			if hit_piece.y < live.size() and live[hit_piece.y]:
+				return true
+	return false
+
+
+# ------------------------------------------ wind
+
+## The body near a wind path is caught and floats along just above it.
+func _try_wind() -> void:
+	if _reboard_ticks > 0 or not ride.is_empty():
+		return
+	var hit: Dictionary = _wind_spot(player.position, WIND_LIFT)
+	if not hit.is_empty():
+		ride = {"id": hit["id"], "u": hit["u"], "direction": 1.0, "wind": true}
+
+
+## The nearest float spot (path point + lift) of any wind path within
+## WIND_REACH of a center, before the far end: {id, u, spot, along}, or empty.
+func _wind_spot(center: Vector2, lift: Vector2) -> Dictionary:
+	var found: Dictionary = {}
+	var best: float = WIND_REACH
+	for id: String in graph_roles:
+		if graph_roles[id] != "wind" or not edit_graphs[id].visible:
+			continue
+		var graph: GraphPlatform = edit_graphs[id]
+		var high: float = graph.get_effective_x_max() - 0.02
+		var near: float = (center.x - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var u: float = maxf(near - 1.0, graph.get_effective_x_min())
+		while u <= minf(near + 1.0, high):
+			var at: Vector2 = _graph_local(graph, u)
+			if at.is_finite():
+				var spot: Vector2 = graph.position + at + lift
+				var gap: float = spot.distance_to(center)
+				var slope: Vector2 = _graph_slope(graph, u)
+				if gap <= best and slope.is_finite() and slope.length() > 0.001:
+					best = gap
+					found = {"id": id, "u": u, "spot": spot, "along": slope.normalized()}
+			u += 0.05
+	return found
+
+
+## Wind carries boxes and balls too (user feedback 2026-10-14): one near a
+## wind path floats along it without gravity; past the far end it falls again.
+func _step_wind_objects() -> void:
+	for body: RigidBody2D in boxes + balls:
+		if body != carried and body != grabbed and not _is_parked(body) and not wind_marks.is_empty():
+			var lift: float = (BALL_RADIUS if body in balls else BOX_SIZE * 0.5) + 3.0
+			var hit: Dictionary = _wind_spot(body.position, Vector2(0, -lift))
+			if not hit.is_empty():
+				body.gravity_scale = 0.0
+				body.linear_velocity = (hit["along"] as Vector2) * WIND_SPEED + ((hit["spot"] as Vector2) - body.position) * 8.0
+				wind_bodies[body] = true
+				continue
+		if wind_bodies.has(body):
+			wind_bodies.erase(body)
+			body.gravity_scale = 1.0
+
+
+## Floating along the wind path from the pencil end to the far end, no gravity.
+## A jump lets go; the far end pushes the body on along the path.
+func _step_wind(delta: float, jump: bool) -> void:
+	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
+	var u: float = ride["u"]
+	var slope: Vector2 = _graph_slope(graph, u)
+	if not graph.visible or not slope.is_finite() or slope.length() < 0.001:
+		_end_ride(player.velocity)
+		return
+	var along: Vector2 = slope.normalized()
+	if jump:
+		_end_ride(along * WIND_SPEED + Vector2(0, -WIND_LEAVE_UP))
+		return
+	var high: float = graph.get_effective_x_max()
+	var next: float = minf(u + WIND_SPEED * delta / slope.length(), high)
+	var at: Vector2 = _graph_local(graph, next)
+	if not at.is_finite() or next >= high:
+		_end_ride(along * WIND_SPEED)
+		return
+	player.position = graph.position + at + WIND_LIFT
+	player.velocity = along * WIND_SPEED
+	ride["u"] = next
+
+
+## Chevrons drift along each wind path so its way is visible.
+func _flow_wind() -> void:
+	for id: String in wind_marks:
+		var graph: GraphPlatform = edit_graphs[id]
+		var low: float = graph.get_effective_x_min()
+		var span: float = graph.get_effective_x_max() - low
+		var marks: Array = wind_marks[id]
+		for index: int in range(marks.size()):
+			var mark: Node2D = marks[index]
+			var u: float = low + fposmod(_wind_clock * 3.0 + span * index / marks.size(), span)
+			var at: Vector2 = _graph_local(graph, u)
+			var slope: Vector2 = _graph_slope(graph, u)
+			mark.visible = graph.visible and at.is_finite() and slope.is_finite()
+			if mark.visible:
+				mark.position = graph.position + at
+				mark.rotation = slope.angle()
+
+
+## Live wires crackle: short zigzag sparks jump to new spots along them.
+func _crackle() -> void:
+	for id: String in wire_sparks:
+		if not wires.has(id):
+			wire_sparks[id].visible = false # No longer a wire.
+	for id: String in wires:
+		if not wire_sparks.has(id):
+			var holder: Node2D = Node2D.new()
+			holder.name = "Sparks"
+			world.add_child(holder)
+			wire_sparks[id] = holder
+		var node: Node2D = wire_sparks[id]
+		for child: Node in node.get_children():
+			child.queue_free()
+		var graph: GraphPlatform = edit_graphs[id]
+		node.visible = bool(wires[id]["powered"]) and graph.visible
+		if not node.visible:
+			continue
+		node.position = graph.position
+		var live_segments: Array[SegmentShape2D] = []
+		var segments: Array[SegmentShape2D] = _wire_segments(graph)
+		var shape_piece: PackedInt32Array = wires[id]["shape_piece"]
+		var live: Array[bool] = wires[id]["live"]
+		for index: int in range(mini(segments.size(), shape_piece.size())):
+			if live[shape_piece[index]]:
+				live_segments.append(segments[index])
+		for spark: int in range(4):
+			var segment: SegmentShape2D = live_segments.pick_random()
+			var along: Vector2 = (segment.b - segment.a).normalized()
+			var up: Vector2 = _up_of(along)
+			var at: Vector2 = segment.a.lerp(segment.b, randf())
+			var points: Array[Vector2] = []
+			for step: int in range(5):
+				points.append(at + along * (step * 5.0 - 10.0) + up * randf_range(-7.0, 7.0))
+			_icon_line(node, points, 2.0, Color("fff6b0"))

@@ -16,6 +16,10 @@ const JUMP_SPEED: float = 450.0
 # ==========================================
 
 const STEEP_ANGLE: float = 45.0
+# Float rounding puts an exact 45° Graph (y = x) a hair over STEEP_ANGLE, so it
+# flipped between floor and slide every few ticks (a stuttering climb, user
+# report 2026-10-14). 45° and below still walk; this only absorbs the rounding.
+const STEEP_TOLERANCE: float = 0.05
 const STEEP_SLIDE_SPEED: float = 300.0
 const STEEP_SLIDE_ACCEL: float = 900.0
 const STEEP_CONTROL_SPEED: float = 60.0
@@ -61,7 +65,7 @@ func _ready() -> void:
 	gravity_strength = float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
 	set_gravity_direction(gravity_direction)
 
-	floor_max_angle = deg_to_rad(STEEP_ANGLE)
+	floor_max_angle = deg_to_rad(STEEP_ANGLE + STEEP_TOLERANCE)
 	floor_stop_on_slope = true
 	floor_block_on_wall = true
 	floor_snap_length = 4.0
@@ -323,7 +327,7 @@ func detect_steep_surface() -> void:
 			)
 		)
 
-		if surface_angle <= STEEP_ANGLE:
+		if surface_angle <= STEEP_ANGLE + STEEP_TOLERANCE:
 			continue
 
 		steep_sliding = true

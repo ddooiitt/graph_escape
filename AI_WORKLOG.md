@@ -925,3 +925,14 @@
 - Validation: single_adventure_validation 헤드리스·렌더 PASS(자동 보완 2회).
 - Human Verification: 없음.
 - Notes: commit/push 없음. coop_player.gd·graph_platform.gd 수정 없이 재사용(튀어 나간 속도는 화면이 입력 값으로 전달).
+
+## 2026-10-14 — 싱글 모험 SA3 그래프 역할
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA3). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(역할·칩·머리 아이콘·탑·전선·바람), single_adventure_rules.gd(개발자 구역 4), tests/single_adventure_validation.gd, docs/single_adventure_plan.md 4절, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA3 절. 사용자 질의 2회(감전·탑 규칙·다시 편집·도화선/바람, 전선 통과·바람 타기).
+- Validation: single_adventure_validation 헤드리스·렌더 PASS(자동 보완 2회).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 공용 편집 창은 수정 없이 칩을 화면 쪽에 붙임.

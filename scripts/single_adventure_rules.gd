@@ -11,7 +11,9 @@ extends RefCounted
 ## "object_spawns" (per flag, where a lost object comes back). SA2 edit point
 ## kinds: "normal", "crumble", "auto", "spike" (+ "spikes" [Vector2(from, to)]
 ## in Graph x units) and "range" (+ "formula", "range" Vector2(low, high),
-## "handles" [left end device, right end device]; no pencil). Every Graph's
+## "handles" [left end device, right end device]; no pencil). SA3 adds
+## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
+## open while it is powered). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -93,6 +95,19 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 						{"id": "dev/range", "kind": "range", "origin": Vector2(2350, 340), "x_max": 6.0,
 							"formula": "0.4sin(x)", "range": Vector2(0, 2), "handles": [Vector2(2185, 340), Vector2(2255, 340)]}],
 					"flags": [Vector2(950, 640), Vector2(1530, 640), Vector2(2120, 340)]},
+				# SA3 Graph roles: an electric wire from the power tower through the
+				# receiving tower's terminal opens the gate (a box on the wire cuts
+				# it), then a wind path up to the ledge.
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2400, 60), Rect2(2400, 340, 400, 360)], "traps": [],
+					"door": {"position": Vector2(2720, 340), "final": false},
+					"edit_points": [{"id": "dev/wire", "kind": "normal", "position": Vector2(600, 640), "origin": Vector2(650, 640), "x_max": 14.0},
+						{"id": "dev/wind", "kind": "normal", "position": Vector2(1700, 640), "origin": Vector2(1750, 640), "x_max": 12.0}],
+					"towers": [{"id": "t1", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "source": true},
+						{"id": "t2", "position": Vector2(1200, 640), "terminal": Vector2(1200, 490)}],
+					"gates": [{"rect": Rect2(1480, 440, 40, 200), "needs": ["t2"]}],
+					"boxes": [Vector2(900, 620)],
+					"flags": [Vector2(1600, 640), Vector2(2450, 340)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
