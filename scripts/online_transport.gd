@@ -1725,6 +1725,9 @@ var edit_contact: Callable
 var edit_owners: Dictionary[String, int] = {}
 var edit_drafts: Dictionary[String, String] = {}
 var edit_graphs: Dictionary[String, String] = {} # point -> confirmed formula
+# W2-1: the confirmed Graph's role (Ctrl+Q simple / Ctrl+W electric wire).
+const EDIT_ROLES: Array[String] = ["simple", "electric"]
+var edit_roles: Dictionary[String, String] = {} # point -> role of the confirmed Graph
 var edit_revision: int = 0
 var _edit_action_sequence: int = 0
 var _edit_received_sequence: int = 0
@@ -1739,6 +1742,7 @@ func _reset_adventure_edit() -> void:
 	edit_owners.clear()
 	edit_drafts.clear()
 	edit_graphs.clear()
+	edit_roles.clear()
 	edit_revision = 0
 	_edit_action_sequence = 0
 	_edit_received_sequence = 0
@@ -1758,11 +1762,11 @@ func is_editing(slot: int) -> bool:
 
 
 ## Local intent: open / draft / confirm / cancel. The Host validates and decides.
-func request_adventure_edit(action: String, point: String, formula: String = "") -> Error:
+func request_adventure_edit(action: String, point: String, formula: String = "", edit_role: String = "simple") -> Error:
 	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure":
 		return ERR_UNAUTHORIZED
 	_edit_action_sequence += 1
-	var data: Dictionary = {"kind": "adv_edit", "load": load_id, "transition": transition_id, "sequence": _edit_action_sequence, "action": action, "point": point, "formula": formula}
+	var data: Dictionary = {"kind": "adv_edit", "load": load_id, "transition": transition_id, "sequence": _edit_action_sequence, "action": action, "point": point, "formula": formula, "role": edit_role}
 	if role == "client":
 		_send_mp(data)
 		return OK
@@ -1792,12 +1796,17 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 		"confirm":
 			if not mine or not ADVENTURE_RULES.validate_formula(formula).is_empty():
 				return ERR_UNAUTHORIZED # Incomplete formulas never close the editor.
+			var new_role: Variant = data.get("role", "simple")
+			if new_role not in EDIT_ROLES:
+				return ERR_INVALID_PARAMETER
 			if point.contains("/cannon/"):
 				if formula not in ADVENTURE_RULES.cannon_formulas():
 					return ERR_UNAUTHORIZED # Cannons take only their button functions.
 				cannon_settings[int(point.get_slice("/", 2))]["fn"] = formula
 				_commit_cannons()
+				new_role = "simple"
 			edit_graphs[point] = formula.strip_edges()
+			edit_roles[point] = new_role
 			edit_owners.erase(point)
 			edit_drafts.erase(point)
 		"cancel":
@@ -1813,8 +1822,8 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 
 func _commit_adventure_edit() -> void:
 	edit_revision += 1
-	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate()})
-	play_trace("adventure_edit", {"owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate()})
+	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate(), "roles": edit_roles.duplicate()})
+	play_trace("adventure_edit", {"owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate(), "roles": edit_roles.duplicate()})
 	adventure_edit_changed.emit()
 
 
@@ -1831,7 +1840,7 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 		return
 	if not _whole_number(data.get("revision")) or int(data["revision"]) <= edit_revision:
 		return
-	if not data.get("owners") is Dictionary or not data.get("drafts") is Dictionary or not data.get("graphs") is Dictionary:
+	if not data.get("owners") is Dictionary or not data.get("drafts") is Dictionary or not data.get("graphs") is Dictionary or not data.get("roles") is Dictionary:
 		return
 	var owners: Dictionary[String, int] = {}
 	var slots: Array[int] = []
@@ -1853,10 +1862,17 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 		if not key is String or key not in edit_point_ids or not value is String or not ADVENTURE_RULES.validate_formula(value).is_empty():
 			return
 		graphs[key] = value
+	var roles: Dictionary[String, String] = {}
+	for key: Variant in data["roles"]:
+		var value: Variant = data["roles"][key]
+		if not key is String or not graphs.has(key) or value not in EDIT_ROLES:
+			return # A role only for a confirmed Graph.
+		roles[key] = value
 	edit_revision = int(data["revision"])
 	edit_owners = owners
 	edit_drafts = drafts
 	edit_graphs = graphs
+	edit_roles = roles
 	adventure_edit_changed.emit()
 
 # ==========================================

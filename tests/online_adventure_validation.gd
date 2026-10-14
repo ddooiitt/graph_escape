@@ -155,7 +155,7 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and RULES.zone_ids(7).is_empty(), "Three checkpoint zones per Stage, Worlds 1 and 2 (W2-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
-	_check(RULES.has_content(3) and RULES.has_content(4) and not RULES.has_content(5) and RULES.zone_layout("5-1").is_empty(), "W2-0 content: Stages 1-4 (Stage 4 temporary)")
+	_check(RULES.has_content(3) and RULES.has_content(4) and not RULES.has_content(5) and RULES.zone_layout("5-1").is_empty(), "W2-1 content: Stages 1-4")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
@@ -1141,48 +1141,97 @@ func _b6b_client() -> void:
 	await _sync("b6b-defeated")
 
 
-## W2-0 (2026-10-14): temporary Stage 4 devices. 4-1: one gate with a plate
-## on each side — P1 holds it open, P2 walks through and holds it from the far
-## side, P1 follows; a gate about to close waits while a body is inside it.
-## 4-2: F at the lever (Client asks, Host checks the contact) opens a gate;
-## the lever stays on through a joint death. No item slots any more.
+## W2-0/W2-1 (2026-10-14): Stage 4 circuits. 4-1: the Client draws a wire
+## with Ctrl+W (role synced, no ground), the receiving tower lights and opens
+## the gate on both; a live wire shocks; a spike Graph kills on its stretches.
+## 4-3: a plate at either end cuts the corridor's map wire while pressed (one
+## holds it for the other), the exit lever (F, Host-checked, kept through a
+## death) feeds the exit circuit, a drawn wire opens the exit gate.
+func _ctrl_key(code: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.ctrl_pressed = true
+	event.pressed = true
+	root.push_input(event, true)
+	await process_frame
+	event = event.duplicate() as InputEventKey
+	event.pressed = false
+	root.push_input(event, true)
+	await process_frame
+
+
+## Our own player at a pencil: G, an optional Ctrl role, the formula, Enter.
+func _draw_at(point: String, pencil_x: float, formula: String, role_key: Key = KEY_NONE) -> void:
+	await _walk_to(pencil_x)
+	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible, point + " pencil hint")
+	await _key(KEY_G)
+	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == transport.local_slot() and _window().visible, "Editing " + point)
+	if role_key != KEY_NONE:
+		await _ctrl_key(role_key)
+	await _type(formula)
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.edit_graphs.get(point) == formula and not transport.edit_owners.has(point), point + " confirmed: " + formula)
+
+
 func _w2_host() -> void:
 	transport.set_dev_mode(true)
 	_check(transport.dev_jump(4, 1) == OK, "Developer jump to 4-1")
 	await _wait(func() -> bool: return _zone_ready("4-1"), "4-1 loaded", 20000)
+	transport.set_dev_mode(false) # Shocks and spikes are real deaths here.
 	var stage: Control = _stage()
 	_check(stage.get("slot_panels") == null and not ((stage.get("key_guide") as PanelContainer).get_child(0) as Label).text.contains("A S D F"), "No item slots on the HUD or the key guide")
-	_check((stage.get("plates") as Dictionary).size() == 2 and (stage.get("gates") as Array).size() == 1 and not bool(transport.device_state["gates"][0]), "4-1: two plates, one closed gate")
+	var towers: Dictionary = stage.get("towers")
+	_check(towers.size() == 2 and not bool(towers["t2"]["powered"]) and not bool(transport.device_state["gates"][0]), "4-1: a dark receiving tower, a closed gate")
 	await _sync("w2-41")
-	await _walk_to(1100.0)
-	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pa"]) and bool(transport.device_state["gates"][0]), "P1 on plate A opens the gate")
-	await _capture("w2-plate")
-	await _sync("w2-p1-holds")
-	await _sync("w2-p2-holds") # P2 passed and stands on plate B.
-	await _walk_to(1320.0) # Into the gate.
-	_check(bool(transport.device_state["gates"][0]), "Plate B (P2) keeps it open while P1 leaves plate A")
-	await _sync("w2-p1-in-gate")
-	await _sync("w2-p2-off") # P2 stepped off: no plate is on.
-	await _ticks(10)
-	_check(not bool(transport.device_state["plates"]["pb"]) and bool(transport.device_state["gates"][0]), "No plate on, P1 inside the gate: it waits open")
-	await _walk_to(1700.0)
-	await _wait(func() -> bool: return not bool(transport.device_state["gates"][0]), "P1 out of the gate: it closes")
+	await _wait(func() -> bool: return transport.edit_roles.get("4-1/edit/0") == "electric" and bool(towers["t2"]["powered"]), "The Client's wire (Ctrl+W) lights the receiving tower on the Host", 20000)
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]), "The lit tower opens the gate")
+	var wire: GraphPlatform = (stage.get("edit_graphs") as Dictionary)["4-1/edit/0"]
+	_check(wire.collision_body.collision_layer == 32 and wire.collision_body.collision_mask == 0, "A wire is no ground (query layer only)")
+	await _capture("w21-wire")
+	await _sync("w2-wired")
+	stage.call("_respawn_slot", 1, Vector2(700, 488)) # Test shortcut: P1 into the live wire (x 5 → y 3).
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Touching the live wire is a joint death")
+	_check(stage.get("_death_reason") == "shock", "Death reason shock")
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Both back at the 4-1 start; the wire stays")
+	_check(transport.edit_graphs.get("4-1/edit/0") == "x/4+1.75" and bool(towers["t2"]["powered"]), "The wire and its power stay after the death")
+	await _sync("w2-shocked")
+	await _draw_at("4-1/edit/1", 1430.0, "0")
+	_check(transport.edit_roles.get("4-1/edit/1") == "simple" and ((stage.get("spike_marks") as Dictionary)["4-1/edit/1"] as Node2D).get_child_count() >= 8, "The spike point draws a simple Graph with small spikes")
+	await _capture("w21-spikes")
+	await _walk_to(1620.0) # Onto the 2~3 stretch.
+	await _wait(func() -> bool: return transport.adventure_deaths == 2, "Walking onto a spike stretch is a joint death")
+	_check(stage.get("_death_reason") == "spike", "Death reason spike")
 	await _sync("w2-41-done")
-	# 4-2: the lever.
-	_check(transport.dev_jump(4, 2) == OK, "Developer jump to 4-2")
-	await _wait(func() -> bool: return _zone_ready("4-2"), "4-2 loaded", 20000)
+	# 4-3: the corridor wire, plates, the exit lever and wire.
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(4, 3) == OK, "Developer jump to 4-3")
+	await _wait(func() -> bool: return _zone_ready("4-3"), "4-3 loaded", 20000)
+	transport.set_dev_mode(false)
 	stage = _stage()
-	_check(transport.request_lever("l1") == ERR_BUSY and not bool(transport.device_state["levers"]["l1"]), "Host P1 away from the lever: no toggle")
-	await _sync("w2-42")
-	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l1"]) and bool(transport.device_state["gates"][0]), "The Client's F at the lever opens gate 1 (Host-checked)")
-	await _sync("w2-lever-on")
+	towers = stage.get("towers")
+	var wires: Dictionary = stage.get("wires")
+	_check(bool(towers["ts"]["powered"]) and (wires["4-3/wire"]["live"] as Array).has(true), "4-3: the corridor's map wire is live")
+	await _walk_to(850.0) # Onto plate A.
+	await _wait(func() -> bool: return not bool(towers["ts"]["powered"]) and not (wires["4-3/wire"]["live"] as Array).has(true), "P1 on plate A cuts the corridor wire")
+	await _sync("w2-43-a")
+	await _sync("w2-43-b") # P2 walked through and stands on plate B.
+	var deaths: int = transport.adventure_deaths
+	await _walk_to(1830.0) # Through the corridor while P2 holds plate B.
+	_check(transport.adventure_deaths == deaths and not bool(towers["ts"]["powered"]), "P1 walks through the dead corridor wire")
+	await _sync("w2-43-through")
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l5"]) and bool(towers["t5"]["powered"]), "The Client's F at the exit lever powers the exit source")
+	_check(transport.request_lever("l5") == ERR_BUSY, "Host P1 away from the lever: no toggle")
+	await _draw_at("4-3/edit/0", 2100.0, "x/4+2", KEY_W)
+	await _wait(func() -> bool: return bool(towers["t6"]["powered"]) and bool(transport.device_state["gates"][0]), "The exit wire lights the last tower and opens the exit gate")
+	await _capture("w21-exit")
+	await _sync("w2-43-open")
 	stage.set("_death_reason", "test")
 	stage.set("_death_pending", true)
-	await _wait(func() -> bool: return transport.adventure_deaths == 1 and _at_spawn(1) and _at_spawn(2), "Joint death: both back at the 4-2 start")
+	await _wait(func() -> bool: return transport.adventure_deaths == deaths + 1 and _at_spawn(1) and _at_spawn(2), "Joint death: both back at the 4-3 start")
 	await _ticks(10)
-	_check(bool(transport.device_state["levers"]["l1"]) and bool(transport.device_state["gates"][0]), "The lever stays on through a death")
+	_check(bool(transport.device_state["levers"]["l5"]) and bool(towers["t6"]["powered"]) and bool(transport.device_state["gates"][0]), "The lever (and so the exit circuit) stays on through a death")
 	await _sync("w2-after-death")
-	transport.set_dev_mode(false)
 	_check(transport.request_flow("stage_select") == OK, "Leave Stage 4")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select")
 	await _ticks(4)
@@ -1194,26 +1243,38 @@ func _w2_host() -> void:
 func _w2_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("4-1"), "Client: 4-1", 20000)
 	await _sync("w2-41")
-	await _sync("w2-p1-holds")
-	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]) and (_stage().get("gates") as Array)[0]["shape"].disabled, "Client: the gate is open (no collision)")
-	await _walk_to(1500.0) # Through the gate onto plate B.
-	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pb"]), "Client: P2 on plate B")
-	await _sync("w2-p2-holds")
-	await _sync("w2-p1-in-gate")
-	await _walk_to(1650.0) # Off plate B.
-	await _sync("w2-p2-off")
-	await _wait(func() -> bool: return not bool(transport.device_state["gates"][0]) and not (_stage().get("gates") as Array)[0]["shape"].disabled, "Client: the gate closes (solid again)")
+	await _walk_to(380.0)
+	await _wait(func() -> bool: return (_stage().get("edit_hints")["4-1/edit/0"] as Label).visible, "Client: 4-1 pencil hint")
+	await _key(KEY_G)
+	await _wait(func() -> bool: return transport.edit_owners.get("4-1/edit/0", 0) == 2 and _window().visible, "Client edits the wire point")
+	var chips: HBoxContainer = _stage().get("role_chips")
+	_check(chips.visible and chips.get_child_count() == 2 and String(_stage().get("edit_role")) == "simple", "Role chips over the screen, simple first")
+	await _ctrl_key(KEY_W)
+	_check(String(_stage().get("edit_role")) == "electric" and _formula().text.is_empty(), "Ctrl+W picks electric, nothing typed")
+	await _capture("w21-chips")
+	await _type("x/4+1.75")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.edit_roles.get("4-1/edit/0") == "electric" and bool((_stage().get("towers") as Dictionary)["t2"]["powered"]), "Client: its wire lights the receiving tower")
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]) and (_stage().get("gates") as Array)[0]["shape"].disabled, "Client: the gate opens")
+	await _sync("w2-wired")
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: the shock death")
+	await _sync("w2-shocked")
+	await _wait(func() -> bool: return transport.adventure_deaths == 2, "Client: the spike death")
 	await _sync("w2-41-done")
-	await _wait(func() -> bool: return _zone_ready("4-2"), "Client: 4-2", 20000)
-	await _sync("w2-42")
-	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label) != null, "Client: the lever hint exists")
-	await _walk_to(700.0)
-	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label).visible, "Client: F hint at the lever")
+	await _wait(func() -> bool: return _zone_ready("4-3"), "Client: 4-3", 20000)
+	await _sync("w2-43-a")
+	var deaths: int = transport.adventure_deaths
+	await _walk_to(1900.0) # Through the corridor (P1 holds plate A) onto plate B.
+	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pb"]), "Client: P2 on plate B")
+	_check(transport.adventure_deaths == deaths, "Client: no shock in the dead corridor")
+	await _sync("w2-43-b")
+	await _sync("w2-43-through")
+	await _walk_to(2010.0)
+	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label).visible, "Client: F hint at the exit lever")
 	await _key(KEY_F)
-	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l1"]), "Client: F at the lever turns it on")
-	await _capture("w2-lever")
-	await _sync("w2-lever-on")
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l5"]), "Client: F turns the exit lever on")
+	await _sync("w2-43-open")
 	await _sync("w2-after-death")
-	_check(bool(transport.device_state["levers"]["l1"]), "Client: the lever is still on after the death")
+	_check(bool(transport.device_state["levers"]["l5"]) and bool(transport.device_state["gates"][0]), "Client: lever and exit gate still on after the death")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select")
 	await _sync("w2-done")

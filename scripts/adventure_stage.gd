@@ -24,6 +24,23 @@ var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle}
 var plates: Dictionary[String, Dictionary] = {} # id -> {area, top}
 var gates: Array[Dictionary] = [] # {rect, shape, visual, needs, any}
 var lever_hint: Label
+# W2-1 circuits: roles, towers, wires, spike Graphs.
+const WIRE_LAYER: int = 32 # Electric Graphs: found by queries only, solid to nothing.
+const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c")}
+const WIRE_OFF: Color = Color("a89c74")
+const TERMINAL_REACH: float = 0.25 # A wire this close (units) to a terminal connects it.
+const GRAPH_WIDTH: float = 6.0
+const SPIKE_COLOR: Color = Color("b8473a")
+const SPIKE_HALF_FOOT: float = 10.0
+var towers: Dictionary[String, Dictionary] = {} # id -> {terminal, source, powered, ring, off_when, on_when}
+var wires: Dictionary[String, Dictionary] = {} # Graph id -> {pieces, shape_piece, live}
+var fixed_wires: Dictionary[String, GraphPlatform] = {} # Map wires (no pencil).
+var point_kinds: Dictionary[String, String] = {} # Edit point id -> "normal" / "spike"
+var spike_spans: Dictionary[String, Array] = {} # Spike point -> [Vector2(from, to)] in Graph x
+var spike_marks: Dictionary[String, Node2D] = {}
+var _shown_graphs: Dictionary[String, String] = {} # Point -> "role|formula" on screen
+var edit_role: String = "simple" # Chosen in our own edit window (Ctrl+Q / Ctrl+W).
+var role_chips: HBoxContainer
 var key_guide: PanelContainer
 @export var zone_id: String = "1-1"
 # Edit points (B2): pencil Area, hint, confirmed Graph, partner preview, grid.
@@ -207,6 +224,10 @@ func _build_zone() -> void:
 	_add_door(layout["door"])
 	for point: Dictionary in layout.get("edit_points", []):
 		_add_edit_point(point)
+	for data: Dictionary in layout.get("towers", []):
+		_add_tower(data)
+	for data: Dictionary in layout.get("fixed_wires", []):
+		_add_fixed_wire(data)
 	for data: Dictionary in layout.get("levers", []):
 		_add_lever(data)
 	for data: Dictionary in layout.get("plates", []):
@@ -1021,6 +1042,16 @@ func _add_edit_point(point: Dictionary) -> void:
 	world.add_child(area)
 	edit_points[id] = area
 	edit_hints[id] = hint
+	point_kinds[id] = String(point.get("kind", "normal"))
+	if point_kinds[id] == "spike":
+		spike_spans[id] = Array(point.get("spikes", []))
+		for side: float in [-1.0, 1.0]: # Pencil with small spikes (as single-player).
+			for y: float in [-16.0, -5.0, 6.0]:
+				var mark: Polygon2D = Polygon2D.new()
+				mark.polygon = PackedVector2Array([Vector2(side * 6, y - 4), Vector2(side * 12, y), Vector2(side * 6, y + 4)])
+				mark.color = SPIKE_COLOR
+				mark.rotation = 0.5
+				area.add_child(mark)
 	var origin: Vector2 = point["origin"]
 	edit_graphs[id] = _new_graph(origin, float(point["x_max"]), GRAPH_COLOR)
 	edit_previews[id] = _new_graph(origin, float(point["x_max"]), Color(GRAPH_COLOR, 0.45))
@@ -1034,6 +1065,12 @@ func _add_edit_point(point: Dictionary) -> void:
 	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
 		graph.clip_y_min = y_min # Nothing is drawn or solid outside the grid.
 		graph.clip_y_max = y_max
+	for span: Vector2 in spike_spans.get(id, []):
+		var stretch: Line2D = Line2D.new() # The spike stretches shown while editing.
+		stretch.points = PackedVector2Array([Vector2(span.x, 0) * RULES.PIXELS_PER_UNIT, Vector2(span.y, 0) * RULES.PIXELS_PER_UNIT])
+		stretch.width = 10.0
+		stretch.default_color = Color(SPIKE_COLOR, 0.7)
+		edit_grids[id].add_child(stretch)
 
 
 func _new_graph(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
@@ -1115,7 +1152,17 @@ func _build_edit_ui() -> void:
 	edit_window.offset_bottom = -16
 	add_child(edit_window)
 	edit_window.draft_changed.connect(func(formula: String) -> void: transport.request_adventure_edit("draft", transport.editing_point(owner_slot), formula))
-	edit_window.confirm_requested.connect(func(formula: String) -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
+	edit_window.confirm_requested.connect(func(formula: String) -> void:
+		var point: String = transport.editing_point(owner_slot)
+		transport.request_adventure_edit("confirm", point, formula, edit_role if point_kinds.get(point, "normal") == "normal" else "simple"))
+	role_chips = HBoxContainer.new()
+	role_chips.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	role_chips.offset_top = 96
+	role_chips.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	role_chips.add_theme_constant_override("separation", 8)
+	role_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	role_chips.hide()
+	add_child(role_chips)
 	edit_window.cancel_requested.connect(func() -> void: transport.request_adventure_edit("cancel", transport.editing_point(owner_slot)))
 
 
@@ -1294,6 +1341,8 @@ func _build_key_guide() -> void:
 	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nESC  메뉴"
 	if not levers.is_empty():
 		text.text += "\nF  레버"
+	if not towers.is_empty():
+		text.text += "\nCtrl + Q W  그래프 역할(편집 중)"
 	if not launchers.is_empty() or boss != null:
 		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
 	if boss != null:
@@ -1498,15 +1547,23 @@ func _apply_edit() -> void:
 	for id: String in edit_points:
 		var graph: GraphPlatform = edit_graphs[id]
 		var formula: String = transport.edit_graphs.get(id, "")
+		var shown_role: String = transport.edit_roles.get(id, "simple")
 		if formula.is_empty():
 			graph.deactivate_collision()
 			graph.hide()
-		elif graph.formula != formula or not graph.visible:
+			wires.erase(id)
+			_shown_graphs.erase(id)
+			if spike_marks.has(id):
+				spike_marks[id].queue_free()
+				spike_marks.erase(id)
+		elif _shown_graphs.get(id, "") != shown_role + "|" + formula or not graph.visible:
 			if graph.try_set_formula(formula):
 				graph.confirm_graph()
 				graph.activate_collision()
 				graph.graph_label.hide()
 				graph.show()
+				_apply_role(id, shown_role)
+				_shown_graphs[id] = shown_role + "|" + formula
 		var preview: GraphPlatform = edit_previews[id]
 		var draft: String = transport.edit_drafts.get(id, "") if editing else ""
 		if draft.is_empty() or draft == formula or not preview.try_set_formula(draft):
@@ -1523,8 +1580,10 @@ func _apply_edit() -> void:
 		cannon_window.visible = cannon_mine
 		if _overview:
 			_apply_overview()
+	_refresh_power()
 	var mine: bool = not my_point.is_empty() and not cannon_mine
 	if mine and not edit_window.visible:
+		edit_role = transport.edit_roles.get(my_point, "simple") # Re-editing opens with the Graph's own role.
 		edit_window.call("open", transport.edit_graphs.get(my_point, ""))
 		if _overview:
 			_apply_overview()
@@ -1533,6 +1592,7 @@ func _apply_edit() -> void:
 		if _overview:
 			_apply_overview()
 	edit_banner.visible = editing
+	_refresh_chips()
 	key_guide.visible = not edit_window.visible and not cannon_window.visible
 	if editing:
 		var editors: Array[String] = []
@@ -1791,6 +1851,12 @@ func _physics_process(delta: float) -> void:
 		if _spear_hits(body):
 			_death_pending = true
 			_death_reason = "spear"
+		if _touches_live_wire(body):
+			_death_pending = true
+			_death_reason = "shock"
+		if _on_spikes(body):
+			_death_pending = true
+			_death_reason = "spike"
 		if door_area.overlaps_body(body) and _door_open():
 			entered.append(slot) # 3-3: when the boss falls; 3-2: with all three paths.
 	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
@@ -1952,6 +2018,12 @@ func _input(event: InputEvent) -> void:
 		DEFENSE.note_key(_defend_order, DEFENSE.KEYS.find(event.physical_keycode), event.pressed)
 	if transport == null or transport.phase != "play" or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if edit_window.visible and (event as InputEventKey).ctrl_pressed and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_W]:
+		get_viewport().set_input_as_handled() # A role, never typed or a defense.
+		if point_kinds.get(transport.editing_point(owner_slot), "normal") == "normal":
+			edit_role = "simple" if (event as InputEventKey).physical_keycode == KEY_Q else "electric"
+			_refresh_chips()
+		return
 	if edit_window.visible:
 		return # The edit window owns typing, the confirm key and ESC.
 	if cannon_window.visible:
@@ -2086,6 +2158,8 @@ func _standing_lever() -> String:
 
 
 func _switch_on(id: String, plate_state: Dictionary) -> bool:
+	if towers.has(id):
+		return bool(towers[id]["powered"]) # A receiving tower lit by a wire.
 	if plate_state.has(id):
 		return bool(plate_state[id])
 	return bool(transport.device_state["levers"].get(id, false))
@@ -2097,6 +2171,7 @@ func _switch_on(id: String, plate_state: Dictionary) -> bool:
 func _step_devices() -> void:
 	if plates.is_empty() and gates.is_empty():
 		return
+	_refresh_power() # Gates read the towers lit this step.
 	var plate_state: Dictionary = {}
 	for id: String in plates:
 		var on: bool = false
@@ -2139,6 +2214,7 @@ func _apply_devices() -> void:
 		var top: ColorRect = plates[id]["top"]
 		top.color = PLATE_ON if pressed else PLATE_OFF
 		top.position.y = -PLATE_HEIGHT * (0.5 if pressed else 1.0)
+	_refresh_power()
 	for index: int in range(gates.size()):
 		var open: bool = index < state["gates"].size() and bool(state["gates"][index])
 		(gates[index]["shape"] as CollisionShape2D).set_deferred("disabled", open)
@@ -2153,6 +2229,312 @@ func _update_lever_hint() -> void:
 	lever_hint.visible = not lever.is_empty()
 	if lever_hint.visible:
 		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-80, -96)
+
+
+# ==========================================
+# World 2 circuits (W2-1): Graph roles (Ctrl+Q simple / Ctrl+W electric in the
+# edit window), towers, wires drawn by players or by the map, shocks, spike
+# Graphs. Power follows only the confirmed Graphs and the Host device state,
+# so both peers compute the same; the Host alone judges shocks and spikes.
+# ==========================================
+
+## Tower on the floor with a terminal ring a wire must pass (±0.25 unit).
+## "source" feeds power; "off_when" switches (any on) cut it, "on_when"
+## switches (all on) are needed for it.
+func _add_tower(data: Dictionary) -> void:
+	var at: Vector2 = data["position"]
+	var terminal: Vector2 = data["terminal"]
+	var source: bool = bool(data.get("source", false))
+	var node: Node2D = Node2D.new()
+	node.name = "Tower_" + String(data["id"])
+	_tower_line(node, [at, terminal + Vector2(0, 12)], 6.0)
+	_tower_line(node, [at + Vector2(-18, 0), terminal + Vector2(0, 30), at + Vector2(18, 0)], 3.0)
+	var ring: Line2D = Line2D.new()
+	for step: int in range(17):
+		ring.add_point(terminal + Vector2.from_angle(TAU * step / 16.0) * TERMINAL_REACH * RULES.PIXELS_PER_UNIT)
+	ring.width = 3.0
+	node.add_child(ring)
+	var label: Label = Label.new()
+	label.text = "전원" if source else "받는 탑"
+	label.position = terminal + Vector2(-50, -46)
+	label.size = Vector2(100, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", Color("21384f"))
+	node.add_child(label)
+	world.add_child(node)
+	towers[String(data["id"])] = {"terminal": terminal, "source": source, "powered": false, "ring": ring,
+		"off_when": PackedStringArray(data.get("off_when", [])), "on_when": PackedStringArray(data.get("on_when", []))}
+
+
+func _tower_line(parent: Node, points: Array, width: float) -> void:
+	var line: Line2D = Line2D.new()
+	line.points = PackedVector2Array(points)
+	line.width = width
+	line.default_color = Color("21384f")
+	parent.add_child(line)
+
+
+## A wire drawn by the map (no pencil): the same electric Graph as a player's.
+func _add_fixed_wire(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var graph: GraphPlatform = _new_graph(data["origin"], float(data["x_max"]), WIRE_OFF)
+	graph.try_set_formula(String(data["formula"]))
+	graph.confirm_graph()
+	graph.graph_label.hide()
+	graph.show()
+	fixed_wires[id] = graph
+	_make_wire(id, graph)
+
+
+func _wire_graph(id: String) -> GraphPlatform:
+	return fixed_wires[id] if fixed_wires.has(id) else edit_graphs[id]
+
+
+## A confirmed edit Graph shown in its role (and its spikes for a spike point).
+func _apply_role(id: String, edit_role: String) -> void:
+	var graph: GraphPlatform = edit_graphs[id]
+	wires.erase(id)
+	if edit_role == "electric" and point_kinds.get(id, "normal") == "normal":
+		_make_wire(id, graph)
+	else:
+		graph.graph_color = GRAPH_COLOR
+		graph.line_width = GRAPH_WIDTH
+		graph.activate_collision()
+		_rebuild_lines(graph, graph.collision_body.collision_layer, graph.collision_body.collision_mask)
+	if spike_spans.has(id):
+		_build_spikes(id)
+
+
+## Electric: no ground (all bodies pass), found by queries on WIRE_LAYER only.
+func _make_wire(id: String, graph: GraphPlatform) -> void:
+	graph.deactivate_collision()
+	graph.graph_color = WIRE_OFF
+	graph.line_width = 5.0
+	_rebuild_lines(graph, WIRE_LAYER, 0)
+	wires[id] = _new_wire(graph)
+
+
+## Line2D width is set when the lines are built: rebuild, keeping the layers.
+func _rebuild_lines(graph: GraphPlatform, layer: int, mask: int) -> void:
+	graph.build_graph()
+	graph.graph_label.hide()
+	graph.collision_body.collision_layer = layer
+	graph.collision_body.collision_mask = mask
+
+
+## Unbroken pieces of a wire (a Graph torn at an asymptote is several wires)
+## and the towers whose terminal each piece passes (same as single-player).
+func _new_wire(graph: GraphPlatform) -> Dictionary:
+	var reach: float = TERMINAL_REACH * RULES.PIXELS_PER_UNIT + 0.01
+	var piece_of: Dictionary[String, int] = {}
+	var best: Dictionary[String, float] = {}
+	var shape_piece: PackedInt32Array = PackedInt32Array()
+	var piece: int = -1
+	var last_end: Vector2 = Vector2.INF
+	for segment: SegmentShape2D in _wire_segments(graph):
+		if not segment.a.is_equal_approx(last_end):
+			piece += 1
+		last_end = segment.b
+		shape_piece.append(piece)
+		for tower: String in towers:
+			var terminal: Vector2 = (towers[tower]["terminal"] as Vector2) - graph.position
+			var gap: float = Geometry2D.get_closest_point_to_segment(terminal, segment.a, segment.b).distance_to(terminal)
+			if gap <= reach and gap < float(best.get(tower, INF)):
+				best[tower] = gap
+				piece_of[tower] = piece
+	var pieces: Array[PackedStringArray] = []
+	var live: Array[bool] = []
+	for index: int in range(piece + 1):
+		var group: PackedStringArray = PackedStringArray()
+		for tower: String in piece_of:
+			if piece_of[tower] == index:
+				group.append(tower)
+		pieces.append(group)
+		live.append(false)
+	return {"pieces": pieces, "shape_piece": shape_piece, "live": live}
+
+
+func _wire_segments(graph: GraphPlatform) -> Array[SegmentShape2D]:
+	var segments: Array[SegmentShape2D] = []
+	for child: Node in graph.collision_body.get_children():
+		if child is CollisionShape2D and (child as CollisionShape2D).shape is SegmentShape2D:
+			segments.append((child as CollisionShape2D).shape as SegmentShape2D)
+	return segments
+
+
+## A source feeds power unless an off switch is on or an on switch is off.
+func _source_live(tower: String) -> bool:
+	if not bool(towers[tower]["source"]):
+		return false
+	for id: String in towers[tower]["off_when"]:
+		if _device_on(id):
+			return false
+	for id: String in towers[tower]["on_when"]:
+		if not _device_on(id):
+			return false
+	return true
+
+
+func _device_on(id: String) -> bool:
+	if transport == null:
+		return false
+	var state: Dictionary = transport.device_state
+	return bool(state["levers"].get(id, state["plates"].get(id, false)))
+
+
+## Both peers: current spreads from live sources through every wire piece.
+func _refresh_power() -> void:
+	if towers.is_empty():
+		return
+	var powered: Dictionary[String, bool] = {}
+	for tower: String in towers:
+		if _source_live(tower):
+			powered[tower] = true
+	var spread: bool = true
+	while spread:
+		spread = false
+		for id: String in wires:
+			for group: PackedStringArray in wires[id]["pieces"]:
+				var live: bool = false
+				for tower: String in group:
+					live = live or powered.has(tower)
+				if live:
+					for tower: String in group:
+						if not powered.has(tower):
+							powered[tower] = true
+							spread = true
+	for id: String in wires:
+		var live: Array[bool] = []
+		for group: PackedStringArray in wires[id]["pieces"]:
+			var on: bool = false
+			for tower: String in group:
+				on = on or powered.has(tower)
+			live.append(on)
+		wires[id]["live"] = live
+		_show_wire(id)
+	for tower: String in towers:
+		towers[tower]["powered"] = powered.has(tower)
+		(towers[tower]["ring"] as Line2D).default_color = ROLE_COLORS["electric"] if powered.has(tower) else WIRE_OFF
+
+
+## Lit pieces glow, dead ones are dull (line i = piece i).
+func _show_wire(id: String) -> void:
+	var graph: GraphPlatform = _wire_graph(id)
+	var live: Array[bool] = wires[id]["live"]
+	var lines: Array[Line2D] = [graph.graph_line]
+	lines.append_array(graph.extra_lines)
+	for index: int in range(lines.size()):
+		var on: bool = index < live.size() and live[index]
+		lines[index].default_color = ROLE_COLORS["electric"] if on else WIRE_OFF
+		lines[index].width = 7.0 if on else 5.0
+
+
+## Host: the body touches a live wire piece (dead pieces are passed through).
+func _touches_live_wire(body: CharacterBody2D) -> bool:
+	if wires.is_empty():
+		return false
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var square: RectangleShape2D = RectangleShape2D.new()
+	square.size = Vector2(30, 30)
+	query.shape = square
+	query.transform = Transform2D(0.0, body.position)
+	query.collision_mask = WIRE_LAYER
+	for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 32):
+		for id: String in wires:
+			if _wire_graph(id).collision_body == hit["collider"]:
+				var shape_piece: PackedInt32Array = wires[id]["shape_piece"]
+				var shape: int = int(hit["shape"])
+				var live: Array[bool] = wires[id]["live"]
+				if shape < shape_piece.size() and shape_piece[shape] < live.size() and live[shape_piece[shape]]:
+					return true
+	return false
+
+
+## Small spikes along the confirmed Graph on the map's stretches.
+func _build_spikes(id: String) -> void:
+	if spike_marks.has(id):
+		spike_marks[id].queue_free()
+	var graph: GraphPlatform = edit_graphs[id]
+	var marks: Node2D = Node2D.new()
+	marks.position = graph.position
+	for span: Vector2 in spike_spans[id]:
+		var u: float = span.x + 0.1
+		while u < span.y:
+			var y: float = graph.calculate_y(u)
+			if is_finite(y) and y >= graph.clip_y_min and y <= graph.clip_y_max:
+				var at: Vector2 = graph.math_to_local(u, y)
+				var spike: Polygon2D = Polygon2D.new()
+				spike.polygon = PackedVector2Array([at + Vector2(-5, -2), at + Vector2(0, -12), at + Vector2(5, -2)])
+				spike.color = SPIKE_COLOR
+				marks.add_child(spike)
+			u += 0.2
+	world.add_child(marks)
+	spike_marks[id] = marks
+
+
+## Host: the body stands on (or slides against) a spike Graph with its feet
+## over a spike stretch. Walking along a flat Graph reports no slide contact,
+## so the strip under the feet counts too.
+func _on_spikes(body: CharacterBody2D) -> bool:
+	if spike_spans.is_empty():
+		return false
+	var touched: Array[Object] = []
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var strip: RectangleShape2D = RectangleShape2D.new()
+	strip.size = Vector2(26, 6)
+	query.shape = strip
+	query.transform = Transform2D(0.0, body.position + Vector2(0, 16))
+	query.collision_mask = 1
+	for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
+		touched.append(hit["collider"])
+	for index: int in range(body.get_slide_collision_count()):
+		touched.append(body.get_slide_collision(index).get_collider())
+	for id: String in spike_spans:
+		var graph: GraphPlatform = edit_graphs[id]
+		if not graph.visible or not touched.has(graph.collision_body):
+			continue
+		var from: float = (body.position.x - SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var to: float = (body.position.x + SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		for span: Vector2 in spike_spans[id]:
+			if to > span.x and from < span.y:
+				return true
+	return false
+
+
+## Chips over the screen while our player edits: the two roles with their
+## keys, the one in use filled (spike points draw simple Graphs only).
+func _refresh_chips() -> void:
+	for child: Node in role_chips.get_children():
+		role_chips.remove_child(child)
+		child.queue_free()
+	var point: String = transport.editing_point(owner_slot) if transport != null else ""
+	role_chips.visible = edit_window.visible and edit_points.has(point)
+	if not role_chips.visible:
+		return
+	if point_kinds.get(point, "normal") != "normal":
+		role_chips.add_child(_chip("가시 그래프 · 역할은 단순 고정", SPIKE_COLOR, true))
+		return
+	role_chips.add_child(_chip("Ctrl+Q  단순", ROLE_COLORS["simple"], edit_role == "simple"))
+	role_chips.add_child(_chip("Ctrl+W  전기", ROLE_COLORS["electric"], edit_role == "electric"))
+
+
+func _chip(text: String, color: Color, selected: bool) -> Label:
+	var chip: Label = Label.new()
+	chip.text = text
+	chip.add_theme_font_size_override("font_size", 16)
+	chip.add_theme_color_override("font_color", Color("fff3df") if selected else Color("21384f"))
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color if selected else Color("fff3df")
+	style.border_color = color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 2
+	style.content_margin_bottom = 3
+	chip.add_theme_stylebox_override("normal", style)
+	return chip
 
 
 # ==========================================

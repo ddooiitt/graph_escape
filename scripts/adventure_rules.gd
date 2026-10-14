@@ -11,8 +11,7 @@ const STAGES_PER_WORLD: int = 3
 const STAGE_COUNT: int = 6 # World 1 (1-3) and World 2 (4-6, W2 batches).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
-# B6: Stage 3 with the 3-3 boss fight; W2-0: a temporary Stage 4 to try the
-# levers, plates and gates, replaced by the circuit Stage in W2-1).
+# B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits).
 const CONTENT_STAGES: Array[int] = [1, 2, 3, 4]
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
@@ -159,37 +158,56 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
 				"door": {"position": Vector2(1190, 640), "final": true},
 				"edit_points": [], "boss": true}
-		# World 2 (docs/multi_adventure_world2.md). W2-0 temporary Stage 4: the
-		# devices alone. Gates: "needs" = every switch on, "any" = one is
-		# enough (both keys = both rules); switches = lever / plate ids. A plate
-		# is on while a body stands on it; a lever is toggled with F (Host).
-		#   4-1: one gate, a plate on each side: one holds it open for the
-		#        other, who then holds it from the far side (becomes 5-1).
-		#   4-2: a lever opens the first gate, then the same plate pair.
-		#   4-3: the exit behind a gate that needs the lever and a plate.
+		# World 2 (docs/multi_adventure_world2.md). Devices: "levers" [{id,
+		# position}] (F, Host-checked), "plates" [{id, position}] (on while a body
+		# stands on it), "gates" [{rect, needs (all on), any (one on)}] where a
+		# switch is a lever, plate or receiving tower id. W2-1 circuits: "towers"
+		# [{id, position, terminal, source?, off_when? (any switch on = no
+		# power), on_when? (all on needed)}], "fixed_wires" [{id, origin, x_max,
+		# formula}] (map wires, live when fed), edit point "kind": "spike" with
+		# "spikes" [Vector2(from, to)] in Graph x. A wire = a Graph confirmed with
+		# Ctrl+W: it must pass a terminal ring (±0.25 unit) to carry power; a
+		# live wire kills on touch, players pass a dead one.
+		# Stage 4 "회로" (W2-1):
+		#   4-1: a wire through two terminals opens the gate (e.g. y = x/4 + 1.75),
+		#        then a spike Graph bridge (spikes at 2~3 and 7~8: hop them).
+		#   4-2: three towers with two edit points, one each (e.g. y = x/2 + 1.5
+		#        and y = -x/4 + 4.25).
+		#   4-3: a live map wire under a low ceiling blocks the corridor; a plate
+		#        at either end cuts its power while pressed (hold it for the other);
+		#        then the exit circuit's lever and a wire (e.g. y = x/4 + 2).
 		"4-1":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
-				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"solids": [Rect2(0, 640, 1500, 60), Rect2(1900, 640, 900, 60)],
+				"traps": [], "voids": [Rect2(1500, 640, 400, 60)],
 				"door": {"position": Vector2(2700, 640), "final": false},
-				"edit_points": [],
-				"plates": [{"id": "pa", "position": Vector2(1100, 640)}, {"id": "pb", "position": Vector2(1500, 640)}],
-				"gates": [{"rect": Rect2(1300, 0, 40, 640), "any": ["pa", "pb"]}]}
+				"edit_points": [{"id": "4-1/edit/0", "position": Vector2(380, 640), "origin": Vector2(450, 640), "x_max": 10.0},
+					{"id": "4-1/edit/1", "kind": "spike", "position": Vector2(1430, 640), "origin": Vector2(1500, 640), "x_max": 8.0, "spikes": [Vector2(2, 3), Vector2(7, 8)]}],
+				"towers": [{"id": "t1", "position": Vector2(500, 640), "terminal": Vector2(500, 540), "source": true},
+					{"id": "t2", "position": Vector2(900, 640), "terminal": Vector2(900, 440)}],
+				"gates": [{"rect": Rect2(1200, 0, 40, 640), "needs": ["t2"]}]}
 		"4-2":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
 				"door": {"position": Vector2(2700, 640), "final": false},
-				"edit_points": [],
-				"levers": [{"id": "l1", "position": Vector2(700, 640)}],
-				"plates": [{"id": "pc", "position": Vector2(1500, 640)}, {"id": "pd", "position": Vector2(2100, 640)}],
-				"gates": [{"rect": Rect2(1000, 0, 40, 640), "needs": ["l1"]}, {"rect": Rect2(1800, 0, 40, 640), "any": ["pc", "pd"]}]}
+				"edit_points": [{"id": "4-2/edit/0", "position": Vector2(380, 640), "origin": Vector2(450, 640), "x_max": 6.0},
+					{"id": "4-2/edit/1", "position": Vector2(590, 640), "origin": Vector2(650, 640), "x_max": 10.0}],
+				"towers": [{"id": "t1", "position": Vector2(500, 640), "terminal": Vector2(500, 540), "source": true},
+					{"id": "t2", "position": Vector2(700, 640), "terminal": Vector2(700, 440)},
+					{"id": "t3", "position": Vector2(1100, 640), "terminal": Vector2(1100, 540)}],
+				"gates": [{"rect": Rect2(1400, 0, 40, 640), "needs": ["t3"]}]}
 		"4-3":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
-				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
-				"door": {"position": Vector2(2650, 640), "final": true},
-				"edit_points": [],
-				"levers": [{"id": "l2", "position": Vector2(1400, 640)}],
-				"plates": [{"id": "pe", "position": Vector2(1900, 640)}, {"id": "pf", "position": Vector2(2450, 640)}],
-				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["l2"], "any": ["pe", "pf"]}]}
+				"solids": [Rect2(0, 640, 2800, 60), Rect2(1000, 0, 800, 580)], "traps": [],
+				"door": {"position": Vector2(2750, 640), "final": true},
+				"edit_points": [{"id": "4-3/edit/0", "position": Vector2(2100, 640), "origin": Vector2(2200, 640), "x_max": 9.0}],
+				"plates": [{"id": "pa", "position": Vector2(850, 640)}, {"id": "pb", "position": Vector2(1900, 640)}],
+				"levers": [{"id": "l5", "position": Vector2(2010, 640)}],
+				"towers": [{"id": "ts", "position": Vector2(1100, 640), "terminal": Vector2(1100, 625), "source": true, "off_when": ["pa", "pb"]},
+					{"id": "t5", "position": Vector2(2200, 640), "terminal": Vector2(2200, 540), "source": true, "on_when": ["l5"]},
+					{"id": "t6", "position": Vector2(2600, 640), "terminal": Vector2(2600, 440)}],
+				"fixed_wires": [{"id": "4-3/wire", "origin": Vector2(1100, 640), "x_max": 12.0, "formula": "0.3"}],
+				"gates": [{"rect": Rect2(2660, 0, 40, 640), "needs": ["t6"]}]}
 	return {}
 
 

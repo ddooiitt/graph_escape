@@ -1002,3 +1002,19 @@
 - Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS, online_transport_validation 두 인스턴스 PASS. 두 PC는 W2-4에서 묶어서.
 - Human Verification: 없음.
 - Notes: commit/push 없음(adventure_inventory.gd 삭제는 git rm으로 스테이징만).
+
+## 2026-10-14 — 메모: W2-0 두 PC 확인 생략
+
+- Tool: Claude Code (desktop) / Model: Claude Opus 5.5 / Role: 기록만.
+- Notes: W2-0(c2c2bd7, 새 메시지 `adv_devices`·`adv_lever`)은 localhost 두 인스턴스만 검증하고 **두 PC 확인 없이 push**(사용자 결정: 변경이 작아 넘어감). LAN에서만 생기는 문제(판·문 반응 지연, 닫히는 문에 Client 몸이 튕김, Client 레버 무반응)가 나오면 이 메시지들을 먼저 의심. W2-4에서 이후 W2 메시지와 함께 두 PC 확인 예정.
+
+## 2026-10-14 — 멀티 모험 월드 2 W2-1 스테이지 4 회로
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W2-1). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/online_transport.gd(편집 역할), adventure_stage.gd(탑·전선·감전·가시·역할 칩), adventure_rules.gd(스테이지 4), tests/online_adventure_validation.gd, docs/multi_adventure_world2.md, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 W2-1 절.
+- Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS. 두 PC는 W2-4.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 메시지 변경(역할 필드) — 두 PC 미확인 목록에 추가.
