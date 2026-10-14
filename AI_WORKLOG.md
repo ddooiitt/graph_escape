@@ -969,3 +969,14 @@
 - Validation: --only=cannon 헤드리스·캡처, 전체 실행 1회 PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 멀티 adventure_rules.gd는 상수만 읽음(수정 없음).
+
+## 2026-10-14 — 싱글 모험 SA5 분신
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA5). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_stage.gd(분신 발판·몸 바꾸기·쉬는 몸 물리/사망·두 몸 충돌층), single_adventure_rules.gd(개발자 구역 8), tests/single_adventure_validation.gd(--only=clone), docs/single_adventure_plan.md 6절, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA5 절. 사용자 질의 1회(생성 위치·쉬는 몸·바꿀 때 물체·능력).
+- Validation: --only=clone 헤드리스·캡처, 전체 실행 1회 PASS. 선택적 회귀검사 정책(AGENTS) 적용 — 미검증 범위는 STATUS에 기록.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

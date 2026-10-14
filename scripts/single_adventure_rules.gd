@@ -15,7 +15,7 @@ extends RefCounted
 ## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
 ## open while it is powered). SA4a adds "dials", "repairs" and
 ## "phase_graphs"; SA4b "gravity_devices" and "calculus"; SA4c "cannons",
-## "cannon_targets" and "portals" (see
+## "cannon_targets" and "portals"; SA5 "clone_devices" (see
 ## single_adventure_stage.gd). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
@@ -152,6 +152,18 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 						{"id": "B", "position": Vector2(2250, 340), "pair": "A", "dir": Vector2.RIGHT}],
 					"boxes": [Vector2(1500, 620)],
 					"flags": [Vector2(1000, 640), Vector2(1400, 640)]},
+				# SA5 clone: F at the wall button pops a clone out of the machine; leave it on the plate to
+				# hold the gate open (C switches bodies), stand on its head to
+				# reach the ledge (120 px: too high for one jump).
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2800, 60), Rect2(1700, 520, 1100, 180)], "traps": [],
+					"door": {"position": Vector2(2700, 520), "final": false},
+					"edit_points": [],
+					"clone_devices": [{"button": Vector2(330, 640), "machine": Vector2(470, 640)}],
+					"plates": [{"id": "pc", "position": Vector2(900, 640)}],
+					"gates": [{"rect": Rect2(1200, 440, 40, 200), "needs": ["pc"]}],
+					"boxes": [Vector2(600, 620)],
+					"flags": [Vector2(650, 640), Vector2(1500, 640)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],

@@ -101,6 +101,8 @@ func _run() -> void:
 			await _calculus_flow()
 		elif only == "cannon":
 			await _cannon_flow()
+		elif only == "clone":
+			await _clone_flow()
 		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
 		_finish()
 		return
@@ -116,7 +118,8 @@ func _run() -> void:
 	await _menu_flow()
 	await _calculus_flow()
 	await _cannon_flow()
-	_check(finished_steps == 12, "Every test step ran to its end (%d / 12)" % finished_steps)
+	await _clone_flow()
+	_check(finished_steps == 13, "Every test step ran to its end (%d / 13)" % finished_steps)
 	_finish()
 
 
@@ -277,7 +280,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 12, "Menu: collision outlines, zone restart + zone and flag jumps (8 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 13, "Menu: collision outlines, zone restart + zone and flag jumps (9 zones + 2 flags)")
 	await _capture("dev-menu")
 	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
@@ -1535,4 +1538,108 @@ func _cannon_flow() -> void:
 	Input.action_release("adv_interact")
 	await _frames(10)
 	_check(player.position.x > 2280.0 and player.position.y < 340.0 and box.position.x > player.position.x + 20.0, "Box sent first: F at door A still works, the box is moved on (%s, %s)" % [player.position, box.position])
+	finished_steps += 1
+
+
+## SA5 (2026-10-14): developer zone 8 — F at the wall button pops one clone out
+## of the machine (you keep your body), C switches bodies (a held box
+## is put down), the resting body presses a plate and can be stood on, any body
+## dying sends you to the flag and the clone is gone.
+func _clone_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 7)
+	await _frames(3)
+	var original: CharacterBody2D = stage.get("player")
+	original.position = Vector2(400, 610) # Walking past the machine makes nothing.
+	await _frames(6)
+	original.position = Vector2(470, 610)
+	await _frames(6)
+	_check(stage.get("clone") == null, "Standing in the machine alone makes no clone")
+	original.position = Vector2(330, 610)
+	await _frames(6)
+	_check((stage.get("interact_hint") as Label).text == "F  분신 만들기", "F hint at the wall button")
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(3)
+	var clone: CharacterBody2D = stage.get("clone")
+	_check(clone != null and stage.get("player") == original and absf(clone.position.x - 470.0) < 20.0 and clone.position.y < 615.0, "F at the button: the clone pops up out of the machine; you keep your body (%s)" % (clone.position if clone != null else Vector2.ZERO))
+	await _frames(40)
+	_check(clone.collision_mask & 2 != 0 and original.collision_mask & 2 != 0 and absf(clone.position.y - 625.0) < 3.0, "It lands in the machine; both bodies collide with each other")
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await _frames(3)
+	_check(stage.get("clone") == clone, "F again with a clone makes no second one")
+	# C: carry a box, switch — the box is put down, you control the clone.
+	original.position = Vector2(560, 610)
+	await _frames(6)
+	Input.action_press("adv_interact")
+	await _frames(3)
+	var box: RigidBody2D = (stage.get("boxes") as Array)[0]
+	var carrying: bool = stage.get("carried") == box
+	_key(KEY_C)
+	await _frames(2)
+	Input.action_release("adv_interact")
+	_check(carrying and stage.get("carried") == null and stage.get("player") == clone and stage.get("clone") == original, "C puts the box down and switches to the clone")
+	await _capture("sa5-clone")
+	# The clone walks onto the plate; switch back: the resting clone holds it.
+	stage.call("_place_body", box, Vector2(300, 620), Vector2.ZERO) # Out of the clone's way.
+	original.position = Vector2(250, 610) # The resting body is solid: not in the clone's way either.
+	await _walk_until(func() -> bool: return clone.position.x > 890.0, 200)
+	await _frames(10)
+	var plates: Dictionary = stage.get("plates")
+	var gates: Array = stage.get("gates")
+	_check(bool(plates["pc"]["on"]) and bool(gates[0]["open"]), "The clone on the plate opens the gate")
+	_key(KEY_C)
+	await _frames(10)
+	_check(stage.get("player") == original and bool(plates["pc"]["on"]) and bool(gates[0]["open"]), "Switched back: the resting clone keeps the plate down")
+	# Stand on the resting body's head to reach the 120 px ledge.
+	clone.position = Vector2(1650, 610)
+	original.position = Vector2(1650, 560)
+	await _frames(20)
+	_check(original.position.y < clone.position.y - 25.0 and bool(original.is_on_floor()), "Standing on the clone's head")
+	Input.action_press("adv_jump")
+	Input.action_press("adv_right")
+	await _frames(40)
+	Input.action_release("adv_jump")
+	Input.action_release("adv_right")
+	await _frames(10)
+	_check(original.position.y < 520.0 and original.position.x > 1700.0, "From the clone's head the jump reaches the ledge (%s)" % original.position)
+	# The resting body falling out = a death; back at the flag, no clone.
+	var deaths: int = int(stage.get("deaths"))
+	clone.position = Vector2(300, 900)
+	await _frames(4)
+	_check(int(stage.get("deaths")) == deaths + 1 and stage.get("clone") == null, "The clone dying sends you to the flag and the clone is gone")
+	# Codex review SA5: gravity reaches the resting body; a clone made and
+	# removed in the same frame leaves the single body's mask alone; the
+	# resting body dies on a spike Graph.
+	await _frames(3)
+	original = stage.get("player")
+	original.position = Vector2(330, 610)
+	await _frames(4)
+	stage.call("_make_clone", (stage.get("clone_devices") as Array)[0])
+	clone = stage.get("clone")
+	stage.call("set_gravity", Vector2.UP, true)
+	_check(clone.get("gravity_direction") == Vector2.UP, "Gravity changes reach the resting clone")
+	stage.call("set_gravity", Vector2.DOWN, true)
+	stage.call("_respawn_at_flag")
+	await _frames(3)
+	_check(stage.get("clone") == null and (stage.get("player") as CharacterBody2D).collision_mask & 2 == 0, "A clone removed in the same frame: the single body's mask stays without layer 2")
+	stage.call("load_zone", 2) # The spike Graph zone (SA2).
+	await _frames(3)
+	original = stage.get("player")
+	original.position = Vector2(1040, 610)
+	await _frames(4)
+	stage.call("open_edit", "dev/spike")
+	stage.call("confirm_edit", "0")
+	var spike_clone: CharacterBody2D = stage.call("_new_body", Vector2(1225, 600), "Clone")
+	stage.set("clone", spike_clone)
+	var before_spikes: int = int(stage.get("deaths"))
+	await _wait_until(func() -> bool: return int(stage.get("deaths")) > before_spikes, 40)
+	await _frames(2) # The flag return (clone removal) runs on the next tick.
+	_check(int(stage.get("deaths")) == before_spikes + 1 and stage.get("clone") == null, "The resting clone on a spike stretch dies")
+	await _frames(3)
+	_check((stage.get("player") as CharacterBody2D).collision_mask & 2 == 0, "One body again: layer 2 leaves the mask")
 	finished_steps += 1

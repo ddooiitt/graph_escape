@@ -121,6 +121,14 @@ const SHOT_SPEED: float = 700.0
 const TARGET_RADIUS: float = 22.0
 const PORTAL_MIN_SPEED: float = 250.0
 const PORTAL_COOLDOWN_TICKS: int = 20
+# SA5 clone (2026-10-14 user decisions): F at a wall button makes one clone,
+# popping out of its clone machine (you keep your body); C switches which body you control (a held
+# box is put down first). The resting body keeps physics, is solid (stand on
+# its head) and presses plates; any body dying sends you to the flag and the
+# clone is gone (press the button again). Flags and doors react to the body you
+# control only.
+const CLONE_TINT: Color = Color(0.7, 0.85, 1.0, 0.8)
+const CLONE_POP_UP: float = 320.0 # Out of the machine with a small hop.
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -222,6 +230,10 @@ var portals: Dictionary[String, Dictionary] = {} # id -> {area, pair, dir}
 var portal_cooldown: Dictionary[Node2D, int] = {}
 var cannon_window: PanelContainer
 var cannon_editing: String = ""
+# SA5
+var clone: CharacterBody2D # The body you are not controlling (null = no clone).
+var _clone_passing: bool = false # Just made inside you: no collision until apart.
+var clone_devices: Array[Dictionary] = [] # {button (Area2D), machine (floor point), booth}
 var cleared: bool = false
 var _respawn_generation: int = 0
 var _death_pending: bool = false
@@ -341,6 +353,9 @@ func load_zone(index: int) -> void:
 	shots.clear()
 	portals.clear()
 	portal_cooldown.clear()
+	clone = null # Freed with the world.
+	_clone_passing = false
+	clone_devices.clear()
 	gravity_dir = Vector2.DOWN
 	tick = 0
 	active_flag = -1
@@ -391,6 +406,8 @@ func load_zone(index: int) -> void:
 		_add_cannon(data)
 	for data: Dictionary in zone.get("portals", []):
 		_add_portal(data)
+	for data: Dictionary in zone.get("clone_devices", []):
+		_add_clone_device(data)
 	_spawn_player(spawn_position)
 	role_icon = _new_role_icon()
 	shield = _new_shield()
@@ -690,17 +707,26 @@ func _grid_number(grid: Node2D, text: String, at: Vector2) -> void:
 
 
 func _spawn_player(at: Vector2) -> void:
-	player = PLAYER.instantiate() as CharacterBody2D
-	player.name = "Player"
-	player.set("slot", 1)
-	player.set("authoritative", true)
-	player.set("player_mask", 1 | TOP_LAYER) # Terrain, Graphs and the tops of boxes/balls.
-	player.set("step_height", STEP_HEIGHT)
-	player.set("play_bounds", Rect2(Vector2.ZERO, zone_size))
-	player.position = at
-	world.add_child(player)
-	(player.get("_label") as Label).hide() # One player: no name tag.
-	player.call("apply_shared_gravity", Vector2.DOWN)
+	player = _new_body(at, "Player")
+
+
+## A player body; the clone is a second one. Layer 2 (the other body) joins
+## both masks only while a clone exists (_body_masks): with it in the mask from
+## the start coop_player would stop moving floors other than layer 1 carrying
+## the body (standing on a pushed box).
+func _new_body(at: Vector2, body_name: String) -> CharacterBody2D:
+	var body: CharacterBody2D = PLAYER.instantiate() as CharacterBody2D
+	body.name = body_name
+	body.set("slot", 1)
+	body.set("authoritative", true)
+	body.set("player_mask", 1 | TOP_LAYER) # Terrain, Graphs and the tops of boxes.
+	body.set("step_height", STEP_HEIGHT)
+	body.set("play_bounds", Rect2(Vector2.ZERO, zone_size))
+	body.position = at
+	world.add_child(body)
+	(body.get("_label") as Label).hide() # No name tag.
+	body.call("apply_shared_gravity", gravity_dir)
+	return body
 
 
 # ==========================================
@@ -752,6 +778,7 @@ func _physics_process(delta: float) -> void:
 		_reboard_ticks -= 1
 		if _reboard_ticks == 0:
 			_release_left_graph()
+	_step_clone(delta)
 	tick += 1
 	_step_interaction(axis, jump)
 	_push_boxes(axis)
@@ -774,6 +801,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if _touches_live_wire():
 		_die("shock")
+		return
+	if _clone_died():
+		_die("clone")
 		return
 	if _is_wedged():
 		_die("wedged")
@@ -822,6 +852,7 @@ func _respawn_at_flag() -> void:
 	_release_left_graph()
 	_cancel_device()
 	adjusting.clear()
+	_remove_clone()
 	_restore_snapshot()
 	player.call("reset_for_respawn", at, _respawn_generation, 0)
 	camera.position = _camera_target()
@@ -1138,6 +1169,9 @@ func _input(event: InputEvent) -> void:
 	if key.keycode == KEY_BACKSPACE:
 		get_viewport().set_input_as_handled()
 		open_back_dialog()
+	elif key.physical_keycode == KEY_C and not key.ctrl_pressed and clone != null:
+		get_viewport().set_input_as_handled()
+		swap_bodies()
 	elif event.is_action_pressed("adv_edit"):
 		var id: String = _standing_point()
 		if not id.is_empty():
@@ -1225,7 +1259,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nShift + ← →  대포 각도\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nShift + ← →  대포 각도\nC  분신과 몸 바꾸기\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1765,6 +1799,10 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			grabbed.linear_velocity = pull
 			grabbed.angular_velocity = pull.x / BALL_RADIUS
 	if pressed and carried == null and grabbed == null:
+		for device: Dictionary in clone_devices:
+			if (device["button"] as Area2D).overlaps_body(player):
+				_make_clone(device)
+				return
 		for id: String in portals:
 			if (portals[id]["area"] as Area2D).overlaps_body(player):
 				_enter_portal(id, player)
@@ -2043,7 +2081,7 @@ func _step_switches() -> void:
 		var plate: Dictionary = plates[id]
 		var on: bool = false
 		for body: Node2D in (plate["area"] as Area2D).get_overlapping_bodies():
-			on = on or body == player or body is RigidBody2D
+			on = on or body is CharacterBody2D or body is RigidBody2D # Either body (SA5).
 		if on != bool(plate["on"]):
 			plate["on"] = on
 			(plate["top"] as ColorRect).position.y = -PLATE_HEIGHT * (0.4 if on else 1.0)
@@ -2098,11 +2136,12 @@ func _step_arrows() -> void:
 			_remove_arrow(index)
 			arrow_blocks += 1
 			continue
-		if DEFENSE.hits_body(player.position, next):
+		var struck: CharacterBody2D = player if DEFENSE.hits_body(player.position, next) else (clone if clone != null and DEFENSE.hits_body(clone.position, next) else null)
+		if struck != null: # The defense arc guards the body you control only.
 			_remove_arrow(index)
 			if PROGRESS.dev_mode:
-				player.modulate = Color(3, 3, 3)
-				player.create_tween().tween_property(player, "modulate", Color.WHITE, 0.25)
+				struck.modulate = Color(3, 3, 3)
+				struck.create_tween().tween_property(struck, "modulate", Color.WHITE, 0.25)
 			else:
 				_die("arrow")
 
@@ -2198,6 +2237,10 @@ func _update_world_ui() -> void:
 			if (portals[id]["area"] as Area2D).overlaps_body(player):
 				target = portals[id]["area"]
 				text = "F  연결 문"
+		for device: Dictionary in clone_devices:
+			if (device["button"] as Area2D).overlaps_body(player):
+				target = device["button"]
+				text = "F  분신 만들기" if clone == null else "분신이 이미 있음 · C로 바꾸기"
 		for id: String in cannons:
 			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
 				target = cannons[id]["lever"]
@@ -2474,18 +2517,20 @@ func _build_spikes(id: String) -> void:
 ## The body touches a spike Graph with its feet over a spike stretch. Contacts
 ## come from the slide (a side or a landing) and from right under the feet:
 ## walking along a flat Graph reports no slide contact (user video 2026-10-13).
-func _on_spikes() -> bool:
+func _on_spikes(body: CharacterBody2D = null) -> bool:
 	if spike_spans.is_empty():
 		return false
-	var touched: Array[Object] = _support_colliders(player.position, 15.0, 15.0)
-	for index: int in range(player.get_slide_collision_count()):
-		touched.append(player.get_slide_collision(index).get_collider())
+	if body == null:
+		body = player # The resting clone is checked too (Codex review SA5).
+	var touched: Array[Object] = _support_colliders(body.position, 15.0, 15.0)
+	for index: int in range(body.get_slide_collision_count()):
+		touched.append(body.get_slide_collision(index).get_collider())
 	for id: String in spike_spans:
 		var graph: GraphPlatform = edit_graphs[id]
 		if not graph.visible or not touched.has(graph.collision_body):
 			continue
-		var from: float = (player.position.x - SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
-		var to: float = (player.position.x + SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var from: float = (body.position.x - SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var to: float = (body.position.x + SPIKE_HALF_FOOT - graph.position.x) / RULES.PIXELS_PER_UNIT
 		for span: Vector2 in spike_spans[id]:
 			if to > span.x and from < span.y:
 				return true
@@ -3630,8 +3675,9 @@ func _step_gravity_pick() -> void:
 ## Gravity for the player, boxes and balls (snapshot restores pass quiet = true).
 func set_gravity(direction: Vector2, quiet: bool = false) -> void:
 	gravity_dir = direction
-	if player != null:
-		player.call("apply_shared_gravity", direction)
+	for body: CharacterBody2D in [player, clone]: # The resting clone too (Codex review SA5).
+		if body != null:
+			body.call("apply_shared_gravity", direction)
 	for body: RigidBody2D in boxes + balls:
 		_apply_object_gravity(body)
 	if not quiet:
@@ -4264,3 +4310,175 @@ func _step_portal_objects() -> void:
 			if (portals[id]["area"] as Area2D).overlaps_body(body):
 				_enter_portal(id, body)
 				break
+
+
+# ==========================================
+# SA5: clone
+# Layout: "clone_devices" [{button (floor point under a wall button),
+# machine (floor point of the clone machine)}].
+# ==========================================
+
+func _add_clone_device(data: Dictionary) -> void:
+	var button: Area2D = Area2D.new()
+	button.name = "CloneButton%d" % clone_devices.size()
+	button.position = data["button"]
+	button.collision_layer = 0
+	button.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	button.add_child(shape)
+	_icon_line(button, [Vector2(0, 0), Vector2(0, -32)], 6.0, Color("3c4650")) # A post when no wall is behind it.
+	var plate: ColorRect = ColorRect.new() # The wall plate with a round button.
+	plate.position = Vector2(-14, -66)
+	plate.size = Vector2(28, 36)
+	plate.color = Color("3c4650")
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(plate)
+	var knob: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(16):
+		ring.append(Vector2(0, -48) + Vector2.from_angle(TAU * step / 16.0) * 8.0)
+	knob.polygon = ring
+	knob.color = CORAL
+	button.add_child(knob)
+	world.add_child(button)
+	var machine: Vector2 = data["machine"]
+	var booth: Node2D = Node2D.new() # The clone machine: an open booth.
+	booth.position = machine
+	for rect: Rect2 in [Rect2(-30, -76, 8, 76), Rect2(22, -76, 8, 76), Rect2(-34, -84, 68, 10)]:
+		var part: ColorRect = ColorRect.new()
+		part.position = rect.position
+		part.size = rect.size
+		part.color = NAVY
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		booth.add_child(part)
+	var glow: ColorRect = ColorRect.new()
+	glow.name = "Glow"
+	glow.position = Vector2(-22, -74)
+	glow.size = Vector2(44, 74)
+	glow.color = Color(CLONE_TINT, 0.35)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	booth.add_child(glow)
+	var label: Label = Label.new()
+	label.text = "분신 장치"
+	label.position = Vector2(-60, -112)
+	label.size = Vector2(120, 24)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", NAVY)
+	booth.add_child(label)
+	world.add_child(booth)
+	clone_devices.append({"button": button, "machine": machine, "booth": booth})
+
+
+## F at the button: the clone pops out of the machine with a hop (one clone).
+func _make_clone(device: Dictionary) -> void:
+	if clone != null:
+		return
+	var at: Vector2 = (device["machine"] as Vector2) + Vector2(0, -16)
+	clone = _new_body(at, "Clone")
+	_tint(clone, true)
+	clone.velocity = Vector2(0, -CLONE_POP_UP)
+	if absf(at.x - player.position.x) < 31.0 and absf(at.y - player.position.y) < 31.0:
+		_clone_passing = true # You stood in the machine: pass through until apart.
+		clone.add_collision_exception_with(player)
+		player.add_collision_exception_with(clone)
+	_sync_body_masks.call_deferred() # After coop_player's own deferred mask from _ready.
+	var visual: Node2D = clone.get("visual")
+	visual.scale = Vector2(0.6, 1.4) # Popping out.
+	visual.create_tween().tween_property(visual, "scale", Vector2.ONE, 0.25)
+	var glow: ColorRect = (device["booth"] as Node2D).get_node("Glow")
+	glow.modulate = Color(2.5, 2.5, 2.5)
+	glow.create_tween().tween_property(glow, "modulate", Color.WHITE, 0.4)
+	get_node("/root/GameAudio").play_sound(&"jump")
+
+
+## The resting body keeps physics (it just has no input).
+func _step_clone(delta: float) -> void:
+	if clone == null:
+		return
+	clone.set("edit_frozen", false)
+	clone.call("simulate", delta, 0.0, false, false)
+	if _clone_passing and (absf(clone.position.x - player.position.x) >= 31.0 or absf(clone.position.y - player.position.y) >= 31.0):
+		_clone_passing = false # Apart now: solid to each other.
+		clone.remove_collision_exception_with(player)
+		player.remove_collision_exception_with(clone)
+
+
+func _tint(body: CharacterBody2D, resting: bool) -> void:
+	(body.get("visual") as CanvasItem).modulate = CLONE_TINT if resting else Color.WHITE
+
+
+## C: control the other body. A held box is put down and a held ball let go
+## first; a held device preview is dropped (user decision 2026-10-14).
+func swap_bodies() -> void:
+	if clone == null or not editing_point.is_empty() or menu.visible or back_dialog.visible or cleared:
+		return
+	if carried != null:
+		_drop_box()
+	_release_ball()
+	_cancel_device()
+	adjusting.clear()
+	ride.clear()
+	_flight_vx = 0.0
+	_hop_landing = false
+	_release_left_graph()
+	player.set("edit_frozen", false)
+	var resting: CharacterBody2D = player
+	player = clone
+	clone = resting
+	_tint(player, false)
+	_tint(clone, true)
+	camera.position = _camera_target()
+	camera.reset_smoothing()
+	get_node("/root/GameAudio").play_sound(&"ui")
+
+
+func _remove_clone() -> void:
+	if clone != null:
+		clone.queue_free()
+	clone = null
+	_clone_passing = false
+	if player != null:
+		_tint(player, false)
+		_body_masks(false)
+
+
+## Deferred from _make_clone: decided when it runs, so a flag return in the
+## same frame (clone already gone) leaves the single body's mask alone (Codex
+## review SA5).
+func _sync_body_masks() -> void:
+	_body_masks(clone != null)
+
+
+## Bodies stand on each other only while there are two (see _new_body).
+func _body_masks(two: bool) -> void:
+	var mask: int = 1 | TOP_LAYER | (2 if two else 0)
+	for body: CharacterBody2D in [player, clone]:
+		if body != null:
+			body.set("player_mask", mask)
+			body.collision_mask = mask
+
+
+## The resting body falls out, lands on spikes or touches a live wire.
+func _clone_died() -> bool:
+	if clone == null or clone.call("collision_pending"):
+		return false
+	if clone.position.y > zone_size.y + RULES.FALL_MARGIN or clone.position.y < -RULES.FALL_MARGIN - 30.0:
+		return true
+	for trap: Area2D in trap_areas:
+		if trap.overlaps_body(clone):
+			return true
+	if _on_spikes(clone):
+		return true
+	var ids: Array = wires.keys()
+	for hit: Dictionary in _wire_hits(clone.position, 15.0, false):
+		var hit_piece: Vector2i = _hit_piece(hit)
+		if hit_piece.y >= 0:
+			var live: Array[bool] = wires[ids[hit_piece.x]]["live"]
+			if hit_piece.y < live.size() and live[hit_piece.y]:
+				return true
+	return false
