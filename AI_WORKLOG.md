@@ -980,3 +980,14 @@
 - Validation: --only=clone 헤드리스·캡처, 전체 실행 1회 PASS. 선택적 회귀검사 정책(AGENTS) 적용 — 미검증 범위는 STATUS에 기록.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-14 — 싱글 모험 SA6 월드 1 스테이지
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(SA6). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_rules.gd(월드 1 스테이지 6개·표시 이름), single_adventure_stage.gd(fixed_wires·G 안내·제목), single_adventure_select.gd(카드 6장), tests/single_adventure_validation.gd(--only=world1-N, 입구 흐름 새 1-1), docs/single_adventure_world1.md(구현 결과 절), STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 SA6 절. 설계안은 같은 날 사용자 승인.
+- Validation: --only=world1-1~6 헤드리스·창 캡처, 전체 실행 1회(단계 목록 변경). 선택적 회귀검사 정책(AGENTS) — 미검증 범위는 STATUS.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

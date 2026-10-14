@@ -15,7 +15,8 @@ extends RefCounted
 ## "towers" [{id, position, terminal, source?}] (gate "needs" may name a tower:
 ## open while it is powered). SA4a adds "dials", "repairs" and
 ## "phase_graphs"; SA4b "gravity_devices" and "calculus"; SA4c "cannons",
-## "cannon_targets" and "portals"; SA5 "clone_devices" (see
+## "cannon_targets" and "portals"; SA5 "clone_devices"; SA6 "fixed_wires"
+## [{id, origin, x_max, formula}] (a map wire, live from the start; see
 ## single_adventure_stage.gd). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
@@ -27,13 +28,17 @@ const MAX_ZOOM: float = 2.0 # Mouse wheel: zoom in only, back down to the base v
 const DEV_STAGE: String = "dev"
 
 const WORLDS: Array[Dictionary] = [
-	{"id": 1, "title": "월드 1", "stages": ["1-1"]},
+	{"id": 1, "title": "월드 1", "stages": ["1-1", "1-2", "1-3", "1-4", "1-5", "1-6"]},
 	{"id": 2, "title": "월드 2", "stages": []},
 ]
 
 
+## "(월드1) 1 - 1" for stage "1-1" (user decision 2026-10-14: numbers only).
 static func stage_title(stage_id: String) -> String:
-	return "개발자 스테이지" if stage_id == DEV_STAGE else stage_id
+	if stage_id == DEV_STAGE:
+		return "개발자 스테이지"
+	var parts: PackedStringArray = stage_id.split("-")
+	return "(월드%s) %s - %s" % [parts[0], parts[0], parts[1]] if parts.size() == 2 else stage_id
 
 
 static func zone_count(stage_id: String) -> int:
@@ -43,21 +48,191 @@ static func zone_count(stage_id: String) -> int:
 ## Zone layouts of a Stage, in play order.
 static func zones(stage_id: String) -> Array[Dictionary]:
 	match stage_id:
-		# Temporary first stage (SA0 skeleton): a gap to bridge, then a spike pit.
+		# World 1 (SA6, docs/single_adventure_world1.md): one new thing per stage.
+		# 1-1 Graph bridges: a flat bridge, a slope up 2, then down 2 and up 3.
 		"1-1":
 			return [
 				{"spawn": Vector2(200, 560),
-					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
-					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
-					"door": {"position": Vector2(2700, 490), "final": false},
-					"edit_points": [{"id": "1-1/a", "kind": "normal", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 20.0}],
-					"flags": [Vector2(2000, 490)]},
+					"solids": [Rect2(0, 640, 900, 60), Rect2(1200, 640, 1600, 60)],
+					"voids": [Rect2(900, 640, 300, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "1-1/a", "kind": "normal", "position": Vector2(830, 640), "origin": Vector2(900, 640), "x_max": 6.0}],
+					"flags": [Vector2(1500, 640)]},
 				{"spawn": Vector2(200, 560),
-					"solids": [Rect2(0, 640, 500, 60), Rect2(2300, 340, 500, 360)],
-					"traps": [Rect2(500, 660, 1800, 40)],
-					"door": {"position": Vector2(2650, 340), "final": true},
-					"edit_points": [{"id": "1-1/b", "kind": "normal", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 36.0}],
-					"flags": [Vector2(2400, 340)]},
+					"solids": [Rect2(0, 640, 1000, 60), Rect2(1400, 540, 1400, 160)],
+					"voids": [Rect2(1000, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 540), "final": false},
+					"edit_points": [{"id": "1-1/b", "kind": "normal", "position": Vector2(930, 640), "origin": Vector2(1000, 640), "x_max": 8.0}],
+					"flags": [Vector2(800, 640)]},
+				{"spawn": Vector2(200, 360),
+					"solids": [Rect2(0, 440, 600, 260), Rect2(900, 540, 400, 160), Rect2(1600, 390, 1200, 310)],
+					"traps": [Rect2(600, 660, 300, 40), Rect2(1300, 660, 300, 40)],
+					"door": {"position": Vector2(2700, 390), "final": true},
+					"edit_points": [{"id": "1-1/c", "kind": "normal", "position": Vector2(530, 440), "origin": Vector2(600, 440), "x_max": 6.0},
+						{"id": "1-1/d", "kind": "normal", "position": Vector2(1230, 540), "origin": Vector2(1300, 540), "x_max": 6.0}],
+					"flags": [Vector2(1000, 540)]},
+			]
+		# 1-2 Devices and objects: lever and plate gates (a box left on the
+		# plate), a ball rolled down a drawn slope onto a plate, a bridge drawn
+		# behind a low wall while arrows fly (R on the way to the lever).
+		"1-2":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [],
+					"levers": [{"id": "l1", "position": Vector2(500, 640)}],
+					"gates": [{"rect": Rect2(700, 440, 40, 200), "needs": ["l1"]}, {"rect": Rect2(1700, 440, 40, 200), "needs": ["p1"]}],
+					"boxes": [Vector2(1000, 620)],
+					"plates": [{"id": "p1", "position": Vector2(1400, 640)}],
+					"flags": [Vector2(900, 640)]},
+				{"spawn": Vector2(200, 310),
+					"solids": [Rect2(0, 390, 900, 310), Rect2(1650, 640, 170, 60), Rect2(1820, 590, 980, 110)],
+					"voids": [Rect2(900, 640, 750, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 590), "final": false},
+					"edit_points": [{"id": "1-2/a", "kind": "normal", "position": Vector2(830, 390), "origin": Vector2(900, 390), "x_max": 15.0}],
+					"balls": [Vector2(500, 372)],
+					"plates": [{"id": "p2", "position": Vector2(1770, 640)}],
+					"gates": [{"rect": Rect2(2200, 390, 40, 200), "needs": ["p2"]}],
+					"flags": [Vector2(2400, 590)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 800, 60), Rect2(780, 590, 20, 50), Rect2(1300, 640, 1500, 60)],
+					"voids": [Rect2(800, 640, 500, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": true},
+					"edit_points": [{"id": "1-2/b", "kind": "normal", "position": Vector2(700, 640), "origin": Vector2(800, 640), "x_max": 10.0}],
+					"levers": [{"id": "l3", "position": Vector2(1500, 640)}],
+					"launchers": [{"position": Vector2(2790, 615), "angle": 180.0, "period": 120, "offset": 30, "speed": 360.0, "off_when": ["l3"]}],
+					"flags": [Vector2(1400, 640)]},
+			]
+		# 1-3 Edit point kinds: crumbling and spike bridges, an auto-move climb
+		# up a 6-unit cliff, a range Graph widened to 6.5, then a crumbling gap.
+		"1-3":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 500, 60), Rect2(900, 640, 300, 60), Rect2(1600, 640, 1200, 60)],
+					"voids": [Rect2(500, 640, 400, 60), Rect2(1200, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "1-3/a", "kind": "crumble", "position": Vector2(440, 640), "origin": Vector2(500, 640), "x_max": 8.0},
+						{"id": "1-3/b", "kind": "spike", "position": Vector2(1140, 640), "origin": Vector2(1200, 640), "x_max": 8.0, "spikes": [Vector2(2, 3), Vector2(7, 8)]}],
+					"flags": [Vector2(1000, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 900, 60), Rect2(900, 340, 1900, 360)], "traps": [],
+					"door": {"position": Vector2(2700, 340), "final": false},
+					"edit_points": [{"id": "1-3/c", "kind": "auto", "position": Vector2(630, 640), "origin": Vector2(700, 640), "x_max": 5.0}],
+					"flags": [Vector2(1200, 340)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 600, 60), Rect2(925, 640, 375, 60), Rect2(1700, 640, 1100, 60)],
+					"voids": [Rect2(600, 640, 325, 60), Rect2(1300, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": true},
+					"edit_points": [{"id": "1-3/d", "kind": "range", "origin": Vector2(600, 640), "x_max": 7.0,
+							"formula": "0.4sin(x)", "range": Vector2(0, 2), "handles": [Vector2(430, 640), Vector2(520, 640)]},
+						{"id": "1-3/e", "kind": "crumble", "position": Vector2(1240, 640), "origin": Vector2(1300, 640), "x_max": 8.0}],
+					"flags": [Vector2(1050, 640)]},
+			]
+		# 1-4 Graph roles: a wire through two terminals, a tower chain of two
+		# wires, a wind path lifting the box up to a plate on the high ledge.
+		"1-4":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "1-4/a", "kind": "normal", "position": Vector2(580, 640), "origin": Vector2(650, 640), "x_max": 10.0}],
+					"towers": [{"id": "t1", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "source": true},
+						{"id": "t2", "position": Vector2(1100, 640), "terminal": Vector2(1100, 440)}],
+					"gates": [{"rect": Rect2(1500, 0, 40, 640), "needs": ["t2"]}], # Full height: no jumping over from a simple Graph (Codex review SA6).
+					"flags": [Vector2(1800, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "1-4/b", "kind": "normal", "position": Vector2(380, 640), "origin": Vector2(450, 640), "x_max": 6.0},
+						{"id": "1-4/c", "kind": "normal", "position": Vector2(590, 640), "origin": Vector2(650, 640), "x_max": 10.0}],
+					"towers": [{"id": "t1", "position": Vector2(500, 640), "terminal": Vector2(500, 540), "source": true},
+						{"id": "t2", "position": Vector2(700, 640), "terminal": Vector2(700, 440)},
+						{"id": "t3", "position": Vector2(1100, 640), "terminal": Vector2(1100, 540)}],
+					"gates": [{"rect": Rect2(1400, 0, 40, 640), "needs": ["t3"]}],
+					"flags": [Vector2(1700, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 1500, 60), Rect2(1500, 340, 1300, 360)], "traps": [],
+					"door": {"position": Vector2(2700, 340), "final": true},
+					"edit_points": [{"id": "1-4/d", "kind": "normal", "position": Vector2(1180, 640), "origin": Vector2(1250, 640), "x_max": 6.0}],
+					"boxes": [Vector2(700, 620)],
+					"plates": [{"id": "pw", "position": Vector2(1850, 340)}],
+					"gates": [{"rect": Rect2(2100, 140, 40, 200), "needs": ["pw"]}],
+					"flags": [Vector2(1650, 340)]},
+			]
+		# 1-5 Devices: a dial and a repair bridge, gravity over a tall wall and
+		# an A/B bridge, a derivative bridge and an integral ramp (0.1 twice:
+		# 0.05x² + 0.1x + 0.1, 2.5 units up at slope 0.7, still walkable). The
+		# derivative's y = 0 is 0.25 below the floor so its flat 1/4 is level.
+		"1-5":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 300, 60), Rect2(1700, 640, 1100, 60)],
+					"voids": [Rect2(600, 640, 400, 60), Rect2(1300, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [],
+					"dials": [{"id": "d1", "position": Vector2(450, 640), "origin": Vector2(600, 640), "x_max": 8.0,
+						"template": "{a}*sin(x)", "value": 2.0, "min": -3.0, "max": 3.0}],
+					"repairs": [{"id": "r1", "position": Vector2(1150, 640), "origin": Vector2(1300, 640), "x_max": 8.0,
+						"a": 0.5, "h": 0.0, "k": -2.0, "f": "tan", "broken": "k"}],
+					"flags": [Vector2(1100, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 1500, 60), Rect2(0, 0, 1500, 60), Rect2(1000, 160, 40, 480), Rect2(1900, 640, 900, 60)],
+					"voids": [Rect2(1500, 640, 400, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [],
+					"gravity_devices": [{"position": Vector2(600, 640)}, {"position": Vector2(1250, 60), "up": true}],
+					"levers": [{"id": "ab", "position": Vector2(1430, 640)}],
+					"phase_graphs": [{"origin": Vector2(1500, 640), "x_max": 8.0, "formula": "3", "group": "A", "lever": "ab"},
+						{"origin": Vector2(1500, 640), "x_max": 8.0, "formula": "0", "group": "B", "lever": "ab"}],
+					"flags": [Vector2(1330, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 100, 60), Rect2(1400, 515, 1400, 185)],
+					"voids": [Rect2(600, 640, 400, 60), Rect2(1100, 640, 300, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 515), "final": true},
+					"edit_points": [],
+					"calculus": [{"id": "dv", "kind": "derivative", "position": Vector2(500, 640), "origin": Vector2(600, 652.5), "x_max": 8.0, "formula": "x^2/8"},
+						{"id": "iv", "kind": "integral", "position": Vector2(1070, 640), "origin": Vector2(1100, 640), "x_max": 6.0, "formula": "0.1"}],
+					"flags": [Vector2(1040, 640)]},
+			]
+		# 1-6 All together: the cannon opens a gate, a box sent through the
+		# linked door to a high plate, then (hard on purpose, user decision
+		# 2026-10-14) the clone's head and plate, and a live wire the wind path
+		# crosses: float the box up first; it drops onto the shelf inside the
+		# wire (or off the high ledge's wall) and cuts it, then ride the same
+		# wind. Wind 0.5x ~ 0.8x works; the wire starts at the path's start.
+		"1-6":
+			return [
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 1600, 60), Rect2(1950, 640, 850, 60)],
+					"voids": [Rect2(1600, 640, 350, 60)], "traps": [],
+					"door": {"position": Vector2(2700, 640), "final": false},
+					"edit_points": [{"id": "1-6/a", "kind": "normal", "position": Vector2(1530, 640), "origin": Vector2(1600, 640), "x_max": 7.0}],
+					"cannons": [{"id": "c1", "position": Vector2(400, 640)}],
+					"cannon_targets": [{"id": "tc", "position": Vector2(800, 250)}],
+					"gates": [{"rect": Rect2(1200, 440, 40, 200), "needs": ["tc"]}],
+					"flags": [Vector2(1400, 640)]},
+				{"spawn": Vector2(200, 560),
+					"solids": [Rect2(0, 640, 2100, 60), Rect2(2100, 340, 700, 360)], "traps": [],
+					"door": {"position": Vector2(2730, 340), "final": false},
+					"edit_points": [],
+					"portals": [{"id": "A", "position": Vector2(1700, 640), "pair": "B", "dir": Vector2.RIGHT},
+						{"id": "B", "position": Vector2(2250, 340), "pair": "A", "dir": Vector2.RIGHT}],
+					"boxes": [Vector2(1400, 620)],
+					"plates": [{"id": "pp", "position": Vector2(2450, 340)}],
+					"gates": [{"rect": Rect2(2600, 140, 40, 200), "needs": ["pp"]}],
+					"flags": [Vector2(1200, 640)]},
+				{"spawn": Vector2(150, 560),
+					"solids": [Rect2(0, 640, 1000, 60), Rect2(1000, 520, 1800, 180), Rect2(1990, 330, 160, 20), Rect2(2150, 235, 650, 465)], "traps": [],
+					"door": {"position": Vector2(2720, 235), "final": true},
+					"edit_points": [{"id": "1-6/b", "kind": "normal", "position": Vector2(1540, 520), "origin": Vector2(1600, 520), "x_max": 8.0}],
+					"clone_devices": [{"button": Vector2(250, 640), "machine": Vector2(420, 640)}],
+					"plates": [{"id": "pc", "position": Vector2(750, 640)}],
+					"gates": [{"rect": Rect2(1250, 320, 40, 200), "needs": ["pc"]}],
+					"towers": [{"id": "ts", "position": Vector2(1600, 520), "terminal": Vector2(1600, 310), "source": true}],
+					"fixed_wires": [{"id": "1-6/wire", "origin": Vector2(1600, 310), "x_max": 11.0, "formula": "0"}],
+					"boxes": [Vector2(1480, 500)],
+					"flags": [Vector2(1400, 520)]},
 			]
 		# Developer stage: every mechanic lands here first (SA1~SA5 add zones).
 		"dev":

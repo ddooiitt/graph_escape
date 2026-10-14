@@ -118,7 +118,14 @@ func _show_cards() -> void:
 		subtitle.text = "스테이지를 고르세요 · 클리어하면 다음 스테이지가 열립니다"
 		for stage: String in RULES.world_stages(world_id):
 			var open: bool = RULES.is_open(stage, cleared, PROGRESS.dev_mode)
-			_add_card(stage, stage, "클리어" if cleared.has(stage) else ("열림" if open else "잠김"), open, false)
+			_add_card(stage, RULES.stage_title(stage), "클리어" if cleared.has(stage) else ("열림" if open else "잠김"), open, false)
+	if cards.size() > 4: # Six stages of a world fit in one row (SA6).
+		row.add_theme_constant_override("separation", 10)
+		for card: Button in cards:
+			card.custom_minimum_size = Vector2(158, 170)
+			card.add_theme_font_size_override("font_size", 19)
+	else:
+		row.add_theme_constant_override("separation", 18)
 	_select(clampi(selected, 0, cards.size() - 1) if world_id == 0 else 0)
 
 

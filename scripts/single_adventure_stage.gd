@@ -176,6 +176,7 @@ var defend_mask: int = 0
 var _defend_order: Array[int] = []
 var shield: Node2D
 var interact_hint: Label
+var wedge_hint: Label # Next to a stuck body: Backspace goes back to the flag.
 var _snapshot: Dictionary = {}
 var _wedged_ticks: int = 0
 # Carrying uphill: the slowdown where the jump started holds in the air until
@@ -390,6 +391,8 @@ func load_zone(index: int) -> void:
 	_build_devices()
 	for data: Dictionary in zone.get("towers", []):
 		_add_tower(data)
+	for data: Dictionary in zone.get("fixed_wires", []):
+		_add_fixed_wire(data)
 	for data: Dictionary in zone.get("dials", []):
 		_add_dial(data)
 	for data: Dictionary in zone.get("repairs", []):
@@ -412,6 +415,10 @@ func load_zone(index: int) -> void:
 	role_icon = _new_role_icon()
 	shield = _new_shield()
 	interact_hint = _world_hint()
+	wedge_hint = _world_hint()
+	wedge_hint.text = "끼었어요 · Backspace  깃발로"
+	wedge_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	wedge_hint.add_theme_color_override("font_color", CORAL)
 	_take_snapshot()
 	camera.limit_left = 0
 	camera.limit_top = 0
@@ -422,7 +429,7 @@ func load_zone(index: int) -> void:
 	camera.reset_smoothing()
 	_refresh_hud()
 	_rebuild_jump_menu()
-	_show_title("%s · %d" % [RULES.stage_title(stage_id), zone_index + 1])
+	_show_title("%s · 구역 %d" % [RULES.stage_title(stage_id), zone_index + 1])
 
 
 func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
@@ -611,9 +618,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	area.add_child(shape)
 	area.add_child(_kind_icon(kind))
 	var hint: Label = Label.new()
-	hint.text = "G 편집"
-	hint.position = Vector2(-90, -90)
-	hint.size = Vector2(180, 28)
+	hint.text = "G  편집" # Written like the F hints (user decision 2026-10-14).
+	hint.position = Vector2(-160, -90)
+	hint.size = Vector2(320, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 18)
 	hint.add_theme_color_override("font_color", NAVY)
@@ -722,6 +729,7 @@ func _new_body(at: Vector2, body_name: String) -> CharacterBody2D:
 	body.set("player_mask", 1 | TOP_LAYER) # Terrain, Graphs and the tops of boxes.
 	body.set("step_height", STEP_HEIGHT)
 	body.set("play_bounds", Rect2(Vector2.ZERO, zone_size))
+	body.platform_floor_layers = 0xFFFFFFFF & ~2 # Standing on the other body never carries (as multiplayer U23); box tops still do.
 	body.position = at
 	world.add_child(body)
 	(body.get("_label") as Label).hide() # No name tag.
@@ -754,6 +762,7 @@ func _physics_process(delta: float) -> void:
 		axis = 0.0 # F + ← → move a range handle, not the player.
 		jump = false
 		held = false
+	var steering: bool = axis != 0.0 # An arrow held: the wind barely matters (user feedback 2026-10-14).
 	if _flight_vx != 0.0:
 		axis = _flight_vx / WALK_SPEED + axis * FLIGHT_CONTROL
 	if axis != 0.0:
@@ -770,7 +779,11 @@ func _physics_process(delta: float) -> void:
 			_squash()
 		if editing_point.is_empty():
 			_try_board(before)
-			_try_wind()
+			if not steering:
+				_try_wind()
+	elif bool(ride.get("wind", false)) and steering:
+		_end_ride(Vector2.ZERO) # Let go of the wind: walking and falling as usual.
+		player.call("simulate", delta, axis, jump, held)
 	else:
 		player.call("resume_collision")
 		_step_ride(delta, jump)
@@ -805,13 +818,13 @@ func _physics_process(delta: float) -> void:
 	if _clone_died():
 		_die("clone")
 		return
-	if _is_wedged():
-		_die("wedged")
-		return
+	wedge_hint.visible = _is_wedged() # Stuck: no death, Backspace goes back to the flag (user feedback 2026-10-14).
+	if wedge_hint.visible:
+		wedge_hint.position = player.position + Vector2(24, -14)
 	for index: int in range(flags.size()):
 		if index != active_flag and flags[index].overlaps_body(player):
 			_activate_flag(index)
-	if player.position.y > zone_size.y + RULES.FALL_MARGIN or player.position.y < -RULES.FALL_MARGIN - 30.0:
+	if _fell_out(player.position.y, 0.0):
 		_die("fall")
 		return
 	for trap: Area2D in trap_areas:
@@ -820,6 +833,19 @@ func _physics_process(delta: float) -> void:
 			return
 	if door_area.overlaps_body(player):
 		_enter_door()
+
+
+## Out of the zone on the side gravity pulls toward (user feedback 2026-10-14):
+## with gravity down a body may go up over an open ceiling and come back down;
+## with gravity up the bottom is open the same way; sideways both still count.
+func _fell_out(y: float, extra: float) -> bool:
+	var below: bool = y > zone_size.y + RULES.FALL_MARGIN + extra
+	var above: bool = y < -RULES.FALL_MARGIN - 30.0 - extra
+	if gravity_dir == Vector2.DOWN:
+		return below
+	if gravity_dir == Vector2.UP:
+		return above
+	return below or above
 
 
 func _activate_flag(index: int) -> void:
@@ -845,6 +871,8 @@ func _respawn_at_flag() -> void:
 	var at: Vector2 = spawn_position if active_flag < 0 else (flags[active_flag].position + Vector2(0, -SPAWN_LIFT))
 	_respawn_generation += 1
 	_wedged_ticks = 0
+	if wedge_hint != null:
+		wedge_hint.hide()
 	ride.clear()
 	_reboard_ticks = 0
 	_flight_vx = 0.0
@@ -1948,7 +1976,8 @@ func _limit_boxes() -> void:
 
 
 ## The body stuck inside terrain, a Graph or a closing gate (layer 1) for a few
-## ticks is a death (user decision 2026-10-13); objects squeezing it are fine.
+## ticks shows the Backspace hint beside it (user feedback 2026-10-14: no
+## longer a death); objects squeezing it are fine.
 func _is_wedged() -> bool:
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	var core: RectangleShape2D = RectangleShape2D.new()
@@ -1972,7 +2001,7 @@ func _step_lost_objects() -> void:
 		var info: Dictionary = object_info.get(body, {})
 		if info.is_empty() or bool(info["parked"]) or body == carried:
 			continue
-		var lost: bool = body.position.y > zone_size.y + RULES.FALL_MARGIN + 40.0 or body.position.y < -RULES.FALL_MARGIN - 70.0
+		var lost: bool = _fell_out(body.position.y, 40.0)
 		for trap: Area2D in trap_areas:
 			lost = lost or trap.overlaps_body(body)
 		if not lost:
@@ -2244,7 +2273,7 @@ func _update_world_ui() -> void:
 		for id: String in cannons:
 			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
 				target = cannons[id]["lever"]
-				text = "F  발사 · Shift + ← →  각도" if not String(cannons[id]["fn"]).is_empty() else "G 편집으로 함수부터"
+				text = "F  발사 · Shift + ← →  각도" if not String(cannons[id]["fn"]).is_empty() else "G  대포 함수부터 (왼쪽 연필)"
 			elif (cannons[id]["pencil"] as Area2D).overlaps_body(player):
 				target = cannons[id]["pencil"]
 				text = "G  대포 함수"
@@ -2916,6 +2945,21 @@ func _add_tower(data: Dictionary) -> void:
 	world.add_child(node)
 	towers[String(data["id"])] = {"terminal": terminal, "source": source, "powered": source, "ring": ring}
 	_show_tower(String(data["id"]))
+
+
+## SA6: a wire drawn by the map (no pencil), live from the start. It is a
+## confirmed electric Graph like a player's, so power, shocks and cuts by a
+## box or ball work the same.
+func _add_fixed_wire(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var graph: GraphPlatform = _new_graph(data["origin"], float(data["x_max"]), ROLE_COLORS["electric"])
+	edit_graphs[id] = graph
+	graph.try_set_formula(String(data["formula"]))
+	graph.confirm_graph()
+	graph.graph_label.hide()
+	graph.show()
+	graph_roles[id] = "electric"
+	_apply_role(id)
 
 
 func _show_tower(id: String) -> void:
@@ -4387,6 +4431,11 @@ func _make_clone(device: Dictionary) -> void:
 		clone.add_collision_exception_with(player)
 		player.add_collision_exception_with(clone)
 	_sync_body_masks.call_deferred() # After coop_player's own deferred mask from _ready.
+	# A stacked pair works like two multiplayer players (user video 2026-10-14):
+	# the body underneath walks or jumps out from under the one on its head
+	# instead of being stuck under it (its speed piling up and flinging later).
+	player.set("stack_partner", clone)
+	clone.set("stack_partner", player)
 	var visual: Node2D = clone.get("visual")
 	visual.scale = Vector2(0.6, 1.4) # Popping out.
 	visual.create_tween().tween_property(visual, "scale", Vector2.ONE, 0.25)
@@ -4443,6 +4492,7 @@ func _remove_clone() -> void:
 	clone = null
 	_clone_passing = false
 	if player != null:
+		player.set("stack_partner", null)
 		_tint(player, false)
 		_body_masks(false)
 
@@ -4467,7 +4517,7 @@ func _body_masks(two: bool) -> void:
 func _clone_died() -> bool:
 	if clone == null or clone.call("collision_pending"):
 		return false
-	if clone.position.y > zone_size.y + RULES.FALL_MARGIN or clone.position.y < -RULES.FALL_MARGIN - 30.0:
+	if _fell_out(clone.position.y, 0.0):
 		return true
 	for trap: Area2D in trap_areas:
 		if trap.overlaps_body(clone):
