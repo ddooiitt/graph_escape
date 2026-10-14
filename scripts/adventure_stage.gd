@@ -12,14 +12,18 @@ const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const EDIT_WINDOW: GDScript = preload("res://scripts/adventure_edit_window.gd")
 const GRAPH_COLOR: Color = Color("3b5b7a")
-const INVENTORY: GDScript = preload("res://scripts/adventure_inventory.gd")
 const SPAWN_GAP: float = 40.0 # Same start spot, side by side (no overlap).
 const PUSH_SPEED: float = 150.0 # A side push moves the other at 60% walk speed.
-const SLOT_KEYS: Array[String] = ["A", "S", "D", "F"]
-const ITEM_NAMES: Dictionary = {"gravity": "중력"} # Shown names; ids stay English.
-var inventory: RefCounted = INVENTORY.new()
-var slot_panels: Array[PanelContainer] = []
-var slot_labels: Array[Label] = []
+# W2-0 devices (docs/multi_adventure_world2.md): levers, plates, gates.
+const LEVER_OFF: Color = Color("8a6238")
+const LEVER_ON: Color = Color("2f9e5b")
+const PLATE_OFF: Color = Color("edc76b")
+const PLATE_ON: Color = Color("f2a33a")
+const PLATE_HEIGHT: float = 8.0
+var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle}
+var plates: Dictionary[String, Dictionary] = {} # id -> {area, top}
+var gates: Array[Dictionary] = [] # {rect, shape, visual, needs, any}
+var lever_hint: Label
 var key_guide: PanelContainer
 @export var zone_id: String = "1-1"
 # Edit points (B2): pencil Area, hint, confirmed Graph, partner preview, grid.
@@ -203,6 +207,22 @@ func _build_zone() -> void:
 	_add_door(layout["door"])
 	for point: Dictionary in layout.get("edit_points", []):
 		_add_edit_point(point)
+	for data: Dictionary in layout.get("levers", []):
+		_add_lever(data)
+	for data: Dictionary in layout.get("plates", []):
+		_add_plate(data)
+	for data: Dictionary in layout.get("gates", []):
+		_add_gate(data)
+	if not levers.is_empty():
+		lever_hint = Label.new() # Text only, like the single-player F hints.
+		lever_hint.text = "F  레버"
+		lever_hint.size = Vector2(160, 28)
+		lever_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lever_hint.add_theme_font_size_override("font_size", 18)
+		lever_hint.add_theme_color_override("font_color", Color("21384f"))
+		lever_hint.modulate.a = 0.75
+		lever_hint.hide()
+		world.add_child(lever_hint)
 	for launcher: Dictionary in layout.get("launchers", []):
 		_add_launcher(launcher, layout)
 	for cannon: Dictionary in layout.get("cannons", []):
@@ -1183,7 +1203,6 @@ func _build_hud() -> void:
 	dev_badge.hide()
 	add_child(dev_badge)
 	_build_key_guide()
-	_build_inventory_hud()
 	set_participants("", "")
 
 
@@ -1272,7 +1291,9 @@ func _build_key_guide() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nA S D F  인벤토리\nESC  메뉴"
+	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nESC  메뉴"
+	if not levers.is_empty():
+		text.text += "\nF  레버"
 	if not launchers.is_empty() or boss != null:
 		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
 	if boss != null:
@@ -1283,44 +1304,6 @@ func _build_key_guide() -> void:
 	text.add_theme_color_override("font_color", Color("21384f"))
 	key_guide.add_child(text)
 	add_child(key_guide)
-
-
-## Four inventory slots (U20); the selected one gets the Navy focus border.
-func _build_inventory_hud() -> void:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	row.offset_bottom = -16
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(row)
-	for index: int in range(INVENTORY.SLOT_COUNT):
-		var panel: PanelContainer = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(64, 64)
-		row.add_child(panel)
-		var label: Label = Label.new()
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 15)
-		label.add_theme_color_override("font_color", Color("21384f"))
-		panel.add_child(label)
-		slot_panels.append(panel)
-		slot_labels.append(label)
-	_refresh_inventory()
-
-
-func _refresh_inventory() -> void:
-	for index: int in range(slot_panels.size()):
-		var filled: bool = index < inventory.slots.size()
-		var chosen: bool = index == inventory.selected
-		slot_labels[index].text = SLOT_KEYS[index] + ("\n%s ×%d" % [ITEM_NAMES.get(inventory.slots[index]["kind"], inventory.slots[index]["kind"]), inventory.slots[index]["count"]] if filled else "")
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color(1, 0.98, 0.94, 0.85) if filled else Color(1, 0.97, 0.9, 0.5)
-		style.border_color = Color("21384f")
-		style.set_border_width_all(3 if chosen else 1)
-		style.set_corner_radius_all(8)
-		slot_panels[index].add_theme_stylebox_override("panel", style)
 
 
 ## Local menu only; the World keeps running for both players (no shared pause).
@@ -1483,6 +1466,13 @@ func bind_transport(value: Node) -> void:
 		_apply_boss()
 	transport.register_edit_points(ids)
 	transport.edit_contact = _edit_contact
+	var lever_ids: Array[String] = []
+	lever_ids.assign(levers.keys())
+	var plate_ids: Array[String] = []
+	plate_ids.assign(plates.keys())
+	transport.adventure_devices_changed.connect(_apply_devices)
+	transport.register_devices(lever_ids, plate_ids, gates.size())
+	transport.lever_contact = _lever_contact
 
 
 ## Host: the requester's authoritative body really overlaps the pencil Area.
@@ -1543,7 +1533,6 @@ func _apply_edit() -> void:
 		if _overview:
 			_apply_overview()
 	edit_banner.visible = editing
-	slot_panels[0].get_parent().visible = not edit_window.visible and not cannon_window.visible # Window owns the bottom.
 	key_guide.visible = not edit_window.visible and not cannon_window.visible
 	if editing:
 		var editors: Array[String] = []
@@ -1780,6 +1769,7 @@ func _physics_process(delta: float) -> void:
 	_settle_stack(players[2], players[1])
 	if not cannons.is_empty():
 		_turn_cannons(delta, {1: turn, 2: transport.client_turn()})
+	_step_devices()
 	if (not launchers.is_empty() or not spears.is_empty() or boss != null) and not _death_pending:
 		_arrow_tick = transport.player_tick
 		if boss != null:
@@ -1879,6 +1869,7 @@ func _process(_delta: float) -> void:
 	if transport != null and not cannons.is_empty():
 		_update_lever_hints()
 	_follow_ride()
+	_update_lever_hint()
 	_update_shields()
 	_separate_name_tags()
 	_update_edit_hints()
@@ -1979,13 +1970,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		transport.request_fire(event.physical_keycode - KEY_0) # Keys 1·2·3 = cannons (U34).
 		return
-	if not menu.visible:
-		for index: int in range(SLOT_KEYS.size()):
-			if event.is_action_pressed("adv_slot_%d" % (index + 1)):
-				get_viewport().set_input_as_handled()
-				inventory.press(index)
-				_refresh_inventory()
-				return
+	if event.is_action_pressed("adv_interact") and not menu.visible and not transport.is_editing(owner_slot):
+		var lever: String = _standing_lever()
+		if not lever.is_empty():
+			get_viewport().set_input_as_handled()
+			transport.request_lever(lever) # The Host checks the contact and toggles it.
+		return
 	if event.is_action_pressed("adv_edit") and not menu.visible:
 		var point: String = _standing_point()
 		if not point.is_empty():
@@ -2000,6 +1990,169 @@ func _input(event: InputEvent) -> void:
 		else:
 			menu.show()
 			menu_resume.grab_focus()
+
+
+# ==========================================
+# World 2 devices (W2-0): levers, pressure plates, gates. Same look as the
+# single-player ones; the Host decides (online_transport.gd devices section).
+# ==========================================
+
+func _add_lever(data: Dictionary) -> void:
+	var area: Area2D = Area2D.new()
+	area.name = "Lever_" + String(data["id"])
+	area.position = data["position"]
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	var base: ColorRect = ColorRect.new()
+	base.position = Vector2(-16, -14)
+	base.size = Vector2(32, 14)
+	base.color = Color("3c4650")
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(base)
+	var handle: Line2D = Line2D.new()
+	handle.points = PackedVector2Array([Vector2(0, -12), Vector2(0, -44)])
+	handle.width = 6.0
+	handle.rotation = -0.5
+	handle.default_color = LEVER_OFF
+	area.add_child(handle)
+	world.add_child(area)
+	levers[String(data["id"])] = {"area": area, "handle": handle}
+
+
+## On while a body stands on it (Host-judged).
+func _add_plate(data: Dictionary) -> void:
+	var width: float = float(data.get("width", 80.0))
+	var area: Area2D = Area2D.new()
+	area.name = "Plate_" + String(data["id"])
+	area.position = data["position"]
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(width - 8.0, 16)
+	shape.shape = box
+	shape.position = Vector2(0, -10)
+	area.add_child(shape)
+	var top: ColorRect = ColorRect.new()
+	top.position = Vector2(-width * 0.5, -PLATE_HEIGHT)
+	top.size = Vector2(width, PLATE_HEIGHT)
+	top.color = PLATE_OFF
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(top)
+	world.add_child(area)
+	plates[String(data["id"])] = {"area": area, "top": top}
+
+
+## A real solid block (layer 1) while closed; open = no collision, faint.
+func _add_gate(data: Dictionary) -> void:
+	var rect: Rect2 = data["rect"]
+	var body: StaticBody2D = StaticBody2D.new()
+	body.name = "Gate%d" % gates.size()
+	body.position = rect.get_center()
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	body.add_child(shape)
+	var visual: ColorRect = ColorRect.new()
+	visual.position = -rect.size * 0.5
+	visual.size = rect.size
+	visual.color = Color("6b7480")
+	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(visual)
+	world.add_child(body)
+	gates.append({"rect": rect, "shape": shape, "visual": visual, "needs": PackedStringArray(data.get("needs", [])), "any": PackedStringArray(data.get("any", []))})
+
+
+## Host: the requester's own body really stands at the lever.
+func _lever_contact(slot: int, lever: String) -> bool:
+	return levers.has(lever) and _active(slot) and not players[slot].call("collision_pending") and (levers[lever]["area"] as Area2D).overlaps_body(players[slot])
+
+
+## The lever our own player stands at, or "".
+func _standing_lever() -> String:
+	if not players.has(owner_slot) or not _active(owner_slot):
+		return ""
+	for id: String in levers:
+		if (levers[id]["area"] as Area2D).overlaps_body(players[owner_slot]):
+			return id
+	return ""
+
+
+func _switch_on(id: String, plate_state: Dictionary) -> bool:
+	if plate_state.has(id):
+		return bool(plate_state[id])
+	return bool(transport.device_state["levers"].get(id, false))
+
+
+## Host, after both bodies moved: plates by real overlaps, then each gate by
+## its rule. A gate about to close waits while a body is inside it (it would
+## trap the body in solid terrain otherwise).
+func _step_devices() -> void:
+	if plates.is_empty() and gates.is_empty():
+		return
+	var plate_state: Dictionary = {}
+	for id: String in plates:
+		var on: bool = false
+		for slot: int in [1, 2]:
+			if _active(slot) and not players[slot].call("collision_pending") and (plates[id]["area"] as Area2D).overlaps_body(players[slot]):
+				on = true
+		plate_state[id] = on
+	var gate_state: Array = []
+	for index: int in range(gates.size()):
+		var gate: Dictionary = gates[index]
+		var open: bool = true
+		for id: String in gate["needs"]:
+			open = open and _switch_on(id, plate_state)
+		if not (gate["any"] as PackedStringArray).is_empty():
+			var some: bool = false
+			for id: String in gate["any"]:
+				some = some or _switch_on(id, plate_state)
+			open = open and some
+		var was_open: bool = index < transport.device_state["gates"].size() and bool(transport.device_state["gates"][index])
+		if not open and was_open:
+			for slot: int in [1, 2]:
+				if _active(slot) and (gate["rect"] as Rect2).intersects(Rect2(players[slot].position - Vector2(15, 15), Vector2(30, 30))):
+					open = true # Wait until the body is out.
+		gate_state.append(open)
+	transport.set_device_inputs(plate_state, gate_state)
+
+
+## Both peers: the Host-confirmed device state on screen and in collision.
+func _apply_devices() -> void:
+	if transport == null:
+		return
+	var state: Dictionary = transport.device_state
+	for id: String in levers:
+		var on: bool = bool(state["levers"].get(id, false))
+		var handle: Line2D = levers[id]["handle"]
+		handle.rotation = 0.5 if on else -0.5
+		handle.default_color = LEVER_ON if on else LEVER_OFF
+	for id: String in plates:
+		var pressed: bool = bool(state["plates"].get(id, false))
+		var top: ColorRect = plates[id]["top"]
+		top.color = PLATE_ON if pressed else PLATE_OFF
+		top.position.y = -PLATE_HEIGHT * (0.5 if pressed else 1.0)
+	for index: int in range(gates.size()):
+		var open: bool = index < state["gates"].size() and bool(state["gates"][index])
+		(gates[index]["shape"] as CollisionShape2D).set_deferred("disabled", open)
+		(gates[index]["visual"] as ColorRect).color = Color("6b7480", 0.18 if open else 1.0)
+
+
+## "F  레버" over the lever our player stands at.
+func _update_lever_hint() -> void:
+	if lever_hint == null:
+		return
+	var lever: String = _standing_lever() if transport != null and not transport.is_editing(owner_slot) else ""
+	lever_hint.visible = not lever.is_empty()
+	if lever_hint.visible:
+		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-80, -96)
 
 
 # ==========================================

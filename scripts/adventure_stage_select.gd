@@ -33,6 +33,7 @@ var _drag_start_x: float = 0.0
 var _drag_start_scroll: float = 0.0
 var _host: bool = false
 var _active: bool = false
+var title: Label # "월드 N" follows the selected Stage.
 
 
 func _ready() -> void:
@@ -51,7 +52,7 @@ func _ready() -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	margin.add_child(box)
-	var title: Label = Label.new()
+	title = Label.new()
 	title.text = "모험 모드 · 월드 1 스테이지 선택"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
@@ -136,6 +137,7 @@ func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error
 	_active = active
 	selected = stage
 	unlocked = unlocked_stage
+	title.text = "모험 모드 · 월드 %d 스테이지 선택" % RULES.world_of(stage) # World 2 from Stage 4 (W2-0).
 	if not is_visible_in_tree():
 		_snap() # Hidden: no slide to watch later.
 	for value: int in cards:

@@ -46,7 +46,6 @@ func _run() -> void:
 		_rules_checks()
 		await _stack_physics_checks()
 		await _step_up_checks()
-		_inventory_checks()
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
@@ -154,9 +153,9 @@ func _view(name: String) -> Control:
 
 func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
-	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(3)) == "3-1, 3-2, 3-3" and RULES.zone_ids(4).is_empty(), "Three checkpoint zones per Stage, World 1 only")
-	_check(RULES.is_boss_stage(3) and not RULES.is_boss_stage(1) and RULES.world_of(3) == 1, "Boss on Stage 3 of World 1")
-	_check(RULES.has_content(1) and RULES.has_content(2) and RULES.has_content(3) and RULES.zone_layout("4-1").is_empty(), "B6a content: Stages 1-3")
+	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and RULES.zone_ids(7).is_empty(), "Three checkpoint zones per Stage, Worlds 1 and 2 (W2-0)")
+	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
+	_check(RULES.has_content(3) and RULES.has_content(4) and not RULES.has_content(5) and RULES.zone_layout("5-1").is_empty(), "W2-0 content: Stages 1-4 (Stage 4 temporary)")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
@@ -241,19 +240,6 @@ func _step_up_checks() -> void:
 		lab.queue_free()
 		await process_frame
 
-func _inventory_checks() -> void:
-	var inventory: RefCounted = load("res://scripts/adventure_inventory.gd").new()
-	for kind: String in ["gravity", "key", "gravity", "shield", "bomb"]:
-		inventory.call("add", kind)
-	_check(not inventory.call("add", "fifth") and inventory.get("slots").size() == 4 and inventory.get("slots")[0]["count"] == 2, "Kinds stack in first-acquired order; four slots only")
-	inventory.call("press", 1)
-	inventory.call("press", 2)
-	_check(inventory.get("selected") == 2, "Another slot key switches the selection")
-	inventory.call("press", 1)
-	_check(inventory.call("use_selected") == "key" and inventory.get("slots")[1]["kind"] == "shield" and inventory.get("selected") == -1, "Using the last of a kind pulls later slots forward")
-	inventory.call("press", 0)
-	_check(inventory.call("use_selected") == "gravity" and inventory.get("slots")[0]["count"] == 1 and inventory.get("selected") == 0, "Using one of a stack keeps the slot")
-
 func _progress_checks() -> void:
 	var path: String = MARKS + "progress-unit.cfg"
 	if FileAccess.file_exists(path):
@@ -261,7 +247,7 @@ func _progress_checks() -> void:
 	_check(PROGRESS.load_unlocked(path) == 1, "No progress file → Stage 1 open")
 	_check(PROGRESS.record_clear(1, path) == 2 and PROGRESS.load_unlocked(path) == 2, "Clear Stage 1 → Stage 2 saved")
 	_check(PROGRESS.record_clear(1, path) == 2, "Re-clear never lowers progress")
-	_check(PROGRESS.record_clear(3, path) == 3 and PROGRESS.record_clear(9, path) == 3, "Last Stage clamps; invalid Stage ignored")
+	_check(PROGRESS.record_clear(6, path) == 6 and PROGRESS.record_clear(9, path) == 6, "Last Stage clamps; invalid Stage ignored")
 	_check(PROGRESS.SAVE_PATH != "user://stage_progress.cfg", "Separate from the SP puzzle progress file")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -297,7 +283,7 @@ func _host() -> void:
 	await _drag(select.get("strip_view") as Control, -260.0)
 	await _wait(func() -> bool: return transport.selected_stage == 2, "Dragging the strip left snaps to Stage 2")
 	_check((select.get("enter_button") as Button).disabled and transport.request_stage_enter() == ERR_UNAVAILABLE, "Locked Stage 2 cannot be entered")
-	_check(transport.select_stage(4) == ERR_UNAUTHORIZED, "Only World 1 Stages")
+	_check(transport.select_stage(7) == ERR_UNAUTHORIZED, "Only Stages 1-6")
 	await _capture("select-locked")
 	await _sync("stage-2-selected")
 	await _sync("client-requested")
@@ -615,20 +601,16 @@ func _b3_host() -> void:
 	await _sync("b3-head")
 
 func _b3_client() -> void:
-	# A/D/S/F are inventory slots in Adventure, never movement.
+	# Arrows only; A/D never move. No item slots any more (W2-0, user decision
+	# 2026-10-14): F is the interact key and does nothing away from a lever.
 	var x: float = _body(2).position.x
 	_hold(KEY_D, true)
 	await _ticks(12)
 	_hold(KEY_D, false)
 	_check(absf(_body(2).position.x - x) < 1.0, "D does not move in Adventure (arrows only)")
-	var inventory: RefCounted = _stage().get("inventory")
-	inventory.call("clear")
-	inventory.call("add", "gravity")
-	await _key(KEY_A)
-	_check(inventory.get("selected") == 0 and (_stage().get("slot_labels")[0] as Label).text.contains("중력"), "A selects the first slot")
-	await _key(KEY_A)
-	_check(inventory.get("selected") == -1, "Same key clears the selection")
-	inventory.call("clear")
+	await _key(KEY_F)
+	await _ticks(4)
+	_check(_stage().get("slot_panels") == null and absf(_body(2).position.x - x) < 1.0, "No item slots; F away from a lever does nothing")
 	await _sync("b3-p1-ready")
 	_hold(KEY_LEFT, true) # From the right side, into P1.
 	await _wait(func() -> bool: return _marked_other("b3-pushed"), "Host saw the push", 20000)
@@ -1008,6 +990,7 @@ func _b6a_host() -> void:
 	_check(transport.request_flow("stage_select") == OK, "Leave after the jump")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select after the jump")
 	await _sync("b6-jump-done")
+	await _w2_host()
 
 func _b6a_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("3-1"), "Client: 3-1", 20000)
@@ -1046,10 +1029,11 @@ func _b6a_client() -> void:
 	await _sync("b6-jump")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back after the jump")
 	await _sync("b6-jump-done")
-
+	await _w2_client()
 
 ## B6b: the 3-3 boss fight. Developer mode keeps the random boss attacks from
 ## ending the test; downs are made on purpose with cannon lasers.
+
 func _b6b_host() -> void:
 	var stage: Control = _stage()
 	_check(stage.get("boss") != null and transport.boss_state.get("state") == "fight" and int(transport.boss_state.get("hp", 0)) == BOSS.HP, "3-3: the boss fight starts with HP 6")
@@ -1155,3 +1139,81 @@ func _b6b_client() -> void:
 	await _wait(func() -> bool: return _zone_ready("3-3") and transport.boss_state.get("state") == "defeated", "Client: boss defeated", 20000)
 	_check((_stage().get("door_area") as Area2D).visible and int(transport.boss_state["hp"]) == 0 and _body(2).get_node_or_null("DownedMark") == null, "Client: the exit opens and P2 is back up")
 	await _sync("b6b-defeated")
+
+
+## W2-0 (2026-10-14): temporary Stage 4 devices. 4-1: one gate with a plate
+## on each side — P1 holds it open, P2 walks through and holds it from the far
+## side, P1 follows; a gate about to close waits while a body is inside it.
+## 4-2: F at the lever (Client asks, Host checks the contact) opens a gate;
+## the lever stays on through a joint death. No item slots any more.
+func _w2_host() -> void:
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(4, 1) == OK, "Developer jump to 4-1")
+	await _wait(func() -> bool: return _zone_ready("4-1"), "4-1 loaded", 20000)
+	var stage: Control = _stage()
+	_check(stage.get("slot_panels") == null and not ((stage.get("key_guide") as PanelContainer).get_child(0) as Label).text.contains("A S D F"), "No item slots on the HUD or the key guide")
+	_check((stage.get("plates") as Dictionary).size() == 2 and (stage.get("gates") as Array).size() == 1 and not bool(transport.device_state["gates"][0]), "4-1: two plates, one closed gate")
+	await _sync("w2-41")
+	await _walk_to(1100.0)
+	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pa"]) and bool(transport.device_state["gates"][0]), "P1 on plate A opens the gate")
+	await _capture("w2-plate")
+	await _sync("w2-p1-holds")
+	await _sync("w2-p2-holds") # P2 passed and stands on plate B.
+	await _walk_to(1320.0) # Into the gate.
+	_check(bool(transport.device_state["gates"][0]), "Plate B (P2) keeps it open while P1 leaves plate A")
+	await _sync("w2-p1-in-gate")
+	await _sync("w2-p2-off") # P2 stepped off: no plate is on.
+	await _ticks(10)
+	_check(not bool(transport.device_state["plates"]["pb"]) and bool(transport.device_state["gates"][0]), "No plate on, P1 inside the gate: it waits open")
+	await _walk_to(1700.0)
+	await _wait(func() -> bool: return not bool(transport.device_state["gates"][0]), "P1 out of the gate: it closes")
+	await _sync("w2-41-done")
+	# 4-2: the lever.
+	_check(transport.dev_jump(4, 2) == OK, "Developer jump to 4-2")
+	await _wait(func() -> bool: return _zone_ready("4-2"), "4-2 loaded", 20000)
+	stage = _stage()
+	_check(transport.request_lever("l1") == ERR_BUSY and not bool(transport.device_state["levers"]["l1"]), "Host P1 away from the lever: no toggle")
+	await _sync("w2-42")
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l1"]) and bool(transport.device_state["gates"][0]), "The Client's F at the lever opens gate 1 (Host-checked)")
+	await _sync("w2-lever-on")
+	stage.set("_death_reason", "test")
+	stage.set("_death_pending", true)
+	await _wait(func() -> bool: return transport.adventure_deaths == 1 and _at_spawn(1) and _at_spawn(2), "Joint death: both back at the 4-2 start")
+	await _ticks(10)
+	_check(bool(transport.device_state["levers"]["l1"]) and bool(transport.device_state["gates"][0]), "The lever stays on through a death")
+	await _sync("w2-after-death")
+	transport.set_dev_mode(false)
+	_check(transport.request_flow("stage_select") == OK, "Leave Stage 4")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select")
+	await _ticks(4)
+	_check(transport.selected_stage == 4 and (_view("adventure_select").get("title") as Label).text.contains("월드 2"), "Stage Select on Stage 4 reads 월드 2")
+	await _capture("w2-select")
+	await _sync("w2-done")
+
+
+func _w2_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("4-1"), "Client: 4-1", 20000)
+	await _sync("w2-41")
+	await _sync("w2-p1-holds")
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]) and (_stage().get("gates") as Array)[0]["shape"].disabled, "Client: the gate is open (no collision)")
+	await _walk_to(1500.0) # Through the gate onto plate B.
+	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pb"]), "Client: P2 on plate B")
+	await _sync("w2-p2-holds")
+	await _sync("w2-p1-in-gate")
+	await _walk_to(1650.0) # Off plate B.
+	await _sync("w2-p2-off")
+	await _wait(func() -> bool: return not bool(transport.device_state["gates"][0]) and not (_stage().get("gates") as Array)[0]["shape"].disabled, "Client: the gate closes (solid again)")
+	await _sync("w2-41-done")
+	await _wait(func() -> bool: return _zone_ready("4-2"), "Client: 4-2", 20000)
+	await _sync("w2-42")
+	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label) != null, "Client: the lever hint exists")
+	await _walk_to(700.0)
+	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label).visible, "Client: F hint at the lever")
+	await _key(KEY_F)
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["l1"]), "Client: F at the lever turns it on")
+	await _capture("w2-lever")
+	await _sync("w2-lever-on")
+	await _sync("w2-after-death")
+	_check(bool(transport.device_state["levers"]["l1"]), "Client: the lever is still on after the death")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select")
+	await _sync("w2-done")

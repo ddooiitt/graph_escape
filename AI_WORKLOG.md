@@ -991,3 +991,14 @@
 - Validation: --only=world1-1~6 헤드리스·창 캡처, 전체 실행 1회(단계 목록 변경). 선택적 회귀검사 정책(AGENTS) — 미검증 범위는 STATUS.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-14 — 멀티 모험 월드 2 설계 · W2-0 장치 틀
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W2-0). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: docs/multi_adventure_world2.md(설계안·사용자 결정), scripts/adventure_rules.gd(스테이지 6·임시 스테이지 4), online_transport.gd(장치 상태 메시지), adventure_stage.gd(레버·판·차단막·F·아이템 칸 제거), adventure_stage_select.gd(월드 제목), adventure_inventory.gd 삭제, tests/online_adventure_validation.gd, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-14 W2-0 절. 사용자 질의 4회(다음 작업·기믹 출처, 보스·장치·역할 키, 배치·진행 범위, 레버 키·사망 때 레버).
+- Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS, online_transport_validation 두 인스턴스 PASS. 두 PC는 W2-4에서 묶어서.
+- Human Verification: 없음.
+- Notes: commit/push 없음(adventure_inventory.gd 삭제는 git rm으로 스테이징만).

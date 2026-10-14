@@ -17,6 +17,7 @@ signal arrow_blocked(id: int)
 signal adventure_cannons_changed
 signal adventure_boss_changed
 signal boss_fire_requested(slot: int, cannon: int)
+signal adventure_devices_changed
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
 var _edit_sequences: Dictionary[int, int] = {1: 0, 2: 0}
 var _edit_sequence: int = 0
@@ -728,6 +729,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if bytes.size() <= 512:
 			_receive_arrow_block(id, data)
 		return
+	if data.get("kind") in ["adv_devices", "adv_lever"]:
+		if bytes.size() <= 4096:
+			_receive_devices(id, data)
+		return
 	if data.get("kind") in ["adv_edit", "adv_edit_state"]:
 		if bytes.size() <= 4096:
 			_receive_adventure_edit(id, data)
@@ -998,6 +1003,7 @@ func play_trace(event: String, details: Dictionary = {}) -> void:
 func _reset_play() -> void:
 	_reset_adventure_edit()
 	_reset_adventure_zone()
+	_reset_devices()
 	_reset_edit_requests()
 	_reset_world()
 	_reset_players()
@@ -1997,6 +2003,113 @@ func _receive_arrow_block(id: int, data: Dictionary) -> void:
 	if not _whole_number(data.get("id")):
 		return
 	arrow_blocked.emit(int(data["id"]))
+
+# ==========================================
+# Multiplayer Adventure devices (W2-0, docs/multi_adventure_world2.md): levers,
+# pressure plates and gates. The Host decides everything (a lever toggles on a
+# real contact, a plate is on while a body stands on it, a gate opens by its
+# rule and waits to close while a body is inside) and broadcasts the whole
+# state when it changes. Levers survive a joint death (user decision
+# 2026-10-14); a zone load starts all off.
+# ==========================================
+
+var device_levers: Array[String] = [] # Lever / plate ids of the loaded zone,
+var device_plates: Array[String] = [] # registered identically by both peers.
+var device_gate_count: int = 0
+var device_state: Dictionary = {"levers": {}, "plates": {}, "gates": []}
+var device_revision: int = 0
+# Host: Callable(slot: int, lever: String) -> bool, a real Area contact check.
+var lever_contact: Callable
+
+
+func register_devices(levers: Array[String], plates: Array[String], gate_count: int) -> void:
+	device_levers = levers.duplicate()
+	device_plates = plates.duplicate()
+	device_gate_count = gate_count
+	_reset_devices()
+
+
+func _reset_devices() -> void:
+	var lever_state: Dictionary = {}
+	for id: String in device_levers:
+		lever_state[id] = false
+	var plate_state: Dictionary = {}
+	for id: String in device_plates:
+		plate_state[id] = false
+	var gate_state: Array = []
+	gate_state.resize(device_gate_count)
+	gate_state.fill(false)
+	device_state = {"levers": lever_state, "plates": plate_state, "gates": gate_state}
+	device_revision = 0
+	adventure_devices_changed.emit()
+
+
+## F at a lever: the Client asks, the Host checks the contact and toggles it.
+func request_lever(lever: String) -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure" or lever not in device_levers:
+		return ERR_UNAUTHORIZED
+	if role == "client":
+		_send_mp({"kind": "adv_lever", "load": load_id, "transition": transition_id, "lever": lever})
+		return OK
+	return OK if _toggle_lever(1, lever) else ERR_BUSY
+
+
+func _toggle_lever(slot: int, lever: String) -> bool:
+	if role != "host" or phase != "play" or lever not in device_levers or not lever_contact.is_valid() or not lever_contact.call(slot, lever):
+		return false
+	device_state["levers"][lever] = not bool(device_state["levers"][lever])
+	_commit_devices()
+	return true
+
+
+## Host, every step: plate and gate states from the Stage; sent only on change.
+func set_device_inputs(plates: Dictionary, gates: Array) -> void:
+	if role != "host" or phase != "play":
+		return
+	if plates == device_state["plates"] and gates == device_state["gates"]:
+		return
+	device_state["plates"] = plates.duplicate()
+	device_state["gates"] = gates.duplicate()
+	_commit_devices()
+
+
+func _commit_devices() -> void:
+	device_revision += 1
+	_send_mp({"kind": "adv_devices", "load": load_id, "transition": transition_id, "revision": device_revision, "devices": device_state.duplicate(true)})
+	play_trace("adventure_devices", device_state.duplicate(true))
+	adventure_devices_changed.emit()
+
+
+func _receive_devices(id: int, data: Dictionary) -> void:
+	if _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	if data.get("kind") == "adv_lever":
+		if role == "host" and id == remote_id and data.get("lever") is String:
+			_toggle_lever(2, data["lever"])
+		return
+	if role != "client" or id != 1 or data.get("kind") != "adv_devices" or not _whole_number(data.get("revision")) or int(data["revision"]) <= device_revision:
+		return
+	var raw: Variant = data.get("devices")
+	if not raw is Dictionary or not raw.get("levers") is Dictionary or not raw.get("plates") is Dictionary or not raw.get("gates") is Array:
+		return
+	var next: Dictionary = {"levers": {}, "plates": {}, "gates": []}
+	for group: String in ["levers", "plates"]:
+		var ids: Array[String] = device_levers if group == "levers" else device_plates
+		if (raw[group] as Dictionary).size() != ids.size():
+			return
+		for key: Variant in raw[group]:
+			if not key is String or key not in ids or not raw[group][key] is bool:
+				return
+			next[group][key] = raw[group][key]
+	if (raw["gates"] as Array).size() != device_gate_count:
+		return
+	for value: Variant in raw["gates"]:
+		if not value is bool:
+			return
+		next["gates"].append(value)
+	device_revision = int(data["revision"])
+	device_state = next
+	adventure_devices_changed.emit()
 
 # ==========================================
 # Multiplayer Adventure cannons (B6): function + angle per cannon, kept from

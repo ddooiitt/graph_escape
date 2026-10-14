@@ -8,11 +8,12 @@ const ZONE_SIZE: Vector2 = Vector2(2800, 700)
 const PIXELS_PER_UNIT: float = 50.0
 const ZONES_PER_STAGE: int = 3
 const STAGES_PER_WORLD: int = 3
-const STAGE_COUNT: int = 3 # World 1 only (beta scope).
+const STAGE_COUNT: int = 6 # World 1 (1-3) and World 2 (4-6, W2 batches).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
-# B6: Stage 3 with the 3-3 boss fight).
-const CONTENT_STAGES: Array[int] = [1, 2, 3]
+# B6: Stage 3 with the 3-3 boss fight; W2-0: a temporary Stage 4 to try the
+# levers, plates and gates, replaced by the circuit Stage in W2-1).
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4]
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -158,6 +159,37 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
 				"door": {"position": Vector2(1190, 640), "final": true},
 				"edit_points": [], "boss": true}
+		# World 2 (docs/multi_adventure_world2.md). W2-0 temporary Stage 4: the
+		# devices alone. Gates: "needs" = every switch on, "any" = one is
+		# enough (both keys = both rules); switches = lever / plate ids. A plate
+		# is on while a body stands on it; a lever is toggled with F (Host).
+		#   4-1: one gate, a plate on each side: one holds it open for the
+		#        other, who then holds it from the far side (becomes 5-1).
+		#   4-2: a lever opens the first gate, then the same plate pair.
+		#   4-3: the exit behind a gate that needs the lever and a plate.
+		"4-1":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [],
+				"plates": [{"id": "pa", "position": Vector2(1100, 640)}, {"id": "pb", "position": Vector2(1500, 640)}],
+				"gates": [{"rect": Rect2(1300, 0, 40, 640), "any": ["pa", "pb"]}]}
+		"4-2":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [],
+				"levers": [{"id": "l1", "position": Vector2(700, 640)}],
+				"plates": [{"id": "pc", "position": Vector2(1500, 640)}, {"id": "pd", "position": Vector2(2100, 640)}],
+				"gates": [{"rect": Rect2(1000, 0, 40, 640), "needs": ["l1"]}, {"rect": Rect2(1800, 0, 40, 640), "any": ["pc", "pd"]}]}
+		"4-3":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2650, 640), "final": true},
+				"edit_points": [],
+				"levers": [{"id": "l2", "position": Vector2(1400, 640)}],
+				"plates": [{"id": "pe", "position": Vector2(1900, 640)}, {"id": "pf", "position": Vector2(2450, 640)}],
+				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["l2"], "any": ["pe", "pf"]}]}
 	return {}
 
 
