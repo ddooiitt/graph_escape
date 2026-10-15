@@ -57,6 +57,13 @@ var repairs: Dictionary[String, Dictionary] = {}
 var phases: Array[Dictionary] = [] # {graph, group, lever}
 var _hold: Dictionary = {} # Our own F hold: {id, state, held, held_v, deaths}
 var _dash_texture: ImageTexture
+# W2-3b generator boss.
+var boss_kind: String = "" # "castle" (3-3) or "generator" (6-3)
+var shield_ring: Line2D
+var orb_node: Node2D
+var orb_shadow: Line2D
+var restore_spots: Dictionary[String, Vector2] = {} # 6-3: broken wire -> floor point under its tower
+var restore_hints: Dictionary[String, Label] = {}
 var key_guide: PanelContainer
 @export var zone_id: String = "1-1"
 # Edit points (B2): pencil Area, hint, confirmed Graph, partner preview, grid.
@@ -218,7 +225,9 @@ func _build_zone() -> void:
 	if layout.has("window"):
 		_add_window(layout["window"])
 	if layout.get("boss", false):
-		_add_castle()
+		boss_kind = "generator" if layout["boss"] is String and layout["boss"] == "generator" else "castle"
+		if boss_kind == "castle":
+			_add_castle()
 	for rect: Rect2 in layout.get("voids", []):
 		_add_void(rect)
 	var index: int = 0
@@ -1072,6 +1081,18 @@ func _add_edit_point(point: Dictionary) -> void:
 	edit_points[id] = area
 	edit_hints[id] = hint
 	point_kinds[id] = String(point.get("kind", "normal"))
+	if point.has("restore_at"):
+		area.visible = false # 6-3: no pencil; the repair spot is under the tower.
+		restore_spots[id] = point["restore_at"]
+		var restore: Label = Label.new()
+		restore.position = (point["restore_at"] as Vector2) + Vector2(-160, -124)
+		restore.size = Vector2(320, 28)
+		restore.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		restore.add_theme_font_size_override("font_size", 18)
+		restore.add_theme_color_override("font_color", Color("c0392b"))
+		restore.hide()
+		world.add_child(restore)
+		restore_hints[id] = restore
 	if point_kinds[id] == "spike":
 		spike_spans[id] = Array(point.get("spikes", []))
 		for side: float in [-1.0, 1.0]: # Pencil with small spikes (as single-player).
@@ -1377,7 +1398,7 @@ func _build_key_guide() -> void:
 	if not launchers.is_empty() or boss != null:
 		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
 	if boss != null:
-		text.text += "\n1 2 3  대포 발사(재장전 4초)"
+		text.text += "\n1 2 3  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\nF 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else "\n1 2 3  대포 발사(재장전 4초)"
 	if not cannons.is_empty():
 		text.text += "\nShift + ← →  대포 회전(레버 위)"
 	text.add_theme_font_size_override("font_size", 15)
@@ -1559,6 +1580,7 @@ func bind_transport(value: Node) -> void:
 	transport.adventure_devices_changed.connect(_apply_devices)
 	transport.register_devices(lever_ids, plate_ids, gates.size(), dial_info, repair_info, phases.size())
 	transport.lever_contact = _lever_contact
+	transport.restore_contact = _restore_contact
 	transport.device_contact = _device_contact
 
 
@@ -1568,8 +1590,8 @@ func bind_transport(value: Node) -> void:
 ## A body waiting in the door or just reset (stale overlaps of its old spot,
 ## e.g. a delayed open after a joint respawn) never counts (Codex review).
 func _edit_contact(slot: int, point: String) -> bool:
-	if not _active(slot) or players[slot].call("collision_pending"):
-		return false
+	if not _active(slot) or players[slot].call("collision_pending") or boss_kind == "generator":
+		return false # 6-3: no editing.
 	if cannon_edit_areas.has(point):
 		return cannon_edit_areas[point].overlaps_body(players[slot])
 	return edit_points.has(point) and edit_points[point].overlaps_body(players[slot])
@@ -1896,8 +1918,13 @@ func _physics_process(delta: float) -> void:
 			_death_pending = true
 			_death_reason = "spear"
 		if _touches_live_wire(body):
-			_death_pending = true
-			_death_reason = "shock"
+			if boss_kind == "generator" and transport.boss_state.get("state") == "fight":
+				_boss_hit_player(slot, "shock") # Down, the partner fights on.
+			elif boss_kind == "generator" and transport.boss_state.get("state") == "defeated":
+				pass # After the generator falls nothing hurts (as 3-3, Codex review W2-3b).
+			else:
+				_death_pending = true
+				_death_reason = "shock"
 		if _on_spikes(body):
 			_death_pending = true
 			_death_reason = "spike"
@@ -2004,6 +2031,13 @@ func _update_edit_hints() -> void:
 	if transport == null:
 		return
 	var standing: String = _standing_point()
+	if boss_kind == "generator":
+		var broken: Dictionary = transport.boss_state.get("broken", {})
+		for id: String in restore_hints:
+			restore_hints[id].visible = broken.has(id)
+			if broken.has(id):
+				restore_hints[id].text = "끊김 · F 연타 복구 %d/%d" % [int(broken[id]), transport.RESTORE_PRESSES]
+		return # 6-3: no editing; repairs under the towers only (user feedback 2026-10-16).
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
 		hint.visible = id == standing and not transport.is_editing(owner_slot)
@@ -2019,8 +2053,8 @@ func _update_lever_hints() -> void:
 
 
 func _standing_point() -> String:
-	if transport == null or transport.phase != "play" or not players.has(owner_slot):
-		return ""
+	if transport == null or transport.phase != "play" or not players.has(owner_slot) or boss_kind == "generator":
+		return "" # 6-3: the circuit is repaired with F under the towers, never redrawn.
 	for id: String in edit_points:
 		if edit_points[id].overlaps_body(players[owner_slot]):
 			return id
@@ -2087,6 +2121,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		transport.request_fire(event.physical_keycode - KEY_0) # Keys 1·2·3 = cannons (U34).
 		return
+	if boss_kind == "generator" and event.is_action_pressed("adv_interact") and not menu.visible:
+		var point: String = _standing_restore()
+		if (transport.boss_state.get("broken", {}) as Dictionary).has(point):
+			get_viewport().set_input_as_handled()
+			transport.request_restore(point) # The Host counts the presses.
+			return
 	if event.is_action_pressed("adv_interact") and not menu.visible and not transport.is_editing(owner_slot):
 		var lever: String = _standing_lever()
 		if not lever.is_empty():
@@ -2459,10 +2499,13 @@ func _refresh_power() -> void:
 	for tower: String in towers:
 		if _source_live(tower):
 			powered[tower] = true
+	var broken: Dictionary = transport.boss_state.get("broken", {}) if transport != null and boss_kind == "generator" else {}
 	var spread: bool = true
 	while spread:
 		spread = false
 		for id: String in wires:
+			if broken.has(id):
+				continue # Hit by an orb: dark, no power until mended (W2-3b).
 			for group: PackedStringArray in wires[id]["pieces"]:
 				var live: bool = false
 				for tower: String in group:
@@ -2476,6 +2519,9 @@ func _refresh_power() -> void:
 		var live: Array[bool] = []
 		for group: PackedStringArray in wires[id]["pieces"]:
 			var on: bool = false
+			if broken.has(id):
+				live.append(false)
+				continue
 			for tower: String in group:
 				on = on or powered.has(tower)
 			live.append(on)
@@ -3007,6 +3053,191 @@ func _refresh_devices() -> void:
 
 
 # ==========================================
+# 6-3 generator boss (W2-3b, user decisions 2026-10-15/16). The 6-2 circuit
+# comes along (transport circuit memory). Its shield is down while two or
+# more attack towers are lit; keys 1·2·3 then send a bolt from that tower
+# (each reloads 4 s) — the Host takes 1 HP at once. Instead of 3-3's laser it
+# drops an insulating orb: a warning shadow on a lit wire, then the wire is
+# erased; F ×8 at its pencil brings it back (or draw it again). Arrows as 3-3.
+# A shock in the fight downs only that player.
+# ==========================================
+
+const ATTACK_TOWERS: Array[String] = ["a1", "a2", "a3"]
+const ORB_COLOR: Color = Color("6d8fa8")
+# The attack is an EMP ring spreading slowly from the tower (user feedback
+# 2026-10-16: the boss's drift must be read): it hits if the ring passes the
+# boss before it fades out.
+const EMP_SPEED: float = 170.0 # px per second
+const EMP_RANGE: float = 420.0
+const EMP_BAND: float = 18.0 # Half thickness of the ring that hits.
+const EMP_TICKS: int = 148 # EMP_RANGE / EMP_SPEED seconds at 60 ticks.
+
+
+func _add_generator() -> void:
+	boss = make_boss(BOSS.RADIUS)
+	boss.position = BOSS.position(0)
+	world.add_child(boss)
+	shield_ring = Line2D.new() # Shield: a bright ring while fewer than two towers are lit.
+	for step: int in range(33):
+		shield_ring.add_point(Vector2.from_angle(TAU * step / 32.0) * BOSS.RADIUS * 1.55)
+	shield_ring.width = 6.0
+	shield_ring.default_color = Color("8fd6ff")
+	boss.add_child(shield_ring)
+	boss_wave = Line2D.new() # Unused here; the 3-3 code hides it.
+	boss_wave.hide()
+	world.add_child(boss_wave)
+	orb_node = _disc(Vector2.ZERO, 12.0, ORB_COLOR)
+	orb_node.add_child(_disc(Vector2.ZERO, 6.0, Color("dfe8ee")))
+	orb_node.hide()
+	world.add_child(orb_node)
+	orb_shadow = Line2D.new()
+	for step: int in range(25):
+		orb_shadow.add_point(Vector2.from_angle(TAU * step / 24.0) * 22.0)
+	orb_shadow.width = 4.0
+	orb_shadow.default_color = Color(1.0, 0.3, 0.3, 0.8)
+	orb_shadow.hide()
+	world.add_child(orb_shadow)
+	door_area.hide() # Opens when the generator falls.
+
+
+## Host and own hints: the spot under the attack tower a broken wire fed.
+func _restore_contact(slot: int, point: String) -> bool:
+	return restore_spots.has(point) and _alive(slot) and not players[slot].call("collision_pending") and _near_spot(players[slot].position, restore_spots[point], CONTACT_SLACK) # A downed body repairs nothing (Codex review W2-3b).
+
+
+func _near_spot(body: Vector2, spot: Vector2, slack: float) -> bool:
+	var offset: Vector2 = body - (spot + Vector2(0, -30))
+	return absf(offset.x) < 45.0 + slack and absf(offset.y) < 45.0 + slack
+
+
+func _standing_restore() -> String:
+	if not players.has(owner_slot) or not _active(owner_slot):
+		return ""
+	for point: String in restore_spots:
+		if _near_spot(players[owner_slot].position, restore_spots[point], 0.0):
+			return point
+	return ""
+
+
+func _shield_down() -> bool:
+	var lit: int = 0
+	for id: String in ATTACK_TOWERS:
+		if bool(towers.get(id, {}).get("powered", false)):
+			lit += 1
+	return lit >= 2
+
+
+## The lit wire an orb falls on (the same on both peers): {point, at} or {}.
+func _orb_target(sequence: int, index: int) -> Dictionary:
+	var candidates: Array[String] = []
+	for id: String in edit_points:
+		if transport.edit_roles.get(id, "simple") == "electric" and edit_graphs[id].visible and not (transport.boss_state.get("broken", {}) as Dictionary).has(id):
+			candidates.append(id)
+	if candidates.is_empty():
+		return {}
+	candidates.sort()
+	var h: int = (sequence * 73856093) ^ (index * 19349663)
+	h = (h ^ (h >> 13)) * 1274126177
+	var point: String = candidates[posmod(h >> 7, candidates.size())]
+	var graph: GraphPlatform = edit_graphs[point]
+	var u: float = graph.x_max * 0.5
+	var y: float = graph.calculate_y(u)
+	if not is_finite(y):
+		return {}
+	return {"point": point, "at": graph.position + graph.math_to_local(u, y)}
+
+
+## Both peers: the orb drops from where the boss was toward its wire during
+## the warning; the Host erases that wire when it lands.
+func _step_orb(attack: Dictionary, since: int, start: int) -> void:
+	var warn: int = attack["warn"]
+	var target: Dictionary = _orb_target(int(attack["sequence"]), int(attack["index"]))
+	if target.is_empty() or since > warn:
+		return
+	var from: Vector2 = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) - start)
+	orb_node.position = from.lerp(target["at"], clampf(float(since) / warn, 0.0, 1.0))
+	orb_node.show()
+	orb_shadow.position = target["at"]
+	orb_shadow.modulate.a = 0.5 + 0.5 * float(posmod(since, 10) < 5)
+	orb_shadow.show()
+	if since == warn and transport.role == "host":
+		transport.erase_circuit_wire(String(target["point"]))
+
+
+## Host: one HP off; phase 2 at PHASE2_HP; at 0 the boss falls.
+func _damage_boss(tick: int) -> void:
+	var state: Dictionary = transport.boss_state
+	state["hp"] = maxi(int(state["hp"]) - 1, 0)
+	if int(state["hp"]) == 0:
+		state["state"] = "defeated"
+		state["downed"] = [] # The fallen partner gets back up.
+		state["arrows"] = [] # Arrows still flying vanish with the boss.
+	elif int(state["hp"]) <= BOSS.PHASE2_HP and int(state["phase2"]) == 0:
+		state["phase2"] = maxi(tick, 1) # 0 means "not yet".
+
+
+## Host: a bolt from a lit attack tower while the shield is down (hits at once).
+func _fire_bolt(slot: int, tower: int) -> void:
+	var state: Dictionary = transport.boss_state
+	if state.get("state") != "fight" or not _alive(slot) or not bool(towers.get("a%d" % tower, {}).get("powered", false)) or not _shield_down():
+		return
+	var tick: int = transport.player_tick
+	if tick < int(state["ready"][tower - 1]):
+		return
+	state["ready"][tower - 1] = tick + BOSS.RELOAD
+	_prune_boss(tick)
+	(state["shots"] as Array).append({"cannon": tower, "tick": tick, "shooter": slot, "cut": -1}) # cut = the age it hit at.
+	transport.commit_boss()
+
+
+## The ring `age` ticks after leaving `center` passes a boss at `boss_at`.
+func _emp_hits(center: Vector2, age: int, boss_at: Vector2) -> bool:
+	if age < 0 or age > EMP_TICKS:
+		return false
+	var ring: float = EMP_SPEED * age / 60.0
+	return absf(center.distance_to(boss_at) - ring) <= EMP_BAND + BOSS.radius_at(boss_at)
+
+
+## Both peers: EMP rings spreading from the tower terminal; the Host judges
+## them against the boss each tick (one hit per ring).
+func _step_bolts(tick: int, state: Dictionary) -> void:
+	var seen: Dictionary[String, bool] = {}
+	var changed: bool = false
+	var at: Vector2 = BOSS.position(tick - int(state.get("start", tick)))
+	for shot: Dictionary in state.get("shots", []):
+		var key: String = "%d:%d" % [shot["cannon"], shot["tick"]]
+		var age: int = tick - int(shot["tick"])
+		var tower: Dictionary = towers.get("a%d" % int(shot["cannon"]), {})
+		if tower.is_empty() or age < 0 or age > EMP_TICKS:
+			continue
+		seen[key] = true
+		var center: Vector2 = tower["terminal"]
+		if transport.role == "host" and state.get("state") == "fight" and int(shot["cut"]) < 0 and _shield_down() and _emp_hits(center, age, at):
+			shot["cut"] = age
+			_damage_boss(tick)
+			changed = true
+		if not _shot_lines.has(key):
+			var made: Line2D = Line2D.new()
+			made.width = 8.0
+			made.default_color = Color("ffe680")
+			for step: int in range(41):
+				made.add_point(Vector2.from_angle(TAU * step / 40.0))
+			world.add_child(made)
+			_shot_lines[key] = made
+		var line: Line2D = _shot_lines[key]
+		line.position = center
+		line.scale = Vector2.ONE * maxf(EMP_SPEED * age / 60.0, 1.0)
+		line.width = 8.0 / maxf(line.scale.x, 1.0) * 1.0 # Constant on screen.
+		line.modulate.a = (1.0 if int(shot["cut"]) < 0 else 0.35) * (1.0 - float(age) / EMP_TICKS)
+	for key: String in _shot_lines.keys():
+		if not seen.has(key):
+			_shot_lines[key].queue_free()
+			_shot_lines.erase(key)
+	if changed:
+		transport.commit_boss()
+
+
+# ==========================================
 # 3-3 boss fight (B6b, U34)
 # ==========================================
 
@@ -3042,6 +3273,9 @@ func _add_castle() -> void:
 ## The cannon paths (3-2 settings, same screen spots) running down from the
 ## castle muzzles, the boss and its laser wave.
 func _add_boss() -> void:
+	if boss_kind == "generator":
+		_add_generator()
+		return
 	for id: int in [1, 2, 3]:
 		var line: Line2D = Line2D.new()
 		line.width = 8.0
@@ -3082,7 +3316,7 @@ func _build_boss_hud() -> void:
 	boss_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(boss_hud)
 	var name_label: Label = Label.new()
-	name_label.text = "마왕"
+	name_label.text = "발전기" if boss_kind == "generator" else "마왕"
 	name_label.add_theme_font_size_override("font_size", 18)
 	name_label.add_theme_color_override("font_color", Color("fff3df"))
 	boss_hud.add_child(name_label)
@@ -3133,7 +3367,8 @@ func _build_boss_hud() -> void:
 	boss_choice_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	boss_choice_buttons.add_theme_constant_override("separation", 12)
 	box.add_child(boss_choice_buttons)
-	for entry: Array in [["3-2로 돌아가기", func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]:
+	var back_zone: String = "%s-%d" % [zone_id.get_slice("-", 0), int(zone_id.get_slice("-", 1)) - 1]
+	for entry: Array in [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]:
 		var button: Button = Button.new()
 		button.text = entry[0]
 		button.custom_minimum_size = Vector2(220, 52)
@@ -3148,7 +3383,8 @@ func _build_boss_hud() -> void:
 func _draw_boss_key(id: int) -> void:
 	var key: Control = boss_keys[id]
 	var center: Vector2 = key.size * 0.5
-	var ready_color: Color = CANNON_BLUE if boss_paths.get(id, PackedVector2Array()).size() > 1 else Color("6b6478")
+	var armed: bool = (bool(towers.get("a%d" % id, {}).get("powered", false)) and _shield_down()) if boss_kind == "generator" else boss_paths.get(id, PackedVector2Array()).size() > 1
+	var ready_color: Color = (Color("e0a81c") if boss_kind == "generator" else CANNON_BLUE) if armed else Color("6b6478")
 	key.draw_circle(center, 21.0, Color("21384f"))
 	key.draw_circle(center, 18.0, ready_color)
 	var ready: Array = transport.boss_state.get("ready", []) if transport != null else []
@@ -3165,6 +3401,8 @@ func _draw_boss_key(id: int) -> void:
 ## Paths from the confirmed 3-2 cannons, drawn where they hung in 3-2: thin
 ## at the castle muzzle (top, far), thicker as they come down (near).
 func _apply_boss_paths() -> void:
+	if boss_kind == "generator":
+		return # Bolts go from the attack towers; no 3-2 cannon paths.
 	for cannon: Dictionary in RULES.zone_layout("3-2")["cannons"]:
 		var id: int = cannon["id"]
 		var setting: Dictionary = transport.cannon_settings.get(id, {"fn": "", "angle": 270.0})
@@ -3204,6 +3442,8 @@ func _apply_boss() -> void:
 		return
 	if boss_hud == null:
 		_build_boss_hud()
+	if boss_kind == "generator":
+		_refresh_power() # Broken wires go dark, mended ones light up.
 	var state: Dictionary = transport.boss_state
 	var hp: int = int(state.get("hp", BOSS.HP))
 	var phase_name: String = str(state.get("state", ""))
@@ -3217,7 +3457,7 @@ func _apply_boss() -> void:
 		get_node("/root/GameAudio").play_sound(&"coin")
 	_boss_seen_hp = hp
 	if phase2 > 0 and _boss_seen_phase2 == 0 and phase_name == "fight":
-		_show_title("마왕이 분노했다!") # Phase 2: faster, three-arrow fans.
+		_show_title("발전기가 과열됐다!" if boss_kind == "generator" else "마왕이 분노했다!") # Phase 2: faster, three-arrow fans.
 		boss.modulate = Color(3, 0.6, 0.6)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.8)
 		get_node("/root/GameAudio").play_sound(&"respawn")
@@ -3241,7 +3481,7 @@ func _apply_boss() -> void:
 		fade.tween_property(boss, "modulate:a", 0.0, 0.9)
 		boss_wave.hide()
 		door_area.show()
-		_show_title("마왕 격파!")
+		_show_title("발전기 격파!" if boss_kind == "generator" else "마왕 격파!")
 	elif phase_name == "fight" and _boss_seen_state == "choice":
 		_show_title(zone_id) # Restarted here.
 	_boss_seen_state = phase_name
@@ -3300,8 +3540,17 @@ func _step_boss(tick: int) -> void:
 	var state: Dictionary = transport.boss_state
 	var phase_name: String = str(state.get("state", ""))
 	if phase_name == "defeated":
-		_step_shots(tick, state, false)
+		if boss_kind == "generator":
+			_step_bolts(tick, state)
+			orb_node.hide()
+			orb_shadow.hide()
+		else:
+			_step_shots(tick, state, false)
 		return
+	if boss_kind == "generator":
+		shield_ring.visible = not _shield_down()
+		orb_node.hide()
+		orb_shadow.hide()
 	var start: int = int(state.get("start", tick))
 	var at: Vector2 = BOSS.position(tick - start)
 	var radius: float = BOSS.radius_at(at)
@@ -3333,6 +3582,8 @@ func _step_boss(tick: int) -> void:
 		if attack["kind"] == "arrow":
 			if since < warn:
 				eye.color = Color("ff4d4d") if posmod(since, 8) < 5 else Color("ffb0a0")
+		elif boss_kind == "generator":
+			_step_orb(attack, since, start) # An insulating orb instead of the laser.
 		elif since < warn + BOSS.LASER_FIRE:
 			firing = since >= warn
 			anchor = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) + warn - start) if firing else at
@@ -3340,7 +3591,10 @@ func _step_boss(tick: int) -> void:
 			boss_wave.width = 16.0 if firing else 6.0
 			boss_wave.default_color = Color("ff4d6d") if firing else Color(1.0, 0.3, 0.43, 0.28)
 			boss_wave.show()
-	_step_shots(tick, state, fighting)
+	if boss_kind == "generator":
+		_step_bolts(tick, state)
+	else:
+		_step_shots(tick, state, fighting)
 	if transport.role != "host" or not fighting or attack.is_empty() or transport.boss_state.get("state") != "fight":
 		return # A shot may have just felled the boss: no new attack this tick (Codex review).
 	if attack["kind"] == "arrow" and int(attack["rel"]) - int(attack["begin"]) == int(attack["warn"]):
@@ -3390,6 +3644,10 @@ func _boss_hit_player(slot: int, reason: String) -> void:
 
 ## Host: keys 1·2·3 from either standing player. One reload per cannon, shared (U34).
 func _try_fire(slot: int, cannon: int) -> void:
+	if boss_kind == "generator":
+		if transport.role == "host":
+			_fire_bolt(slot, cannon)
+		return
 	var state: Dictionary = transport.boss_state
 	if transport.role != "host" or state.get("state") != "fight" or not _alive(slot) or boss_paths.get(cannon, PackedVector2Array()).size() < 2:
 		return
@@ -3405,7 +3663,8 @@ func _try_fire(slot: int, cannon: int) -> void:
 ## Host: finished shots and old arrows leave the state (keeps packets small).
 func _prune_boss(tick: int) -> void:
 	var state: Dictionary = transport.boss_state
-	state["shots"] = (state["shots"] as Array).filter(func(shot: Dictionary) -> bool: return tick - int(shot["tick"]) <= BOSS.SHOT_TICKS + BOSS.SHOT_FADE)
+	var keep: int = EMP_TICKS if boss_kind == "generator" else BOSS.SHOT_TICKS + BOSS.SHOT_FADE
+	state["shots"] = (state["shots"] as Array).filter(func(shot: Dictionary) -> bool: return tick - int(shot["tick"]) <= keep)
 	state["arrows"] = (state["arrows"] as Array).filter(func(arrow: Dictionary) -> bool: return tick - int(arrow["tick"]) <= BOSS.ARROW_LIFETIME)
 
 

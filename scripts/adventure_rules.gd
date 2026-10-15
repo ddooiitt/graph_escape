@@ -261,7 +261,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 		# attack tower 1 → 2 → 3 with three edit points (e.g. y = x/2 + 1.5,
 		# y = −x/2 + 5.5, y = x/2 + 1.5); "door_needs" opens the door only with
 		# all three towers lit. W2-3b brings the boss into the same yard (6-3)
-		# with this circuit; until then the 6-2 door stays shut (no 6-3 yet).
+		# with this circuit (6-3 below).
 		"6-1":
 			return {"dark": true, "spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2000, 60), Rect2(2400, 640, 400, 60)],
@@ -279,10 +279,27 @@ static func zone_layout(zone_id: String) -> Dictionary:
 			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
 				"door": {"position": Vector2(1190, 640), "final": false},
-				"door_needs": ["a1", "a2", "a3"], "door_note": "공격 탑 3개에 모두 전기가 들어가야 열립니다",
+				"door_needs": ["a1", "a2", "a3"], "door_note": "공격 탑 3개에 모두 전기가 들어가야 열립니다", "circuit": true,
 				"edit_points": [{"id": "6-2/edit/0", "position": Vector2(220, 640), "origin": Vector2(50, 640), "x_max": 8.0},
 					{"id": "6-2/edit/1", "position": Vector2(520, 640), "origin": Vector2(350, 640), "x_max": 8.0},
 					{"id": "6-2/edit/2", "position": Vector2(820, 640), "origin": Vector2(650, 640), "x_max": 8.0}],
+				"towers": [{"id": "ts", "position": Vector2(100, 640), "terminal": Vector2(100, 540), "source": true},
+					{"id": "a1", "position": Vector2(400, 640), "terminal": Vector2(400, 390), "label": "공격 탑 1"},
+					{"id": "a2", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "label": "공격 탑 2"},
+					{"id": "a3", "position": Vector2(1000, 640), "terminal": Vector2(1000, 390), "label": "공격 탑 3"}]}
+		# 6-3 (W2-3b): the same yard with the 6-2 circuit ("circuit": the Graphs
+		# come along by edit point index) and the generator boss.
+		"6-3":
+			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
+				"door": {"position": Vector2(1190, 640), "final": true},
+				"boss": "generator", "circuit": true,
+				# No editing here: a broken wire is repaired with F ×8 under the
+				# tower it starts from ("restore_at": power → 1 at the power,
+				# 1 → 2 at tower 1, 2 → 3 at tower 2; user feedback 2026-10-16).
+				"edit_points": [{"id": "6-3/edit/0", "position": Vector2(220, 640), "origin": Vector2(50, 640), "x_max": 8.0, "restore_at": Vector2(100, 640)},
+					{"id": "6-3/edit/1", "position": Vector2(520, 640), "origin": Vector2(350, 640), "x_max": 8.0, "restore_at": Vector2(400, 640)},
+					{"id": "6-3/edit/2", "position": Vector2(820, 640), "origin": Vector2(650, 640), "x_max": 8.0, "restore_at": Vector2(700, 640)}],
 				"towers": [{"id": "ts", "position": Vector2(100, 640), "terminal": Vector2(100, 540), "source": true},
 					{"id": "a1", "position": Vector2(400, 640), "terminal": Vector2(400, 390), "label": "공격 탑 1"},
 					{"id": "a2", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "label": "공격 탑 2"},

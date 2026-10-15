@@ -156,7 +156,7 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and RULES.zone_ids(7).is_empty(), "Three checkpoint zones per Stage, Worlds 1 and 2 (W2-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
-	_check(RULES.has_content(5) and RULES.has_content(6) and not RULES.zone_layout("6-2").is_empty() and RULES.zone_layout("6-3").is_empty(), "W2-3a content: Stages 1-6 (6-3 boss later)")
+	_check(RULES.has_content(6) and RULES.zone_layout("6-3").get("boss") == "generator" and RULES.zone_layout("6-2").get("circuit", false), "W2-3b content: Stages 1-6 with the 6-3 generator boss")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
@@ -1359,6 +1359,18 @@ func _hop_to(target: float) -> void:
 	await _walk_to(target)
 
 
+## Walk right until our own body is in the door (it waits hidden there).
+func _walk_into_door() -> void:
+	var own: int = transport.local_slot()
+	_hold(KEY_RIGHT, true)
+	for step: int in range(900):
+		if transport.exited.get(own, false) or transport.phase != "play":
+			break
+		await _ticks(1)
+	_hold(KEY_RIGHT, false)
+	await _ticks(2)
+
+
 func _hold_f_and(keys: Array[Key]) -> void:
 	_hold(KEY_F, true)
 	await _ticks(3)
@@ -1568,11 +1580,12 @@ func _w23_host() -> void:
 	await _draw_at("6-2/edit/0", 220.0, "x/2+1.5", KEY_W)
 	var towers: Dictionary = stage.get("towers")
 	await _wait(func() -> bool: return bool(towers["a1"]["powered"]) and bool(towers["a2"]["powered"]) and bool(towers["a3"]["powered"]), "The chain lights all three attack towers")
-	_check(not bool(stage.call("_door_open")), "All three lit, but no 6-3 yet: the door stays shut (W2-3b adds the boss)")
+	_check(bool(stage.call("_door_open")), "All three lit: the door opens")
 	await _capture("w23-circuit")
 	await _sync("w23-lit")
-	_check(transport.request_flow("stage_select") == OK, "Leave Stage 6")
-	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select", 10000)
+	await _sync("w23-p2-in") # P2 went into the door first.
+	await _walk_into_door()
+	await _w23b_host()
 	await _sync("w23-done")
 
 
@@ -1599,5 +1612,137 @@ func _w23_client() -> void:
 	await _wait(func() -> bool: return not _window().visible, "Client closes the window")
 	await _draw_at("6-2/edit/1", 520.0, "-x/2+5.5", KEY_W)
 	await _sync("w23-lit")
-	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select", 10000)
+	await _walk_into_door()
+	await _wait(func() -> bool: return transport.exited[2], "Client: P2 in the 6-2 door")
+	await _sync("w23-p2-in")
+	await _w23b_client()
 	await _sync("w23-done")
+
+
+## W2-3b (2026-10-16): the 6-3 generator boss in the same yard. The 6-2
+## circuit comes along; keys 1·2·3 send bolts while two or more towers are lit
+## (the shield is down); a broken wire keeps the shield up until F ×8 at its
+## pencil brings it back; an orb erases a lit wire (a new drawing mends it);
+## a "back to 6-2" keeps the circuit; the generator falls, Stage 6 Clear.
+const W23_PENCILS: Dictionary = {"0": 220.0, "1": 520.0, "2": 820.0}
+const W23_TOWERS: Dictionary = {"0": 100.0, "1": 400.0, "2": 700.0} # Repairs under the tower each wire starts from.
+const W23_ANSWERS: Dictionary = {"0": "x/2+1.5", "1": "-x/2+5.5", "2": "x/2+1.5"}
+
+
+func _w23b_host() -> void:
+	await _wait(func() -> bool: return _zone_ready("6-3"), "Both through the 6-2 door: 6-3 loads", 20000)
+	transport.set_dev_mode(true) # Arrows and shocks only flash; the boss mechanics are real.
+	var stage: Control = _stage()
+	var towers: Dictionary = stage.get("towers")
+	await _ticks(4)
+	_check(transport.edit_graphs.get("6-3/edit/0") == "x/2+1.5" and transport.edit_graphs.get("6-3/edit/1") == "-x/2+5.5" and transport.edit_roles.get("6-3/edit/2") == "electric", "The 6-2 circuit comes along into 6-3")
+	_check(bool(towers["a3"]["powered"]) and bool(stage.call("_shield_down")) and transport.boss_state.get("state") == "fight" and String(stage.get("boss_kind")) == "generator", "The generator fights with its shield down (three towers lit)")
+	await _capture("w23b-boss")
+	# User feedback 2026-10-16: an EMP ring spreads slowly from the tower; it
+	# hits only if it passes the boss (read its drift).
+	var center: Vector2 = (towers["a1"]["terminal"] as Vector2)
+	var ring_at_60: float = 170.0 # EMP_SPEED: one second of spreading.
+	_check(bool(stage.call("_emp_hits", center, 60, center + Vector2(ring_at_60, 0))) and not bool(stage.call("_emp_hits", center, 10, center + Vector2(ring_at_60, 0))) and not bool(stage.call("_emp_hits", center, 200, center + Vector2(50, 0))), "An EMP ring hits only where it has spread to, and fades out")
+	await _key(KEY_1)
+	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 1) and int(transport.boss_state["ready"][0]) > transport.player_tick, "Key 1: an EMP ring leaves tower 1 (reloading)")
+	await _capture("w23b-emp")
+	await _sync("w23b-p1-fired")
+	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 2), "The Client's key 2 sends a ring from tower 2")
+	await _hop_to(220.0) # Over P2 at the start, onto the hidden 6-3 pencil spot.
+	await _key(KEY_G)
+	await _ticks(6)
+	_check(transport.edit_owners.is_empty() and not _window().visible, "6-3: G does nothing (no redrawing, user feedback 2026-10-16)")
+	var hp_before: int = int(transport.boss_state["hp"])
+	# User feedback 2026-10-16: a break between towers 2 and 3 leaves power → 1 →
+	# 2 lit (only tower 3 dark; two lit: the shield stays down).
+	transport.erase_circuit_wire("6-3/edit/2")
+	await _ticks(3)
+	_check(bool(towers["a1"]["powered"]) and bool(towers["a2"]["powered"]) and not bool(towers["a3"]["powered"]) and bool(stage.call("_shield_down")), "Wire 2→3 broken: power, tower 1 and tower 2 stay lit, only tower 3 goes dark")
+	(transport.boss_state["broken"] as Dictionary).erase("6-3/edit/2") # Test shortcut: mended at once.
+	transport.commit_boss()
+	await _ticks(3)
+	# A broken first wire darkens the whole chain: shield up, no bolt.
+	transport.erase_circuit_wire("6-3/edit/0")
+	await _ticks(3)
+	_check(not bool(stage.call("_shield_down")) and (transport.boss_state["broken"] as Dictionary).has("6-3/edit/0"), "Wire 1 hit: the chain goes dark, the shield is up, the wire is marked broken")
+	var hit_wire: GraphPlatform = (stage.get("edit_graphs") as Dictionary)["6-3/edit/0"]
+	_check(hit_wire.visible and transport.edit_graphs.get("6-3/edit/0") == "x/2+1.5" and not ((stage.get("wires") as Dictionary)["6-3/edit/0"]["live"] as Array).has(true), "A broken wire stays drawn, dark (no power), not erased (user feedback 2026-10-16)")
+	# Codex review W2-3b: a ring already flying does no harm once the shield is
+	# back up; a downed player repairs nothing.
+	var boss_now: Vector2 = BOSS.position(transport.player_tick - int(transport.boss_state["start"]))
+	var flight: int = roundi((towers["a2"]["terminal"] as Vector2).distance_to(boss_now) / 170.0 * 60.0)
+	var hp_shielded: int = int(transport.boss_state["hp"])
+	(transport.boss_state["shots"] as Array).append({"cannon": 2, "tick": transport.player_tick - flight, "shooter": 1, "cut": -1})
+	await _ticks(4)
+	_check(int(transport.boss_state["hp"]) == hp_shielded, "A ring reaching the boss after the shield came back does no harm")
+	transport.boss_state["downed"] = [2]
+	_check(transport.call("_restore_press", 2, "6-3/edit/0") == false and int(transport.boss_state["broken"]["6-3/edit/0"]) == 0, "A downed player's repair press is refused")
+	transport.boss_state["downed"] = []
+	transport.commit_boss()
+	transport.boss_state["ready"] = [0, 0, 0]
+	await _key(KEY_3)
+	await _ticks(5)
+	_check(not (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 3) and int(transport.boss_state["hp"]) <= hp_before, "With the shield up no ring leaves")
+	await _walk_to(130.0) # Under the power tower, where wire 1 starts (P2 stands at 100).
+	await _wait(func() -> bool: return ((stage.get("restore_hints") as Dictionary)["6-3/edit/0"] as Label).visible, "The repair note shows under the power tower")
+	for press: int in range(transport.RESTORE_PRESSES):
+		await _key(KEY_F)
+		await _ticks(2)
+	await _wait(func() -> bool: return transport.edit_graphs.get("6-3/edit/0") == "x/2+1.5" and not (transport.boss_state["broken"] as Dictionary).has("6-3/edit/0"), "F ×8 at its pencil brings the wire back")
+	await _ticks(2)
+	_check(bool(stage.call("_shield_down")), "The chain is lit again: shield down")
+	# A real orb attack erases a lit wire; drawing it again mends it.
+	await _wait(func() -> bool: return not (transport.boss_state["broken"] as Dictionary).is_empty(), "An insulating orb breaks a lit wire", 40000)
+	var lost: String = String((transport.boss_state["broken"] as Dictionary).keys()[0]).get_slice("/", 2)
+	_check((transport.boss_state["broken"] as Dictionary).has("6-3/edit/" + lost), "The erased wire is marked broken")
+	await _capture("w23b-orb")
+	await _walk_to(float(W23_TOWERS[lost]))
+	for press: int in range(transport.RESTORE_PRESSES):
+		await _key(KEY_F)
+		await _ticks(2)
+	await _wait(func() -> bool: return transport.edit_graphs.get("6-3/edit/" + lost) == W23_ANSWERS[lost] and not (transport.boss_state["broken"] as Dictionary).has("6-3/edit/" + lost), "F ×8 under its tower brings the orb-erased wire back")
+	# Both down → back to 6-2: the circuit is still there; back into 6-3.
+	transport.boss_state["state"] = "choice"
+	transport.commit_boss()
+	await _ticks(3)
+	_check(transport.boss_retreat() == OK, "Host goes back to 6-2")
+	await _wait(func() -> bool: return _zone_ready("6-2"), "6-2 after the boss-fight choice", 20000)
+	_check(transport.edit_graphs.size() == 3 and bool(_stage().call("_door_open")), "Back in 6-2 the circuit is kept and the door is open")
+	transport.call("_begin_zone_load", 3)
+	await _wait(func() -> bool: return _zone_ready("6-3") and transport.boss_state.get("state") == "fight", "6-3 again", 20000)
+	stage = _stage()
+	await _ticks(4)
+	await _hop_to(300.0) # Past P2 at the start.
+	# Finish (test shortcut: the hits are applied directly).
+	for attempt: int in range(BOSS.HP + 1):
+		if transport.boss_state.get("state") == "defeated":
+			break
+		stage.call("_damage_boss", transport.player_tick)
+		transport.commit_boss()
+		await _ticks(3)
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "defeated" and (stage.get("door_area") as Area2D).visible, "The generator falls; the exit opens")
+	# Codex review W2-3b: after the generator falls a live wire hurts no one.
+	var deaths_before: int = transport.adventure_deaths
+	stage.call("_respawn_slot", 1, Vector2(250, 466)) # Into wire 1 (x 4 → y 3.5).
+	await _ticks(10)
+	_check(transport.adventure_deaths == deaths_before and transport.boss_state.get("state") == "defeated", "After the fall a live wire is no joint death")
+	await _sync("w23b-defeated")
+	transport.set_dev_mode(false)
+	await _walk_into_door()
+	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the exit: Stage 6 Clear", 20000)
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select", 10000)
+
+
+func _w23b_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("6-3"), "Client: 6-3", 20000)
+	await _wait(func() -> bool: return transport.edit_graphs.get("6-3/edit/1") == "-x/2+5.5" and bool((_stage().get("towers") as Dictionary)["a3"]["powered"]), "Client: the circuit came along, towers lit")
+	await _sync("w23b-p1-fired")
+	await _key(KEY_2)
+	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 2), "Client: its EMP ring leaves tower 2")
+	await _wait(func() -> bool: return _zone_ready("6-2"), "Client: back in 6-2", 60000)
+	await _wait(func() -> bool: return _zone_ready("6-3"), "Client: 6-3 again", 20000)
+	await _sync("w23b-defeated")
+	await _ticks(30) # P1 walks first.
+	await _walk_into_door()
+	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 6 Clear", 20000)
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select", 10000)

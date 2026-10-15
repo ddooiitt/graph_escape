@@ -721,7 +721,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if bytes.size() <= 1024:
 			_receive_cannons(id, data)
 		return
-	if data.get("kind") in ["adv_boss", "adv_fire", "adv_boss_choice"]:
+	if data.get("kind") in ["adv_boss", "adv_fire", "adv_boss_choice", "adv_restore"]:
 		if bytes.size() <= 8192:
 			_receive_boss(id, data)
 		return
@@ -1741,6 +1741,77 @@ func register_edit_points(ids: Array[String]) -> void:
 	_reset_adventure_edit()
 
 
+# W2-3b: the boss circuit (6-2 ↔ 6-3, layout "circuit") by edit point index,
+# for this Stage run. Both peers keep it the same way, so a circuit zone starts
+# with the same Graphs on both without a message. A zone without "circuit"
+# (another Stage, or its start) forgets it.
+var circuit_memory: Dictionary = {} # "index" -> {formula, role}
+const RESTORE_PRESSES: int = 8 # F presses at a broken wire's pencil bring it back.
+# Host: Callable(slot: int, point: String) -> bool, at the spot under the tower.
+var restore_contact: Callable
+
+
+func _circuit_index(point: String) -> String:
+	return point.get_slice("/", 2)
+
+
+func _load_circuit() -> void:
+	if not ADVENTURE_RULES.zone_layout(adventure_zone_id()).get("circuit", false):
+		circuit_memory.clear()
+		return
+	for point: String in edit_point_ids:
+		var memory: Dictionary = circuit_memory.get(_circuit_index(point), {})
+		if not memory.is_empty():
+			edit_graphs[point] = String(memory["formula"])
+			edit_roles[point] = String(memory["role"])
+	adventure_edit_changed.emit()
+
+
+func _remember_circuit(_point: String = "") -> void:
+	if not ADVENTURE_RULES.zone_layout(adventure_zone_id()).get("circuit", false):
+		return
+	for point: String in edit_point_ids: # Host commits and Client states alike.
+		if edit_graphs.has(point):
+			circuit_memory[_circuit_index(point)] = {"formula": edit_graphs[point], "role": edit_roles.get(point, "simple")}
+		else:
+			circuit_memory.erase(_circuit_index(point))
+
+
+## Host: an insulating orb hit this wire. The Graph stays (drawn dark, no
+## power, user feedback 2026-10-16) but is marked broken in the boss state;
+## F presses under the tower it fed mend it (no redrawing in 6-3).
+func erase_circuit_wire(point: String) -> void:
+	if role != "host" or not edit_graphs.has(point) or not boss_state.has("broken"):
+		return
+	boss_state["broken"][point] = 0
+	commit_boss()
+
+
+## F at a broken wire's pencil (the Client asks; the Host checks the contact).
+func request_restore(point: String) -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure":
+		return ERR_UNAUTHORIZED
+	if role == "client":
+		_send_mp({"kind": "adv_restore", "load": load_id, "transition": transition_id, "point": point})
+		return OK
+	return OK if _restore_press(1, point) else ERR_BUSY
+
+
+func _restore_press(slot: int, point: Variant) -> bool:
+	if role != "host" or not point is String or not (boss_state.get("broken", {}) as Dictionary).has(point):
+		return false
+	if not restore_contact.is_valid() or not restore_contact.call(slot, point):
+		return false
+	var presses: int = int(boss_state["broken"][point]) + 1
+	if presses < RESTORE_PRESSES:
+		boss_state["broken"][point] = presses
+		commit_boss()
+		return true
+	(boss_state["broken"] as Dictionary).erase(point)
+	commit_boss()
+	return true
+
+
 func _reset_adventure_edit() -> void:
 	edit_owners.clear()
 	edit_drafts.clear()
@@ -1749,6 +1820,7 @@ func _reset_adventure_edit() -> void:
 	edit_revision = 0
 	_edit_action_sequence = 0
 	_edit_received_sequence = 0
+	_load_circuit() # A circuit zone starts with the remembered Graphs (any reset, W2-3b).
 	adventure_edit_changed.emit()
 
 
@@ -1810,6 +1882,10 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 				new_role = "simple"
 			edit_graphs[point] = formula.strip_edges()
 			edit_roles[point] = new_role
+			_remember_circuit(point)
+			if (boss_state.get("broken", {}) as Dictionary).has(point):
+				(boss_state["broken"] as Dictionary).erase(point) # Drawn anew (6-2): no longer broken.
+				commit_boss()
 			edit_owners.erase(point)
 			edit_drafts.erase(point)
 		"cancel":
@@ -1824,6 +1900,7 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 
 
 func _commit_adventure_edit() -> void:
+	_remember_circuit()
 	edit_revision += 1
 	_send_mp({"kind": "adv_edit_state", "load": load_id, "transition": transition_id, "revision": edit_revision, "owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate(), "roles": edit_roles.duplicate()})
 	play_trace("adventure_edit", {"owners": edit_owners.duplicate(), "drafts": edit_drafts.duplicate(), "graphs": edit_graphs.duplicate(), "roles": edit_roles.duplicate()})
@@ -1876,6 +1953,7 @@ func _receive_adventure_edit(id: int, data: Dictionary) -> void:
 	edit_drafts = drafts
 	edit_graphs = graphs
 	edit_roles = roles
+	_remember_circuit()
 	adventure_edit_changed.emit()
 
 # ==========================================
@@ -2340,7 +2418,8 @@ var boss_revision: int = 0
 func reset_boss(start: int) -> void:
 	if role != "host":
 		return
-	boss_state = {"state": "fight", "start": start, "hp": ADVENTURE_BOSS.HP, "phase2": 0, "ready": [0, 0, 0], "shots": [], "arrows": [], "downed": [], "hit": [0, 0]}
+	var broken: Dictionary = (boss_state.get("broken", {}) as Dictionary).duplicate() # W2-3b: wires stay broken.
+	boss_state = {"state": "fight", "start": start, "hp": ADVENTURE_BOSS.HP, "phase2": 0, "ready": [0, 0, 0], "shots": [], "arrows": [], "downed": [], "hit": [0, 0], "broken": broken}
 	commit_boss()
 
 
@@ -2377,6 +2456,10 @@ func _receive_boss(id: int, data: Dictionary) -> void:
 	if data.get("kind") == "adv_fire":
 		if role == "host" and id == remote_id and _whole_number(data.get("cannon")) and int(data["cannon"]) in [1, 2, 3]:
 			boss_fire_requested.emit(2, int(data["cannon"]))
+		return
+	if data.get("kind") == "adv_restore":
+		if role == "host" and id == remote_id:
+			_restore_press(2, data.get("point"))
 		return
 	if role != "client" or id != 1 or data.get("kind") != "adv_boss" or not _whole_number(data.get("revision")) or int(data["revision"]) <= boss_revision:
 		return
@@ -2424,4 +2507,12 @@ func _valid_boss(value: Variant) -> Variant:
 		if not arrow is Dictionary or not _whole_number(arrow.get("id")) or not _whole_number(arrow.get("tick")) or not _finite_pair(arrow.get("origin")) or not _finite_pair(arrow.get("direction")):
 			return null
 		arrows.append({"id": int(arrow["id"]), "tick": int(arrow["tick"]), "origin": [float(arrow["origin"][0]), float(arrow["origin"][1])], "direction": [float(arrow["direction"][0]), float(arrow["direction"][1])]})
-	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit}
+	var broken: Dictionary = {}
+	if raw.has("broken"):
+		if not raw["broken"] is Dictionary or (raw["broken"] as Dictionary).size() > 8:
+			return null
+		for point: Variant in raw["broken"]:
+			if not point is String or point not in edit_point_ids or not _whole_number(raw["broken"][point]) or int(raw["broken"][point]) < 0 or int(raw["broken"][point]) >= RESTORE_PRESSES:
+				return null
+			broken[point] = int(raw["broken"][point])
+	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit, "broken": broken}
