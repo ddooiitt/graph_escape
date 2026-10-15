@@ -46,6 +46,7 @@ func _run() -> void:
 		_rules_checks()
 		await _stack_physics_checks()
 		await _step_up_checks()
+		await _stuck_jump_checks()
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
@@ -239,6 +240,55 @@ func _step_up_checks() -> void:
 		_check((player.position.x > 450.0) == case[2], "Ledge %dpx with step %dpx: %s (x=%.1f)" % [int(case[0]), int(case[1]), "walks up" if case[2] else "blocks", player.position.x])
 		lab.queue_free()
 		await process_frame
+
+## User video 2026-10-14: a body stuck inside a Graph drawn across it (still
+## "grounded") pressed jump again and again; the jumps piled up (-450 each)
+## and flung it far up once the Graph turned into a wire. A floor jump now sets
+## the vertical speed: freed, it rises like one normal jump at most.
+func _stuck_jump_checks() -> void:
+	var lab: Node2D = Node2D.new()
+	root.add_child(lab)
+	var floor_body: StaticBody2D = StaticBody2D.new()
+	floor_body.position = Vector2(400, 690)
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(800, 100)
+	shape.shape = box
+	floor_body.add_child(shape)
+	lab.add_child(floor_body)
+	var body: CharacterBody2D = (load("res://scenes/coop_player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	body.set("slot", 2)
+	body.set("authoritative", true)
+	body.set("player_mask", 3)
+	body.position = Vector2(400, 625)
+	lab.add_child(body)
+	for step: int in range(20):
+		await physics_frame
+		body.call("simulate", 1.0 / 60.0, 0.0, false)
+	var graph: GraphPlatform = (load("res://scenes/graph_platform.tscn") as PackedScene).instantiate() as GraphPlatform
+	graph.position = Vector2(300, 640)
+	graph.x_min = 0.0
+	graph.x_max = 6.0
+	graph.pixels_per_unit = 50.0
+	lab.add_child(graph)
+	graph.try_set_formula("0.5") # 25 px up: across the 30 px body.
+	graph.confirm_graph()
+	graph.activate_collision()
+	for step: int in range(40):
+		await physics_frame
+		body.call("simulate", 1.0 / 60.0, 0.0, step % 7 == 0)
+	var stuck_speed: float = body.velocity.y
+	graph.deactivate_collision()
+	graph.collision_body.collision_layer = 32 # Now a wire: no ground.
+	var start_y: float = body.position.y
+	var top: float = start_y
+	for step: int in range(60):
+		await physics_frame
+		body.call("simulate", 1.0 / 60.0, 0.0, false)
+		top = minf(top, body.position.y)
+	_check(stuck_speed >= -451.0 and start_y - top < 130.0, "Stuck jumps never pile up: freed, it rises one jump at most (stuck v %.0f, rose %.0f px)" % [stuck_speed, start_y - top])
+	lab.queue_free()
+	await process_frame
 
 func _progress_checks() -> void:
 	var path: String = MARKS + "progress-unit.cfg"

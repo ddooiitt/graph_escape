@@ -184,6 +184,11 @@ func _step_movement(delta: float, direction: float, jump_requested: bool) -> voi
 			# Rescue must launch at the existing jump speed, not merely subtract from it.
 			velocity = up_direction * JUMP_SPEED
 		else:
+			# Same as the coyote jump: the vertical speed is set, never added. A body
+			# stuck inside a Graph stays "grounded" without its speed being zeroed,
+			# so added jumps piled up and flung it when the Graph went away (user
+			# video 2026-10-14).
+			velocity -= up_direction * velocity.dot(up_direction)
 			velocity += up_direction * JUMP_SPEED
 		wedged_support = false
 		_play_jump_sound()

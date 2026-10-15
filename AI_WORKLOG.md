@@ -1018,3 +1018,14 @@
 - Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS. 두 PC는 W2-4.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 네트워크 메시지 변경(역할 필드) — 두 PC 미확인 목록에 추가.
+
+## 2026-10-14 — 공용 점프 수정(그래프에 낀 몸의 점프 누적)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 승인 공용 코드 수정(`scripts/player.gd` 땅 점프 한 줄). 서브에이전트 사용 없음.
+- Scope: scripts/player.gd, tests/online_adventure_validation.gd(끼임 점프 검사), STATUS.
+- Main Changes: STATUS 2026-10-14 공용 점프 수정 절.
+- Validation: online_adventure_validation 두 인스턴스, wedged_jump_validation, stage_layout_validation, online_prediction_replay_validation, 싱글 world1-3·clone PASS. 나머지 퍼즐 검사는 미실행.
+- Human Verification: 없음.
+- Notes: commit/push 없음.
