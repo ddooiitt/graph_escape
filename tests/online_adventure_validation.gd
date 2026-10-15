@@ -48,6 +48,7 @@ func _run() -> void:
 		await _step_up_checks()
 		await _stuck_jump_checks()
 		_remote_smooth_checks()
+		_input_wait_checks()
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
@@ -322,6 +323,50 @@ func _remote_smooth_checks() -> void:
 	_check(still, "Remote body: a snapshot between ticks does not move the drawn body")
 	_check(steps.min() > speed * 0.85 and steps.max() < speed * 1.15, "Remote body: jittery arrivals only ease the speed, no freeze or jump (steps %.2f..%.2f px, walk %.2f)" % [steps.min(), steps.max(), speed])
 	body.queue_free()
+
+## W2-4b (Codex review): a Host that fell 120 inputs behind catches up while
+## the Client keeps sending one per tick; a jump pressed while the Client waits
+## for ACKs goes out with its next input.
+func _input_wait_checks() -> void:
+	var host: Node = load("res://scripts/online_transport.gd").new()
+	host.role = "host"
+	host.phase = "play"
+	root.add_child(host)
+	var queue: Array = host.get("_host_inputs")
+	var sent: int = 0
+	for index: int in range(120):
+		sent += 1
+		queue.append({"sequence": sent, "axis": 1.0, "jump": false, "held": false, "defend": 0, "turn": 0})
+	var released_at: int = -1
+	for tick: int in range(600):
+		sent += 1
+		queue.append({"sequence": sent, "axis": 0.0 if tick >= 100 else 1.0, "jump": false, "held": false, "defend": 0, "turn": 0})
+		host.set("_input_received_ms", Time.get_ticks_msec())
+		for intent: Dictionary in host.call("take_client_inputs"):
+			if released_at < 0 and is_zero_approx(float(intent["axis"])):
+				released_at = tick
+	# Codex reproduction: one per tick kept 118 waiting and applied the release at tick 121.
+	_check(queue.size() <= host.INPUT_DRAIN_AT and int(host.get("last_input_sequence")) == sent - queue.size() and released_at >= 100 and released_at <= 115, "A Host 120 inputs behind catches up (queue %d, every input once; the release sent at tick 100 applied at %d)" % [queue.size(), released_at])
+	host.free()
+	var client: Node = load("res://scripts/online_transport.gd").new()
+	client.role = "client"
+	client.remote_id = 1
+	client.phase = "play"
+	root.add_child(client)
+	for index: int in range(client.MAX_INPUT_HISTORY):
+		client.call("submit_player_input", 0.0, false)
+	var busy: bool = client.call("submit_player_input", 0.0, true) == ERR_BUSY and client.call("submit_player_input", 0.0, false) == ERR_BUSY
+	client.call("acknowledge_inputs", 60)
+	var resumed: bool = client.call("submit_player_input", 0.0, false) == OK and bool(client.input_history.back()["jump"])
+	var once: bool = client.call("submit_player_input", 0.0, false) == OK and not bool(client.input_history.back()["jump"])
+	_check(busy and resumed and once, "A jump pressed while waiting for the Host is sent once with the next input")
+	for index: int in range(client.MAX_INPUT_HISTORY - client.input_history.size()):
+		client.call("submit_player_input", 0.0, false)
+	client.call("submit_player_input", 0.0, true) # Kept while waiting…
+	client.call("cancel_busy_jump") # …then a menu / device hold blocks input.
+	client.call("acknowledge_inputs", 200)
+	_check(client.call("submit_player_input", 0.0, false) == OK and not bool(client.input_history.back()["jump"]), "A kept jump is dropped once input is blocked (menu, device, editor)")
+	client.free()
 
 func _progress_checks() -> void:
 	var path: String = MARKS + "progress-unit.cfg"
@@ -1681,6 +1726,27 @@ func _w23b_host() -> void:
 	await _capture("w23b-emp")
 	await _sync("w23b-p1-fired")
 	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 2), "The Client's key 2 sends a ring from tower 2")
+	# Two-PC follow-up 2026-10-16: a shield stops the orb like an arrow (judged
+	# here in one synchronous call: P1 placed 30px below-right of the orb, W held).
+	var attack: Dictionary = {"phase": 9, "sequence": 900, "index": 0, "begin": 0, "warn": 60, "kind": "laser"}
+	var landing: Dictionary = stage.call("_orb_target", 900, 0)
+	var start: int = int(transport.boss_state["start"])
+	var orb_at: Vector2 = BOSS.position(900 - start).lerp(landing["at"], 0.5)
+	var p1: CharacterBody2D = _body(1)
+	var home: Vector2 = p1.position
+	var masks: Dictionary = stage.get("defend_masks")
+	p1.position = orb_at + Vector2(10, 30)
+	masks[1] = 0
+	stage.call("_step_orb", attack, 30, start)
+	_check(transport.boss_state.get("orb_block", "") == "" and (stage.get("orb_node") as Node2D).visible, "No shield: the orb flies on")
+	masks[1] = 1 << 1 # W: up-left of the defender.
+	stage.call("_step_orb", attack, 30, start)
+	var orb_hidden: bool = transport.boss_state.get("orb_block", "") == "9:900:0"
+	stage.call("_step_orb", attack, 60, start) # Its landing tick: no erase.
+	p1.position = home
+	masks[1] = 0
+	_check(orb_hidden and not (transport.boss_state["broken"] as Dictionary).has(String(landing["point"])), "A raised shield stops the orb: it is gone and its wire is not erased")
+	await _sync("w23b-orb-block")
 	await _hop_to(220.0) # Over P2 at the start, onto the hidden 6-3 pencil spot.
 	await _key(KEY_G)
 	await _ticks(6)
@@ -1772,6 +1838,8 @@ func _w23b_client() -> void:
 	await _sync("w23b-p1-fired")
 	await _key(KEY_2)
 	await _wait(func() -> bool: return (transport.boss_state["shots"] as Array).any(func(shot: Dictionary) -> bool: return int(shot["cannon"]) == 2), "Client: its EMP ring leaves tower 2")
+	await _sync("w23b-orb-block")
+	await _wait(func() -> bool: return transport.boss_state.get("orb_block", "") == "9:900:0", "Client: the Host's shield block arrives in the boss state")
 	await _wait(func() -> bool: return _zone_ready("6-2"), "Client: back in 6-2", 60000)
 	await _wait(func() -> bool: return _zone_ready("6-3"), "Client: 6-3 again", 20000)
 	await _sync("w23b-defeated")

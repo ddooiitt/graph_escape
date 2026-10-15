@@ -1073,3 +1073,14 @@
 - Validation: localhost 두 인스턴스 측정(수정 전/후), 새 검사의 수정 전 실패 확인, online_prediction_replay_validation PASS, online_adventure_validation 두 인스턴스 헤드리스 PASS.
 - Human Verification: 없음. 두 PC 확인 요청(docs/multi_adventure_world2.md W2-4 목록).
 - Notes: commit/push 없음. 네트워크 메시지 변경 없음(표시만).
+
+## 2026-10-16 — 멀티 모험 월드 2 W2-4b 두 PC 후속 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W2-4 후속). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/online_transport.gd(입력 확인 초과 때 대기, ENet 감시 10~15초, boss 상태 orb_block), adventure_stage.gd(Client 밀기 표시 `_follow_side`, process_priority, 구슬 방패 막기), tests/online_adventure_validation.gd, STATUS·CURRENT_PLAN·docs, thesis/notes.
+- Main Changes: STATUS 2026-10-16 W2-4b 절. 사용자 질의 1회(백그라운드 PC, 끊김 문구, 늦어짐 모양).
+- Validation: localhost 재현(이전 코드 끊김 → 수정 후 유지), 밀기 간격 측정, online_adventure_validation 두 인스턴스 헤드리스 PASS(1회 검사 이동 빗나감 후 재실행 PASS).
+- Human Verification: 두 PC 1차(사용자) — 결과는 STATUS. 재확인 필요.
+- Notes: commit/push 없음. 네트워크 동작 코드 변경 → 두 PC 재확인.

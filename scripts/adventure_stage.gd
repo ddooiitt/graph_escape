@@ -62,6 +62,7 @@ var boss_kind: String = "" # "castle" (3-3) or "generator" (6-3)
 var shield_ring: Line2D
 var orb_node: Node2D
 var orb_shadow: Line2D
+var _orb_hidden: String = "" # The orb attack this view saw a shield stop.
 var restore_spots: Dictionary[String, Vector2] = {} # 6-3: broken wire -> floor point under its tower
 var restore_hints: Dictionary[String, Label] = {}
 var key_guide: PanelContainer
@@ -170,6 +171,9 @@ const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10
 
 
 func _ready() -> void:
+	# Presentation reads the bodies' drawn offsets after they settle this frame
+	# (their own _process), so attached drawings match (W2-4).
+	process_priority = 1
 	theme = WARM_THEME
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin_fill = ColorRect.new() # Outside the zone when zoomed out.
@@ -1827,14 +1831,17 @@ func _physics_process(delta: float) -> void:
 	var axis: float = Input.get_axis("adv_left", "adv_right")
 	var jump: bool = Input.is_action_just_pressed("adv_jump")
 	var held: bool = Input.is_action_pressed("adv_jump") # Held jump repeats on landing (2026-10-11).
+	var jump_blocked: bool = false # No jump now, nor one kept while waiting for the Host.
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
 		held = false
+		jump_blocked = true
 	if _step_device_hold():
 		axis = 0.0 # Holding a device: our player stays put, ↑ turns a value (no jump).
 		jump = false
 		held = false
+		jump_blocked = true
 	for slot: int in [1, 2]:
 		players[slot].set("partner_frozen", transport.is_editing(3 - slot))
 		players[slot].set("edit_frozen", transport.is_editing(slot))
@@ -1844,20 +1851,25 @@ func _physics_process(delta: float) -> void:
 		axis = 0.0
 		jump = false
 		held = false
+		jump_blocked = true
 	if _downed(owner_slot):
 		axis = 0.0 # Lies still as a hard body (gravity only).
 		jump = false
 		held = false
 		turn = 0
+		jump_blocked = true
 	var defend: int = _local_defend()
 	defend_masks[owner_slot] = defend
 	if transport.role == "client":
 		_apply_respawns()
 		players[1].call("resume_collision") # Solid remote body after a reset.
+		if jump_blocked or not _active(2):
+			transport.cancel_busy_jump() # Codex W2-4b: a kept jump never skips the menu / device / editor block.
 		if _active(2):
 			players[2].call("reconcile", transport)
 			if transport.submit_player_input(axis, jump, defend, turn, held) == OK:
-				players[2].call("simulate", delta, axis, jump, held)
+				# The sent record may carry a jump pressed while waiting for the Host.
+				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held)
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
 		if not launchers.is_empty() or not spears.is_empty() or boss != null:
@@ -1882,14 +1894,20 @@ func _physics_process(delta: float) -> void:
 				transport.boss_state["arrows"] = []
 				transport.boss_state["downed"] = []
 				transport.commit_boss()
-	var intent: Dictionary = transport.take_client_input()
+	# Fell behind (e.g. this window was busy): a second input this tick (W2-4b).
+	var intents: Array[Dictionary] = transport.take_client_inputs()
+	var intent: Dictionary = intents[0]
+	var extra: Dictionary = intents[1] if intents.size() > 1 else {}
 	if transport.is_editing(2) or _downed(2):
 		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor / downed body.
+		extra = {} if extra.is_empty() else intent
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
 		players[1].call("simulate", delta, axis, jump, held)
 	if _active(2):
 		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)))
+		if not extra.is_empty():
+			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)))
 	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
@@ -2006,6 +2024,7 @@ func _process(_delta: float) -> void:
 	if transport != null and (not cannons.is_empty() or not door_needs.is_empty()):
 		_update_lever_hints()
 	_follow_ride()
+	_follow_side(get_process_delta_time())
 	_update_lever_hint()
 	_update_shields()
 	_separate_name_tags()
@@ -2024,6 +2043,40 @@ func _follow_ride() -> void:
 	if top.get("ride_offset") != offset:
 		top.set("ride_offset", offset)
 		top.call("_display_visual")
+
+
+## Client presentation (W2-4 two-PC report): the remote P1 is drawn 100ms
+## late, so pushing or being pushed showed a gap or an overlap. While the two
+## bodies touch side by side, P1 is drawn at its latest spacing from our drawn
+## P2 (eased in and out).
+var _side_blend: float = 0.0
+var _side_target: Vector2 = Vector2.ZERO
+
+
+func _follow_side(delta: float) -> void:
+	if transport == null or transport.role != "client" or players.size() != 2:
+		return
+	var low: CharacterBody2D = players[1]
+	var own: CharacterBody2D = players[2]
+	var states: Dictionary = transport.player_states
+	var target: Vector2 = Vector2.ZERO
+	if _active(1) and _active(2) and states.has(1) and states.has(2):
+		# The spacing on the Host at the same tick (P1 alone moves only every
+		# snapshot, so the local spacing would saw-tooth).
+		var dx: float = float(states[1]["position"][0]) - float(states[2]["position"][0])
+		var dy: float = float(states[1]["position"][1]) - float(states[2]["position"][1])
+		if absf(dx) < 36.0 and absf(dy) < 28.0: # Touching: 30px bodies plus collision margins.
+			var drawn_own: float = own.position.x + (own.get("correction_offset") as Vector2).x
+			var drawn_low: float = low.position.x + (low.get("correction_offset") as Vector2).x
+			target.x = drawn_own + dx - drawn_low
+	# Fully attached while touching; only the start and end ease (~0.1 s).
+	_side_blend = move_toward(_side_blend, 1.0 if target != Vector2.ZERO else 0.0, delta * 10.0)
+	if target != Vector2.ZERO:
+		_side_target = target
+	var offset: Vector2 = _side_target * _side_blend
+	if low.get("ride_offset") != offset:
+		low.set("ride_offset", offset)
+		low.call("_display_visual")
 
 
 ## "G 수정하기" on the spot, or "편집 사용 중입니다" while someone else edits.
@@ -3148,14 +3201,29 @@ func _orb_target(sequence: int, index: int) -> Dictionary:
 
 
 ## Both peers: the orb drops from where the boss was toward its wire during
-## the warning; the Host erases that wire when it lands.
+## the warning; the Host erases that wire when it lands. A shield the orb
+## enters stops it like an arrow (user request after the two-PC check
+## 2026-10-16): the Host records it in the boss state, the Client hides it at
+## once on its own view (cosmetic, like arrows).
 func _step_orb(attack: Dictionary, since: int, start: int) -> void:
 	var warn: int = attack["warn"]
 	var target: Dictionary = _orb_target(int(attack["sequence"]), int(attack["index"]))
 	if target.is_empty() or since > warn:
 		return
+	var key: String = "%d:%d:%d" % [attack["phase"], attack["sequence"], attack["index"]]
+	if transport.boss_state.get("orb_block", "") == key or _orb_hidden == key:
+		return # Blocked: no orb, no erase.
 	var from: Vector2 = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) - start)
-	orb_node.position = from.lerp(target["at"], clampf(float(since) / warn, 0.0, 1.0))
+	var at: Vector2 = from.lerp(target["at"], clampf(float(since) / warn, 0.0, 1.0))
+	for slot: int in [1, 2]:
+		if _alive(slot) and DEFENSE.blocks(defend_masks[slot], players[slot].position, at, at):
+			_orb_hidden = key
+			get_node("/root/GameAudio").play_sound(&"ui")
+			if transport.role == "host":
+				transport.boss_state["orb_block"] = key
+				transport.commit_boss()
+			return
+	orb_node.position = at
 	orb_node.show()
 	orb_shadow.position = target["at"]
 	orb_shadow.modulate.a = 0.5 + 0.5 * float(posmod(since, 10) < 5)

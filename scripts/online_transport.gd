@@ -55,6 +55,10 @@ var _input_held: bool = false # Client's jump key still down (held-jump repeat, 
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
+var _busy_jump: bool = false
+# Host: past this many queued Client inputs (a Host that fell behind), take
+# two per tick until caught up, or the delay would stay (Codex W2-4b).
+const INPUT_DRAIN_AT: int = 6
 var _host_inputs: Array[Dictionary] = []
 var _received_input_sequence: int = 0
 var last_ack: int = 0
@@ -237,7 +241,9 @@ func _peer_connected(id: int) -> void:
 		return
 	remote_id = id
 	# ENet detects a process crash even when the other side cannot send a close.
-	peer.get_peer(id).set_timeout(0, 1000, 3000)
+	# 10~15 s, not 1~3 s: a window busy in the background can stall for a few
+	# seconds and must not drop the partner (W2-4 two-PC report).
+	peer.get_peer(id).set_timeout(0, 10000, 15000)
 	if role == "host":
 		lobby[id] = false
 		_confirm_lobby()
@@ -1191,6 +1197,7 @@ func _reset_players() -> void:
 	_input_axis = 0.0
 	_input_held = false
 	input_history.clear()
+	_busy_jump = false
 	_host_inputs.clear()
 	_received_input_sequence = 0
 	last_ack = 0
@@ -1265,6 +1272,7 @@ func _receive_objectives(id: int, data: Dictionary) -> void:
 	gameplay_revision = int(data["revision"])
 	if exited[2]:
 		input_history.clear()
+		_busy_jump = false
 	objective_trace("snapshot")
 	objectives_changed.emit()
 
@@ -1284,11 +1292,14 @@ func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0
 	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend) or turn not in [-1, 0, 1]:
 		return ERR_INVALID_PARAMETER
 	# Never discard an unacknowledged jump to make room. Two seconds without ACK
-	# ends this session explicitly rather than silently dropping an input edge.
+	# (a Host window throttled in the background, W2-4 two-PC report) holds the
+	# own body still until the Host catches up instead of ending the session; a
+	# really lost peer still ends it through ENet's disconnect.
 	if input_history.size() >= MAX_INPUT_HISTORY:
-		message.emit("입력 확인 시간 초과 / 연결 종료")
-		close_session()
+		_busy_jump = _busy_jump or jump # A jump pressed while waiting goes out with the next input (Codex W2-4b).
 		return ERR_BUSY
+	jump = jump or _busy_jump
+	_busy_jump = false
 	if _input_sequence >= 2147483647:
 		close_session()
 		return ERR_OUT_OF_MEMORY
@@ -1304,6 +1315,21 @@ func acknowledge_inputs(sequence: int) -> void:
 	last_ack = sequence
 	while not input_history.is_empty() and int(input_history[0]["sequence"]) <= sequence:
 		input_history.pop_front()
+
+
+## Client: input is blocked (menu, device, editor, downed, cannon): drop a
+## jump kept while waiting for the Host.
+func cancel_busy_jump() -> void:
+	_busy_jump = false
+
+
+## Host: this tick's Client inputs, one per tick, or two while more than
+## INPUT_DRAIN_AT wait (each still one simulated step, as the Client predicted).
+func take_client_inputs() -> Array[Dictionary]:
+	var taken: Array[Dictionary] = [take_client_input()]
+	if _host_inputs.size() > INPUT_DRAIN_AT:
+		taken.append(take_client_input())
+	return taken
 
 
 func take_client_input() -> Dictionary:
@@ -1422,6 +1448,7 @@ func _receive_players(id: int, data: Dictionary) -> void:
 
 func _reset_p2_inputs() -> void:
 	input_history.clear()
+	_busy_jump = false
 	_host_inputs.clear()
 	_input_axis = 0.0
 	_input_held = false
@@ -2515,4 +2542,7 @@ func _valid_boss(value: Variant) -> Variant:
 			if not point is String or point not in edit_point_ids or not _whole_number(raw["broken"][point]) or int(raw["broken"][point]) < 0 or int(raw["broken"][point]) >= RESTORE_PRESSES:
 				return null
 			broken[point] = int(raw["broken"][point])
-	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit, "broken": broken}
+	var orb_block: Variant = raw.get("orb_block", "") # The last orb a shield stopped ("phase:sequence:index").
+	if not orb_block is String or (orb_block as String).length() > 40:
+		return null
+	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit, "broken": broken, "orb_block": orb_block}
