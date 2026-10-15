@@ -1029,3 +1029,14 @@
 - Validation: online_adventure_validation 두 인스턴스, wedged_jump_validation, stage_layout_validation, online_prediction_replay_validation, 싱글 world1-3·clone PASS. 나머지 퍼즐 검사는 미실행.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-15 — 멀티 모험 월드 2 W2-2 스테이지 5 장치 공장
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W2-2). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/online_transport.gd(장치 상태 확장·adv_device), adventure_stage.gd(다이얼·수리·A/B·F 누른 채 조작), adventure_rules.gd(스테이지 5, 수리 함수 목록), tests/online_adventure_validation.gd, docs/multi_adventure_world2.md, STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-15 W2-2 절. 사용자 질의 1회(상대 미리보기, 사망 때 값).
+- Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS. 두 PC는 W2-4.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 메시지 추가 — 두 PC 미확인 목록에 추가.

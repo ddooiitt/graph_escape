@@ -729,7 +729,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if bytes.size() <= 512:
 			_receive_arrow_block(id, data)
 		return
-	if data.get("kind") in ["adv_devices", "adv_lever"]:
+	if data.get("kind") in ["adv_devices", "adv_lever", "adv_device"]:
 		if bytes.size() <= 4096:
 			_receive_devices(id, data)
 		return
@@ -1953,6 +1953,7 @@ func begin_adventure_death(reason: String) -> bool:
 		return false
 	exited = {1: false, 2: false}
 	adventure_deaths += 1
+	drop_device_holds() # W2-2: a held preview is dropped; applied values stay.
 	if not edit_owners.is_empty():
 		edit_owners.clear() # Open edits close; drafts are discarded like a cancel.
 		edit_drafts.clear()
@@ -2032,16 +2033,27 @@ func _receive_arrow_block(id: int, data: Dictionary) -> void:
 var device_levers: Array[String] = [] # Lever / plate ids of the loaded zone,
 var device_plates: Array[String] = [] # registered identically by both peers.
 var device_gate_count: int = 0
-var device_state: Dictionary = {"levers": {}, "plates": {}, "gates": []}
+# W2-2: dials {id: {value, min, max, step}}, repairs {id: {f, v}} (v = the
+# broken coefficient), A/B Graph count. "pending" = a held device's preview
+# {id: {slot, value | f, v}}, shown on both screens (user decision 2026-10-14).
+var device_dials: Dictionary = {}
+var device_repairs: Dictionary = {}
+var device_phase_count: int = 0
+var device_state: Dictionary = {"levers": {}, "plates": {}, "gates": [], "dials": {}, "repairs": {}, "phases": [], "pending": {}}
 var device_revision: int = 0
 # Host: Callable(slot: int, lever: String) -> bool, a real Area contact check.
 var lever_contact: Callable
+# Host: Callable(slot: int, device: String) -> bool for dials and repairs.
+var device_contact: Callable
 
 
-func register_devices(levers: Array[String], plates: Array[String], gate_count: int) -> void:
+func register_devices(levers: Array[String], plates: Array[String], gate_count: int, dials: Dictionary = {}, repairs: Dictionary = {}, phase_count: int = 0) -> void:
 	device_levers = levers.duplicate()
 	device_plates = plates.duplicate()
 	device_gate_count = gate_count
+	device_dials = dials.duplicate(true)
+	device_repairs = repairs.duplicate(true)
+	device_phase_count = phase_count
 	_reset_devices()
 
 
@@ -2055,9 +2067,87 @@ func _reset_devices() -> void:
 	var gate_state: Array = []
 	gate_state.resize(device_gate_count)
 	gate_state.fill(false)
-	device_state = {"levers": lever_state, "plates": plate_state, "gates": gate_state}
+	var dial_state: Dictionary = {}
+	for id: String in device_dials:
+		dial_state[id] = float(device_dials[id]["value"])
+	var repair_state: Dictionary = {}
+	for id: String in device_repairs:
+		repair_state[id] = {"f": String(device_repairs[id]["f"]), "v": float(device_repairs[id]["v"])}
+	var phase_state: Array = []
+	phase_state.resize(device_phase_count)
+	phase_state.fill(false)
+	device_state = {"levers": lever_state, "plates": plate_state, "gates": gate_state, "dials": dial_state, "repairs": repair_state, "phases": phase_state, "pending": {}}
 	device_revision = 0
 	adventure_devices_changed.emit()
+
+
+## F held at a dial / repair device: "hold" sends the preview (on change),
+## "release" applies it, "cancel" drops it. The Host checks the contact and
+## the value; one holder per device.
+func request_device(device: String, action: String, value: float = 0.0, f: String = "") -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure":
+		return ERR_UNAUTHORIZED
+	var data: Dictionary = {"kind": "adv_device", "load": load_id, "transition": transition_id, "device": device, "action": action, "value": value, "f": f}
+	if role == "client":
+		_send_mp(data)
+		return OK
+	return OK if _adjust_device(1, data) else ERR_BUSY
+
+
+func _adjust_device(slot: int, data: Dictionary) -> bool:
+	var id: Variant = data.get("device")
+	var action: Variant = data.get("action")
+	var value: Variant = data.get("value")
+	if role != "host" or phase != "play" or not id is String or not (device_dials.has(id) or device_repairs.has(id)) or action not in ["hold", "release", "cancel"]:
+		return false
+	if not (value is float or value is int) or not is_finite(float(value)):
+		return false
+	var pending: Dictionary = device_state["pending"]
+	var owner: int = int(pending.get(id, {}).get("slot", 0))
+	if action == "cancel":
+		if owner != slot:
+			return false
+		pending.erase(id)
+		_commit_devices()
+		return true
+	if owner != 0 and owner != slot:
+		return false # Someone else holds it.
+	if action == "release" and owner != slot:
+		return false
+	if not device_contact.is_valid() or not device_contact.call(slot, id):
+		if action == "release":
+			pending.erase(id) # Pushed off the device (Codex review W2-2): dropped, never applied.
+			_commit_devices()
+		return false
+	var entry: Dictionary = {"slot": slot}
+	if device_dials.has(id):
+		var dial: Dictionary = device_dials[id]
+		var steps: float = (float(value) - float(dial["min"])) / float(dial["step"])
+		if float(value) < float(dial["min"]) - 0.001 or float(value) > float(dial["max"]) + 0.001 or absf(steps - roundf(steps)) > 0.01:
+			return false
+		entry["value"] = float(value)
+	else:
+		if data.get("f") not in ADVENTURE_RULES.REPAIR_FUNCS or absf(float(value)) > ADVENTURE_RULES.REPAIR_LIMIT:
+			return false
+		entry["f"] = String(data["f"])
+		entry["v"] = float(value)
+	if action == "hold":
+		pending[id] = entry
+	else:
+		pending.erase(id)
+		if device_dials.has(id):
+			device_state["dials"][id] = entry["value"]
+		else:
+			device_state["repairs"][id] = {"f": entry["f"], "v": entry["v"]}
+	_commit_devices()
+	return true
+
+
+## Host on a joint death: held previews are dropped (applied values stay).
+func drop_device_holds() -> void:
+	if role == "host" and not (device_state["pending"] as Dictionary).is_empty():
+		device_state["pending"] = {}
+		_commit_devices()
 
 
 ## F at a lever: the Client asks, the Host checks the contact and toggles it.
@@ -2078,14 +2168,15 @@ func _toggle_lever(slot: int, lever: String) -> bool:
 	return true
 
 
-## Host, every step: plate and gate states from the Stage; sent only on change.
-func set_device_inputs(plates: Dictionary, gates: Array) -> void:
+## Host, every step: plate, gate and A/B states from the Stage; sent only on change.
+func set_device_inputs(plates: Dictionary, gates: Array, phases: Array = []) -> void:
 	if role != "host" or phase != "play":
 		return
-	if plates == device_state["plates"] and gates == device_state["gates"]:
+	if plates == device_state["plates"] and gates == device_state["gates"] and phases == device_state["phases"]:
 		return
 	device_state["plates"] = plates.duplicate()
 	device_state["gates"] = gates.duplicate()
+	device_state["phases"] = phases.duplicate()
 	_commit_devices()
 
 
@@ -2096,6 +2187,10 @@ func _commit_devices() -> void:
 	adventure_devices_changed.emit()
 
 
+func _valid_repair(value: Variant) -> bool:
+	return value is Dictionary and value.get("f") in ADVENTURE_RULES.REPAIR_FUNCS and (value.get("v") is float or value.get("v") is int) and is_finite(float(value["v"])) and absf(float(value["v"])) <= ADVENTURE_RULES.REPAIR_LIMIT
+
+
 func _receive_devices(id: int, data: Dictionary) -> void:
 	if _closing or phase != "play" or game_mode != "adventure" or data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
 		return
@@ -2103,12 +2198,18 @@ func _receive_devices(id: int, data: Dictionary) -> void:
 		if role == "host" and id == remote_id and data.get("lever") is String:
 			_toggle_lever(2, data["lever"])
 		return
+	if data.get("kind") == "adv_device":
+		if role == "host" and id == remote_id:
+			_adjust_device(2, data)
+		return
 	if role != "client" or id != 1 or data.get("kind") != "adv_devices" or not _whole_number(data.get("revision")) or int(data["revision"]) <= device_revision:
 		return
 	var raw: Variant = data.get("devices")
 	if not raw is Dictionary or not raw.get("levers") is Dictionary or not raw.get("plates") is Dictionary or not raw.get("gates") is Array:
 		return
-	var next: Dictionary = {"levers": {}, "plates": {}, "gates": []}
+	if not raw.get("dials") is Dictionary or not raw.get("repairs") is Dictionary or not raw.get("phases") is Array or not raw.get("pending") is Dictionary:
+		return
+	var next: Dictionary = {"levers": {}, "plates": {}, "gates": [], "dials": {}, "repairs": {}, "phases": [], "pending": {}}
 	for group: String in ["levers", "plates"]:
 		var ids: Array[String] = device_levers if group == "levers" else device_plates
 		if (raw[group] as Dictionary).size() != ids.size():
@@ -2123,6 +2224,32 @@ func _receive_devices(id: int, data: Dictionary) -> void:
 		if not value is bool:
 			return
 		next["gates"].append(value)
+	if (raw["dials"] as Dictionary).size() != device_dials.size() or (raw["repairs"] as Dictionary).size() != device_repairs.size() or (raw["phases"] as Array).size() != device_phase_count:
+		return
+	for key: Variant in raw["dials"]:
+		var value: Variant = raw["dials"][key]
+		if not key is String or not device_dials.has(key) or not (value is float or value is int) or not is_finite(float(value)):
+			return
+		next["dials"][key] = float(value)
+	for key: Variant in raw["repairs"]:
+		var value: Variant = raw["repairs"][key]
+		if not key is String or not device_repairs.has(key) or not _valid_repair(value):
+			return
+		next["repairs"][key] = {"f": String(value["f"]), "v": float(value["v"])}
+	for value: Variant in raw["phases"]:
+		if not value is bool:
+			return
+		next["phases"].append(value)
+	for key: Variant in raw["pending"]:
+		var value: Variant = raw["pending"][key]
+		if not key is String or not value is Dictionary or not _whole_number(value.get("slot")) or int(value["slot"]) not in [1, 2]:
+			return
+		if device_dials.has(key) and (value.get("value") is float or value.get("value") is int) and is_finite(float(value["value"])):
+			next["pending"][key] = {"slot": int(value["slot"]), "value": float(value["value"])}
+		elif device_repairs.has(key) and _valid_repair(value):
+			next["pending"][key] = {"slot": int(value["slot"]), "f": String(value["f"]), "v": float(value["v"])}
+		else:
+			return
 	device_revision = int(data["revision"])
 	device_state = next
 	adventure_devices_changed.emit()

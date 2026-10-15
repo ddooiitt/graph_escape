@@ -156,7 +156,7 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and RULES.zone_ids(7).is_empty(), "Three checkpoint zones per Stage, Worlds 1 and 2 (W2-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
-	_check(RULES.has_content(3) and RULES.has_content(4) and not RULES.has_content(5) and RULES.zone_layout("5-1").is_empty(), "W2-1 content: Stages 1-4")
+	_check(RULES.has_content(4) and RULES.has_content(5) and not RULES.has_content(6) and RULES.zone_layout("6-1").is_empty(), "W2-2 content: Stages 1-5")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
@@ -1288,6 +1288,7 @@ func _w2_host() -> void:
 	_check(transport.selected_stage == 4 and (_view("adventure_select").get("title") as Label).text.contains("월드 2"), "Stage Select on Stage 4 reads 월드 2")
 	await _capture("w2-select")
 	await _sync("w2-done")
+	await _w22_host()
 
 
 func _w2_client() -> void:
@@ -1328,3 +1329,183 @@ func _w2_client() -> void:
 	_check(bool(transport.device_state["levers"]["l5"]) and bool(transport.device_state["gates"][0]), "Client: lever and exit gate still on after the death")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select")
 	await _sync("w2-done")
+	await _w22_client()
+
+
+## W2-2 (2026-10-15): Stage 5 machines. 5-1: two plate pairs, each player
+## holds a gate for the other. 5-2: the Client holds F at the dial (the Host
+## sees its dotted preview, the real Graph unchanged), letting go applies a = 0;
+## the Host repairs tan → sin, k → 0; both stay through a death. 5-3: the A/B
+## lever — the Host up ramp A pulls the exit lever, the Client switches to B
+## while the Host is on A (it drops: a fall death), lever states stay, both
+## cross B and walk out: Stage 5 Clear.
+## Past the partner standing in the way: hop (↑ held) toward the target,
+## then walk the last bit precisely.
+func _hop_to(target: float) -> void:
+	var own: int = transport.local_slot()
+	var right: bool = _body(own).position.x < target
+	_hold(KEY_RIGHT if right else KEY_LEFT, true)
+	_hold(KEY_UP, true)
+	for step: int in range(600):
+		var x: float = _body(own).position.x
+		if (x >= target - 40.0) if right else (x <= target + 40.0):
+			break
+		await _ticks(1)
+	_hold(KEY_UP, false)
+	await _wait(func() -> bool: return bool(_body(own).is_on_floor()), "Landed after the hop")
+	_hold(KEY_RIGHT, false)
+	_hold(KEY_LEFT, false)
+	await _ticks(2)
+	await _walk_to(target)
+
+
+func _hold_f_and(keys: Array[Key]) -> void:
+	_hold(KEY_F, true)
+	await _ticks(3)
+	for code: Key in keys:
+		_hold(code, true)
+		await _ticks(1)
+		_hold(code, false)
+		await _ticks(1)
+	await _ticks(2)
+
+
+func _w22_host() -> void:
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(5, 1) == OK, "Developer jump to 5-1")
+	await _wait(func() -> bool: return _zone_ready("5-1"), "5-1 loaded", 20000)
+	transport.set_dev_mode(false)
+	await _sync("w22-51")
+	await _walk_to(900.0)
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]), "P1 on plate A holds gate 1")
+	await _sync("w22-p1-a")
+	await _sync("w22-p2-b") # P2 through gate 1, on plate B.
+	await _hop_to(1800.0) # Over P2, through gate 1 (held by P2) onto plate C.
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][1]), "P1 on plate C holds gate 2")
+	await _sync("w22-p1-c")
+	await _sync("w22-p2-d") # P2 through gate 2, on plate D.
+	await _walk_to(2100.0)
+	_check(_body(1).position.x > 2050.0 and _body(2).position.x > 2150.0, "Both through both gates by holding them for each other")
+	await _sync("w22-51-done")
+	# 5-2: dial (Client) and repair (Host), arrows harmless in developer mode.
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(5, 2) == OK, "Developer jump to 5-2")
+	await _wait(func() -> bool: return _zone_ready("5-2"), "5-2 loaded", 20000)
+	var stage: Control = _stage()
+	var dials: Dictionary = stage.get("dials")
+	_check(is_equal_approx(float(transport.device_state["dials"]["d1"]), 2.0) and (dials["d1"]["graph"] as GraphPlatform).formula == "(2.0)*sin(x)", "5-2: the dial starts at a = 2")
+	await _sync("w22-52")
+	await _wait(func() -> bool: return (transport.device_state["pending"] as Dictionary).has("d1") and is_zero_approx(float(transport.device_state["pending"]["d1"]["value"])), "The Client's held preview a = 0 reaches the Host")
+	await _ticks(2)
+	_check((dials["d1"]["preview"] as GraphPlatform).visible and (dials["d1"]["graph"] as GraphPlatform).formula == "(2.0)*sin(x)" and int(transport.device_state["pending"]["d1"]["slot"]) == 2, "Host sees the partner's dotted preview; the real Graph is unchanged")
+	await _capture("w22-dial")
+	await _sync("w22-dial-held")
+	await _wait(func() -> bool: return is_zero_approx(float(transport.device_state["dials"]["d1"])) and not (transport.device_state["pending"] as Dictionary).has("d1"), "Letting go applies a = 0")
+	_check((dials["d1"]["graph"] as GraphPlatform).formula == "(0.0)*sin(x)" and not (dials["d1"]["preview"] as GraphPlatform).visible, "The dial Graph is flat, no preview")
+	await _hop_to(1150.0) # Over P2 and the flat dial bridge to the repair device.
+	await _hold_f_and([KEY_LEFT, KEY_LEFT, KEY_UP, KEY_UP, KEY_UP, KEY_UP])
+	_check(String(transport.device_state["pending"]["r1"]["f"]) == "sin" and is_zero_approx(float(transport.device_state["pending"]["r1"]["v"])) and absf(_body(1).position.x - 1150.0) < 8.0, "F held: cards tan → sin, ↑ fixes k to 0; the player stays put")
+	await _capture("w22-repair")
+	_hold(KEY_F, false)
+	await _wait(func() -> bool: return String(transport.device_state["repairs"]["r1"]["f"]) == "sin", "Letting go repairs the bridge")
+	_check((stage.get("repairs") as Dictionary)["r1"]["graph"].formula == "(0.5)*sin(x-(0.0))+(0.0)", "Repaired Graph (%s)" % (stage.get("repairs") as Dictionary)["r1"]["graph"].formula)
+	await _ticks(3)
+	var repair: Dictionary = (stage.get("repairs") as Dictionary)["r1"]
+	_check(not (repair["preview"] as GraphPlatform).visible and not (repair["label"] as RichTextLabel).text.contains("‹"), "Host let go: no dotted preview or held cards left (Codex review W2-2)")
+	# Codex review W2-2: a release away from the device (pushed off) is dropped,
+	# never applied; a hold the partner won is let go at once.
+	transport.device_state["pending"]["r1"] = {"slot": 2, "f": "cos", "v": 3.0}
+	_check(transport.call("_adjust_device", 2, {"device": "r1", "action": "release", "value": 3.0, "f": "cos"}) == false and String(transport.device_state["repairs"]["r1"]["f"]) == "sin" and not (transport.device_state["pending"] as Dictionary).has("r1"), "A release away from the device is dropped, not applied")
+	_hold(KEY_F, true)
+	await _ticks(3)
+	_check(String((stage.get("_hold") as Dictionary).get("id", "")) == "r1", "Host holds the repair device again")
+	transport.device_state["pending"]["r1"] = {"slot": 2, "f": "x", "v": 1.0} # As if the partner's hold had won.
+	await _ticks(3)
+	_check((stage.get("_hold") as Dictionary).is_empty() and String(transport.device_state["pending"]["r1"]["f"]) == "x", "A hold the partner won is let go (the partner's preview stays)")
+	_hold(KEY_F, false)
+	transport.device_state["pending"].erase("r1")
+	await _ticks(2)
+	stage.set("_death_reason", "test")
+	stage.set("_death_pending", true)
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Joint death: both back at the 5-2 start")
+	await _ticks(6)
+	_check(is_zero_approx(float(transport.device_state["dials"]["d1"])) and String(transport.device_state["repairs"]["r1"]["f"]) == "sin", "Dial and repair values stay through a death")
+	await _sync("w22-52-done")
+	# 5-3: A/B.
+	_check(transport.dev_jump(5, 3) == OK, "Developer jump to 5-3")
+	await _wait(func() -> bool: return _zone_ready("5-3"), "5-3 loaded", 20000)
+	transport.set_dev_mode(false)
+	await _wait(func() -> bool: return transport.device_state["phases"] == [true, false], "Lever off: A (ramp) solid, B (bridge) dotted")
+	await _sync("w22-53")
+	await _hop_to(560.0) # Over P2 at the start (flat ground).
+	await _walk_to(1330.0) # Up ramp A onto the ledge.
+	_check(_body(1).position.y < 440.0, "P1 walked up ramp A onto the ledge (%s)" % _body(1).position)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["lh"]) and bool(transport.device_state["gates"][0]), "The ledge lever opens the exit gate")
+	await _capture("w22-ab")
+	await _walk_to(1050.0) # Back down onto ramp A.
+	await _sync("w22-p1-on-a")
+	var deaths: int = transport.adventure_deaths
+	await _wait(func() -> bool: return transport.device_state["phases"] == [false, true], "The Client switches to B")
+	await _wait(func() -> bool: return bool(_body(1).is_on_floor()) and _body(1).position.y > 600.0, "A turns dotted: P1 drops onto the B bridge")
+	_check(transport.adventure_deaths == deaths, "Dropping onto B is safe")
+	await _walk_to(1500.0) # Out on the bridge, past ramp A.
+	await _sync("w22-p1-on-b")
+	await _wait(func() -> bool: return transport.adventure_deaths == deaths + 1, "Switched back to A with P1 on B: the bridge turns dotted, P1 falls (joint death)")
+	_check(_stage().get("_death_reason") == "fall", "Death reason fall")
+	await _wait(func() -> bool: return _at_spawn(1) and _at_spawn(2), "Both back at the 5-3 start")
+	await _ticks(6)
+	_check(transport.device_state["phases"] == [true, false] and bool(transport.device_state["levers"]["lh"]), "Lever states stay through the death (A again, the exit lever still on)")
+	await _sync("w22-fallen")
+	await _sync("w22-b-again")
+	await _hop_to(900.0) # Over P2 at the lever, onto the B bridge.
+	await _walk_to(2700.0)
+	await _wait(func() -> bool: return transport.adventure_clear, "Both across B and out of the exit: Stage 5 Clear", 20000)
+	await _sync("w22-clear")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select", 10000)
+	await _sync("w22-done")
+
+
+func _w22_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("5-1"), "Client: 5-1", 20000)
+	await _sync("w22-51")
+	await _sync("w22-p1-a")
+	await _hop_to(1300.0) # Over P1, through gate 1 onto plate B.
+	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pb"]), "Client: P2 on plate B")
+	await _sync("w22-p2-b")
+	await _sync("w22-p1-c")
+	await _hop_to(2200.0) # Over P1, through gate 2 onto plate D.
+	await _wait(func() -> bool: return bool(transport.device_state["plates"]["pd"]), "Client: P2 on plate D")
+	await _sync("w22-p2-d")
+	await _sync("w22-51-done")
+	await _wait(func() -> bool: return _zone_ready("5-2"), "Client: 5-2", 20000)
+	await _sync("w22-52")
+	await _walk_to(450.0)
+	await _wait(func() -> bool: return (_stage().get("lever_hint") as Label).visible and (_stage().get("lever_hint") as Label).text.contains("계수"), "Client: F hint at the dial")
+	await _hold_f_and([KEY_LEFT, KEY_LEFT, KEY_LEFT, KEY_LEFT])
+	_check(is_zero_approx(float((_stage().get("_hold") as Dictionary)["state"]["value"])) and absf(_body(2).position.x - 450.0) < 8.0, "Client: F + ← ×4 → a = 0 held, the player stays put")
+	await _sync("w22-dial-held")
+	_hold(KEY_F, false)
+	await _wait(func() -> bool: return is_zero_approx(float(transport.device_state["dials"]["d1"])), "Client: a = 0 applied")
+	await _wait(func() -> bool: return String(transport.device_state["repairs"]["r1"]["f"]) == "sin", "Client sees the repaired bridge")
+	await _sync("w22-52-done")
+	await _wait(func() -> bool: return _zone_ready("5-3"), "Client: 5-3", 20000)
+	await _sync("w22-53")
+	await _sync("w22-p1-on-a") # P1 went up A first (no one in its way).
+	await _walk_to(700.0) # At the A/B lever.
+	await _key(KEY_F)
+	await _wait(func() -> bool: return bool(transport.device_state["levers"]["ab"]), "Client: F switches to B")
+	await _sync("w22-p1-on-b")
+	await _key(KEY_F)
+	await _wait(func() -> bool: return transport.adventure_deaths >= 1 and _at_spawn(2), "Client: switched back to A, P1 fell, both back at the start", 20000)
+	await _sync("w22-fallen")
+	await _walk_to(700.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return transport.device_state["phases"] == [false, true], "Client: B again")
+	await _sync("w22-b-again")
+	await _ticks(60) # P1 hops past first.
+	await _walk_to(2700.0)
+	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 5 Clear", 20000)
+	await _sync("w22-clear")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select", 10000)
+	await _sync("w22-done")

@@ -41,6 +41,21 @@ var spike_marks: Dictionary[String, Node2D] = {}
 var _shown_graphs: Dictionary[String, String] = {} # Point -> "role|formula" on screen
 var edit_role: String = "simple" # Chosen in our own edit window (Ctrl+Q / Ctrl+W).
 var role_chips: HBoxContainer
+# W2-2 machine devices: dials, repairs, A/B Graphs.
+const GHOST_LAYER: int = 64 # Dotted A/B Graphs: found by queries only.
+const DIAL_COLOR: Color = Color("c77d2e")
+const REPAIR_COLOR: Color = Color("4f8a8b")
+const FUNC_COLOR: String = "#2a8f8f" # The function a repair device changes.
+const COEF_COLOR: String = "#d2691e" # A coefficient a dial or repair device changes.
+const REPAIR_NAMES: Dictionary[String, String] = {"sqrt": "√", "x2": "x²", "x3": "x³"}
+const DEVICE_STEP: float = 0.5
+const HOLD_REPEAT_DELAY: int = 18 # A held arrow repeats after 0.3 s ...
+const HOLD_REPEAT_EVERY: int = 6 # ... every 0.1 s.
+var dials: Dictionary[String, Dictionary] = {}
+var repairs: Dictionary[String, Dictionary] = {}
+var phases: Array[Dictionary] = [] # {graph, group, lever}
+var _hold: Dictionary = {} # Our own F hold: {id, state, held, held_v, deaths}
+var _dash_texture: ImageTexture
 var key_guide: PanelContainer
 @export var zone_id: String = "1-1"
 # Edit points (B2): pencil Area, hint, confirmed Graph, partner preview, grid.
@@ -234,10 +249,16 @@ func _build_zone() -> void:
 		_add_plate(data)
 	for data: Dictionary in layout.get("gates", []):
 		_add_gate(data)
-	if not levers.is_empty():
+	for data: Dictionary in layout.get("dials", []):
+		_add_dial(data)
+	for data: Dictionary in layout.get("repairs", []):
+		_add_repair(data)
+	for data: Dictionary in layout.get("phase_graphs", []):
+		_add_phase(data)
+	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty():
 		lever_hint = Label.new() # Text only, like the single-player F hints.
 		lever_hint.text = "F  레버"
-		lever_hint.size = Vector2(160, 28)
+		lever_hint.size = Vector2(360, 28)
 		lever_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lever_hint.add_theme_font_size_override("font_size", 18)
 		lever_hint.add_theme_color_override("font_color", Color("21384f"))
@@ -1341,6 +1362,8 @@ func _build_key_guide() -> void:
 	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nESC  메뉴"
 	if not levers.is_empty():
 		text.text += "\nF  레버"
+	if not dials.is_empty() or not repairs.is_empty():
+		text.text += "\nF 누른 채 ← → (↑ ↓)  장치 조절"
 	if not towers.is_empty():
 		text.text += "\nCtrl + Q W  그래프 역할(편집 중)"
 	if not launchers.is_empty() or boss != null:
@@ -1519,9 +1542,16 @@ func bind_transport(value: Node) -> void:
 	lever_ids.assign(levers.keys())
 	var plate_ids: Array[String] = []
 	plate_ids.assign(plates.keys())
+	var dial_info: Dictionary = {}
+	for id: String in dials:
+		dial_info[id] = {"value": dials[id]["value"], "min": dials[id]["min"], "max": dials[id]["max"], "step": dials[id]["step"]}
+	var repair_info: Dictionary = {}
+	for id: String in repairs:
+		repair_info[id] = {"f": repairs[id]["f"], "v": repairs[id][repairs[id]["broken"]]}
 	transport.adventure_devices_changed.connect(_apply_devices)
-	transport.register_devices(lever_ids, plate_ids, gates.size())
+	transport.register_devices(lever_ids, plate_ids, gates.size(), dial_info, repair_info, phases.size())
 	transport.lever_contact = _lever_contact
+	transport.device_contact = _device_contact
 
 
 ## Host: the requester's authoritative body really overlaps the pencil Area.
@@ -1767,6 +1797,10 @@ func _physics_process(delta: float) -> void:
 	var held: bool = Input.is_action_pressed("adv_jump") # Held jump repeats on landing (2026-10-11).
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
+		jump = false
+		held = false
+	if _step_device_hold():
+		axis = 0.0 # Holding a device: our player stays put, ↑ turns a value (no jump).
 		jump = false
 		held = false
 	for slot: int in [1, 2]:
@@ -2169,7 +2203,7 @@ func _switch_on(id: String, plate_state: Dictionary) -> bool:
 ## its rule. A gate about to close waits while a body is inside it (it would
 ## trap the body in solid terrain otherwise).
 func _step_devices() -> void:
-	if plates.is_empty() and gates.is_empty():
+	if plates.is_empty() and gates.is_empty() and phases.is_empty():
 		return
 	_refresh_power() # Gates read the towers lit this step.
 	var plate_state: Dictionary = {}
@@ -2196,7 +2230,7 @@ func _step_devices() -> void:
 				if _active(slot) and (gate["rect"] as Rect2).intersects(Rect2(players[slot].position - Vector2(15, 15), Vector2(30, 30))):
 					open = true # Wait until the body is out.
 		gate_state.append(open)
-	transport.set_device_inputs(plate_state, gate_state)
+	transport.set_device_inputs(plate_state, gate_state, _phase_states())
 
 
 ## Both peers: the Host-confirmed device state on screen and in collision.
@@ -2215,6 +2249,9 @@ func _apply_devices() -> void:
 		top.color = PLATE_ON if pressed else PLATE_OFF
 		top.position.y = -PLATE_HEIGHT * (0.5 if pressed else 1.0)
 	_refresh_power()
+	_refresh_devices()
+	for index: int in range(phases.size()):
+		_set_phase(index, index < state["phases"].size() and bool(state["phases"][index]))
 	for index: int in range(gates.size()):
 		var open: bool = index < state["gates"].size() and bool(state["gates"][index])
 		(gates[index]["shape"] as CollisionShape2D).set_deferred("disabled", open)
@@ -2225,10 +2262,17 @@ func _apply_devices() -> void:
 func _update_lever_hint() -> void:
 	if lever_hint == null:
 		return
-	var lever: String = _standing_lever() if transport != null and not transport.is_editing(owner_slot) else ""
-	lever_hint.visible = not lever.is_empty()
-	if lever_hint.visible:
-		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-80, -96)
+	var free: bool = transport != null and not transport.is_editing(owner_slot) and _hold.is_empty()
+	var lever: String = _standing_lever() if free else ""
+	var device: String = _standing_device() if free and lever.is_empty() else ""
+	lever_hint.visible = not lever.is_empty() or not device.is_empty()
+	if not lever.is_empty():
+		lever_hint.text = "F  레버"
+		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -96)
+	elif not device.is_empty():
+		var busy: bool = (transport.device_state["pending"] as Dictionary).has(device)
+		lever_hint.text = "다른 플레이어가 조작 중" if busy else ("F + ← →  계수" if dials.has(device) else "F + ← →  함수 · F + ↑ ↓  %s" % repairs[device]["broken"])
+		lever_hint.position = (dials.get(device, repairs.get(device, {}))["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -136)
 
 
 # ==========================================
@@ -2535,6 +2579,407 @@ func _chip(text: String, color: Color, selected: bool) -> Label:
 	style.content_margin_bottom = 3
 	chip.add_theme_stylebox_override("normal", style)
 	return chip
+
+
+# ==========================================
+# World 2 machine devices (W2-2): coefficient dials, function repair devices
+# and A/B Graphs. F held at a dial / repair device: ← → (and ↑ ↓ on a repair)
+# change a dotted preview both players see; letting go applies it (Host).
+# A/B Graphs follow their lever: A solid while it is off, B while it is on; a
+# Graph turning solid waits while a body is inside it (Host).
+# ==========================================
+
+func _add_dial(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var area: Area2D = _device_area("Dial_" + id, data["position"], DIAL_COLOR)
+	_device_mark(area, [Vector2(0, -42), Vector2(8, -50)])
+	dials[id] = {"area": area, "label": area.get_node("Value"), "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", DIAL_COLOR), "preview": _map_preview(origin, x_max, DIAL_COLOR),
+		"template": String(data["template"]), "value": float(data.get("value", 1.0)), "min": float(data.get("min", -3.0)), "max": float(data.get("max", 3.0)), "step": float(data.get("step", DEVICE_STEP)), "shown": ""}
+
+
+func _add_repair(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var area: Area2D = _device_area("Repair_" + id, data["position"], REPAIR_COLOR)
+	_device_mark(area, [Vector2(-6, -46), Vector2(6, -38)])
+	var broken: String = String(data.get("broken", "k"))
+	repairs[id] = {"area": area, "label": area.get_node("Value"), "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", REPAIR_COLOR), "preview": _map_preview(origin, x_max, REPAIR_COLOR),
+		"a": float(data.get("a", 1.0)), "h": float(data.get("h", 0.0)), "k": float(data.get("k", 0.0)), "f": String(data.get("f", "sin")), "broken": broken, "shown": ""}
+
+
+func _add_phase(data: Dictionary) -> void:
+	var group: String = data.get("group", "A")
+	var graph: GraphPlatform = _map_graph(data["origin"], float(data["x_max"]), String(data["formula"]), Color("5b6bbf") if group == "A" else Color("bf5b8a"))
+	var label: RichTextLabel = _formula_label()
+	_place_formula(label, graph, "%s: y = %s" % [group, String(data["formula"])])
+	phases.append({"graph": graph, "group": group, "lever": String(data["lever"])})
+	_set_phase(phases.size() - 1, false)
+
+
+## Device on the floor (a post with a round panel) with its value above it.
+func _device_area(node_name: String, at: Vector2, color: Color) -> Area2D:
+	var area: Area2D = Area2D.new()
+	area.name = "Device" + node_name
+	area.position = at
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	var post: Line2D = Line2D.new()
+	post.points = PackedVector2Array([Vector2(0, 0), Vector2(0, -30)])
+	post.width = 6.0
+	post.default_color = Color("21384f")
+	area.add_child(post)
+	var face: Polygon2D = Polygon2D.new()
+	var ring: PackedVector2Array = PackedVector2Array()
+	for step: int in range(16):
+		ring.append(Vector2(0, -42) + Vector2.from_angle(TAU * step / 16.0) * 13.0)
+	face.polygon = ring
+	face.color = color
+	area.add_child(face)
+	var label: RichTextLabel = _rich_label(16)
+	label.name = "Value"
+	label.position = Vector2(-150, -108)
+	label.size = Vector2(300, 50)
+	area.add_child(label)
+	world.add_child(area)
+	return area
+
+
+func _device_mark(area: Area2D, points: Array) -> void:
+	var mark: Line2D = Line2D.new()
+	mark.points = PackedVector2Array(points)
+	mark.width = 3.0
+	mark.default_color = Color("fff3df")
+	area.add_child(mark)
+
+
+func _rich_label(font_size: int) -> RichTextLabel:
+	var label: RichTextLabel = RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("normal_font_size", font_size)
+	label.add_theme_color_override("default_color", Color("21384f"))
+	return label
+
+
+func _formula_label() -> RichTextLabel:
+	var label: RichTextLabel = _rich_label(18)
+	label.size = Vector2(320, 30)
+	world.add_child(label)
+	return label
+
+
+## The formula over a map Graph, above its highest point near the left end.
+func _place_formula(label: RichTextLabel, graph: GraphPlatform, bbcode: String) -> void:
+	label.text = bbcode
+	var top: float = INF
+	var low: float = graph.get_effective_x_min()
+	var u: float = low
+	while u <= minf(low + 2.0, graph.get_effective_x_max()):
+		var y: float = graph.calculate_y(u)
+		if is_finite(y) and y >= graph.clip_y_min and y <= graph.clip_y_max:
+			top = minf(top, graph.math_to_local(u, y).y)
+		u += 0.1
+	if not is_finite(top):
+		top = 0.0
+	label.position = graph.position + Vector2(low * RULES.PIXELS_PER_UNIT, top - 40.0)
+
+
+func _map_graph(origin: Vector2, x_max: float, formula: String, color: Color) -> GraphPlatform:
+	var graph: GraphPlatform = _new_graph(origin, x_max, color)
+	graph.clip_y_min = -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)
+	graph.clip_y_max = floorf(origin.y / RULES.PIXELS_PER_UNIT)
+	graph.try_set_formula(formula)
+	graph.confirm_graph()
+	graph.activate_collision()
+	graph.graph_label.hide()
+	graph.show()
+	return graph
+
+
+func _map_preview(origin: Vector2, x_max: float, color: Color) -> GraphPlatform:
+	var preview: GraphPlatform = _new_graph(origin, x_max, Color(color, 0.6))
+	preview.clip_y_min = -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)
+	preview.clip_y_max = floorf(origin.y / RULES.PIXELS_PER_UNIT)
+	return preview
+
+
+## {value} of a dial, {f, v} of a repair (v = the broken coefficient).
+func _device_formula(id: String, state: Dictionary) -> String:
+	if dials.has(id):
+		return String(dials[id]["template"]).replace("{a}", "(%s)" % _number(float(state["value"])))
+	var repair: Dictionary = repairs[id]
+	var coef: Dictionary = {"a": repair["a"], "h": repair["h"], "k": repair["k"]}
+	coef[String(repair["broken"])] = float(state["v"])
+	var inner: String = "(x-(%s))" % _number(float(coef["h"]))
+	var body: String = String(state["f"]) + inner
+	match String(state["f"]):
+		"x2":
+			body = inner + "^2"
+		"x3":
+			body = inner + "^3"
+		"x":
+			body = inner
+	return "(%s)*%s+(%s)" % [_number(float(coef["a"])), body, _number(float(coef["k"]))]
+
+
+func _number(value: float) -> String:
+	return str(snappedf(value, 0.01))
+
+
+func _shown_number(value: float) -> String:
+	var rounded: float = snappedf(value, 0.01)
+	return str(int(rounded)) if is_equal_approx(rounded, roundf(rounded)) else str(rounded)
+
+
+func _paint(text: String, color: String) -> String:
+	return "[color=%s]%s[/color]" % [color, text]
+
+
+## The formula as read (the changeable parts coloured), as single-player.
+func _pretty_formula(id: String, state: Dictionary) -> String:
+	if dials.has(id):
+		return String(dials[id]["template"]).replace("{a}", _paint(_shown_number(float(state["value"])), COEF_COLOR)).replace("*", "·")
+	var repair: Dictionary = repairs[id]
+	var broken: String = repair["broken"]
+	var parts: Dictionary = {}
+	for key: String in ["a", "h", "k"]:
+		var value: float = float(state["v"]) if key == broken else float(repair[key])
+		parts[key] = _paint(_shown_number(value), COEF_COLOR) if key == broken else _shown_number(value)
+	var f: String = state["f"]
+	var inner: String = "x" if (broken != "h" and is_zero_approx(float(repair["h"]))) else "x−(%s)" % parts["h"]
+	var body: String = _paint(REPAIR_NAMES.get(f, f), FUNC_COLOR) + "(%s)" % inner
+	match f:
+		"x":
+			body = _paint("(%s)" % inner, FUNC_COLOR)
+		"x2":
+			body = "(%s)%s" % [inner, _paint("²", FUNC_COLOR)]
+		"x3":
+			body = "(%s)%s" % [inner, _paint("³", FUNC_COLOR)]
+	var text: String = "%s·%s" % [parts["a"], body]
+	if broken == "k" or not is_zero_approx(float(repair["k"])):
+		text += " + %s" % parts["k"]
+	return text
+
+
+func _device_text(id: String, state: Dictionary, held: bool) -> String:
+	if dials.has(id):
+		return "[center]a = %s[/center]" % _paint(_shown_number(float(state["value"])), COEF_COLOR)
+	var f: String = state["f"]
+	var index: int = RULES.REPAIR_FUNCS.find(f)
+	var before: String = RULES.REPAIR_FUNCS[posmod(index - 1, RULES.REPAIR_FUNCS.size())]
+	var after: String = RULES.REPAIR_FUNCS[posmod(index + 1, RULES.REPAIR_FUNCS.size())]
+	var name: String = _paint(REPAIR_NAMES.get(f, f), FUNC_COLOR)
+	var cards: String = "%s ‹ %s › %s" % [REPAIR_NAMES.get(before, before), name, REPAIR_NAMES.get(after, after)] if held else name
+	var broken: String = repairs[id]["broken"]
+	return "[center]%s\n%s = %s[/center]" % [cards, broken, _paint(_shown_number(float(state["v"])), COEF_COLOR)]
+
+
+## Both peers: a device's real Graph from the applied state, the dotted
+## preview from our own hold or the partner's (Host-sent) pending one.
+func _show_device(id: String) -> void:
+	var device: Dictionary = dials[id] if dials.has(id) else repairs[id]
+	var state: Dictionary = transport.device_state
+	var applied: Dictionary = {"value": float(state["dials"].get(id, device.get("value", 0.0)))} if dials.has(id) else (state["repairs"].get(id, {"f": device["f"], "v": device[device["broken"]]}) as Dictionary)
+	var held: Dictionary = {}
+	if String(_hold.get("id", "")) == id:
+		held = _hold["state"]
+	elif (state["pending"] as Dictionary).has(id):
+		held = state["pending"][id]
+	var graph: GraphPlatform = device["graph"]
+	var formula: String = _device_formula(id, applied)
+	if device["shown"] != formula:
+		device["shown"] = formula
+		graph.try_set_formula(formula)
+		graph.graph_label.hide()
+	var preview: GraphPlatform = device["preview"]
+	if held.is_empty():
+		preview.hide()
+		_place_formula(device["formula_label"], graph, _pretty_formula(id, applied))
+		(device["label"] as RichTextLabel).text = _device_text(id, applied, false)
+		return
+	if preview.try_set_formula(_device_formula(id, held)):
+		preview.build_graph()
+		preview.set_preview_mode()
+		preview.graph_label.hide()
+		_dash(preview, true)
+		var lines: Array[Line2D] = [preview.graph_line]
+		lines.append_array(preview.extra_lines)
+		for line: Line2D in lines:
+			line.default_color = Color(graph.graph_color, 0.9)
+		preview.show()
+		_place_formula(device["formula_label"], preview, _pretty_formula(id, held))
+	(device["label"] as RichTextLabel).text = _device_text(id, held, true)
+
+
+## Dotted line look (Line2D texture tiled along the line).
+func _dash(graph: GraphPlatform, dotted: bool) -> void:
+	if _dash_texture == null:
+		var image: Image = Image.create(16, 4, false, Image.FORMAT_RGBA8)
+		image.fill(Color(1, 1, 1, 0))
+		image.fill_rect(Rect2i(0, 0, 9, 4), Color.WHITE)
+		_dash_texture = ImageTexture.create_from_image(image)
+	var lines: Array[Line2D] = [graph.graph_line]
+	lines.append_array(graph.extra_lines)
+	for line: Line2D in lines:
+		line.texture = _dash_texture if dotted else null
+		line.texture_mode = Line2D.LINE_TEXTURE_TILE if dotted else Line2D.LINE_TEXTURE_NONE
+		line.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED if dotted else CanvasItem.TEXTURE_REPEAT_PARENT_NODE
+
+
+## Solid = walkable (layer 1); dotted = GHOST_LAYER, passed by every body.
+func _set_phase(index: int, solid: bool) -> void:
+	var graph: GraphPlatform = phases[index]["graph"]
+	graph.collision_body.collision_layer = 1 if solid else GHOST_LAYER
+	graph.collision_body.collision_mask = 1 if solid else 0
+	graph.modulate.a = 1.0 if solid else 0.55
+	_dash(graph, not solid)
+
+
+## Host: A solid while its lever is off, B while it is on; turning solid waits
+## while a body is inside the Graph.
+func _phase_states() -> Array:
+	var states: Array = []
+	for index: int in range(phases.size()):
+		var entry: Dictionary = phases[index]
+		var want: bool = _device_on(String(entry["lever"])) == (String(entry["group"]) == "B")
+		var was: bool = index < transport.device_state["phases"].size() and bool(transport.device_state["phases"][index])
+		if want and not was and _phase_blocked(entry["graph"]):
+			want = false # Not yet: someone is inside.
+		states.append(want)
+	return states
+
+
+func _phase_blocked(graph: GraphPlatform) -> bool:
+	for slot: int in [1, 2]:
+		if not _active(slot):
+			continue
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2(30, 30)
+		query.shape = square
+		query.transform = Transform2D(0.0, players[slot].position)
+		query.collision_mask = GHOST_LAYER
+		for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
+			if hit["collider"] == graph.collision_body:
+				return true
+	return false
+
+
+## Host: our own body really stands at this dial / repair device.
+func _device_contact(slot: int, id: String) -> bool:
+	var device: Dictionary = dials.get(id, repairs.get(id, {}))
+	return not device.is_empty() and _active(slot) and not players[slot].call("collision_pending") and (device["area"] as Area2D).overlaps_body(players[slot])
+
+
+func _standing_device() -> String:
+	if not players.has(owner_slot) or not _active(owner_slot):
+		return ""
+	for id: String in dials:
+		if (dials[id]["area"] as Area2D).overlaps_body(players[owner_slot]):
+			return id
+	for id: String in repairs:
+		if (repairs[id]["area"] as Area2D).overlaps_body(players[owner_slot]):
+			return id
+	return ""
+
+
+## Our own F hold at a device (every physics step). True while holding: our
+## player stands still, ↑ is no jump. Each change sends the preview.
+func _step_device_hold() -> bool:
+	if dials.is_empty() and repairs.is_empty():
+		return false
+	var busy: bool = menu.visible or transport.is_editing(owner_slot) or _downed(owner_slot)
+	if not _hold.is_empty() and (transport.adventure_deaths != int(_hold["deaths"]) or not _active(owner_slot)):
+		_hold.clear() # A death: the Host already dropped the preview.
+		_refresh_devices()
+		return false
+	if _hold.is_empty():
+		var id: String = _standing_device()
+		if busy or id.is_empty() or not Input.is_action_pressed("adv_interact") or (transport.device_state["pending"] as Dictionary).has(id):
+			return false
+		var start: Dictionary = {"value": float(transport.device_state["dials"][id])} if dials.has(id) else (transport.device_state["repairs"][id] as Dictionary).duplicate()
+		_hold = {"id": id, "state": start, "held": 0, "held_v": 0, "deaths": transport.adventure_deaths}
+		_send_hold("hold")
+		_refresh_devices()
+		return true
+	var owner: int = int(transport.device_state["pending"].get(String(_hold["id"]), {}).get("slot", 0))
+	if owner != 0 and owner != owner_slot:
+		_hold.clear() # The partner's hold won (Codex review W2-2): show theirs, walk again.
+		_refresh_devices()
+		return false
+	if busy or _standing_device() != String(_hold["id"]):
+		transport.request_device(String(_hold["id"]), "cancel") # Also when pushed off the device.
+		_hold.clear()
+		_refresh_devices()
+		return false
+	if not Input.is_action_pressed("adv_interact"):
+		var state: Dictionary = _hold["state"]
+		var id: String = _hold["id"]
+		_hold.clear() # Before the Host's synchronous apply redraws (Codex review W2-2).
+		if dials.has(id):
+			transport.request_device(id, "release", float(state["value"]))
+		else:
+			transport.request_device(id, "release", float(state["v"]), String(state["f"]))
+		_refresh_devices()
+		return false
+	var id: String = _hold["id"]
+	var state: Dictionary = _hold["state"]
+	var changed: bool = false
+	var turn: float = Input.get_axis("adv_left", "adv_right")
+	if turn == 0.0:
+		_hold["held"] = 0
+	else:
+		var held: int = _hold["held"]
+		_hold["held"] = held + 1
+		if held == 0 or (held >= HOLD_REPEAT_DELAY and (held - HOLD_REPEAT_DELAY) % HOLD_REPEAT_EVERY == 0):
+			if dials.has(id):
+				state["value"] = clampf(float(state["value"]) + signf(turn) * float(dials[id]["step"]), float(dials[id]["min"]), float(dials[id]["max"]))
+			else:
+				var index: int = RULES.REPAIR_FUNCS.find(String(state["f"]))
+				state["f"] = RULES.REPAIR_FUNCS[posmod(index + int(signf(turn)), RULES.REPAIR_FUNCS.size())]
+			changed = true
+	if repairs.has(id):
+		var lift: float = (1.0 if Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
+		if lift == 0.0:
+			_hold["held_v"] = 0
+		else:
+			var held_v: int = _hold["held_v"]
+			_hold["held_v"] = held_v + 1
+			if held_v == 0 or (held_v >= HOLD_REPEAT_DELAY and (held_v - HOLD_REPEAT_DELAY) % HOLD_REPEAT_EVERY == 0):
+				state["v"] = clampf(float(state["v"]) + lift * DEVICE_STEP, -RULES.REPAIR_LIMIT, RULES.REPAIR_LIMIT)
+				changed = true
+	if changed:
+		_send_hold("hold")
+		_refresh_devices()
+		get_node("/root/GameAudio").play_sound(&"ui")
+	return true
+
+
+func _send_hold(action: String) -> void:
+	var state: Dictionary = _hold["state"]
+	var id: String = _hold["id"]
+	if dials.has(id):
+		transport.request_device(id, action, float(state["value"]))
+	else:
+		transport.request_device(id, action, float(state["v"]), String(state["f"]))
+
+
+func _refresh_devices() -> void:
+	for id: String in dials:
+		_show_device(id)
+	for id: String in repairs:
+		_show_device(id)
 
 
 # ==========================================

@@ -11,8 +11,9 @@ const STAGES_PER_WORLD: int = 3
 const STAGE_COUNT: int = 6 # World 1 (1-3) and World 2 (4-6, W2 batches).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
-# B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4]
+# B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
+# Stage 5 machines).
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5]
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -208,6 +209,51 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": "t6", "position": Vector2(2600, 640), "terminal": Vector2(2600, 440)}],
 				"fixed_wires": [{"id": "4-3/wire", "origin": Vector2(1100, 640), "x_max": 12.0, "formula": "0.3"}],
 				"gates": [{"rect": Rect2(2660, 0, 40, 640), "needs": ["t6"]}]}
+		# Stage 5 "장치 공장" (W2-2). Dials: "dials" [{id, position, origin,
+		# x_max, template ("{a}" = the coefficient), value, min, max, step?}];
+		# repairs: "repairs" [{id, position, origin, x_max, a, h, k, f, broken}]
+		# (F held: ← → function cards, ↑ ↓ the broken coefficient, 0.5 steps);
+		# "phase_graphs" [{origin, x_max, formula, group A/B, lever}]: A solid
+		# while the lever is off, B while it is on.
+		#   5-1: two gates, each with a plate on either side: one holds a gate
+		#        open for the other, who then holds it from the far side.
+		#   5-2: a dial bridge (a·sin(x), a = 2 → 0) and a repair bridge
+		#        (0.5·tan(x) − 2 → sin, k = 0); arrows fly at whoever turns a
+		#        device: the partner shields (Q W E R).
+		#   5-3: the A/B lever: A = a ramp up to a ledge with the exit lever
+		#        (over the pit), B = the bridge to the exit. Switching to B
+		#        while someone is on A drops them: agree on the moment.
+		"5-1":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [],
+				"plates": [{"id": "pa", "position": Vector2(900, 640)}, {"id": "pb", "position": Vector2(1300, 640)},
+					{"id": "pc", "position": Vector2(1800, 640)}, {"id": "pd", "position": Vector2(2200, 640)}],
+				"gates": [{"rect": Rect2(1100, 0, 40, 640), "any": ["pa", "pb"]}, {"rect": Rect2(2000, 0, 40, 640), "any": ["pc", "pd"]}]}
+		"5-2":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 300, 60), Rect2(1700, 640, 1100, 60)],
+				"traps": [], "voids": [Rect2(600, 640, 400, 60), Rect2(1300, 640, 400, 60)],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [],
+				"dials": [{"id": "d1", "position": Vector2(450, 640), "origin": Vector2(600, 640), "x_max": 8.0,
+					"template": "{a}*sin(x)", "value": 2.0, "min": -3.0, "max": 3.0}],
+				"repairs": [{"id": "r1", "position": Vector2(1150, 640), "origin": Vector2(1300, 640), "x_max": 8.0,
+					"a": 0.5, "h": 0.0, "k": -2.0, "f": "tan", "broken": "k"}],
+				# From the upper right down at the two devices (W / E shields).
+				"launchers": [{"position": Vector2(800, 8), "angle": -120.0, "period": 170, "offset": 200, "speed": 380.0},
+					{"position": Vector2(1500, 8), "angle": -120.0, "period": 170, "offset": 285, "speed": 380.0}]}
+		"5-3":
+			return {"spawn": Vector2(200, 560), "wall": 40.0,
+				"solids": [Rect2(0, 640, 800, 60), Rect2(1200, 440, 200, 20), Rect2(1700, 640, 1100, 60)],
+				"traps": [], "voids": [Rect2(800, 640, 900, 60)],
+				"door": {"position": Vector2(2700, 640), "final": true},
+				"edit_points": [],
+				"levers": [{"id": "ab", "position": Vector2(700, 640)}, {"id": "lh", "position": Vector2(1330, 440)}],
+				"phase_graphs": [{"origin": Vector2(800, 640), "x_max": 8.0, "formula": "x/2", "group": "A", "lever": "ab"},
+					{"origin": Vector2(800, 640), "x_max": 18.0, "formula": "0", "group": "B", "lever": "ab"}],
+				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["lh"]}]}
 	return {}
 
 
@@ -223,6 +269,10 @@ static func cannon_formulas() -> Array[String]:
 	return formulas
 
 const MAX_FORMULA_LENGTH: int = 120
+# W2-2 repair device: function cards (as single-player) and the broken
+# coefficient's limit (steps of 0.5).
+const REPAIR_FUNCS: Array[String] = ["sin", "cos", "tan", "sqrt", "abs", "exp", "log", "x", "x2", "x3"]
+const REPAIR_LIMIT: float = 10.0
 
 ## One Graph per edit point (U13): a formula the existing parser fully compiles.
 static func validate_formula(formula: String) -> String:
