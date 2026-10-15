@@ -6,6 +6,7 @@ const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
 const LARGE_CORRECTION_PX: float = 30.0
 const VISUAL_SETTLE_SECONDS: float = 0.10
 const REMOTE_DELAY_TICKS: float = 6.0 # 100ms / two 20Hz snapshot intervals.
+const REMOTE_STALL_TICKS: float = 15.0 # Further behind than this (250ms) jumps.
 const MAX_REMOTE_SNAPSHOTS: int = 8
 
 var slot: int = 0
@@ -87,8 +88,13 @@ func _ready() -> void:
 		platform_floor_layers = 1 # Standing on a player never carries (U23).
 
 
-func _physics_process(_delta: float) -> void:
-	pass # Stage owns the fixed physics steps on both peers; no SP lifecycle.
+func _physics_process(delta: float) -> void:
+	# Stage owns the fixed physics steps on both peers; no SP lifecycle.
+	# The remote body's buffered display advances here, once per physics tick,
+	# in step with the camera and the own body (W2-4: advancing it per rendered
+	# frame shook it on screen whenever frames and ticks did not line up).
+	if stage_active and not authoritative and not predicted and not _remote_buffer.is_empty():
+		_interpolate_remote(delta)
 
 func _movement_grounded() -> bool:
 	return snapshot_grounded if _restored_contact else super._movement_grounded()
@@ -193,10 +199,17 @@ func queue_snapshot(state: Dictionary, tick: int) -> void:
 		return
 	# Remote P1 body has no Client collision/physics. Host position is applied
 	# immediately; only Polygon/slot label are displayed at a buffered past tick.
+	# The drawn body stays put until the next tick advances it (W2-4).
+	var drawn: Vector2 = position + correction_offset
+	var drawn_rotation: float = simulation_rotation + correction_rotation
 	position = Vector2(state["position"][0], state["position"][1])
 	velocity = Vector2(state["velocity"][0], state["velocity"][1])
 	snapshot_grounded = state["grounded"]
 	simulation_rotation = float(state["rotation"])
+	if _render_tick >= 0:
+		correction_offset = drawn - position
+		correction_rotation = angle_difference(simulation_rotation, drawn_rotation)
+		_display_visual()
 	_remote_buffer.append({"tick": tick, "position": position, "rotation": simulation_rotation})
 	if _remote_buffer.size() > MAX_REMOTE_SNAPSHOTS:
 		_remote_buffer.pop_front()
@@ -261,15 +274,17 @@ func _process(delta: float) -> void:
 		correction_offset *= weight
 		correction_rotation *= weight
 		_display_visual()
-	elif not authoritative and not _remote_buffer.is_empty():
-		_interpolate_remote(delta)
 
 func _interpolate_remote(delta: float) -> void:
 	var newest: float = float(_remote_buffer.back()["tick"])
-	_render_tick = minf(_render_tick + delta * float(Engine.physics_ticks_per_second), newest)
-	# Catch up to the intended delay after a stall, never move the clock backward
-	# when jitter delivers closely spaced packets. No remote extrapolation.
-	_render_tick = maxf(_render_tick, newest - REMOTE_DELAY_TICKS)
+	# W2-4: arrival jitter of a tick or two used to freeze the clock at the
+	# newest snapshot and then jump it forward. Now it eases 10% faster or slower
+	# to stay 3..9 ticks behind; only a long stall still jumps. Never backward,
+	# no remote extrapolation.
+	var gap: float = newest - _render_tick
+	var rate: float = 1.1 if gap > REMOTE_DELAY_TICKS + 3.0 else (0.9 if gap < 3.0 else 1.0)
+	_render_tick = minf(_render_tick + rate * delta * float(Engine.physics_ticks_per_second), newest)
+	_render_tick = maxf(_render_tick, newest - REMOTE_STALL_TICKS)
 	while _remote_buffer.size() > 2 and float(_remote_buffer[1]["tick"]) <= _render_tick:
 		_remote_buffer.pop_front()
 	var first: Dictionary = _remote_buffer[0]

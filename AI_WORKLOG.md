@@ -1062,3 +1062,14 @@
 - Validation: online_adventure_validation 두 인스턴스 헤드리스·창 캡처 PASS. 두 PC는 W2-4.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 네트워크 메시지 추가 — 두 PC 미확인 목록에 추가.
+
+## 2026-10-16 — 멀티 모험 월드 2 W2-4 Client 떨림 보정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W2-4). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/coop_player.gd(원격 몸 표시: 틱마다 보간·틱 사이 스냅샷에 그림 고정·보간 시계 완만한 조정), tests/online_adventure_validation.gd(오프라인 `_remote_smooth_checks`), STATUS·CURRENT_PLAN·docs(두 PC 확인 목록), thesis/notes.
+- Main Changes: STATUS 2026-10-16 W2-4 절. 사용자 질의 1회(떨리는 몸, 진행 순서). 측정용 스크립트는 scratchpad에만(저장소에 넣지 않음).
+- Validation: localhost 두 인스턴스 측정(수정 전/후), 새 검사의 수정 전 실패 확인, online_prediction_replay_validation PASS, online_adventure_validation 두 인스턴스 헤드리스 PASS.
+- Human Verification: 없음. 두 PC 확인 요청(docs/multi_adventure_world2.md W2-4 목록).
+- Notes: commit/push 없음. 네트워크 메시지 변경 없음(표시만).

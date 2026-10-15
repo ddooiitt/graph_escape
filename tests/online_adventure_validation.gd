@@ -47,6 +47,7 @@ func _run() -> void:
 		await _stack_physics_checks()
 		await _step_up_checks()
 		await _stuck_jump_checks()
+		_remote_smooth_checks()
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
@@ -289,6 +290,38 @@ func _stuck_jump_checks() -> void:
 	_check(stuck_speed >= -451.0 and start_y - top < 130.0, "Stuck jumps never pile up: freed, it rises one jump at most (stuck v %.0f, rose %.0f px)" % [stuck_speed, start_y - top])
 	lab.queue_free()
 	await process_frame
+
+## W2-4: the Client draws the remote body one step per physics tick (with the
+## camera and the own body), a snapshot arriving between ticks does not move
+## it, and arrival jitter only eases its speed (no freeze, no jump).
+func _remote_smooth_checks() -> void:
+	var body: CharacterBody2D = (load("res://scenes/coop_player.tscn") as PackedScene).instantiate() as CharacterBody2D
+	body.set("slot", 1)
+	root.add_child(body)
+	body.set_physics_process(false) # Ticks are driven by hand below.
+	var speed: float = 250.0 / 60.0
+	var arrivals: Dictionary = {} # Client tick → Host snapshot ticks arriving just before it.
+	var lag: Array[int] = [1, 1, 1, 1, 6, 6, 6, 6, 2, 2, 1, 1] # Runs of early and late packets.
+	for index: int in range(100):
+		var tick: int = 1 + index * 3
+		var at: int = tick + lag[index % lag.size()]
+		arrivals[at] = arrivals.get(at, []) + [tick]
+	var drawn: Callable = func() -> float: return body.position.x + (body.get("visual") as Node2D).position.x
+	var still: bool = true
+	var steps: Array[float] = []
+	for tick: int in range(1, 290):
+		for host_tick: int in arrivals.get(tick, []):
+			var before: float = drawn.call()
+			body.call("queue_snapshot", {"position": [100.0 + host_tick * speed, 625.0], "velocity": [250.0, 0.0], "grounded": true, "rotation": 0.0, "generation": 0}, host_tick)
+			if tick > 20 and absf(drawn.call() - before) > 0.001:
+				still = false
+		var last: float = drawn.call()
+		body.call("_physics_process", 1.0 / 60.0)
+		if tick > 30:
+			steps.append(drawn.call() - last)
+	_check(still, "Remote body: a snapshot between ticks does not move the drawn body")
+	_check(steps.min() > speed * 0.85 and steps.max() < speed * 1.15, "Remote body: jittery arrivals only ease the speed, no freeze or jump (steps %.2f..%.2f px, walk %.2f)" % [steps.min(), steps.max(), speed])
+	body.queue_free()
 
 func _progress_checks() -> void:
 	var path: String = MARKS + "progress-unit.cfg"
