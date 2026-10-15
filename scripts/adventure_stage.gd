@@ -20,6 +20,7 @@ const LEVER_ON: Color = Color("2f9e5b")
 const PLATE_OFF: Color = Color("edc76b")
 const PLATE_ON: Color = Color("f2a33a")
 const PLATE_HEIGHT: float = 8.0
+const CONTACT_SLACK: float = 30.0 # Host lever/device contact margin for Client latency.
 var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle}
 var plates: Dictionary[String, Dictionary] = {} # id -> {area, top}
 var gates: Array[Dictionary] = [] # {rect, shape, visual, needs, any}
@@ -119,6 +120,7 @@ var cannons: Dictionary[int, Dictionary] = {} # id -> nodes and pivots
 var cannon_edit_areas: Dictionary[String, Area2D] = {} # cannon point id -> edit icon
 var cannon_window: PanelContainer
 var door_lock_note: Label # 3-2: why the door stays shut.
+var door_needs: PackedStringArray = PackedStringArray() # W2-3a: switches (towers…) that must all be on.
 var _cannons_dirty: bool = false
 const CANNON_BLUE: Color = Color("2f7cff")
 # B5: arrows and defense (U21, U30). Arrows follow the shared Host-tick
@@ -269,9 +271,10 @@ func _build_zone() -> void:
 		_add_launcher(launcher, layout)
 	for cannon: Dictionary in layout.get("cannons", []):
 		_add_cannon(cannon)
-	if not cannons.is_empty():
+	door_needs = PackedStringArray(layout.get("door_needs", []))
+	if not cannons.is_empty() or not door_needs.is_empty():
 		door_lock_note = Label.new()
-		door_lock_note.text = "대포 3대의 경로를 모두 정해야 열립니다"
+		door_lock_note.text = String(layout.get("door_note", "대포 3대의 경로를 모두 정해야 열립니다"))
 		door_lock_note.position = Vector2(-340, -132)
 		door_lock_note.size = Vector2(380, 32) # Right edge kept at x = 40 with the plate padding.
 		door_lock_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -502,6 +505,11 @@ func _door_open() -> bool:
 	for id: int in cannons:
 		if (cannons[id]["path"] as Line2D).points.size() < 2 or str(transport.cannon_settings.get(id, {}).get("fn", "")).is_empty():
 			return false
+	for id: String in door_needs:
+		if not _switch_on(id, transport.device_state["plates"]):
+			return false
+	if not door_final and RULES.zone_layout("%s-%d" % [zone_id.get_slice("-", 0), int(zone_id.get_slice("-", 1)) + 1]).is_empty():
+		return false # The next zone is still being built (W2-3a: 6-3 boss comes in W2-3b).
 	return true
 
 
@@ -1613,7 +1621,9 @@ func _apply_edit() -> void:
 	_refresh_power()
 	var mine: bool = not my_point.is_empty() and not cannon_mine
 	if mine and not edit_window.visible:
-		edit_role = transport.edit_roles.get(my_point, "simple") # Re-editing opens with the Graph's own role.
+		# A drawn Graph opens with its own role; an empty point with our current
+		# role, kept across zones (user feedback 2026-10-15).
+		edit_role = transport.edit_roles.get(my_point, "simple") if transport.edit_graphs.has(my_point) else transport.local_edit_role
 		edit_window.call("open", transport.edit_graphs.get(my_point, ""))
 		if _overview:
 			_apply_overview()
@@ -1966,7 +1976,7 @@ func _process(_delta: float) -> void:
 		for id: int in boss_keys:
 			boss_keys[id].modulate = Color(1.5, 1.5, 1.5) if _boss_on_path.get(id, false) and blink else Color.WHITE
 			boss_keys[id].queue_redraw()
-	if transport != null and not cannons.is_empty():
+	if transport != null and (not cannons.is_empty() or not door_needs.is_empty()):
 		_update_lever_hints()
 	_follow_ride()
 	_update_lever_hint()
@@ -2056,6 +2066,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled() # A role, never typed or a defense.
 		if point_kinds.get(transport.editing_point(owner_slot), "normal") == "normal":
 			edit_role = "simple" if (event as InputEventKey).physical_keycode == KEY_Q else "electric"
+			transport.local_edit_role = edit_role # The current role follows the choice.
 			_refresh_chips()
 		return
 	if edit_window.visible:
@@ -2158,6 +2169,10 @@ func _add_plate(data: Dictionary) -> void:
 ## A real solid block (layer 1) while closed; open = no collision, faint.
 func _add_gate(data: Dictionary) -> void:
 	var rect: Rect2 = data["rect"]
+	if rect.position.y <= 0.0:
+		# Reaching the zone top: it goes on far above it, so no jump from a high
+		# Graph clears it over the open top (Codex review W2-3a).
+		rect = Rect2(rect.position.x, -RULES.ZONE_SIZE.y, rect.size.x, rect.end.y + RULES.ZONE_SIZE.y)
 	var body: StaticBody2D = StaticBody2D.new()
 	body.name = "Gate%d" % gates.size()
 	body.position = rect.get_center()
@@ -2178,7 +2193,16 @@ func _add_gate(data: Dictionary) -> void:
 
 ## Host: the requester's own body really stands at the lever.
 func _lever_contact(slot: int, lever: String) -> bool:
-	return levers.has(lever) and _active(slot) and not players[slot].call("collision_pending") and (levers[lever]["area"] as Area2D).overlaps_body(players[slot])
+	return levers.has(lever) and _near_device(slot, levers[lever]["area"])
+
+
+## Host: the body at a 60×60 device area, with CONTACT_SLACK px to spare for
+## the Client's latency (it pressed F on its own screen a few ticks earlier).
+func _near_device(slot: int, area: Area2D) -> bool:
+	if not _active(slot) or players[slot].call("collision_pending"):
+		return false
+	var offset: Vector2 = players[slot].position - (area.position + Vector2(0, -30))
+	return absf(offset.x) < 45.0 + CONTACT_SLACK and absf(offset.y) < 45.0 + CONTACT_SLACK
 
 
 ## The lever our own player stands at, or "".
@@ -2299,7 +2323,7 @@ func _add_tower(data: Dictionary) -> void:
 	ring.width = 3.0
 	node.add_child(ring)
 	var label: Label = Label.new()
-	label.text = "전원" if source else "받는 탑"
+	label.text = String(data.get("label", "전원" if source else "받는 탑"))
 	label.position = terminal + Vector2(-50, -46)
 	label.size = Vector2(100, 24)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2879,7 +2903,7 @@ func _phase_blocked(graph: GraphPlatform) -> bool:
 ## Host: our own body really stands at this dial / repair device.
 func _device_contact(slot: int, id: String) -> bool:
 	var device: Dictionary = dials.get(id, repairs.get(id, {}))
-	return not device.is_empty() and _active(slot) and not players[slot].call("collision_pending") and (device["area"] as Area2D).overlaps_body(players[slot])
+	return not device.is_empty() and _near_device(slot, device["area"])
 
 
 func _standing_device() -> String:

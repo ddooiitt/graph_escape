@@ -156,7 +156,7 @@ func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and RULES.zone_ids(7).is_empty(), "Three checkpoint zones per Stage, Worlds 1 and 2 (W2-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
-	_check(RULES.has_content(4) and RULES.has_content(5) and not RULES.has_content(6) and RULES.zone_layout("6-1").is_empty(), "W2-2 content: Stages 1-5")
+	_check(RULES.has_content(5) and RULES.has_content(6) and not RULES.zone_layout("6-2").is_empty() and RULES.zone_layout("6-3").is_empty(), "W2-3a content: Stages 1-6 (6-3 boss later)")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
 	for zone: String in RULES.zone_ids(2):
 		_check(not (RULES.zone_layout(zone)["launchers"] as Array).is_empty(), zone + " has arrow launchers (U30)")
@@ -1219,7 +1219,7 @@ func _draw_at(point: String, pencil_x: float, formula: String, role_key: Key = K
 	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == transport.local_slot() and _window().visible, "Editing " + point)
 	if role_key != KEY_NONE:
 		await _ctrl_key(role_key)
-	await _type(formula)
+	await _type_replace(formula) # The window opens with the confirmed formula, if any.
 	await _key(KEY_ENTER)
 	await _wait(func() -> bool: return transport.edit_graphs.get(point) == formula and not transport.edit_owners.has(point), point + " confirmed: " + formula)
 
@@ -1464,6 +1464,7 @@ func _w22_host() -> void:
 	await _sync("w22-clear")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select", 10000)
 	await _sync("w22-done")
+	await _w23_host()
 
 
 func _w22_client() -> void:
@@ -1509,3 +1510,94 @@ func _w22_client() -> void:
 	await _sync("w22-clear")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select", 10000)
 	await _sync("w22-done")
+	await _w23_client()
+
+
+## W2-3a (2026-10-15): Stage 6 before the boss. 6-1: the Client draws the wire
+## while arrows fly at its pencil (developer mode: hits only flash), the tower
+## opens gate 1; a plate pair; the spike bridge point. 6-2 (one fixed screen):
+## the chain circuit power → tower 1 → 2 → 3 drawn by both, the door stays
+## shut (with its note) until all three are lit, then both walk out (the 6-2
+## door is the Stage exit until the boss arrives in W2-3b).
+func _w23_host() -> void:
+	transport.set_dev_mode(true)
+	_check(transport.dev_jump(6, 3) == ERR_UNAUTHORIZED and transport.dev_jump(6, 1) == OK, "Developer jump to 6-1 (6-3, the boss zone, is no jump target)")
+	await _wait(func() -> bool: return _zone_ready("6-1"), "6-1 loaded", 20000)
+	var stage: Control = _stage()
+	_check((stage.get("launchers") as Array).size() == 1 and (stage.get("towers") as Dictionary).size() == 2 and (stage.get("spike_spans") as Dictionary).has("6-1/edit/1"), "6-1: an aimed launcher, two towers, a spike point")
+	# Codex review W2-3a: a simple x+1 from the wire point, jumped off its high
+	# end, never clears the closed gate over the open zone top.
+	await _hop_to(380.0) # Over P2 at the start.
+	await _draw_at("6-1/edit/0", 380.0, "x+1", KEY_Q)
+	# Onto the Graph (it starts 1 unit up at x 450), then up to its high end.
+	_hold(KEY_RIGHT, true)
+	_hold(KEY_UP, true)
+	await _ticks(3)
+	_hold(KEY_UP, false)
+	await _wait(func() -> bool: return bool(_body(1).is_on_floor()) and _body(1).position.y < 600.0, "P1 lands on the x+1 Graph")
+	_hold(KEY_RIGHT, false)
+	await _walk_to(940.0)
+	_check(_body(1).position.y < 150.0, "P1 stands high on the Graph's end before the jump (y %.0f)" % _body(1).position.y)
+	_hold(KEY_RIGHT, true)
+	_hold(KEY_UP, true)
+	var furthest: Array[float] = [0.0]
+	for step: int in range(120):
+		await _ticks(1)
+		furthest[0] = maxf(furthest[0], _body(1).position.x)
+	_hold(KEY_UP, false)
+	_hold(KEY_RIGHT, false)
+	_check(furthest[0] < 1100.0 and not bool(transport.device_state["gates"][0]), "Jumping off a high simple Graph does not clear the closed gate (furthest x %.0f)" % furthest[0])
+	await _wait(func() -> bool: return _at_spawn(1) or bool(_body(1).is_on_floor()), "P1 back on the ground")
+	await _sync("w23-61")
+	await _wait(func() -> bool: return bool((stage.get("towers") as Dictionary)["t2"]["powered"]) and bool(transport.device_state["gates"][0]), "The Client's wire opens gate 1 (arrows at its pencil)", 20000)
+	await _sync("w23-wired")
+	_check(transport.dev_jump(6, 2) == OK, "Developer jump to 6-2")
+	await _wait(func() -> bool: return _zone_ready("6-2"), "6-2 loaded", 20000)
+	transport.set_dev_mode(false)
+	stage = _stage()
+	_check(absf(_body(1).position.y - 625.0) < 3.0 and absf(_body(2).position.y - 625.0) < 3.0, "World 2 zones start on the floor, no drop (user feedback 2026-10-15; y %.0f / %.0f)" % [_body(1).position.y, _body(2).position.y])
+	_check(bool(stage.get("fixed_view")) and (stage.get("towers") as Dictionary).size() == 4 and not bool(stage.call("_door_open")), "6-2: one fixed screen, power + three attack towers, the door shut")
+	await _hop_to(1190.0) # Over P2 at the start, to the shut door.
+	await _ticks(4)
+	_check((stage.get("door_lock_note") as Label).visible and not transport.exited[1], "At the shut door: its note shows, nobody gets in")
+	await _walk_to(820.0)
+	await _sync("w23-62")
+	await _draw_at("6-2/edit/2", 820.0, "x/2+1.5", KEY_W)
+	await _wait(func() -> bool: return transport.edit_graphs.get("6-2/edit/1") == "-x/2+5.5", "The Client draws the middle wire", 20000)
+	await _hop_to(220.0) # Over P2 at the middle pencil.
+	await _draw_at("6-2/edit/0", 220.0, "x/2+1.5", KEY_W)
+	var towers: Dictionary = stage.get("towers")
+	await _wait(func() -> bool: return bool(towers["a1"]["powered"]) and bool(towers["a2"]["powered"]) and bool(towers["a3"]["powered"]), "The chain lights all three attack towers")
+	_check(not bool(stage.call("_door_open")), "All three lit, but no 6-3 yet: the door stays shut (W2-3b adds the boss)")
+	await _capture("w23-circuit")
+	await _sync("w23-lit")
+	_check(transport.request_flow("stage_select") == OK, "Leave Stage 6")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select", 10000)
+	await _sync("w23-done")
+
+
+func _w23_client() -> void:
+	await _wait(func() -> bool: return _zone_ready("6-1"), "Client: 6-1", 20000)
+	await _sync("w23-61")
+	# User feedback 2026-10-15: a point holding a simple (Q) Graph — the Host's
+	# x+1 — opens with Q, while our current role (W since 4-1) stays W.
+	await _walk_to(380.0)
+	await _key(KEY_G)
+	await _wait(func() -> bool: return _window().visible, "Client opens the 6-1 wire point")
+	_check(String(_stage().get("edit_role")) == "simple" and String(transport.local_edit_role) == "electric", "A drawn Q Graph opens with Q; the current role stays electric")
+	await _key(KEY_ESCAPE)
+	await _wait(func() -> bool: return not _window().visible, "Client closes the window")
+	await _draw_at("6-1/edit/0", 380.0, "x/4+1.75", KEY_W)
+	await _sync("w23-wired")
+	await _wait(func() -> bool: return _zone_ready("6-2"), "Client: 6-2", 20000)
+	await _sync("w23-62")
+	await _walk_to(520.0)
+	await _key(KEY_G)
+	await _wait(func() -> bool: return _window().visible, "Client opens the empty 6-2 middle point")
+	_check(String(_stage().get("edit_role")) == "electric", "An empty point opens with the current role (electric) in a new zone")
+	await _key(KEY_ESCAPE)
+	await _wait(func() -> bool: return not _window().visible, "Client closes the window")
+	await _draw_at("6-2/edit/1", 520.0, "-x/2+5.5", KEY_W)
+	await _sync("w23-lit")
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Client back on Stage Select", 10000)
+	await _sync("w23-done")

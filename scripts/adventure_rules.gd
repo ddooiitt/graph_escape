@@ -12,8 +12,8 @@ const STAGE_COUNT: int = 6 # World 1 (1-3) and World 2 (4-6, W2 batches).
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
-# Stage 5 machines).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5]
+# Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b).
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6]
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -159,7 +159,8 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
 				"door": {"position": Vector2(1190, 640), "final": true},
 				"edit_points": [], "boss": true}
-		# World 2 (docs/multi_adventure_world2.md). Devices: "levers" [{id,
+		# World 2 (docs/multi_adventure_world2.md). Spawns stand on the floor
+		# (y 625, user feedback 2026-10-15: no drop at the start). Devices: "levers" [{id,
 		# position}] (F, Host-checked), "plates" [{id, position}] (on while a body
 		# stands on it), "gates" [{rect, needs (all on), any (one on)}] where a
 		# switch is a lever, plate or receiving tower id. W2-1 circuits: "towers"
@@ -178,7 +179,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 		#        at either end cuts its power while pressed (hold it for the other);
 		#        then the exit circuit's lever and a wire (e.g. y = x/4 + 2).
 		"4-1":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 1500, 60), Rect2(1900, 640, 900, 60)],
 				"traps": [], "voids": [Rect2(1500, 640, 400, 60)],
 				"door": {"position": Vector2(2700, 640), "final": false},
@@ -188,7 +189,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": "t2", "position": Vector2(900, 640), "terminal": Vector2(900, 440)}],
 				"gates": [{"rect": Rect2(1200, 0, 40, 640), "needs": ["t2"]}]}
 		"4-2":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
 				"door": {"position": Vector2(2700, 640), "final": false},
 				"edit_points": [{"id": "4-2/edit/0", "position": Vector2(380, 640), "origin": Vector2(450, 640), "x_max": 6.0},
@@ -198,7 +199,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": "t3", "position": Vector2(1100, 640), "terminal": Vector2(1100, 540)}],
 				"gates": [{"rect": Rect2(1400, 0, 40, 640), "needs": ["t3"]}]}
 		"4-3":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2800, 60), Rect2(1000, 0, 800, 580)], "traps": [],
 				"door": {"position": Vector2(2750, 640), "final": true},
 				"edit_points": [{"id": "4-3/edit/0", "position": Vector2(2100, 640), "origin": Vector2(2200, 640), "x_max": 9.0}],
@@ -224,7 +225,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 		#        (over the pit), B = the bridge to the exit. Switching to B
 		#        while someone is on A drops them: agree on the moment.
 		"5-1":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
 				"door": {"position": Vector2(2700, 640), "final": false},
 				"edit_points": [],
@@ -232,7 +233,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": "pc", "position": Vector2(1800, 640)}, {"id": "pd", "position": Vector2(2200, 640)}],
 				"gates": [{"rect": Rect2(1100, 0, 40, 640), "any": ["pa", "pb"]}, {"rect": Rect2(2000, 0, 40, 640), "any": ["pc", "pd"]}]}
 		"5-2":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 300, 60), Rect2(1700, 640, 1100, 60)],
 				"traps": [], "voids": [Rect2(600, 640, 400, 60), Rect2(1300, 640, 400, 60)],
 				"door": {"position": Vector2(2700, 640), "final": false},
@@ -245,7 +246,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"launchers": [{"position": Vector2(800, 8), "angle": -120.0, "period": 170, "offset": 200, "speed": 380.0},
 					{"position": Vector2(1500, 8), "angle": -120.0, "period": 170, "offset": 285, "speed": 380.0}]}
 		"5-3":
-			return {"spawn": Vector2(200, 560), "wall": 40.0,
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 800, 60), Rect2(1200, 440, 200, 20), Rect2(1700, 640, 1100, 60)],
 				"traps": [], "voids": [Rect2(800, 640, 900, 60)],
 				"door": {"position": Vector2(2700, 640), "final": true},
@@ -254,6 +255,38 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"phase_graphs": [{"origin": Vector2(800, 640), "x_max": 8.0, "formula": "x/2", "group": "A", "lever": "ab"},
 					{"origin": Vector2(800, 640), "x_max": 18.0, "formula": "0", "group": "B", "lever": "ab"}],
 				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["lh"]}]}
+		# Stage 6 "발전소" (W2-3a). 6-1: the road — a wire whose pencil is shot at
+		# (the partner shields), a plate pair, a spike Graph bridge. 6-2: the
+		# boss yard as one fixed screen (like 3-2): a chain circuit, power →
+		# attack tower 1 → 2 → 3 with three edit points (e.g. y = x/2 + 1.5,
+		# y = −x/2 + 5.5, y = x/2 + 1.5); "door_needs" opens the door only with
+		# all three towers lit. W2-3b brings the boss into the same yard (6-3)
+		# with this circuit; until then the 6-2 door stays shut (no 6-3 yet).
+		"6-1":
+			return {"dark": true, "spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2000, 60), Rect2(2400, 640, 400, 60)],
+				"traps": [], "voids": [Rect2(2000, 640, 400, 60)],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [{"id": "6-1/edit/0", "position": Vector2(380, 640), "origin": Vector2(450, 640), "x_max": 10.0},
+					{"id": "6-1/edit/1", "kind": "spike", "position": Vector2(1930, 640), "origin": Vector2(2000, 640), "x_max": 8.0, "spikes": [Vector2(2, 3), Vector2(7, 8)]}],
+				"towers": [{"id": "t1", "position": Vector2(500, 640), "terminal": Vector2(500, 540), "source": true},
+					{"id": "t2", "position": Vector2(900, 640), "terminal": Vector2(900, 440)}],
+				"plates": [{"id": "pa", "position": Vector2(1300, 640)}, {"id": "pb", "position": Vector2(1700, 640)}],
+				"gates": [{"rect": Rect2(1100, 0, 40, 640), "needs": ["t2"]}, {"rect": Rect2(1500, 0, 40, 640), "any": ["pa", "pb"]}],
+				# The wire's editor is shot at from the upper right (the partner shields with E).
+				"launchers": [{"position": Vector2(1000, 8), "aim": "6-1/edit/0", "period": 190, "offset": 240, "speed": 360.0}]}
+		"6-2":
+			return {"dark": true, "size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(80, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
+				"door": {"position": Vector2(1190, 640), "final": false},
+				"door_needs": ["a1", "a2", "a3"], "door_note": "공격 탑 3개에 모두 전기가 들어가야 열립니다",
+				"edit_points": [{"id": "6-2/edit/0", "position": Vector2(220, 640), "origin": Vector2(50, 640), "x_max": 8.0},
+					{"id": "6-2/edit/1", "position": Vector2(520, 640), "origin": Vector2(350, 640), "x_max": 8.0},
+					{"id": "6-2/edit/2", "position": Vector2(820, 640), "origin": Vector2(650, 640), "x_max": 8.0}],
+				"towers": [{"id": "ts", "position": Vector2(100, 640), "terminal": Vector2(100, 540), "source": true},
+					{"id": "a1", "position": Vector2(400, 640), "terminal": Vector2(400, 390), "label": "공격 탑 1"},
+					{"id": "a2", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "label": "공격 탑 2"},
+					{"id": "a3", "position": Vector2(1000, 640), "terminal": Vector2(1000, 390), "label": "공격 탑 3"}]}
 	return {}
 
 

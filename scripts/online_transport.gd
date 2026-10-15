@@ -1728,6 +1728,9 @@ var edit_graphs: Dictionary[String, String] = {} # point -> confirmed formula
 # W2-1: the confirmed Graph's role (Ctrl+Q simple / Ctrl+W electric wire).
 const EDIT_ROLES: Array[String] = ["simple", "electric"]
 var edit_roles: Dictionary[String, String] = {} # point -> role of the confirmed Graph
+# Our own current role (Ctrl+Q / Ctrl+W), kept across zones; local only, never sent
+# (user feedback 2026-10-15).
+var local_edit_role: String = "simple"
 var edit_revision: int = 0
 var _edit_action_sequence: int = 0
 var _edit_received_sequence: int = 0
