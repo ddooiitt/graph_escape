@@ -14,10 +14,10 @@ const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
 # Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b;
-# W3-0: 7-1 only, 7-2 and 7-3 come with the wind in W3-1).
+# W3-0: 7-1; W3-1: 7-2 wind and 7-3 auto-move).
 const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7]
 # Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
-const BUILT_ZONES: Dictionary[int, int] = {7: 1}
+const BUILT_ZONES: Dictionary[int, int] = {}
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -333,7 +333,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 800, 60), Rect2(800, 0, 100, 700), Rect2(900, 640, 600, 60), Rect2(1600, 280, 400, 30), Rect2(2200, 540, 600, 160)],
 				"traps": [Rect2(1500, 660, 700, 40)],
-				"door": {"position": Vector2(2700, 540), "final": true},
+				"door": {"position": Vector2(2700, 540), "final": false},
 				"edit_points": [{"id": "7-1/edit/0", "position": Vector2(1440, 640), "origin": Vector2(1500, 640), "x_max": 14.0}],
 				"portals": [{"id": "A", "position": Vector2(450, 640), "pair": "A2", "dir": Vector2.RIGHT},
 					{"id": "B", "position": Vector2(650, 640), "pair": "B2", "dir": Vector2.RIGHT},
@@ -342,6 +342,39 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"plates": [{"id": "p1", "position": Vector2(1900, 280)}],
 				"levers": [{"id": "l1", "position": Vector2(2550, 540)}],
 				"gates": [{"rect": Rect2(2350, 0, 40, 540), "any": ["p1", "l1"]}]}
+		# W3-1 rides (as in the single player): the wind role (Ctrl+R, World 3)
+		# floats a body along the path from its pencil end, an edit point "kind":
+		# "auto" carries a body standing on it at 400 px/s up any slope.
+		# 7-2 "바람으로 실어 나르기": a spike pit before a high ledge (6.8 units up).
+		# One stands on the plate at the start (the gate up there opens) while
+		# the other draws a wind path from the pit edge (e.g. y = 0.45x) and
+		# floats up, passes the gate and turns the lever behind it (it stays
+		# open); then the plate holder floats up the same path.
+		"7-2":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1000, 60), Rect2(1800, 300, 1000, 400)],
+				"traps": [Rect2(1000, 660, 800, 40)],
+				"door": {"position": Vector2(2700, 300), "final": false},
+				"edit_points": [{"id": "7-2/edit/0", "position": Vector2(930, 640), "origin": Vector2(1000, 640), "x_max": 16.0}],
+				"plates": [{"id": "p1", "position": Vector2(500, 640)}],
+				"levers": [{"id": "l1", "position": Vector2(2450, 300)}],
+				"gates": [{"rect": Rect2(2250, 0, 40, 300), "any": ["p1", "l1"]}]}
+		# 7-3 "자동이동 경사 + 연결 문": a ledge 5.6 units up behind a slope too steep
+		# to walk (e.g. y = 1.5x on the auto-move point, ~56°, ending 6 units up);
+		# the ride hops off onto it (an end level with the ledge top would hop
+		# into its side). Door C there (behind a gate held open by the start plate, or
+		# by the lever past the wall) leads past the wall to the exit.
+		"7-3":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 800, 60), Rect2(1000, 360, 500, 340), Rect2(1500, 0, 100, 700), Rect2(1600, 640, 1200, 60)],
+				"traps": [Rect2(800, 660, 200, 40)],
+				"door": {"position": Vector2(2700, 640), "final": true},
+				"edit_points": [{"id": "7-3/edit/0", "kind": "auto", "position": Vector2(740, 640), "origin": Vector2(800, 640), "x_max": 4.0}],
+				"portals": [{"id": "C", "position": Vector2(1420, 360), "pair": "C2", "dir": Vector2.LEFT},
+					{"id": "C2", "position": Vector2(1700, 640), "pair": "C", "dir": Vector2.RIGHT}],
+				"plates": [{"id": "p1", "position": Vector2(400, 640)}],
+				"levers": [{"id": "l1", "position": Vector2(2100, 640)}],
+				"gates": [{"rect": Rect2(1300, 0, 30, 360), "any": ["p1", "l1"]}]}
 	return {}
 
 

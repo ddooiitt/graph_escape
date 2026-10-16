@@ -35,7 +35,7 @@ var portals: Dictionary[String, Dictionary] = {}
 var _door_request: bool = false # Our F inside a door, sent with the next input.
 # W2-1 circuits: roles, towers, wires, spike Graphs.
 const WIRE_LAYER: int = 32 # Electric Graphs: found by queries only, solid to nothing.
-const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c")}
+const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c"), "wind": Color("6fb7d8")}
 const WIRE_OFF: Color = Color("a89c74")
 const TERMINAL_REACH: float = 0.25 # A wire this close (units) to a terminal connects it.
 const GRAPH_WIDTH: float = 6.0
@@ -1107,6 +1107,13 @@ func _add_edit_point(point: Dictionary) -> void:
 		restore.hide()
 		world.add_child(restore)
 		restore_hints[id] = restore
+	if point_kinds[id] == "auto":
+		for x: float in [8.0, 16.0]: # Two chevrons beside the pencil (as single-player).
+			var chevron: Line2D = Line2D.new()
+			chevron.points = PackedVector2Array([Vector2(x, -18), Vector2(x + 7, -11), Vector2(x, -4)])
+			chevron.width = 4.0
+			chevron.default_color = AUTO_COLOR
+			area.add_child(chevron)
 	if point_kinds[id] == "spike":
 		spike_spans[id] = Array(point.get("spikes", []))
 		for side: float in [-1.0, 1.0]: # Pencil with small spikes (as single-player).
@@ -1218,7 +1225,7 @@ func _build_edit_ui() -> void:
 	edit_window.draft_changed.connect(func(formula: String) -> void: transport.request_adventure_edit("draft", transport.editing_point(owner_slot), formula))
 	edit_window.confirm_requested.connect(func(formula: String) -> void:
 		var point: String = transport.editing_point(owner_slot)
-		transport.request_adventure_edit("confirm", point, formula, edit_role if point_kinds.get(point, "normal") == "normal" else "simple"))
+		transport.request_adventure_edit("confirm", point, formula, edit_role if point_kinds.get(point, "normal") == "normal" and (edit_role != "wind" or _rides_here()) else "simple"))
 	role_chips = HBoxContainer.new()
 	role_chips.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	role_chips.offset_top = 96
@@ -1626,6 +1633,7 @@ func _apply_edit() -> void:
 			graph.deactivate_collision()
 			graph.hide()
 			wires.erase(id)
+			_clear_wind(id)
 			_shown_graphs.erase(id)
 			if spike_marks.has(id):
 				spike_marks[id].queue_free()
@@ -1704,6 +1712,8 @@ func _spawn_players() -> void:
 		player.set("step_height", STEP_HEIGHT)
 		if not portals.is_empty():
 			player.set("door_hook", _portal_warp)
+		if _rides_here():
+			player.set("ride_rules", self) # W3-1 auto-move and wind.
 		player.position = _spawn_of(slot)
 		world.add_child(player)
 		players[slot] = player
@@ -2024,6 +2034,8 @@ func _turning_cannon(slot: int, turn: int) -> bool:
 
 
 func _process(_delta: float) -> void:
+	if not wind_marks.is_empty():
+		_flow_wind()
 	if players.has(owner_slot) and not _overview and not fixed_view:
 		# Presentation only: never writes body/World position or velocity.
 		# While our player waits in the door, follow the partner.
@@ -2178,10 +2190,11 @@ func _input(event: InputEvent) -> void:
 		DEFENSE.note_key(_defend_order, DEFENSE.KEYS.find(event.physical_keycode), event.pressed)
 	if transport == null or transport.phase != "play" or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if edit_window.visible and (event as InputEventKey).ctrl_pressed and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_W]:
+	if edit_window.visible and (event as InputEventKey).ctrl_pressed and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_W, KEY_R]:
 		get_viewport().set_input_as_handled() # A role, never typed or a defense.
-		if point_kinds.get(transport.editing_point(owner_slot), "normal") == "normal":
-			edit_role = "simple" if (event as InputEventKey).physical_keycode == KEY_Q else "electric"
+		var code: Key = (event as InputEventKey).physical_keycode
+		if point_kinds.get(transport.editing_point(owner_slot), "normal") == "normal" and (code != KEY_R or _rides_here()):
+			edit_role = {KEY_Q: "simple", KEY_W: "electric", KEY_R: "wind"}[code]
 			transport.local_edit_role = edit_role # The current role follows the choice.
 			_refresh_chips()
 		return
@@ -2419,6 +2432,9 @@ func _portal_warp(body: CharacterBody2D) -> bool:
 	if not spot.is_finite():
 		return false # The way out is blocked: stay.
 	var speed: float = maxf(body.velocity.length(), PORTAL_MIN_SPEED)
+	if not (body.get("ride") as Dictionary).is_empty():
+		body.set("ride", {}) # Through a door off a wind or auto-move Graph: the ride ends here (Codex review W3-1).
+		body.set("reboard_ticks", RIDE_REBOARD_TICKS)
 	body.position = spot
 	body.velocity = dir * speed
 	body.set("flight_vx", body.velocity.x)
@@ -2428,6 +2444,266 @@ func _portal_warp(body: CharacterBody2D) -> bool:
 	if int(body.get("slot")) == owner_slot and not bool(body.get("_replaying")):
 		get_node("/root/GameAudio").play_sound(&"ui")
 	return true
+
+
+# ------------------------------------------ W3-1 rides
+# Auto-move Graphs (an edit point "kind": "auto", map-chosen) and wind paths
+# (role Ctrl+R, World 3 only) work as in the single player. They are the
+# body's ride_rules: called inside coop_player.simulate(), on the Host, in the
+# prediction and in its replay alike; the ride is snapshot state. A rider stops
+# behind the other player instead of passing it (user decision 2026-10-16).
+
+const RIDE_SPEED: float = 400.0 # The same speed along the Graph on any slope (walk 250).
+const RIDE_HOP: Vector2 = Vector2(200, -230) # Leaving at an end: a small hop forward.
+const RIDE_JUMP_SPEED: float = 450.0
+const RIDE_JUMP_MAX_UP: float = 720.0 # Momentum adds height, up to 1.6× a normal jump.
+const RIDE_REBOARD_TICKS: int = 12
+const AUTO_COLOR: Color = Color("247b72")
+const WIND_SPEED: float = 300.0
+const WIND_REACH: float = 22.0 # The body center this close to its float spot is caught.
+const WIND_LIFT: Vector2 = Vector2(0, -18) # Floats just above the path.
+const WIND_LEAVE_UP: float = 300.0
+var wind_marks: Dictionary[String, Array] = {} # Wind Graph id -> flowing chevrons.
+
+
+## World 3 zones: auto-move Graphs and the wind role.
+func _rides_here() -> bool:
+	return RULES.world_of(int(zone_id.get_slice("-", 0))) >= 3
+
+
+func _graph_local(graph: GraphPlatform, u: float) -> Vector2:
+	if u < graph.get_effective_x_min() - 0.001 or u > graph.get_effective_x_max() + 0.001:
+		return Vector2.INF
+	var y: float = graph.calculate_y(u)
+	if not is_finite(y) or absf(y) > graph.max_abs_y_units or y < graph.clip_y_min or y > graph.clip_y_max:
+		return Vector2.INF
+	return graph.math_to_local(u, y)
+
+
+## Pixels moved per Graph x unit toward +x (not normalized); INF where undefined.
+func _graph_slope(graph: GraphPlatform, u: float) -> Vector2:
+	var h: float = 0.01
+	var a: float = graph.calculate_y(u - h)
+	var b: float = graph.calculate_y(u + h)
+	if not is_finite(a) or not is_finite(b):
+		return Vector2.INF
+	return (graph.math_to_local(u + h, b) - graph.math_to_local(u - h, a)) / (2.0 * h)
+
+
+func _up_of(along: Vector2) -> Vector2:
+	return Vector2(along.y, -along.x)
+
+
+## Terrain right under the body's feet.
+func _support_colliders(center: Vector2) -> Array[Object]:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var strip: RectangleShape2D = RectangleShape2D.new()
+	strip.size = Vector2(BODY_HALF * 2.0 - 4.0, 6.0)
+	query.shape = strip
+	query.transform = Transform2D(0.0, center + Vector2(0, BODY_HALF + 1.0))
+	query.collision_mask = 1
+	var found: Array[Object] = []
+	for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 8):
+		found.append(hit["collider"])
+	return found
+
+
+## The other player at this spot: the rider waits behind it.
+func _ride_blocked(body: CharacterBody2D, spot: Vector2) -> bool:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var square: RectangleShape2D = RectangleShape2D.new()
+	square.size = Vector2.ONE * (BODY_HALF * 2.0 - 2.0)
+	query.shape = square
+	query.transform = Transform2D(0.0, spot)
+	query.collision_mask = 2
+	query.exclude = [body.get_rid()]
+	return not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## After a normal step: touching an auto-move Graph from above boards it (the
+## way the body was going); otherwise a body near a wind path is caught.
+func try_board(body: CharacterBody2D, before: Vector2, steering: bool) -> void:
+	if int(body.get("reboard_ticks")) > 0 or not (body.get("ride") as Dictionary).is_empty():
+		return
+	var touched: Array[Object] = _support_colliders(body.position)
+	for index: int in range(body.get_slide_collision_count()):
+		var contact: KinematicCollision2D = body.get_slide_collision(index)
+		if contact.get_normal().y < -0.1:
+			touched.append(contact.get_collider())
+	for id: String in point_kinds:
+		if point_kinds[id] != "auto" or not edit_graphs.has(id):
+			continue
+		var graph: GraphPlatform = edit_graphs[id]
+		if not graph.visible or not touched.has(graph.collision_body):
+			continue
+		var u: float = clampf((body.position.x - graph.position.x) / RULES.PIXELS_PER_UNIT, graph.get_effective_x_min(), graph.get_effective_x_max())
+		var slope: Vector2 = _graph_slope(graph, u)
+		if not slope.is_finite() or slope.length() < 0.001:
+			continue
+		var direction: float = signf(before.x) if absf(before.x) > 1.0 else float(body.get("facing"))
+		body.set("ride", {"id": id, "u": u, "dir": direction, "wind": false})
+		return
+	if not steering:
+		var hit: Dictionary = _wind_spot(body.position)
+		if not hit.is_empty():
+			body.set("ride", {"id": hit["id"], "u": hit["u"], "dir": 1.0, "wind": true})
+
+
+## The nearest float spot of any wind path within WIND_REACH: {id, u}, or empty.
+func _wind_spot(center: Vector2) -> Dictionary:
+	var found: Dictionary = {}
+	var best: float = WIND_REACH
+	for id: String in wind_marks:
+		var graph: GraphPlatform = edit_graphs[id]
+		if not graph.visible:
+			continue
+		var high: float = graph.get_effective_x_max() - 0.02
+		var near: float = (center.x - graph.position.x) / RULES.PIXELS_PER_UNIT
+		var u: float = maxf(near - 1.0, graph.get_effective_x_min())
+		while u <= minf(near + 1.0, high):
+			var at: Vector2 = _graph_local(graph, u)
+			if at.is_finite():
+				var gap: float = (graph.position + at + WIND_LIFT).distance_to(center)
+				var slope: Vector2 = _graph_slope(graph, u)
+				if gap <= best and slope.is_finite() and slope.length() > 0.001:
+					best = gap
+					found = {"id": id, "u": u}
+			u += 0.05
+	return found
+
+
+## One riding step. Auto-move: along the Graph at RIDE_SPEED either way, a jump
+## leaves along its normal, an end hops off forward. Wind: from the pencil end
+## to the far end without gravity, a jump lets go, the far end pushes on.
+func step_ride(body: CharacterBody2D, delta: float, jump: bool) -> void:
+	var ride: Dictionary = body.get("ride")
+	var id: String = ride["id"]
+	if not edit_graphs.has(id):
+		end_ride(body, body.velocity)
+		return
+	var graph: GraphPlatform = edit_graphs[id]
+	var wind: bool = bool(ride.get("wind", false))
+	var u: float = ride["u"]
+	var direction: float = 1.0 if wind else float(ride["dir"])
+	var speed: float = WIND_SPEED if wind else RIDE_SPEED
+	var slope: Vector2 = _graph_slope(graph, u)
+	if not graph.visible or not slope.is_finite() or slope.length() < 0.001 or (wind and not wind_marks.has(id)):
+		end_ride(body, body.velocity)
+		return
+	var along: Vector2 = slope.normalized()
+	if jump:
+		if wind:
+			end_ride(body, along * WIND_SPEED + Vector2(0, -WIND_LEAVE_UP))
+		else:
+			var leap: Vector2 = along * RIDE_SPEED * direction + _up_of(along) * RIDE_JUMP_SPEED
+			leap.y = maxf(leap.y, -RIDE_JUMP_MAX_UP)
+			end_ride(body, leap)
+			if int(body.get("slot")) == owner_slot and not bool(body.get("_replaying")):
+				get_node("/root/GameAudio").play_sound(&"jump")
+		return
+	var low: float = graph.get_effective_x_min()
+	var high: float = graph.get_effective_x_max()
+	var next: float = clampf(u + direction * speed * delta / slope.length(), low, high)
+	var at: Vector2 = _graph_local(graph, next)
+	if not at.is_finite():
+		end_ride(body, along * WIND_SPEED if wind else Vector2(RIDE_HOP.x * direction, RIDE_HOP.y))
+		return
+	if wind and next >= high:
+		end_ride(body, along * WIND_SPEED)
+		return
+	slope = _graph_slope(graph, next)
+	if slope.is_finite() and slope.length() > 0.001:
+		along = slope.normalized()
+	var up: Vector2 = _up_of(along)
+	# Auto-move: the 30×30 body rests on the line (its support distance along the normal).
+	var spot: Vector2 = graph.position + at + (WIND_LIFT if wind else up * (BODY_HALF * (absf(up.x) + absf(up.y)) + 0.5))
+	if _ride_blocked(body, spot):
+		body.velocity = Vector2.ZERO # The other player is in the way: wait behind it.
+		return
+	body.position = spot
+	body.velocity = along * speed * direction
+	ride["u"] = next
+	if not wind and ((direction > 0.0 and next >= high) or (direction < 0.0 and next <= low)):
+		end_ride(body, Vector2(RIDE_HOP.x * direction, RIDE_HOP.y))
+
+
+## Leaving a ride: the next step reads "not grounded", no stale jump timers,
+## the horizontal speed kept until landing, a short wait before boarding again
+## and no snag on the Graph just left.
+func end_ride(body: CharacterBody2D, velocity: Vector2) -> void:
+	release_left(body)
+	var id: String = (body.get("ride") as Dictionary).get("id", "")
+	if edit_graphs.has(id):
+		body.add_collision_exception_with(edit_graphs[id].collision_body)
+		body.set("ride_left", id)
+	body.set("ride", {})
+	body.set("snapshot_grounded", false)
+	body.set("_restored_contact", true)
+	body.set("sp_coyote_left", 0.0)
+	body.set("sp_jump_buffer_left", 0.0)
+	body.velocity = velocity
+	body.set("flight_vx", velocity.x)
+	body.set("reboard_ticks", RIDE_REBOARD_TICKS)
+
+
+func release_left(body: CharacterBody2D) -> void:
+	var id: String = body.get("ride_left")
+	if edit_graphs.has(id):
+		body.remove_collision_exception_with(edit_graphs[id].collision_body)
+	body.set("ride_left", "")
+
+
+## Client replay: the Host's ride state (and the Graph-end exception with it).
+func restore_ride(body: CharacterBody2D, state: Dictionary) -> void:
+	release_left(body)
+	body.set("ride", (state.get("ride", {}) as Dictionary).duplicate())
+	body.set("reboard_ticks", int(state.get("reboard", 0)))
+	var id: String = String(state.get("left", ""))
+	if edit_graphs.has(id):
+		body.add_collision_exception_with(edit_graphs[id].collision_body)
+		body.set("ride_left", id)
+
+
+## Wind role: no ground, a thin pale line with chevrons flowing along it.
+func _make_wind(id: String, graph: GraphPlatform) -> void:
+	graph.deactivate_collision()
+	graph.graph_color = Color(ROLE_COLORS["wind"], 0.55)
+	graph.line_width = 3.0
+	_rebuild_lines(graph, 0, 0)
+	var marks: Array[Node2D] = []
+	for index: int in range(6):
+		var mark: Line2D = Line2D.new()
+		mark.points = PackedVector2Array([Vector2(-6, -6), Vector2(2, 0), Vector2(-6, 6)])
+		mark.width = 3.0
+		mark.default_color = ROLE_COLORS["wind"]
+		world.add_child(mark)
+		marks.append(mark)
+	wind_marks[id] = marks
+
+
+func _clear_wind(id: String) -> void:
+	if wind_marks.has(id):
+		for mark: Node2D in wind_marks[id]:
+			mark.queue_free()
+		wind_marks.erase(id)
+
+
+func _flow_wind() -> void:
+	var clock: float = Time.get_ticks_msec() / 1000.0
+	for id: String in wind_marks:
+		var graph: GraphPlatform = edit_graphs[id]
+		var low: float = graph.get_effective_x_min()
+		var span: float = maxf(graph.get_effective_x_max() - low, 0.01)
+		var marks: Array = wind_marks[id]
+		for index: int in range(marks.size()):
+			var mark: Node2D = marks[index]
+			var u: float = low + fposmod(clock * 3.0 + span * index / marks.size(), span)
+			var at: Vector2 = _graph_local(graph, u)
+			var slope: Vector2 = _graph_slope(graph, u)
+			mark.visible = graph.visible and at.is_finite() and slope.is_finite()
+			if mark.visible:
+				mark.position = graph.position + at
+				mark.rotation = slope.angle()
 
 
 ## The lever our own player stands at, or "".
@@ -2592,10 +2868,13 @@ func _wire_graph(id: String) -> GraphPlatform:
 func _apply_role(id: String, edit_role: String) -> void:
 	var graph: GraphPlatform = edit_graphs[id]
 	wires.erase(id)
+	_clear_wind(id)
 	if edit_role == "electric" and point_kinds.get(id, "normal") == "normal":
 		_make_wire(id, graph)
+	elif edit_role == "wind" and point_kinds.get(id, "normal") == "normal":
+		_make_wind(id, graph)
 	else:
-		graph.graph_color = GRAPH_COLOR
+		graph.graph_color = AUTO_COLOR if point_kinds.get(id, "normal") == "auto" else GRAPH_COLOR
 		graph.line_width = GRAPH_WIDTH
 		graph.activate_collision()
 		_rebuild_lines(graph, graph.collision_body.collision_layer, graph.collision_body.collision_mask)
@@ -2815,11 +3094,18 @@ func _refresh_chips() -> void:
 	role_chips.visible = edit_window.visible and edit_points.has(point)
 	if not role_chips.visible:
 		return
+	if point_kinds.get(point, "normal") == "auto":
+		role_chips.add_child(_chip("자동이동 그래프 · 올라타면 움직임", AUTO_COLOR, true))
+		return
 	if point_kinds.get(point, "normal") != "normal":
 		role_chips.add_child(_chip("가시 그래프 · 역할은 단순 고정", SPIKE_COLOR, true))
 		return
+	if edit_role == "wind" and not _rides_here():
+		edit_role = "simple" # The wind is a World 3 role.
 	role_chips.add_child(_chip("Ctrl+Q  단순", ROLE_COLORS["simple"], edit_role == "simple"))
 	role_chips.add_child(_chip("Ctrl+W  전기", ROLE_COLORS["electric"], edit_role == "electric"))
+	if _rides_here():
+		role_chips.add_child(_chip("Ctrl+R  바람", ROLE_COLORS["wind"], edit_role == "wind"))
 
 
 func _chip(text: String, color: Color, selected: bool) -> Label:

@@ -156,8 +156,8 @@ func _view(name: String) -> Control:
 
 func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
-	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and ", ".join(RULES.zone_ids(7)) == "7-1" and RULES.zone_ids(10).is_empty(), "Three checkpoint zones per Stage; Stage 7 has only 7-1 so far (W3-0)")
-	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and not RULES.has_content(8) and RULES.zone_count(7) == 1 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
+	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and ", ".join(RULES.zone_ids(7)) == "7-1, 7-2, 7-3" and RULES.zone_ids(10).is_empty(), "Three checkpoint zones per Stage, Stage 7 too (W3-1)")
+	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and not RULES.has_content(8) and RULES.zone_count(7) == 3 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
 	_check(RULES.has_content(6) and RULES.zone_layout("6-3").get("boss") == "generator" and RULES.zone_layout("6-2").get("circuit", false), "W2-3b content: Stages 1-6 with the 6-3 generator boss")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
@@ -1877,7 +1877,7 @@ func _w30_host() -> void:
 	await _key(KEY_ENTER)
 	await _wait(func() -> bool: return transport.adventure_world == 3 and (select.get("cards") as Array).size() == 3, "Enter → 월드 3's Stage cards")
 	var cards: Array = select.get("cards")
-	_check((cards[0] as Button).text.contains("7-1") and not (cards[0] as Button).text.contains("~") and (cards[1] as Button).text.contains("잠김") and (cards[2] as Button).text.contains("보스"), "Stage 7 (7-1 only so far), 8 locked, 9 the boss")
+	_check((cards[0] as Button).text.contains("7-1 ~ 7-3") and (cards[1] as Button).text.contains("잠김") and (cards[2] as Button).text.contains("보스"), "Stage 7 (7-1 ~ 7-3), 8 locked, 9 the boss")
 	await _capture("w30-select")
 	await _sync("w30-select")
 	await _key(KEY_ENTER)
@@ -1936,7 +1936,9 @@ func _w30_host() -> void:
 	await _key(KEY_F)
 	await _wait(func() -> bool: return _body(1).position.x > 950.0 and _body(1).position.x < 1200.0, "Through B → out of B2")
 	await _walk_into_door()
-	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 7-1 exit: Stage 7 Clear (one zone so far)", 20000)
+	await _wait(func() -> bool: return _zone_ready("7-2"), "Both through the 7-1 door → 7-2", 20000)
+	await _w31_host()
+	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 7-3 exit: Stage 7 Clear", 20000)
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3 and transport.adventure_unlocked == 8, "Back on 월드 3's cards, Stage 8 open", 10000)
 	_check(((select.get("cards") as Array)[0] as Button).text.contains("클리어") and ((select.get("cards") as Array)[1] as Button).text.contains("준비 중"), "Stage 7 cleared; Stage 8 open but not built yet")
 	await _key(KEY_RIGHT)
@@ -2002,6 +2004,134 @@ func _w30_client() -> void:
 	await _wait(func() -> bool: return bool(transport.device_state["levers"].get("l1", false)), "Client: the lever behind the gate is on")
 	await _sync("w30-lever")
 	await _walk_into_door()
+	await _wait(func() -> bool: return _zone_ready("7-2"), "Client: 7-2", 30000)
+	await _w31_client()
 	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 7 Clear", 30000)
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3, "Client: back on 월드 3's cards", 10000)
 	await _sync("w30-done")
+
+
+## Hold → until our body starts riding (an arrow held lets go of a wind),
+## then let go and wait until it lands on the floor again.
+func _ride_from_walk(text: String) -> void:
+	var own: int = transport.local_slot()
+	_hold(KEY_RIGHT, true)
+	for step: int in range(600):
+		if not (_body(own).get("ride") as Dictionary).is_empty():
+			break
+		await _ticks(1)
+	_hold(KEY_RIGHT, false)
+	_check(not (_body(own).get("ride") as Dictionary).is_empty(), text + ": boarded")
+
+
+## A held arrow never boards a wind (single-player rule): walk to the pit
+## edge beside the path start, let go, and the wind catches the body.
+func _wind_from_edge(text: String) -> void:
+	await _walk_to(985.0)
+	await _wait(func() -> bool: return not (_body(transport.local_slot()).get("ride") as Dictionary).is_empty(), text + ": standing at the edge, the wind catches the body")
+
+
+## W3-1: wind (7-2) and auto-move (7-3) rides in the shared step.
+func _w31_host() -> void:
+	var stage: Control = _stage()
+	_check((_body(1).get("ride_rules") as Node) == stage and (_body(2).get("ride_rules") as Node) == stage, "World 3: both bodies' shared step has the ride rules")
+	await _sync("w31-72")
+	await _sync("w31-p2-at-pencil") # The Client walked past the plate first.
+	await _walk_to(500.0)
+	await _wait(func() -> bool: return bool(transport.device_state["plates"].get("p1", false)) and bool(transport.device_state["gates"][0]), "7-2: P1 on the plate opens the gate up on the ledge")
+	await _sync("w31-plate")
+	await _sync("w31-p2-edge") # The Client floated up, turned the lever and waits at the path end.
+	await _wind_from_edge("7-2 P1")
+	await _wait(func() -> bool: return _body(1).position.x > 1600.0 and _body(1).velocity.length() < 1.0, "P1 stops near the path end", 15000)
+	await _ticks(30)
+	var ride: Dictionary = _body(1).get("ride")
+	_check(not ride.is_empty() and bool(ride.get("wind", false)) and _body(1).position.x < 1800.0 and _body(1).velocity.length() < 1.0, "A rider waits behind the other player at the path end (user decision 2026-10-16)")
+	await _sync("w31-p1-waiting")
+	await _wait(func() -> bool: return _body(1).position.x > 1800.0 and _body(1).position.y < 300.0 and _body(1).is_on_floor(), "The partner moved on: P1 floats on onto the ledge", 15000)
+	await _walk_into_door()
+	await _wait(func() -> bool: return _zone_ready("7-3"), "Both through the 7-2 door → 7-3", 20000)
+	await _sync("w31-73")
+	await _sync("w31-73-up") # The Client rode up first.
+	await _walk_to(400.0)
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]), "7-3: the start plate opens the gate on the ledge")
+	await _sync("w31-73-plate")
+	await _sync("w31-73-lever")
+	await _ride_from_walk("7-3 P1 onto the auto-move Graph")
+	# Codex review W3-1 [P2]: jumping off a ride (jump held) gives the same
+	# path whether run on from the live body or from a restored snapshot (as a
+	# Client replay does). Run synchronously, then put P1 back at the start.
+	var body: CharacterBody2D = _body(1)
+	var start: Dictionary = body.call("physical_state", 0)
+	var paths: Array[Vector2] = []
+	for run: int in range(2):
+		if run == 1:
+			body.call("_restore_physics", start)
+		for step: int in range(30):
+			body.call("simulate", 1.0 / 60.0, 0.0, step == 3, step >= 3)
+		paths.append(body.position)
+	_check(paths[0].distance_to(paths[1]) < 0.5, "A jump off a ride runs the same from a restored snapshot (gap %.2f px)" % paths[0].distance_to(paths[1]))
+	_stage().call("_respawn_slot", 1, Vector2(600, 625)) # 7-3's Stage (the 7-2 one is gone).
+	await _wait(func() -> bool: return absf(_body(1).position.x - 600.0) < 20.0 and _body(1).is_on_floor(), "Test: P1 back at the start")
+	await _ride_from_walk("7-3 P1 onto the auto-move Graph again")
+	await _wait(func() -> bool: return _body(1).position.x > 1000.0 and _body(1).position.y < 360.0 and _body(1).is_on_floor() and (_body(1).get("ride") as Dictionary).is_empty(), "The auto-move Graph carries P1 up the steep slope; it hops off onto the ledge", 15000)
+	await _walk_to(1420.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return _body(1).position.x > 1700.0, "Door C → C2 past the wall")
+	# Codex review W3-1 [P2]: a body still riding when it goes through a door
+	# comes out of the pair door, not back on its path (a ride set by hand here).
+	await _ticks(4)
+	body.position = Vector2(1700, 625)
+	body.set("ride", {"id": "7-3/edit/0", "u": 2.0, "dir": 1.0, "wind": false})
+	body.call("simulate", 1.0 / 60.0, 0.0, false, false, true)
+	_check(body.position.x > 1300.0 and body.position.x < 1420.0 and body.position.y < 360.0 and (body.get("ride") as Dictionary).is_empty(), "Riding through door C2: out of C on the ledge, the ride over (at %s)" % str(body.position))
+	await _ticks(20)
+	await _walk_to(1420.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return _body(1).position.x > 1700.0, "Door C → C2 again")
+	await _walk_into_door()
+
+
+func _w31_client() -> void:
+	var stage: Control = _stage()
+	await _sync("w31-72")
+	await _walk_to(930.0)
+	await _sync("w31-p2-at-pencil")
+	await _draw_at("7-2/edit/0", 930.0, "0.45x", KEY_R)
+	await _sync("w31-plate")
+	_check(transport.edit_roles.get("7-2/edit/0") == "wind" and (stage.get("wind_marks") as Dictionary).has("7-2/edit/0") and not (stage.get("edit_graphs")["7-2/edit/0"] as GraphPlatform).collision_active, "Ctrl+R: a wind path (no ground, flowing marks)")
+	await _capture("w31-wind")
+	var snaps: int = 0
+	await _wind_from_edge("7-2 P2")
+	for step: int in range(400):
+		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
+			snaps += 1
+		if _body(2).position.x > 1800.0 and _body(2).position.y < 300.0 and _body(2).is_on_floor():
+			break
+		await _ticks(1)
+	_check(_body(2).position.x > 1800.0 and _body(2).position.y < 300.0, "Client: the wind carries P2 up onto the ledge")
+	_check(snaps == 0, "Client: the predicted wind ride needs no snap correction (%d)" % snaps)
+	await _walk_to(2450.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return bool(transport.device_state["levers"].get("l1", false)), "Client: the 7-2 lever is on")
+	await _walk_to(1815.0) # Right at the wind's far end: the Host's rider must wait.
+	await _sync("w31-p2-edge")
+	await _sync("w31-p1-waiting")
+	await _walk_into_door()
+	await _wait(func() -> bool: return _zone_ready("7-3"), "Client: 7-3", 30000)
+	stage = _stage()
+	await _sync("w31-73")
+	await _draw_at("7-3/edit/0", 740.0, "1.5x")
+	_check(transport.edit_roles.get("7-3/edit/0") == "simple" and (stage.get("edit_graphs")["7-3/edit/0"] as GraphPlatform).collision_active, "The auto-move point draws a solid Graph (role fixed)")
+	await _capture("w31-auto")
+	await _ride_from_walk("7-3 P2 onto the auto-move Graph")
+	await _wait(func() -> bool: return _body(2).position.x > 1000.0 and _body(2).position.y < 360.0 and _body(2).is_on_floor() and (_body(2).get("ride") as Dictionary).is_empty(), "Client: carried up the 56° slope onto the ledge", 15000)
+	await _sync("w31-73-up")
+	await _sync("w31-73-plate")
+	await _walk_to(1420.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return _body(2).position.x > 1700.0, "Client: door C → C2")
+	await _walk_to(2100.0)
+	await _key(KEY_F)
+	await _wait(func() -> bool: return bool(transport.device_state["levers"].get("l1", false)), "Client: the 7-3 lever is on")
+	await _sync("w31-73-lever")
+	await _walk_into_door()

@@ -1517,6 +1517,9 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if not (flight is float or flight is int) or not is_finite(float(flight)) or absf(float(flight)) > 5000.0 or not _whole_number(state.get("warp", 0)) or int(state.get("warp", 0)) < 0:
 			physics_trace("packet_ignored", {"reason": "snapshot_door"})
 			return
+		if not _valid_ride(state):
+			physics_trace("packet_ignored", {"reason": "snapshot_ride"})
+			return
 		var slot: int = int(state["slot"])
 		if state.get("generation") != respawn_generations[slot] or (respawn_states.has(slot) and int(data["tick"]) < int(respawn_states[slot]["tick"])):
 			return
@@ -1529,6 +1532,23 @@ func _receive_players(id: int, data: Dictionary) -> void:
 	player_states = incoming
 	physics_trace("snapshot_applied", {"states": data["states"]})
 	players_changed.emit()
+
+
+## W3-1 ride state in a snapshot (optional for older states): {} or
+## {id, u, dir ±1, wind}, the reboard wait (ticks) and the Graph just left.
+func _valid_ride(state: Dictionary) -> bool:
+	var ride: Variant = state.get("ride", {})
+	if not ride is Dictionary or not state.get("left", "") is String or not _whole_number(state.get("reboard", 0)) or int(state.get("reboard", 0)) < 0 or int(state.get("reboard", 0)) > 60:
+		return false
+	var facing: Variant = state.get("facing", 1.0)
+	if not (facing is float or facing is int) or absf(float(facing)) != 1.0:
+		return false
+	var data: Dictionary = ride
+	if data.is_empty():
+		return true
+	var u: Variant = data.get("u")
+	var direction: Variant = data.get("dir")
+	return data.get("id") is String and edit_graphs.has(String(data["id"])) and (u is float or u is int) and is_finite(float(u)) and (direction is float or direction is int) and absf(float(direction)) == 1.0 and data.get("wind") is bool
 
 
 func _reset_p2_inputs() -> void:
@@ -1865,7 +1885,7 @@ var edit_owners: Dictionary[String, int] = {}
 var edit_drafts: Dictionary[String, String] = {}
 var edit_graphs: Dictionary[String, String] = {} # point -> confirmed formula
 # W2-1: the confirmed Graph's role (Ctrl+Q simple / Ctrl+W electric wire).
-const EDIT_ROLES: Array[String] = ["simple", "electric"]
+const EDIT_ROLES: Array[String] = ["simple", "electric", "wind"] # Wind: World 3 only (W3-1).
 var edit_roles: Dictionary[String, String] = {} # point -> role of the confirmed Graph
 # Our own current role (Ctrl+Q / Ctrl+W), kept across zones; local only, never sent
 # (user feedback 2026-10-15).
@@ -2011,7 +2031,7 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 			if not mine or not ADVENTURE_RULES.validate_formula(formula).is_empty():
 				return ERR_UNAUTHORIZED # Incomplete formulas never close the editor.
 			var new_role: Variant = data.get("role", "simple")
-			if new_role not in EDIT_ROLES:
+			if new_role not in EDIT_ROLES or (new_role == "wind" and ADVENTURE_RULES.world_of(selected_stage) < 3):
 				return ERR_INVALID_PARAMETER
 			if point.contains("/cannon/"):
 				if formula not in ADVENTURE_RULES.cannon_formulas():

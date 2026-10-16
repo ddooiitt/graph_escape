@@ -1139,3 +1139,25 @@
 - Validation: online_adventure_validation·online_puzzle_validation 두 인스턴스 헤드리스 PASS, git diff --check PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 새 검사가 수정 전 코드에서 실패하는지는 다시 확인하지 않음(Codex 재현 근거).
+
+## 2026-10-16 — 멀티 모험 월드 3 W3-1 바람 · 자동이동 · 7-2 · 7-3
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시("다음작업") Implementation Owner(W3-1). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/coop_player.gd(타기 상태·스냅샷·재생), adventure_stage.gd(타기 규칙·바람 역할·자동이동 편집점·칩), online_transport.gd(바람 역할 월드 3 검사, 스냅샷 ride 검사), adventure_rules.gd(7-2·7-3, 7-1 출구), tests/online_adventure_validation.gd·run_online_adventure.ps1(실행 제한 480초), STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md, thesis/notes.
+- Main Changes: STATUS 2026-10-16 W3-1 절. 사용자 질의 1회(조작 방식, 두 사람이 같은 길, 7-2·7-3 초안).
+- Validation: online_adventure_validation 두 인스턴스 헤드리스 PASS(1회차 검사의 바람 진입 방식 → 검사 수정, 2회차 7-3 선반 높이 → 맵 수정, 3회차 PASS), online_prediction_replay_validation PASS, single_adventure_validation --only=world1-2 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 동작 코드 변경 — 두 PC는 3월드 끝난 뒤 1회.
+
+## 2026-10-16 — W3-1 Codex Review 1차 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-1 리뷰 수정). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/coop_player.gd(타는 동안 접촉 표시 유지), adventure_stage.gd(문을 지나면 타기 끝), tests/online_adventure_validation.gd, STATUS·AI_WORKLOG.
+- Main Changes: STATUS W3-1 절 "Codex Review 1차 수정".
+- Validation: online_adventure_validation 두 인스턴스 헤드리스 PASS(1회차 검사 실수 → 수정 후 PASS), online_prediction_replay_validation PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 새 검사의 수정 전 실패 여부는 다시 확인하지 않음(Codex 재현 근거).

@@ -69,6 +69,16 @@ const FLIGHT_CONTROL: float = 0.4
 # Times this body went through a door (Host count, snapshot): the remote body
 # is drawn jumping there, never sliding across the zone.
 var warp_count: int = 0
+# Adventure rides (W3-1, as in the single player): an auto-move Graph or a wind
+# path carries the body. The Stage's rules (try_board / step_ride / end_ride /
+# release_left / restore_ride) run inside simulate(); the ride is simulation
+# state in the snapshot, so the Host step and the Client replay agree.
+# Unset = no rides (single player, puzzle).
+var ride_rules: Node = null
+var ride: Dictionary = {} # {id, u, dir, wind}
+var reboard_ticks: int = 0 # After leaving, no boarding for a moment.
+var ride_left: String = "" # The Graph just left: no snag on its own end meanwhile.
+var facing: float = 1.0
 
 func _ready() -> void:
 	super._ready()
@@ -127,8 +137,23 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 			return
 		if door and door_hook.is_valid():
 			door_hook.call(self)
+		var steering: bool = axis != 0.0 # An arrow held: lets go of a wind.
+		if steering:
+			facing = signf(axis)
+		if ride_rules != null and not ride.is_empty():
+			if bool(ride.get("wind", false)) and steering:
+				ride_rules.call("end_ride", self, Vector2.ZERO) # Walking and falling as usual.
+			else:
+				ride_rules.call("step_ride", self, delta, jump_requested)
+				_tick_reboard()
+				# No real contact during a ride: the "not grounded" set when it
+				# ends must reach the next step on the Host and in a replay alike
+				# (the stale contact cache differs between them, Codex review W3-1).
+				_display_visual()
+				return
 		if flight_vx != 0.0:
 			axis = flight_vx / MOVE_SPEED + axis * FLIGHT_CONTROL
+		var before: Vector2 = velocity
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
 		var under_editor: bool = stacked and partner_frozen
@@ -149,9 +174,18 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 		_try_step_up(delta, axis)
 		if flight_vx != 0.0 and (is_on_floor() or is_on_wall()):
 			flight_vx = 0.0 # Landed or hit a wall: walking again.
+		if ride_rules != null:
+			ride_rules.call("try_board", self, before, steering)
+		_tick_reboard()
 		simulation_rotation = visual.rotation
 		_restored_contact = false # All subsequent contacts come from real physics.
 		_display_visual()
+
+func _tick_reboard() -> void:
+	if reboard_ticks > 0:
+		reboard_ticks -= 1
+		if reboard_ticks == 0 and ride_rules != null:
+			ride_rules.call("release_left", self)
 
 ## A small ledge blocked this walking step: lift onto it if the space above
 ## and ahead is free (never onto another player; a partner on the head blocks).
@@ -206,7 +240,8 @@ func _partner_on_top() -> bool:
 func physical_state(sequence: int) -> Dictionary:
 	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y],
-		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left, "flight": flight_vx, "warp": warp_count}
+		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left, "flight": flight_vx, "warp": warp_count,
+		"ride": ride.duplicate(), "reboard": reboard_ticks, "left": ride_left, "facing": facing}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
 	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
@@ -283,6 +318,9 @@ func _restore_physics(state: Dictionary) -> void:
 	sp_coyote_left = float(state.get("coyote", 0.0))
 	sp_jump_buffer_left = float(state.get("buffer", 0.0))
 	flight_vx = float(state.get("flight", 0.0))
+	facing = float(state.get("facing", facing))
+	if ride_rules != null:
+		ride_rules.call("restore_ride", self, state) # Ride, reboard wait, the Graph just left.
 	_restored_contact = true
 
 func _process(delta: float) -> void:
@@ -346,6 +384,10 @@ func reset_prediction() -> void:
 	_restored_contact = false
 	_replaying = false
 	flight_vx = 0.0
+	if ride_rules != null:
+		ride_rules.call("release_left", self)
+	ride.clear()
+	reboard_ticks = 0
 	_reset_movement_state()
 	_display_visual()
 
