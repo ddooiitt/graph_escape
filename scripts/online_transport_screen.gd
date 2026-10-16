@@ -110,6 +110,8 @@ func _ready() -> void:
 	stage_select_screen.disconnect_requested.connect(transport.close_session)
 	stage_select_screen.ping_requested.connect(transport.send_ping)
 	stage_select_screen.lobby_requested.connect(transport.request_lobby_return)
+	stage_select_screen.mode_requested.connect(func(mode: String) -> void: transport.select_mode(mode))
+	stage_select_screen.dev_mode_requested.connect(func(on: bool) -> void: transport.set_dev_mode(on))
 	# Mode window and Adventure Stage Select: the Host decides, the Client watches.
 	mode_screen = MODE_SELECT.new() as Control
 	add_child(mode_screen)
@@ -222,7 +224,7 @@ func _refresh() -> void:
 	ready_button.text = "준비 취소" if transport.lobby.get(_local_id(), false) else "준비"
 	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
 	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
-	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error)
+	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error, RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked)
 	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
 	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
@@ -230,6 +232,7 @@ func _refresh() -> void:
 		# Developer mode opens every Stage (user decision 2026-10-09).
 		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error)
 	adventure_select.call("show_dev_mode", transport.dev_mode, transport.role == "host")
+	stage_select_screen.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	_update_phase()
 	# The Host may switch the mode inside the same stage_select phase.
 	if transport.phase == "stage_select" and not _select_view().visible:

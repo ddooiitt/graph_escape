@@ -100,6 +100,10 @@ var adventure_unlocked: int = 1
 # Host: mode applied automatically when Stage Select opens (checks/debug only).
 var preset_mode: String = ""
 var adventure_progress_path: String = ADVENTURE_PROGRESS.SAVE_PATH
+# MPZ-2: the multiplayer puzzle's own unlock file. `adventure_unlocked` holds the
+# chosen mode's highest open Stage (sent to the Client in the same field).
+const PUZZLE_PROGRESS: GDScript = preload("res://scripts/puzzle_progress.gd")
+var puzzle_progress_path: String = PUZZLE_PROGRESS.SAVE_PATH
 var enter_count: int = 0
 var transition_id: int = 0
 var _mp_revision: int = 0
@@ -555,6 +559,8 @@ func _apply_mode(value: String) -> void:
 	load_error = ""
 	if value == "adventure":
 		adventure_unlocked = ADVENTURE_PROGRESS.load_unlocked(adventure_progress_path)
+	elif value == "puzzle":
+		adventure_unlocked = PUZZLE_PROGRESS.load_unlocked(puzzle_progress_path)
 
 
 func mode_valid_stage(stage: int, mode: String = game_mode) -> bool:
@@ -576,6 +582,8 @@ func request_stage_enter() -> Error:
 		return ERR_UNAVAILABLE
 	if game_mode == "adventure" and ((selected_stage > adventure_unlocked and not dev_mode) or not ADVENTURE_RULES.has_content(selected_stage)):
 		return ERR_UNAVAILABLE # Locked, or no playable content in this build.
+	if game_mode == "puzzle" and selected_stage > adventure_unlocked and not dev_mode:
+		return ERR_UNAVAILABLE # A puzzle Stage opens when the one before is cleared.
 	_begin_stage_load()
 	return OK
 
@@ -639,6 +647,12 @@ func _accept_flow(action: String, stage: int) -> Error:
 			if phase != "play" or not coop_clear:
 				return ERR_UNAUTHORIZED
 			_restore_edit("clear_retry")
+		"goto":
+			# Developer mode (puzzle): the Host jumps both to another Stage.
+			if game_mode != "puzzle" or not dev_mode or phase not in ["edit", "play_preparing", "play"] or not GRAPH_RULES.valid_stage(stage):
+				return ERR_UNAUTHORIZED
+			selected_stage = stage
+			_begin_stage_load()
 		"edit":
 			# Puzzle ESC menu "편집으로": both back to EDIT at once (user decision 2026-10-16).
 			if phase != "play" or coop_clear or game_mode != "puzzle":
@@ -760,6 +774,8 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 		if role == "host" and id == remote_id and data.get("session") == session_id and data.get("transition") == transition_id and data.get("load") == load_id and data.get("action") is String and (data.get("stage") is int or data.get("stage") is float):
 			if game_mode == "adventure" and data["action"] in ["select", "enter"]:
 				return # Adventure mode and map are decided by the Host only.
+			if data["action"] == "goto":
+				return # The developer Stage jump is the Host's own (Codex MPZ review).
 			_accept_flow(data["action"], int(data["stage"]))
 		return
 	if data.get("kind") == "respawn":
@@ -1269,6 +1285,9 @@ func accept_objective_contact(coin_id: String, slot: int) -> bool:
 			_input_axis = 0.0
 			_input_held = false
 		coop_clear = exited[1] and exited[2]
+		if coop_clear and game_mode == "puzzle":
+			adventure_unlocked = PUZZLE_PROGRESS.record_clear(selected_stage, puzzle_progress_path)
+			_confirm_mp.call_deferred() # The Client's Stage Select shows it; not inside the physics contact.
 		_commit_objectives("exit", {"exit_slot": slot})
 	else:
 		if coin_id not in stage_coin_ids or collected_coins.has(coin_id) or stage_coin_owners.get(coin_id, 0) != slot:

@@ -10,6 +10,15 @@ extends "res://tests/online_adventure_validation.gd"
 const PUZZLE: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const P1_FORMULA: String = "0.3*x+1.5"
 const P2_FORMULA: String = "1"
+# MPZ-1 Stage 2: a straight line runs into the spikes; a dip passes under them.
+const S2_P1: String = "6-0.28*x-1.2*exp(-((x-10)/1.6)^2)"
+const S2_P2: String = "1.5+0.33*x-1.2*exp(-((x-13)/1.6)^2)"
+# Stage 3: P2 under the spike ceiling; P1 integrates it mid-run.
+const S3_P1: String = "3+0.25*x"
+const S3_P2: String = "-0.8"
+# MPZ-2 Stages 4-6.
+const S5_P1: String = "0.1*x+6.5"
+const S5_P2: String = "0.8"
 
 
 func _run() -> void:
@@ -18,9 +27,12 @@ func _run() -> void:
 	current_scene = screen
 	transport = screen.get_node("Transport")
 	transport.set("adventure_progress_path", MARKS + "missing-progress.cfg")
+	transport.set("puzzle_progress_path", MARKS + "missing-puzzle-progress.cfg") # Never the player's file.
 	transport.message.connect(func(text: String) -> void: print(text))
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
+		if FileAccess.file_exists(MARKS + "missing-puzzle-progress.cfg"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(MARKS + "missing-puzzle-progress.cfg")) # Last run's clears.
 		_rule_checks()
 		transport.host_session("호스트")
 		await _puzzle_host()
@@ -135,26 +147,17 @@ func _puzzle_host() -> void:
 	await _ticks(10)
 	await _capture("puzzle-select")
 	await _sync("select")
-	_check(transport.request_stage_enter() == OK, "Host enters puzzle Stage 1")
+	_check(transport.select_stage(2) == OK and transport.request_stage_enter() == ERR_UNAVAILABLE, "Fresh progress: Stage 2 is locked (MPZ-2)")
+	_check(transport.select_stage(1) == OK and transport.request_stage_enter() == OK, "Host enters puzzle Stage 1")
 	await _wait(_in_edit, "Puzzle Stage 1 EDIT", 20000)
 	var stage: Control = _puzzle_stage()
 	await _ticks(6)
-	_check(int(transport.puzzle_limits["max_graphs"]) == 2 and transport.graph_states[1]["graphs"].is_empty() and not transport.can_start_play(), "Fresh EDIT: no Graphs, Stage limit 2, no start yet")
+	_check(int(transport.puzzle_limits["max_graphs"]) == 1 and transport.graph_states[1]["graphs"].is_empty() and not transport.can_start_play(), "Fresh Stage 1 EDIT: no Graphs, one Graph each, no start yet")
 	await _capture("puzzle-edit")
-	# Own Graphs: confirm one, add a second (x range), remove it, the limit holds.
 	await _enter_formula(P1_FORMULA)
-	await _wait(func() -> bool: return _own_graphs().size() == 1 and _own_graphs()[0]["formula"] == P1_FORMULA, "Enter confirms P1's first Graph")
-	await _click(stage.get("tab_buttons")[1] as Control)
+	await _wait(func() -> bool: return _own_graphs().size() == 1 and _own_graphs()[0]["formula"] == P1_FORMULA, "Enter confirms P1's Graph")
 	await _ticks(2)
-	(stage.get("domain_toggle") as CheckBox).button_pressed = true
-	(stage.get("domain_min_input") as LineEdit).text = "5"
-	(stage.get("domain_max_input") as LineEdit).text = "8"
-	await _enter_formula("2")
-	await _wait(func() -> bool: return _own_graphs().size() == 2 and bool(_own_graphs()[1]["domain"]) and float(_own_graphs()[1]["max"]) == 8.0, "+ 새 그래프: a second Graph with an x range")
-	var revision: int = int(transport.graph_states[1]["revision"])
-	_check(transport.request_graph("set", revision, 2, {"formula": "x", "domain": false, "min": 0.0, "max": 20.0}) == ERR_INVALID_PARAMETER, "Stage limit: no third Graph")
-	await _click(stage.get("remove_button") as Control)
-	await _wait(func() -> bool: return _own_graphs().size() == 1, "삭제 removes the second Graph")
+	_check(not (stage.get("tab_buttons")[1] as Button).visible and transport.request_graph("set", int(transport.graph_states[1]["revision"]), 1, {"formula": "x", "domain": false, "min": 0.0, "max": 20.0}) == ERR_INVALID_PARAMETER, "Stage 1 limit: no second Graph")
 	await _sync("p1-graphs")
 	await _wait(func() -> bool: return (transport.graph_states[2]["graphs"] as Array).size() == 1, "The Client's Graph arrives")
 	var p2_graph: GraphPlatform = (stage.get("graph_nodes") as Dictionary)["2:0"]
@@ -164,6 +167,14 @@ func _puzzle_host() -> void:
 	(stage.get("formula_input") as LineEdit).grab_focus()
 	await _key(KEY_ENTER) # Enter once more on the confirmed Graph: READY.
 	await _wait(func() -> bool: return bool(transport.graph_states[1]["ready"]), "Enter on a confirmed Graph sets READY (user feedback 2026-10-16)")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return not bool(transport.graph_states[1]["ready"]), "Enter again: not READY (Enter toggles; P only starts)")
+	(stage.get("formula_input") as LineEdit).release_focus() # Shortcuts work with no text focus.
+	await _key(KEY_P)
+	await _ticks(4)
+	_check(not bool(transport.graph_states[1]["ready"]) and transport.phase == "edit" and (stage.get("formula_input") as LineEdit).text == P1_FORMULA, "P never toggles READY")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return bool(transport.graph_states[1]["ready"]), "Enter: READY again")
 	await _wait(func() -> bool: return transport.can_start_play(), "Both READY: the Host can start")
 	await _click(stage.get("play_button") as Control)
 	await _wait(func() -> bool: return transport.phase == "play" and (stage.get("players") as Dictionary).size() == 2, "Start → PLAY")
@@ -173,6 +184,8 @@ func _puzzle_host() -> void:
 func _play_host(stage: Control) -> void:
 	var p1_graph: GraphPlatform = (stage.get("graph_nodes") as Dictionary)["1:0"]
 	var p2_graph: GraphPlatform = (stage.get("graph_nodes") as Dictionary)["2:0"]
+	var view: Control = stage.get_node("WorldView")
+	_check((stage.get("camera") as Camera2D).zoom.x <= view.size.x / (stage.get("camera_bounds") as Rect2).size.x + 0.001 and int(stage.get("camera_target_slot")) == 0, "PLAY shows the whole Stage, fixed (user feedback 2026-10-16)")
 	_check(p1_graph.collision_body.collision_layer == 128 and p2_graph.collision_body.collision_layer == 256 and _puzzle_body(1).collision_mask == 129 and _puzzle_body(2).collision_mask == 257, "Each player's Graphs sit on its own layer; each body stands on terrain + its own")
 	await _wait(func() -> bool: return _landed(1) and _landed(2), "Both land")
 	await _ticks(10)
@@ -222,11 +235,230 @@ func _play_host(stage: Control) -> void:
 	await _sync("p1-out")
 	await _wait(func() -> bool: return transport.coop_clear, "Both out of their own exits: Stage Clear", 20000)
 	_check(transport.collected_coins.size() == 4, "Team coins: all four (two each)")
+	_check(int(transport.adventure_unlocked) == 2 and String((stage.get("clear_label") as Label).text).contains("점"), "Stage 1 clear opens Stage 2 and shows the score (%s)" % (stage.get("clear_label") as Label).text)
 	await _capture("puzzle-clear")
 	await _sync("clear")
+	_check(transport.request_flow("next") == OK, "다음 스테이지 → Stage 2")
+	await _stage2_host()
+	await _stage3_host()
+	_check(transport.request_flow("next") == OK, "다음 스테이지 → Stage 4")
+	await _stage4_host()
+	await _stage5_host()
+	await _stage6_host()
+	_check(int(transport.adventure_unlocked) == 6 and not (_puzzle_stage().get("clear_next") as Button).visible, "All six cleared: no next Stage")
+	_check(transport.request_flow("goto", 2) == ERR_UNAUTHORIZED, "No Stage jump without developer mode")
+	transport.set_dev_mode(true)
+	_check(transport.request_flow("goto", 2) == OK, "Developer mode: jump to Stage 2")
+	await _wait(func() -> bool: return _in_stage(2), "Developer jump lands in Stage 2 EDIT", 20000)
+	var load_before: int = int(transport.load_id)
+	await _sync("dev-on")
+	await _sync("client-goto-sent")
+	await _ticks(40)
+	_check(_in_stage(2) and int(transport.load_id) == load_before, "A Client's goto is ignored (Codex MPZ review)")
+	transport.set_dev_mode(false)
 	_check(transport.request_flow("stage_select") == OK, "Back to Stage Select")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Stage Select again", 15000)
+	# User feedback 2026-10-16: developer mode and 모드 선택으로 on the puzzle Stage Select.
+	var select: Control = screen.get("stage_select_screen")
+	await _ticks(6)
+	await _click(select.get("dev_toggle") as Control)
+	await _wait(func() -> bool: return transport.dev_mode, "The puzzle Stage Select turns developer mode on")
+	await _click(select.get("dev_toggle") as Control)
+	await _wait(func() -> bool: return not transport.dev_mode, "…and off")
+	await _click(select.get("mode_button") as Control)
+	await _wait(func() -> bool: return transport.game_mode == "" and _view("mode_screen").visible, "모드 선택으로 → the mode window, not the Lobby")
 	await _sync("done")
+
+
+func _in_stage(number: int) -> bool:
+	return _in_edit() and int(_puzzle_stage().get("stage_number")) == number
+
+
+## Host: confirm one of P1's Graphs (with an x range when given).
+func _confirm_graph(stage: Control, index: int, formula: String, low: float = -1.0, high: float = -1.0) -> void:
+	await _click(stage.get("tab_buttons")[index] as Control)
+	await _ticks(2)
+	(stage.get("domain_toggle") as CheckBox).button_pressed = low >= 0.0
+	if low >= 0.0:
+		(stage.get("domain_min_input") as LineEdit).text = str(low)
+		(stage.get("domain_max_input") as LineEdit).text = str(high)
+	await _enter_formula(formula)
+	await _wait(func() -> bool: return _own_graphs().size() > index and _own_graphs()[index]["formula"] == formula, "Graph %d: %s" % [index + 1, formula])
+
+
+## Open the own item `slot` (1-based key), aim at `target`, set C, apply.
+func _use_item(stage: Control, key: Key, target: String, constant: String = "") -> void:
+	await _key(key)
+	await _ticks(2)
+	if not target.is_empty():
+		await _click((stage.get("item_targets") as Dictionary)[target] as Control)
+	if not constant.is_empty():
+		var c_line: LineEdit = stage.get("item_constant")
+		c_line.grab_focus()
+		c_line.select_all()
+		await _key(KEY_BACKSPACE)
+		await _type(constant)
+		await _ticks(3)
+	await _click(stage.get("item_apply") as Control)
+
+
+## Host: wait until the moving spike ball is at its top, so P1 can pass under it.
+func _wait_ball_top(stage: Control) -> void:
+	var ball: Node2D = stage.get_node("WorldView/Viewport/World/SpikeBall")
+	await _wait(func() -> bool: return ball.position.y < 235.0, "The spike ball rises", 10000)
+
+
+func _stage4_host() -> void:
+	await _wait(func() -> bool: return _in_stage(4), "Stage 4 EDIT", 20000)
+	var stage: Control = _puzzle_stage()
+	await _ticks(6)
+	await _confirm_graph(stage, 0, "2.5", 0.0, 12.0)
+	await _confirm_graph(stage, 1, "8", 0.0, 12.0) # To hang from after the flip.
+	await _start_again(stage, "s4-start")
+	await _walk_until(KEY_RIGHT, func() -> bool: return int(transport.inventories[1].get("gravity", 0)) == 1, 400)
+	_check(int(transport.inventories[1].get("gravity", 0)) == 1, "Stage 4: P1 picks up G")
+	await _sync("s4-item")
+	await _sync("s4-p2-under")
+	await _key(KEY_1)
+	await _ticks(2)
+	_check((stage.get("gravity_ui") as Control).visible and bool(stage.get("_overview")), "G opens the direction picker; the user's view zooms out")
+	await _key(KEY_UP)
+	await _wait(func() -> bool: return transport.gravity == Vector2.UP, "Gravity UP for both")
+	await _sync("s4-flipped")
+	await _wait(func() -> bool: return _landed(1), "P1 hangs from its upper Graph")
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[1], 600)
+	_check(transport.exited[1], "Stage 4: P1 walks upside down to its exit")
+	await _wait(func() -> bool: return transport.coop_clear, "Stage 4 Clear", 20000)
+	await _sync("s4-clear")
+	_check(transport.request_flow("next") == OK, "다음 스테이지 → Stage 5")
+
+
+func _stage5_host() -> void:
+	await _wait(func() -> bool: return _in_stage(5), "Stage 5 EDIT", 20000)
+	var stage: Control = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S5_P1)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Stage 5: P1's line over the spike floor")
+	await _start_again(stage, "s5-start")
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 220.0, 600)
+	_check(int(transport.inventories[1].get("integrate", 0)) == 1 and int(transport.attempt_id) == 0, "Stage 5: P1 picks up ∫ on top and waits at the left end")
+	await _sync("s5-wait")
+	var x: float = (_puzzle_body(2).position.x - 120.0) / 50.0
+	await _use_item(stage, KEY_1, "2:0", "%.2f" % (0.7 - 0.8 * (x + 0.3)))
+	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S5_P2, "P1's ∫ lifts P2's Graph")
+	await _sync("s5-p2-lifted")
+	await _wait(func() -> bool: return transport.terrain.get("1:0", "") != S5_P1, "P2's d/dx lowers P1's Graph", 20000)
+	await _sync("s5-p1-lowered")
+	await _wait(func() -> bool: return _landed(1) and _puzzle_body(1).position.y > 500.0, "P1 drops under the spike floor")
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[1], 600)
+	_check(transport.exited[1], "Stage 5: P1 reaches its exit below the spike floor")
+	await _wait(func() -> bool: return transport.coop_clear, "Stage 5 Clear", 20000)
+	await _sync("s5-clear")
+	_check(transport.request_flow("next") == OK, "다음 스테이지 → Stage 6")
+
+
+func _stage6_host() -> void:
+	await _wait(func() -> bool: return _in_stage(6), "Stage 6 EDIT", 20000)
+	var stage: Control = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula("3")
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Stage 6: P1's lane")
+	await _start_again(stage, "s6-start")
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(1).position.x >= 400.0, 300)
+	await _wait_ball_top(stage)
+	await _walk_until(KEY_RIGHT, func() -> bool: return int(transport.inventories[1].get("gravity", 0)) == 1, 600)
+	_check(int(transport.inventories[1].get("integrate", 0)) == 1 and int(transport.inventories[1].get("gravity", 0)) == 1 and int(transport.attempt_id) == 0, "Stage 6: P1 passes the spike ball and picks up ∫ and G")
+	await _sync("s6-items")
+	await _sync("s6-p2-waiting")
+	var x: float = (_puzzle_body(2).position.x - 120.0) / 50.0
+	await _use_item(stage, KEY_1, "2:0", "%.2f" % (0.8 * x - 1.14))
+	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2, "Stage 6: P1's ∫ lifts P2")
+	await _sync("s6-lifted")
+	await _wait(func() -> bool: return transport.exited[2], "Stage 6: P2 out first", 20000)
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 560.0, 300)
+	await _wait_ball_top(stage)
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 325.0, 300)
+	await _ticks(10)
+	_check(int(transport.attempt_id) == 0, "Stage 6: P1 back under its spike cup")
+	await _key(KEY_1) # G, now the only item.
+	await _ticks(2)
+	await _key(KEY_UP)
+	await _wait(func() -> bool: return transport.coop_clear, "Stage 6 Clear: gravity UP lifts P1 into its cup exit", 20000)
+	await _capture("puzzle-stage6-clear")
+	await _sync("s6-clear")
+
+
+func _stage2_host() -> void:
+	await _wait(func() -> bool: return _in_stage(2), "Stage 2 EDIT", 20000)
+	var stage: Control = _puzzle_stage()
+	await _ticks(6)
+	# Own Graphs: confirm one, add a second (x range), remove it, the limit holds.
+	await _enter_formula(S2_P1)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Stage 2: P1's curve")
+	await _ticks(2)
+	_check(stage.get_viewport().gui_get_focus_owner() == null, "After a confirm the formula line lets go (shortcuts work)")
+	await _key(KEY_G)
+	await _ticks(2)
+	_check(int(stage.get("edit_index")) == 1 and (stage.get("formula_input") as LineEdit).has_focus(), "G: a new Graph, ready to type")
+	(stage.get("domain_toggle") as CheckBox).button_pressed = true
+	(stage.get("domain_min_input") as LineEdit).text = "5"
+	(stage.get("domain_max_input") as LineEdit).text = "8"
+	await _enter_formula("2")
+	await _wait(func() -> bool: return _own_graphs().size() == 2 and bool(_own_graphs()[1]["domain"]) and float(_own_graphs()[1]["max"]) == 8.0, "+ 새 그래프: a second Graph with an x range")
+	_check(transport.request_graph("set", int(transport.graph_states[1]["revision"]), 2, {"formula": "x", "domain": false, "min": 0.0, "max": 20.0}) == ERR_INVALID_PARAMETER, "Stage 2 limit: no third Graph")
+	await _click(stage.get("remove_button") as Control)
+	await _wait(func() -> bool: return _own_graphs().size() == 1 and _own_graphs()[0]["formula"] == S2_P1, "삭제 removes the second Graph")
+	await _start_again(stage, "s2-start")
+	var attempt: int = int(transport.attempt_id)
+	var began: int = Time.get_ticks_msec()
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[1], 900)
+	print("S2 P1 walk %d ms, at %s, attempts %d -> %d" % [Time.get_ticks_msec() - began, str(_puzzle_body(1).position), attempt, int(transport.attempt_id)])
+	_check(transport.exited[1] and int(transport.attempt_id) == attempt, "Stage 2: P1 dips under its spikes, crosses P2's path and reaches its exit (P1 at %s, attempts %d → %d)" % [str(_puzzle_body(1).position), attempt, int(transport.attempt_id)])
+	await _sync("s2-p1-out")
+	await _wait(func() -> bool: return transport.coop_clear, "Stage 2 Clear", 20000)
+	await _sync("s2-clear")
+	_check(transport.request_flow("next") == OK, "다음 스테이지 → Stage 3")
+
+
+func _stage3_host() -> void:
+	await _wait(func() -> bool: return _in_stage(3), "Stage 3 EDIT", 20000)
+	var stage: Control = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S3_P1)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Stage 3: P1's line")
+	await _start_again(stage, "s3-start")
+	await _walk_until(KEY_RIGHT, func() -> bool: return int(transport.inventories[1].get("integrate", 0)) == 1, 400)
+	_check(int(transport.inventories[1].get("integrate", 0)) == 1 and transport.inventories[2].is_empty(), "P1 picks up ∫ on its path; it is P1's alone")
+	await _sync("s3-item")
+	await _sync("s3-p2-waiting")
+	# P1 integrates P2's y = -0.8 so the new slope sits just under P2's feet.
+	var x: float = (_puzzle_body(2).position.x - 120.0) / 50.0
+	var constant: String = "%.2f" % (0.8 * x - 1.14)
+	await _key(KEY_1)
+	await _ticks(2)
+	_check((stage.get("item_ui") as Control).visible and (stage.get("item_targets") as Dictionary).has("2:0"), "Key 1 opens ∫ with every Graph as a target (P2's too)")
+	var view: Control = stage.get_node("WorldView")
+	var bounds: Rect2 = stage.get("camera_bounds")
+	_check(bool(stage.get("_overview")) and (stage.get("camera") as Camera2D).zoom.x <= view.size.x / bounds.size.x + 0.001, "The item user's view zooms out to the whole Stage (user feedback 2026-10-16)")
+	_check((stage.get("item_ui") as Control).get_global_rect().position.x >= view.get_global_rect().end.x - 1.0, "The item panel sits in the right column, not over the map (user feedback 2026-10-16)")
+	await _capture("puzzle-item-overview")
+	await _click((stage.get("item_targets") as Dictionary)["2:0"] as Control)
+	var c_line: LineEdit = stage.get("item_constant")
+	c_line.grab_focus()
+	c_line.select_all()
+	await _key(KEY_BACKSPACE)
+	await _type(constant)
+	await _ticks(3)
+	await _key(KEY_LEFT)
+	_check(c_line.caret_column == constant.length() - 1 and c_line.text == constant, "← moves the caret inside C (user feedback 2026-10-16)")
+	await _click(stage.get("item_apply") as Control)
+	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2 and transport.inventories[1].is_empty(), "P1 applies ∫ to P2's Graph (C %s): P2's Graph rises, the item is used" % constant)
+	await _sync("s3-lifted")
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[1], 900)
+	_check(transport.exited[1], "Stage 3: P1 reaches its exit")
+	await _wait(func() -> bool: return transport.coop_clear, "Stage 3 Clear: P2 walked up its lifted Graph over the ceiling to its exit", 30000)
+	await _capture("puzzle-stage3-clear")
+	await _sync("s3-clear")
 
 
 ## Host: READY (Enter) after a return to EDIT, then start once the Client is ready.
@@ -236,7 +468,10 @@ func _start_again(stage: Control, mark: String) -> void:
 	await _key(KEY_ENTER)
 	await _sync(mark)
 	await _wait(func() -> bool: return transport.can_start_play(), "Both READY again (%s)" % mark)
-	await _click(stage.get("play_button") as Control)
+	var focused: Control = stage.get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
+	await _key(KEY_P) # The start shortcut (user feedback 2026-10-16).
 	await _wait(func() -> bool: return transport.phase == "play" and (stage.get("players") as Dictionary).size() == 2, "PLAY again (%s)" % mark)
 	await _wait(func() -> bool: return _landed(1) and _landed(2), "Both land again (%s)" % mark)
 	await _sync(mark + "-landed")
@@ -291,5 +526,105 @@ func _puzzle_client() -> void:
 	_check(transport.exited[2], "Client: P2 reaches its own exit")
 	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage Clear")
 	await _sync("clear")
+	# Stage 2
+	await _wait(func() -> bool: return _in_stage(2), "Client: Stage 2 EDIT", 20000)
+	stage = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S2_P2)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Client: Stage 2 curve")
+	await _ready_and_play(stage, "s2-start")
+	await _sync("s2-p1-out")
+	var attempt: int = int(transport.attempt_id)
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[2], 900)
+	_check(transport.exited[2] and int(transport.attempt_id) == attempt, "Client: P2 dips under its spikes and reaches its exit (P2 at %s, attempts %d → %d)" % [str(_puzzle_body(2).position), attempt, int(transport.attempt_id)])
+	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 2 Clear")
+	await _sync("s2-clear")
+	# Stage 3
+	await _wait(func() -> bool: return _in_stage(3), "Client: Stage 3 EDIT", 20000)
+	stage = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S3_P2)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Client: Stage 3 y = -0.8")
+	await _ready_and_play(stage, "s3-start")
+	await _sync("s3-item")
+	attempt = int(transport.attempt_id)
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(2).position.x >= 1085.0, 900)
+	await _ticks(10)
+	_check(int(transport.attempt_id) == attempt and _puzzle_body(2).position.x > 1060.0, "Client: P2 walks under the spike ceiling to the right end and waits")
+	await _sync("s3-p2-waiting")
+	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2, "Client: P2's Graph lifted by P1's ∫")
+	_check(not bool(stage.get("_overview")), "Client: only the item user zooms out; P2's view stays")
+	await _sync("s3-lifted")
+	await _ticks(20)
+	await _walk_until(KEY_LEFT, func() -> bool: return transport.exited[2], 900)
+	_check(transport.exited[2], "Client: P2 walks up over the ceiling to its exit")
+	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 3 Clear", 20000)
+	await _sync("s3-clear")
+	# Stage 4
+	await _wait(func() -> bool: return _in_stage(4), "Client: Stage 4 EDIT", 20000)
+	stage = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula("1")
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Client: Stage 4 y = 1")
+	await _ready_and_play(stage, "s4-start")
+	await _sync("s4-item")
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(2).position.x >= 865.0, 600)
+	await _ticks(10)
+	_check(absf(_puzzle_body(2).position.x - 870.0) < 30.0, "Client: P2 waits under the cup (%.0f)" % _puzzle_body(2).position.x)
+	await _sync("s4-p2-under")
+	await _wait(func() -> bool: return transport.exited[2], "Client: gravity UP lifts P2 into its cup exit", 20000)
+	await _sync("s4-flipped")
+	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 4 Clear", 20000)
+	await _sync("s4-clear")
+	# Stage 5
+	await _wait(func() -> bool: return _in_stage(5), "Client: Stage 5 EDIT", 20000)
+	stage = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S5_P2)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Client: Stage 5 y = 0.8")
+	await _ready_and_play(stage, "s5-start")
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(2).position.x <= 220.0, 600)
+	_check(int(transport.inventories[2].get("differentiate", 0)) == 1, "Client: P2 picks up d/dx under the spike ceiling")
+	await _sync("s5-wait")
+	await _sync("s5-p2-lifted")
+	await _use_item(stage, KEY_1, "1:0")
+	await _wait(func() -> bool: return transport.terrain.get("1:0", "") != S5_P1, "Client: P2's d/dx applied to P1's Graph")
+	await _sync("s5-p1-lowered")
+	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[2], 600)
+	_check(transport.exited[2], "Client: P2 walks up its lifted Graph to its exit")
+	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 5 Clear", 20000)
+	await _sync("s5-clear")
+	# Stage 6
+	await _wait(func() -> bool: return _in_stage(6), "Client: Stage 6 EDIT", 20000)
+	stage = _puzzle_stage()
+	await _ticks(6)
+	await _enter_formula(S3_P2)
+	await _wait(func() -> bool: return _own_graphs().size() == 1, "Client: Stage 6 y = -0.8")
+	await _ready_and_play(stage, "s6-start")
+	await _sync("s6-items")
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(2).position.x >= 1085.0, 900)
+	await _ticks(10)
+	await _sync("s6-p2-waiting")
+	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2, "Client: Stage 6 P2 lifted")
+	await _sync("s6-lifted")
+	await _ticks(20)
+	await _walk_until(KEY_LEFT, func() -> bool: return transport.exited[2], 900)
+	_check(transport.exited[2], "Client: Stage 6 P2 out")
+	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 6 Clear", 30000)
+	await _sync("s6-clear")
+	await _sync("dev-on")
+	transport.request_flow("goto", 5) # Not the Client's to send.
+	await _sync("client-goto-sent")
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Client: Stage Select again", 15000)
 	await _sync("done")
+
+
+## Client: READY by Enter, then wait for the Host's start and landing.
+func _ready_and_play(stage: Control, mark: String) -> void:
+	await _ticks(2)
+	(stage.get("formula_input") as LineEdit).grab_focus()
+	await _key(KEY_ENTER)
+	await _sync(mark)
+	await _wait(func() -> bool: return transport.phase == "play" and (stage.get("players") as Dictionary).size() == 2, "Client: PLAY (%s)" % mark)
+	await _wait(func() -> bool: return _landed(2), "Client: P2 lands (%s)" % mark)
+	await _sync(mark + "-landed")

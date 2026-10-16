@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
@@ -7,18 +7,25 @@
 [ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="5"]
 [ext_resource type="Script" path="res://scripts/coop_coin.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
 
 [sub_resource type="Resource" id="GridData"]
 script = ExtResource("3")
-stage_title = "두 갈래 (임시)"
-hint = "MPZ-0 임시 스테이지: P1(파랑)은 위쪽 출구, P2(주황)는 아래쪽 출구. 예: P1 y = 0.3*x + 1.5, P2 y = 1"
-max_graph_count = 2
+stage_title = "두 갈래"
+hint = "내 색 그래프만 밟아요. P1(파랑)은 위쪽 출구, P2(주황)는 아래쪽 출구로. 예: P1 y = 0.3*x + 1.5, P2 y = 1"
+max_graph_count = 1
+recommended_graph_count = 2
+allowed_items = PackedStringArray()
 graph_origin = Vector2(120, 560)
 pixels_per_unit = 50.0
 graph_x_min = 0.0
 graph_x_max = 20.0
 graph_y_min = -1.0
 graph_y_max = 9.0
+
+[sub_resource type="CircleShape2D" id="ItemShape"]
+radius = 18.0
 
 [node name="CoopStage1" type="Control"]
 layout_mode = 3
@@ -28,6 +35,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
+stage_number = 1
 
 [node name="WorldBackground" type="ColorRect" parent="."]
 offset_left = 120.0

@@ -1,0 +1,137 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="5"]
+[ext_resource type="Script" path="res://scripts/coop_coin.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+
+[sub_resource type="Resource" id="GridData"]
+script = ExtResource("3")
+stage_title = "엇갈린 길"
+hint = "두 길이 가운데서 엇갈려요(상대 그래프는 통과). 곧은 선은 가시에 닿으니 그래프를 굽히거나 x 범위로 두 개를 써요. 예: P1 y = 6 - 0.28*x - 1.2*exp(-((x-10)/1.6)^2), P2 y = 1.5 + 0.33*x - 1.2*exp(-((x-13)/1.6)^2)"
+max_graph_count = 2
+recommended_graph_count = 2
+allowed_items = PackedStringArray()
+graph_origin = Vector2(120, 560)
+pixels_per_unit = 50.0
+graph_x_min = 0.0
+graph_x_max = 20.0
+graph_y_min = -1.0
+graph_y_max = 9.0
+
+[sub_resource type="CircleShape2D" id="ItemShape"]
+radius = 18.0
+
+[sub_resource type="RectangleShape2D" id="SpikeShape"]
+size = Vector2(60, 24)
+
+[node name="CoopStage2" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+stage_number = 2
+
+[node name="WorldBackground" type="ColorRect" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+color = Color(0.95686275, 0.9372549, 0.8901961, 1)
+
+[node name="WorldView" type="SubViewportContainer" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="WorldView"]
+size = Vector2i(700, 500)
+transparent_bg = true
+render_target_update_mode = 4
+
+[node name="World" type="Node2D" parent="WorldView/Viewport"]
+
+[node name="Camera" type="Camera2D" parent="WorldView/Viewport"]
+position = Vector2(620, 360)
+
+[node name="CoordinateGrid" type="Node2D" parent="WorldView/Viewport/World"]
+script = ExtResource("2")
+data = SubResource("GridData")
+
+[node name="Spawn1" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(170, 220)
+
+[node name="Spawn2" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(195, 435)
+
+[node name="CoinP1A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(320, 291)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle2/coin/p1a"
+owner_slot = 1
+
+[node name="CoinP1B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(870, 448)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle2/coin/p1b"
+owner_slot = 1
+
+[node name="CoinP2A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(370, 380)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle2/coin/p2a"
+owner_slot = 2
+
+[node name="CoinP2B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(920, 210)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle2/coin/p2b"
+owner_slot = 2
+
+[node name="ExitP1" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(1045, 489)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 1
+
+[node name="ExitP2" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(1045, 150)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 2
+
+[node name="SpikesP1" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(620, 370)
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(60, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikesP1"]
+shape = SubResource("SpikeShape")
+
+[node name="SpikesP2" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(760, 240)
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(60, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikesP2"]
+shape = SubResource("SpikeShape")

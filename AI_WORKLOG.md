@@ -1095,3 +1095,25 @@
 - Validation: online_puzzle_validation 두 인스턴스 헤드리스·창 캡처 PASS, online_adventure_validation·online_transport_validation 두 인스턴스 PASS, fix_validation PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 되살린 파일은 git에 추가되지 않은 새 파일 상태(사용자가 add). 두 PC는 멀티 퍼즐 끝난 뒤.
+
+## 2026-10-16 — 멀티 퍼즐 MPZ-1 아이템 + 스테이지 1~3
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(MPZ-1). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scenes/coop_stage_1·2·3.tscn(생성), scripts/coop_graph_rules.gd(STAGE_COUNT 3), tests/online_puzzle_validation.gd·run_online_puzzle.ps1, STATUS·CURRENT_PLAN·docs, thesis/notes.
+- Main Changes: STATUS 2026-10-16 MPZ-1 절. 사용자 질의 1회(아이템 필수 여부, 그래프 수).
+- Validation: online_puzzle_validation 두 인스턴스 헤드리스·창 캡처 PASS. 공용 코드 변경 없어 다른 회귀 생략.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 코드 변경 없음.
+
+## 2026-10-16 — 멀티 퍼즐 MPZ-2 스테이지 4~6 · 해금 · 점수
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(MPZ-2, 아이템 줌아웃 피드백 포함). Review Codex(멀티 퍼즐 끝난 뒤 한 번에). 서브에이전트 사용 없음.
+- Scope: scenes/coop_stage_4·5·6.tscn(새)·1~3(권장 그래프 수), scripts/puzzle_progress.gd(새), coop_graph_rules.gd(STAGE_COUNT 6), coop_stage.gd(중력 줌아웃·줌아웃 때 격자·클리어 점수), coop_stage_select.gd(잠금·이름), online_transport.gd(퍼즐 해금 저장·잠금·동기화), online_transport_screen.gd(해금 값 전달), tests/online_puzzle_validation.gd·run_online_puzzle.ps1, STATUS·CURRENT_PLAN·docs, thesis/notes.
+- Main Changes: STATUS 2026-10-16 MPZ-2 절.
+- Validation: online_puzzle_validation 두 인스턴스 헤드리스·창 캡처 PASS(6스테이지 전부).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 사용자 지시로 Codex Review는 멀티 퍼즐 전체를 한 번에.

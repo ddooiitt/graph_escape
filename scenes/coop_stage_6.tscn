@@ -1,0 +1,204 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="5"]
+[ext_resource type="Script" path="res://scripts/coop_coin.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+
+[sub_resource type="Resource" id="GridData"]
+script = ExtResource("3")
+stage_title = "마지막 문"
+hint = "P1은 움직이는 가시공을 피해 ∫와 G를 먹어요. 먼저 ∫로 P2(천장 밑 y = -0.8, 오른쪽 끝 x ≈ 19.5에서 대기) 그래프를 올려 P2를 탈출시키고(C ≈ 14.4), 그다음 P1이 가시 컵 아래(x ≈ 4)로 돌아가 G로 중력을 위로 → 컵 안 출구로. P2가 남아 있을 때 중력을 바꾸면 P2가 떨어져요. 예: P1 y = 3"
+max_graph_count = 2
+recommended_graph_count = 2
+allowed_items = PackedStringArray("integrate", "gravity")
+graph_origin = Vector2(120, 560)
+pixels_per_unit = 50.0
+graph_x_min = 0.0
+graph_x_max = 20.0
+graph_y_min = -1.0
+graph_y_max = 9.0
+
+[sub_resource type="CircleShape2D" id="ItemShape"]
+radius = 18.0
+
+[sub_resource type="RectangleShape2D" id="CeilingShape"]
+size = Vector2(900, 24)
+
+[sub_resource type="RectangleShape2D" id="WallShape"]
+size = Vector2(200, 15)
+
+[sub_resource type="RectangleShape2D" id="RoofShape"]
+size = Vector2(165, 24)
+
+[sub_resource type="RectangleShape2D" id="BallShape"]
+size = Vector2(30, 30)
+
+[node name="CoopStage6" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+stage_number = 6
+
+[node name="WorldBackground" type="ColorRect" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+color = Color(0.95686275, 0.9372549, 0.8901961, 1)
+
+[node name="WorldView" type="SubViewportContainer" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="WorldView"]
+size = Vector2i(700, 500)
+transparent_bg = true
+render_target_update_mode = 4
+
+[node name="World" type="Node2D" parent="WorldView/Viewport"]
+
+[node name="Camera" type="Camera2D" parent="WorldView/Viewport"]
+position = Vector2(620, 360)
+
+[node name="CoordinateGrid" type="Node2D" parent="WorldView/Viewport/World"]
+script = ExtResource("2")
+data = SubResource("GridData")
+
+[node name="Spawn1" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(170, 380)
+
+[node name="Spawn2" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(140, 560)
+
+[node name="CoinP1A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(670, 390)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle6/coin/p1a"
+owner_slot = 1
+
+[node name="CoinP1B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(920, 390)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle6/coin/p1b"
+owner_slot = 1
+
+[node name="CoinP2A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(520, 580)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle6/coin/p2a"
+owner_slot = 2
+
+[node name="CoinP2B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(870, 420)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle6/coin/p2b"
+owner_slot = 2
+
+[node name="ExitP1" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(320, 180)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 1
+
+[node name="ExitP2" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(720, 270)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 2
+
+[node name="SpikeCeiling" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(470, 520)
+rotation = 3.1415927
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(900, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikeCeiling"]
+shape = SubResource("CeilingShape")
+
+[node name="CupWallL" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(245, 230)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(200, 15)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/CupWallL"]
+shape = SubResource("WallShape")
+
+[node name="CupWallR" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(395, 230)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(200, 15)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/CupWallR"]
+shape = SubResource("WallShape")
+
+[node name="CupRoof" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(320, 120)
+rotation = 3.1415927
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(165, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/CupRoof"]
+shape = SubResource("RoofShape")
+
+[node name="SpikeBall" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(470, 220)
+monitoring = false
+script = ExtResource("9")
+movement_axis = 1
+travel_distance = 200
+move_speed = 120
+hazard_size = Vector2(30, 30)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikeBall"]
+shape = SubResource("BallShape")
+
+[node name="ItemIntegrate" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(570, 390)
+monitoring = false
+script = ExtResource("8")
+item_id = &"integrate"
+display_text = "∫"
+item_key = "puzzle6/item/integrate"
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemIntegrate"]
+shape = SubResource("ItemShape")
+
+[node name="ItemGravity" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(820, 390)
+monitoring = false
+script = ExtResource("8")
+item_id = &"gravity"
+display_text = "G"
+item_key = "puzzle6/item/gravity"
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemGravity"]
+shape = SubResource("ItemShape")

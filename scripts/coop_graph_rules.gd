@@ -4,7 +4,7 @@ extends RefCounted
 ## only its owner stands on a Graph (user decision). A Stage's limits come from
 ## its scene (`rules()` below), registered identically by both peers.
 
-const STAGE_COUNT: int = 1 # MPZ-0: a temporary Stage 1; MPZ-1/2 bring six.
+const STAGE_COUNT: int = 6 # MPZ-2: all six Stages.
 const ITEM_KINDS: Array[String] = ["differentiate", "integrate", "gravity"]
 const GRAVITY_DIRECTIONS: Array[Vector2] = [Vector2.DOWN, Vector2.UP, Vector2.LEFT, Vector2.RIGHT]
 const MAX_GRAPHS: int = 3 # Per player, the most any Stage allows.

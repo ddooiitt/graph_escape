@@ -139,6 +139,7 @@ func _ready() -> void:
 		header.add_child(button)
 		actions.append(button)
 	actions[0].pressed.connect(func() -> void: _ask("진행을 그만두고 스테이지 선택으로 돌아갈까요?", _flow.bind("stage_select")))
+	_add_dev_controls(header)
 	actions[1].pressed.connect(func() -> void: _ask("방을 나가 연결을 끊을까요?", func() -> void: disconnect_requested.emit()))
 	ready_label = Label.new()
 	ready_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -246,14 +247,14 @@ func _build_editor() -> void:
 	buttons.add_child(error_label)
 	confirm_button = _panel_button(buttons, "확정 (Enter)", _confirm)
 	confirm_button.theme_type_variation = &"CoralButton"
-	remove_button = _panel_button(buttons, "삭제", _remove)
-	ready_button = _panel_button(buttons, "준비", _toggle_ready)
+	remove_button = _panel_button(buttons, "삭제 (D)", _remove)
+	ready_button = _panel_button(buttons, "준비 (Enter)", _toggle_ready)
 	ready_button.theme_type_variation = &"PrimaryButton"
 	play_hint_label = Label.new()
 	play_hint_label.add_theme_font_size_override("font_size", 15)
 	play_hint_label.add_theme_color_override("font_color", Color("6b6a64"))
 	buttons.add_child(play_hint_label)
-	play_button = _panel_button(buttons, "시작", func() -> void:
+	play_button = _panel_button(buttons, "시작 (P)", func() -> void:
 		if transport != null:
 			transport.request_play()
 	)
@@ -375,7 +376,7 @@ func bind_transport(value: Node) -> void:
 	transport.edit_requests_changed.connect(_apply_edit_requests)
 	transport.world_changed.connect(_apply_world)
 	transport.attempt_reset.connect(_on_attempt_reset)
-	camera_bounds = data.get_grid_bounds()
+	camera_bounds = data.get_grid_bounds().grow(40.0)
 	var coin_ids: Array[String] = []
 	var coin_owners: Dictionary[String, int] = {}
 	var item_ids: Dictionary[String, String] = {}
@@ -424,12 +425,17 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("restart") and not event.is_echo():
 			transport.toggle_edit_request()
 		return
+	if item_constant.has_focus():
+		return # Typing C: arrows move the caret (user feedback 2026-10-16).
 	if transport.phase == "play" and event is InputEventKey and (event.is_action("adv_left") or event.is_action("adv_right") or event.is_action("jump") or event.is_action("ui_up") or event.is_action("ui_down")):
 		get_viewport().set_input_as_handled() # Gameplay Space cannot activate a focused network button.
 		return
 	if not _active or not event is InputEventKey:
 		return
 	var key: InputEventKey = event as InputEventKey
+	if key.pressed and not key.echo and _edit_shortcut(key.keycode):
+		get_viewport().set_input_as_handled()
+		return
 	if not key.pressed or key.keycode not in [KEY_ENTER, KEY_KP_ENTER]:
 		return
 	get_viewport().set_input_as_handled()
@@ -437,8 +443,32 @@ func _input(event: InputEvent) -> void:
 		return
 	if not confirm_button.disabled:
 		_confirm()
-	elif not ready_button.disabled and not bool(transport.graph_states.get(owner_slot, {}).get("ready", false)):
-		_toggle_ready() # Enter once more on a confirmed Graph: READY (user feedback 2026-10-16).
+	elif not ready_button.disabled:
+		_toggle_ready() # Enter on a confirmed Graph: READY / not READY (user feedback 2026-10-16).
+
+
+## Single puzzle shortcuts (user feedback 2026-10-16), only while no text box
+## has focus: P start (Host, both ready), G new Graph, E edit, D delete. READY is
+## Enter, so no key does two things (user feedback 2026-10-16).
+func _edit_shortcut(code: Key) -> bool:
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or code not in [KEY_P, KEY_G, KEY_E, KEY_D]:
+		return false
+	match code:
+		KEY_P:
+			if transport.role == "host" and transport.can_start_play():
+				transport.request_play()
+		KEY_G:
+			var count: int = _own_graphs().size()
+			if count < int(limits["max_graphs"]):
+				_select_graph(count)
+				formula_input.grab_focus()
+		KEY_E:
+			formula_input.grab_focus()
+			formula_input.caret_column = formula_input.text.length()
+		KEY_D:
+			_remove()
+	return true
 
 
 func _new_graph(label: String, slot: int) -> GraphPlatform:
@@ -498,7 +528,7 @@ func _update_preview() -> void:
 	for index: int in range(tab_buttons.size()):
 		var tab: Button = tab_buttons[index]
 		tab.visible = index < max_graphs and index <= graphs.size()
-		tab.text = ("그래프 %d" % (index + 1)) if index < graphs.size() else "+ 새 그래프"
+		tab.text = ("그래프 %d (E)" % (index + 1) if index == edit_index else "그래프 %d" % (index + 1)) if index < graphs.size() else "+ 새 그래프 (G)"
 		tab.theme_type_variation = &"SelectedStage" if index == edit_index else &"StageTile"
 		tab.disabled = not _active
 	play_button.visible = transport.role == "host"
@@ -507,7 +537,7 @@ func _update_preview() -> void:
 	play_hint_label.text = _play_block_reason() if play_button.visible and play_button.disabled else ""
 	play_hint_label.visible = not play_hint_label.text.is_empty()
 	var ready: bool = bool(state.get("ready", false))
-	ready_button.text = "준비 취소" if ready else "준비"
+	ready_button.text = "준비 취소 (Enter)" if ready else "준비 (Enter)"
 	ready_button.disabled = not _active or graphs.is_empty()
 	remove_button.disabled = not _active or edit_index >= graphs.size()
 	domain_min_input.editable = _active and domain_toggle.button_pressed
@@ -520,7 +550,7 @@ func _update_preview() -> void:
 	if draft.is_empty():
 		preview.hide()
 		if formula_input.text.strip_edges().is_empty():
-			error_label.text = "식을 입력하고 Enter로 확정 · 한 번 더 Enter면 준비 → 호스트가 시작"
+			error_label.text = "식을 입력하고 Enter로 확정 · 한 번 더 Enter면 준비 → 호스트가 P로 시작 · G 새 그래프 · E 편집 · D 삭제"
 		return
 	var unchanged: bool = edit_index < graphs.size() and graphs[edit_index] == draft
 	preview.try_set_formula(draft["formula"])
@@ -528,7 +558,7 @@ func _update_preview() -> void:
 	preview.set_preview_mode()
 	preview.visible = not unchanged
 	confirm_button.disabled = unchanged
-	error_label.text = ("확정된 그래프 · 준비 완료" if ready else "확정된 그래프 · Enter로 준비") if unchanged else "미리보기 · Enter로 확정"
+	error_label.text = ("확정된 그래프 · 준비 완료 · Enter로 취소" if ready else "확정된 그래프 · Enter로 준비") if unchanged else "미리보기 · Enter로 확정"
 
 
 ## Display-only explanation mirroring the Host's own PLAY conditions; the
@@ -557,6 +587,8 @@ func _confirm() -> void:
 	if draft.is_empty():
 		return
 	transport.request_graph("set", int(transport.graph_states[owner_slot]["revision"]), edit_index, draft)
+	if formula_input.has_focus():
+		formula_input.release_focus() # Shortcuts (P G E D) work right away.
 
 
 func _remove() -> void:
@@ -684,7 +716,17 @@ func _apply_play_graphs() -> void:
 func _layout_world() -> void:
 	var view: SubViewportContainer = get_node("WorldView") as SubViewportContainer
 	var background: ColorRect = get_node("WorldBackground") as ColorRect
-	var rectangle: Rect2 = Rect2(Vector2.ZERO, size)
+	# PLAY: the whole Stage, fixed like the single puzzle (user feedback 2026-10-16);
+	# the HUD takes the right column so nothing covers the bodies.
+	var rectangle: Rect2 = Rect2(24.0, 24.0, maxf(100.0, size.x - 48.0 - 300.0 - 16.0), maxf(100.0, size.y - 48.0))
+	if status_hud != null:
+		status_hud.position = Vector2(rectangle.end.x + 16.0, 24.0)
+		status_hud.size = Vector2(300.0, 0.0)
+		for panel: Control in [item_ui, gravity_ui]:
+			if panel != null:
+				panel.position = Vector2(rectangle.end.x + 16.0, 200.0)
+				panel.size = Vector2(300.0, 0.0)
+				panel.custom_minimum_size = Vector2(300.0, 0.0)
 	if not _full_world:
 		editor_panel.offset_top = -editor_panel.get_combined_minimum_size().y - 16.0
 		var status_width: float = 240.0
@@ -699,13 +741,7 @@ func _layout_world() -> void:
 	background.size = rectangle.size
 	if camera == null:
 		return
-	if not _full_world or _overview:
-		_apply_overview_view() # EDIT shows the whole Stage grid, uniformly scaled.
-		return
-	var zoom_factor: float = minf(rectangle.size.x / EDIT_VIEW.size.x, rectangle.size.y / EDIT_VIEW.size.y)
-	camera.zoom = Vector2.ONE * zoom_factor
-	if camera_target_slot != 0:
-		_align_camera()
+	_apply_overview_view() # EDIT and PLAY both show the whole Stage grid, uniformly scaled.
 
 
 func prepare_play() -> bool:
@@ -873,16 +909,11 @@ func _held_movement_input() -> bool:
 	return not is_zero_approx(Input.get_axis("adv_left", "adv_right")) or Input.is_action_pressed("jump") or Input.is_action_pressed("ui_up")
 
 
+## No camera follow for now (user feedback 2026-10-16): the whole Stage stays in view.
 func _start_follow_camera() -> void:
-	camera_target_slot = owner_slot
-	camera.limit_left = roundi(camera_bounds.position.x)
-	camera.limit_top = roundi(camera_bounds.position.y)
-	camera.limit_right = roundi(camera_bounds.end.x)
-	camera.limit_bottom = roundi(camera_bounds.end.y)
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 12.0
+	camera_target_slot = 0
+	camera.position_smoothing_enabled = false
 	_layout_world()
-	_align_camera()
 
 
 func _align_camera() -> void:
@@ -1057,6 +1088,13 @@ func _apply_objectives() -> void:
 	clear_actions.visible = show_clear
 	clear_next.visible = RULES.valid_stage(stage_number + 1)
 	coin_label.text = "함께 모은 코인 %d / %d" % [transport.collected_coins.size(), coins.size()]
+	if show_clear:
+		# Score like the single puzzle (coins 70 + Graph economy 30), both players together.
+		var used: int = 0
+		for slot: int in [1, 2]:
+			used += (transport.graph_states.get(slot, {}).get("graphs", []) as Array).size()
+		var score: Dictionary = data.calculate_score(transport.collected_coins.size(), coins.size(), used)
+		clear_label.text = "스테이지 클리어 · %d점  (코인 %d/%d · 그래프 %d개)" % [int(score["total"]), transport.collected_coins.size(), coins.size(), used]
 	for slot: int in [1, 2]:
 		var completed: bool = transport.exited[slot]
 		var own: int = 0
@@ -1090,6 +1128,7 @@ func _apply_objectives() -> void:
 func _apply_edit_requests() -> void:
 	if transport == null:
 		return
+	_refresh_dev_controls()
 	for slot: int in edit_request_labels:
 		edit_request_labels[slot].text = "↻ 편집 요청 · R 취소" if transport.edit_requests[slot] else ""
 		edit_request_labels[slot].visible = transport.phase == "play" and transport.edit_requests[slot] and not transport.coop_clear
@@ -1252,19 +1291,15 @@ func _hud_button(parent: Node, text: String, action: Callable) -> Button:
 
 
 func _build_item_ui() -> void:
+	# In the right column under the HUD, never over the map (user feedback 2026-10-16).
 	item_ui = PanelContainer.new()
 	add_child(item_ui)
-	item_ui.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	item_ui.offset_left = 20
-	item_ui.offset_right = 700
-	item_ui.offset_top = -250
-	item_ui.offset_bottom = -20
-	item_ui.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	item_ui.add_child(box)
 	item_title = Label.new()
-	item_title.add_theme_font_size_override("font_size", 16)
+	item_title.add_theme_font_size_override("font_size", 15)
+	item_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(item_title)
 	item_targets_box = HFlowContainer.new()
 	item_targets_box.add_theme_constant_override("h_separation", 8)
@@ -1287,12 +1322,12 @@ func _build_item_ui() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(buttons)
 	var cancel: Button = Button.new()
-	cancel.text = "취소"
+	cancel.text = "취소 (ESC)"
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(_close_item_ui.bind(true))
 	buttons.add_child(cancel)
 	item_apply = Button.new()
-	item_apply.text = "적용"
+	item_apply.text = "적용 (Enter)"
 	item_apply.focus_mode = Control.FOCUS_NONE
 	item_apply.theme_type_variation = &"CoralButton"
 	item_apply.pressed.connect(_apply_item)
@@ -1300,17 +1335,12 @@ func _build_item_ui() -> void:
 	item_ui.hide()
 	gravity_ui = PanelContainer.new()
 	add_child(gravity_ui)
-	gravity_ui.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	gravity_ui.offset_left = 20
-	gravity_ui.offset_right = 520
-	gravity_ui.offset_top = -140
-	gravity_ui.offset_bottom = -20
-	gravity_ui.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var gravity_box: VBoxContainer = VBoxContainer.new()
 	gravity_ui.add_child(gravity_box)
 	var gravity_title: Label = Label.new()
 	gravity_title.text = "중력 G · 두 플레이어 모두 적용 · 방향키 / 버튼 · ESC 취소"
 	gravity_title.add_theme_font_size_override("font_size", 15)
+	gravity_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gravity_box.add_child(gravity_title)
 	var arrows: HBoxContainer = HBoxContainer.new()
 	arrows.add_theme_constant_override("separation", 8)
@@ -1319,7 +1349,7 @@ func _build_item_ui() -> void:
 		var arrow: Button = Button.new()
 		arrow.text = pair[0]
 		arrow.focus_mode = Control.FOCUS_NONE
-		arrow.custom_minimum_size = Vector2(80, 44)
+		arrow.custom_minimum_size = Vector2(60, 44)
 		arrow.pressed.connect(_apply_gravity.bind(pair[1]))
 		arrows.add_child(arrow)
 	gravity_ui.hide()
@@ -1380,6 +1410,7 @@ func _open_item(index: int) -> void:
 	_item_count_before = int(transport.inventories[owner_slot].get(_item_kind, 0))
 	if _item_kind == "gravity":
 		gravity_ui.show()
+		_set_overview(true) # Only the user's view zooms out to the whole Stage (user feedback 2026-10-16).
 		return
 	item_title.text = "%s · 대상 그래프 ←/→ · Enter 적용 · ESC 취소 · 게임은 계속 진행" % ("미분 d/dx" if _item_kind == "differentiate" else "적분 ∫ + C (Tab: C 입력)")
 	item_constant_row.visible = _item_kind == "integrate"
@@ -1391,7 +1422,7 @@ func _open_item(index: int) -> void:
 		var button: Button = Button.new()
 		button.focus_mode = Control.FOCUS_NONE
 		button.clip_text = true
-		button.custom_minimum_size = Vector2(200, 38)
+		button.custom_minimum_size = Vector2(280, 34)
 		button.add_theme_font_size_override("font_size", 14)
 		button.add_theme_color_override("font_color", PALETTE.owner_color(RULES.graph_owner(id)).darkened(0.35))
 		button.pressed.connect(_select_target.bind(id))
@@ -1494,6 +1525,8 @@ func _set_overview(enabled: bool) -> void:
 	_overview = enabled
 	if camera == null:
 		return
+	# The grid helps read the Graph an item will change (only in this view).
+	(world.get_node("CoordinateGrid") as Node2D).visible = enabled or (transport != null and transport.phase == "edit")
 	if enabled:
 		camera.position_smoothing_enabled = false
 		_apply_overview_view()
@@ -1558,9 +1591,10 @@ func _build_pause_ui() -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 24)
 	box.add_child(label)
-	pause_resume = _hud_button(box, "계속하기", _flow.bind("resume"))
+	pause_resume = _hud_button(box, "계속하기 (ESC)", _flow.bind("resume"))
 	pause_resume.theme_type_variation = &"PrimaryButton"
-	_hud_button(box, "편집으로", _flow.bind("edit")) # Both back to EDIT at once (user feedback 2026-10-16).
+	_hud_button(box, "편집으로", _flow.bind("edit")).name = "MenuEdit" # Both back to EDIT at once (user feedback 2026-10-16).
+	_add_dev_controls(box)
 	_hud_button(box, "스테이지 선택", func() -> void: _ask("진행을 그만두고 스테이지 선택으로 돌아갈까요?", _flow.bind("stage_select")))
 	_hud_button(box, "방 나가기", func() -> void: _ask("방을 나가 연결을 끊을까요?", func() -> void: disconnect_requested.emit()))
 	pause_overlay.hide()
@@ -1611,6 +1645,52 @@ func _ask(text: String, action: Callable) -> void:
 func _close_confirm() -> void:
 	confirm_overlay.hide()
 	_confirm_action = Callable()
+
+
+# ---------- developer mode (Host): jump between Stages ----------
+
+var dev_toggles: Array[CheckButton] = []
+var dev_rows: Array[Control] = []
+
+
+func _add_dev_controls(parent: Container) -> void:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	if parent == header:
+		parent.move_child(row, 1)
+	var toggle: CheckButton = CheckButton.new()
+	toggle.text = "개발자 모드"
+	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.toggled.connect(func(on: bool) -> void:
+		if transport != null:
+			transport.set_dev_mode(on)
+	)
+	row.add_child(toggle)
+	dev_toggles.append(toggle)
+	var jumps: HBoxContainer = HBoxContainer.new()
+	row.add_child(jumps)
+	dev_rows.append(jumps)
+	for pair: Array in [["◀ 이전", -1], ["다음 ▶", 1]]:
+		var button: Button = Button.new()
+		button.text = pair[0]
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(func() -> void:
+			if transport != null:
+				transport.request_flow("goto", stage_number + int(pair[1]))
+		)
+		jumps.add_child(button)
+
+
+## Called on every Transport refresh through present_phase / objectives.
+func _refresh_dev_controls() -> void:
+	if transport == null:
+		return
+	for toggle: CheckButton in dev_toggles:
+		toggle.set_pressed_no_signal(transport.dev_mode)
+		toggle.visible = transport.role == "host"
+	for jumps: Control in dev_rows:
+		jumps.visible = transport.dev_mode and transport.role == "host"
 
 
 # ---------- EDIT start position marker ----------

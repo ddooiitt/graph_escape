@@ -8,6 +8,8 @@ signal enter_requested
 signal disconnect_requested
 signal ping_requested
 signal lobby_requested
+signal mode_requested(mode: String)
+signal dev_mode_requested(on: bool)
 
 var stage_label: Label
 var notice: Label
@@ -27,6 +29,8 @@ var _motion: Tween
 var preview: Control
 var detail: Label
 var _active: bool = false
+var mode_button: Button
+var dev_toggle: CheckButton
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -103,17 +107,26 @@ func _ready() -> void:
 	navigation.alignment = BoxContainer.ALIGNMENT_CENTER
 	navigation.add_theme_constant_override("separation", 16)
 	box.add_child(navigation)
-	left_button = _button(navigation, "← 이전", func() -> void: selection_requested.emit(selected - 1))
+	left_button = _button(navigation, "← 이전 (←)", func() -> void: selection_requested.emit(selected - 1))
 	# The Host action loads the shared Stage into EDIT, not PLAY.
-	enter_button = _button(navigation, "편집 시작", func() -> void: enter_requested.emit())
+	enter_button = _button(navigation, "편집 시작 (Enter)", func() -> void: enter_requested.emit())
 	enter_button.theme_type_variation = &"CoralButton"
 	enter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_button = _button(navigation, "다음 →", func() -> void: selection_requested.emit(selected + 1))
+	right_button = _button(navigation, "다음 (→) →", func() -> void: selection_requested.emit(selected + 1))
 	var actions: HBoxContainer = HBoxContainer.new()
 	box.add_child(actions)
+	mode_button = _button(actions, "모드 선택으로", func() -> void: mode_requested.emit("")) # User feedback 2026-10-16.
 	_button(actions, "로비로", func() -> void: lobby_requested.emit())
 	ping_button = _button(actions, "연결 확인", func() -> void: ping_requested.emit())
 	close_button = _button(actions, "연결 해제", func() -> void: disconnect_requested.emit())
+	# Developer mode here too (Host only), like the Adventure Stage Select.
+	dev_toggle = CheckButton.new()
+	dev_toggle.text = "개발자 모드 (모든 스테이지)"
+	dev_toggle.focus_mode = Control.FOCUS_NONE
+	dev_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_toggle.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dev_toggle.toggled.connect(func(on: bool) -> void: dev_mode_requested.emit(on))
+	actions.add_child(dev_toggle)
 	refresh(false, 1, false, 0)
 	resized.connect(_resize_select)
 	_resize_select()
@@ -136,25 +149,35 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: String = "") -> void:
+func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: String = "", unlocked: int = 1) -> void:
 	var moved: bool = selected != stage
 	selected = stage
 	_active = active
 	stage_label = labels[0]
 	if moved:
 		_layout_cards(is_visible_in_tree())
-	labels[0].text = "스테이지 %d" % selected
+	var locked: bool = selected > unlocked # MPZ-2: opens when the one before is cleared.
 	preview.call("load_stage", selected)
-	detail.text = "코인 %d (각자 자기 색) · 출구 2 (각자) · 아이템 %d · 그래프는 편집에서 각자 작성" % [preview.call("count_kind", ["coin"] as Array[String]), preview.call("count_kind", ["differentiate", "integrate", "gravity"] as Array[String])]
+	var data: StageData = preview.get("data") as StageData
+	labels[0].text = "스테이지 %d · %s%s" % [selected, data.stage_title if data != null else "", "  🔒" if locked else ""]
+	detail.text = "그래프 각자 %d개 · 코인 %d (각자 자기 색) · 출구 2 (각자) · 아이템 %d" % [data.max_graph_count if data != null else 1, preview.call("count_kind", ["coin"] as Array[String]), preview.call("count_kind", ["differentiate", "integrate", "gravity"] as Array[String])]
 	left_button.disabled = not active or not RULES.valid_stage(selected - 1)
 	right_button.disabled = not active or not RULES.valid_stage(selected + 1)
-	enter_button.disabled = not active or not RULES.valid_stage(selected)
+	enter_button.disabled = not active or not RULES.valid_stage(selected) or locked
 	ping_button.disabled = not active
+	mode_button.disabled = not (active and is_host)
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
 	notice.text = "←/→ 스테이지 선택 · Enter / Space로 두 사람 모두 편집 시작" if is_host else "호스트가 스테이지를 고릅니다"
+	if locked:
+		notice.text = "앞 스테이지를 클리어하면 열려요"
 	if not error.is_empty():
 		notice.text = error
+
+func show_dev_mode(on: bool, is_host: bool) -> void:
+	dev_toggle.set_pressed_no_signal(on)
+	dev_toggle.disabled = not is_host
+
 
 ## Display-only copy of the Lobby names/Ready flags held by the Transport.
 func set_participants(host_name: String, host_ready: bool, client_name: String, client_ready: bool) -> void:
