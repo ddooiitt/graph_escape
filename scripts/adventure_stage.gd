@@ -272,6 +272,8 @@ func _build_zone() -> void:
 		_add_portal(data)
 	_box_homes.assign(layout.get("boxes", [])) # Built in bind_transport: the Host's are rigid bodies.
 	_ball_homes.assign(layout.get("balls", []))
+	for data: Dictionary in layout.get("clone_devices", []):
+		_add_clone_device(data)
 	for data: Dictionary in layout.get("plates", []):
 		_add_plate(data)
 	for data: Dictionary in layout.get("gates", []):
@@ -282,7 +284,7 @@ func _build_zone() -> void:
 		_add_repair(data)
 	for data: Dictionary in layout.get("phase_graphs", []):
 		_add_phase(data)
-	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty() or not portals.is_empty():
+	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty() or not portals.is_empty() or not clone_devices.is_empty():
 		lever_hint = Label.new() # Text only, like the single-player F hints.
 		lever_hint.text = "F  레버"
 		lever_hint.size = Vector2(360, 28)
@@ -1807,6 +1809,8 @@ func _queue_respawns() -> void:
 
 ## Client: Host respawns are applied inside the fixed physics callback.
 func _apply_respawns() -> void:
+	if _pending_respawns.has(owner_slot):
+		_forget_own_swaps() # New input numbers: an old C wait would never end (Codex review W3-3).
 	for slot: int in _pending_respawns:
 		if transport.exited[slot] or not players.has(slot):
 			continue
@@ -1850,11 +1854,15 @@ func _apply_players() -> void:
 	for slot: int in players:
 		if transport.player_states.has(slot):
 			players[slot].call("queue_snapshot", transport.player_states[slot], transport.player_tick)
+	if not clone_devices.is_empty():
+		_apply_clones()
 
 
 func _physics_process(delta: float) -> void:
 	if transport == null or transport.phase != "play" or transport.get("_closing") or transport.remote_id == 0 or players.size() != 2:
 		return
+	if not _swap_pairs.is_empty():
+		_end_swap_pairs()
 	# Adventure-only actions: arrows move, ↑/Space jump; puzzle-mode keys unchanged.
 	var axis: float = Input.get_axis("adv_left", "adv_right")
 	var jump: bool = Input.is_action_just_pressed("adv_jump")
@@ -1862,6 +1870,8 @@ func _physics_process(delta: float) -> void:
 	var jump_blocked: bool = false # No jump now, nor one kept while waiting for the Host.
 	var door: bool = _door_request
 	_door_request = false
+	var swap: bool = _swap_request
+	_swap_request = false
 	# W3-2a: F held = a box stays overhead; a menu or the editor never lets go.
 	var grab: bool = Input.is_action_pressed("adv_interact")
 	if menu.visible or transport.is_editing(owner_slot):
@@ -1880,8 +1890,10 @@ func _physics_process(delta: float) -> void:
 		players[slot].set("partner_frozen", transport.is_editing(3 - slot))
 		players[slot].set("edit_frozen", transport.is_editing(slot))
 	var turn: int = 0
-	if Input.is_key_pressed(KEY_SHIFT) and not menu.visible and not transport.is_editing(owner_slot):
-		turn = int(signf(axis)) # Shift+←/→ turns a cannon; no walking meanwhile (U22).
+	# Shift+←/→ turns a cannon; no walking meanwhile (U22) — only at a cannon
+	# lever: elsewhere Shift does nothing (user report 2026-10-16: it stopped walking).
+	if Input.is_key_pressed(KEY_SHIFT) and not menu.visible and not transport.is_editing(owner_slot) and _turning_cannon(owner_slot, 1):
+		turn = int(signf(axis))
 		axis = 0.0
 		jump = false
 		held = false
@@ -1894,6 +1906,7 @@ func _physics_process(delta: float) -> void:
 		jump_blocked = true
 	if jump_blocked:
 		door = false # Menu, editor, device, cannon or downed: no door either.
+		swap = false
 	var defend: int = _local_defend()
 	defend_masks[owner_slot] = defend
 	if transport.role == "client":
@@ -1904,11 +1917,12 @@ func _physics_process(delta: float) -> void:
 		if _active(2):
 			_sync_client_boxes() # The box tops where the Host last put them, before the replay.
 			players[2].call("reconcile", transport)
-			if transport.submit_player_input(axis, jump, defend, turn, held, door, grab) == OK:
+			if transport.submit_player_input(axis, jump, defend, turn, held, door, grab, swap) == OK:
 				# The sent record may carry a jump pressed while waiting for the Host.
-				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held, door, grab)
-			elif door:
-				_door_request = true # Waiting for the Host: the door goes with the next sent input (Codex review W3-0), like a kept jump.
+				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held, door, grab, swap)
+			else:
+				_door_request = _door_request or door # Waiting for the Host: the door goes with the next sent input (Codex review W3-0), like a kept jump.
+				_swap_request = _swap_request or swap
 			if not boxes.is_empty():
 				_sync_client_boxes() # Ours follows our predicted head.
 				_lift_on_boxes([2])
@@ -1933,6 +1947,7 @@ func _physics_process(delta: float) -> void:
 				_respawn_slot(slot)
 			_reset_boxes() # W3-2a: every box back to its start.
 			_reset_balls()
+			_remove_clones() # W3-3: the clones are gone (make them again).
 			if boss != null and transport.boss_state.get("state") == "fight":
 				# U34: the fight stops; the Host picks 3-2 or here (HP resets).
 				transport.boss_state["state"] = "choice"
@@ -1949,11 +1964,13 @@ func _physics_process(delta: float) -> void:
 		extra = {} if extra.is_empty() else intent
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
-		players[1].call("simulate", delta, axis, jump, held, door, grab)
+		players[1].call("simulate", delta, axis, jump, held, door, grab, swap)
 	if _active(2):
-		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)))
+		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)), bool(intent.get("swap", false)))
 		if not extra.is_empty():
-			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)), bool(extra.get("grab", false)))
+			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)), bool(extra.get("grab", false)), bool(extra.get("swap", false)))
+	if not clones.is_empty():
+		_step_clones(delta)
 	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
 	if not boxes.is_empty():
 		_step_boxes({1: axis, 2: float(intent["axis"])})
@@ -2000,10 +2017,13 @@ func _physics_process(delta: float) -> void:
 			_death_reason = "spike"
 		if door_area.overlaps_body(body) and _door_open():
 			entered.append(slot) # 3-3: when the boss falls; 3-2: with all three paths.
+	if not clones.is_empty() and not _death_pending and _clone_died():
+		_death_pending = true # W3-3: any body dying is a joint death (single-player rule).
+		_death_reason = "clone"
 	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
 	states[0]["defend"] = defend_masks[1] # Shields shown on the Client.
 	states[1]["defend"] = defend_masks[2]
-	transport.publish_players(states, _box_states())
+	transport.publish_players(states, _box_states(), _clone_states())
 	if _death_pending:
 		return # A death outranks a door entered in the same tick.
 	for slot: int in entered:
@@ -2228,6 +2248,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if edit_window.visible:
 		return # The edit window owns typing, the confirm key and ESC.
+	if (event as InputEventKey).physical_keycode == KEY_C and not (event as InputEventKey).ctrl_pressed and not menu.visible and not transport.is_editing(owner_slot) and _own_clone_known():
+		get_viewport().set_input_as_handled()
+		_swap_request = true # W3-3: trade places with our clone in this tick's step.
+		return
 	if cannon_window.visible:
 		if event.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -2684,6 +2708,11 @@ func release_left(body: CharacterBody2D) -> void:
 ## Client replay: the Host's ride state (and the Graph-end exception with it).
 func restore_ride(body: CharacterBody2D, state: Dictionary) -> void:
 	_restore_carry(body, state)
+	var slot: int = int(body.get("slot"))
+	if transport.role == "client" and clones.has(slot) and not (transport.clone_states.get(slot, {}) as Dictionary).is_empty():
+		var host_clone: Dictionary = transport.clone_states[slot]
+		_own_clone_state = host_clone.duplicate(true) # The replay starts with the Host's clone.
+		_place_own_clone(slot, Vector2(host_clone["position"][0], host_clone["position"][1]))
 	release_left(body)
 	body.set("ride", (state.get("ride", {}) as Dictionary).duplicate())
 	body.set("reboard_ticks", int(state.get("reboard", 0)))
@@ -2846,6 +2875,8 @@ func _box_carrier(index: int) -> int:
 
 ## F here works a door, lever or device first: no box is taken.
 func _f_device_at(body: CharacterBody2D) -> bool:
+	if _clone_device_at(body) >= 0:
+		return true
 	for id: String in portals:
 		if _in_portal(id, body.position):
 			return true
@@ -2947,10 +2978,15 @@ func _box_ahead(body: CharacterBody2D, axis: float) -> int:
 ## behind, else straight down), or throws it the arrow's way in the air. The
 ## Host moves the rigid box; the Client only changes its own carry.
 func carry_step(body: CharacterBody2D, grab: bool, aim: float, jump: bool = false) -> void:
-	if boxes.is_empty() and balls.is_empty():
+	if boxes.is_empty() and balls.is_empty() and clone_devices.is_empty():
 		return
 	var pressed: bool = grab and not bool(body.get("grab_prev"))
 	body.set("grab_prev", grab)
+	if pressed and transport.role == "host" and players.values().has(body):
+		var device: int = _clone_device_at(body)
+		if device >= 0:
+			_make_clone(int(body.get("slot")), device) # W3-3: Host-made, shown on the next snapshot.
+			return
 	var held: int = int(body.get("carry"))
 	if held >= 0:
 		if not grab:
@@ -3444,7 +3480,7 @@ func _draw_client_balls(delta: float) -> void:
 ## held objects too). Both peers: each from the object spots it knows.
 func _cut_pieces() -> Dictionary:
 	var cut: Dictionary = {} # Wire id -> {piece: true}
-	if wires.is_empty() or (boxes.is_empty() and balls.is_empty()):
+	if wires.is_empty() or (boxes.is_empty() and balls.is_empty()) or not world.is_inside_tree():
 		return cut
 	var spots: Array = []
 	for index: int in range(boxes.size()):
@@ -3473,6 +3509,285 @@ func _cut_pieces() -> Dictionary:
 							cut[id] = {}
 						cut[id][shape_piece[shape]] = true
 	return cut
+
+
+# ------------------------------------------ W3-3 clones
+# As in the single player (user decisions 2026-10-16): F at a clone button
+# makes your one clone, popping out of its machine; C trades places with it
+# (you now control the body that rested there). The resting body is Host-
+# simulated (gravity, plates, solid to everyone, stand on its head); any body
+# dying is a joint death and the clones are gone. The players' bodies stay
+# the controlled ones (all the network rules keep working), so C swaps the two
+# bodies' physical states: in the shared step, predicted on the Client from
+# the clone state in the same Host snapshot, so a replay gives the same.
+
+const CLONE_TINT: Color = Color(0.7, 0.85, 1.0, 0.8)
+const CLONE_POP_UP: float = 320.0 # Out of the machine with a small hop.
+var clone_devices: Array[Dictionary] = [] # {button (floor point), machine (floor point), area}
+var clones: Dictionary[int, CharacterBody2D] = {} # Slot -> its resting body.
+var _clone_passing: Dictionary[int, bool] = {} # Just made inside its maker: no collision until apart.
+var _swap_request: bool = false # Our C, sent with the next input.
+var _clone_hold: Dictionary = {} # Client: {seq, pos} our clone stays here until the Host has our swap.
+# Client: our clone's state as our own steps left it (a C not yet confirmed
+# moved it); {} = the Host's. A snapshot restore starts again from the Host's
+# (Codex review W3-3: two quick C presses).
+var _own_clone_state: Dictionary = {}
+# A teleport reaches the physics server only on the next step: the two swapped
+# bodies ignore each other until then, or each still sees the other at its old
+# spot and both are shoved ~30px apart. [body, clone, physics frame to end].
+var _swap_pairs: Array = []
+
+
+func _add_clone_device(data: Dictionary) -> void:
+	var button_at: Vector2 = data["button"]
+	var machine_at: Vector2 = data["machine"]
+	var area: Area2D = Area2D.new()
+	area.name = "CloneButton%d" % clone_devices.size()
+	area.position = button_at
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = Vector2(60, 60)
+	shape.shape = box
+	shape.position = Vector2(0, -30)
+	area.add_child(shape)
+	var post: ColorRect = ColorRect.new()
+	post.position = Vector2(-4, -56)
+	post.size = Vector2(8, 56)
+	post.color = Color("21384f")
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(post)
+	var knob: ColorRect = ColorRect.new()
+	knob.position = Vector2(-12, -70)
+	knob.size = Vector2(24, 16)
+	knob.color = Color("8fc3e8")
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(knob)
+	world.add_child(area)
+	var booth: Line2D = Line2D.new() # The clone machine: an open booth.
+	booth.points = PackedVector2Array([machine_at + Vector2(-26, 0), machine_at + Vector2(-26, -64), machine_at + Vector2(26, -64), machine_at + Vector2(26, 0)])
+	booth.width = 5.0
+	booth.default_color = Color("8fc3e8")
+	world.add_child(booth)
+	clone_devices.append({"button": button_at, "machine": machine_at, "area": area})
+
+
+## The clone button this body stands at, or -1.
+func _clone_device_at(body: CharacterBody2D) -> int:
+	for index: int in range(clone_devices.size()):
+		if (clone_devices[index]["area"] as Area2D).overlaps_body(body):
+			return index
+	return -1
+
+
+func _own_clone_known() -> bool:
+	if transport.role == "host":
+		return clones.has(owner_slot)
+	return not (transport.clone_states.get(owner_slot, {}) as Dictionary).is_empty()
+
+
+func _new_clone_body(slot: int, at: Vector2) -> CharacterBody2D:
+	var host: bool = transport.role == "host"
+	var body: CharacterBody2D = PLAYER.instantiate() as CharacterBody2D
+	body.name = "Clone%d" % slot
+	body.set("slot", slot)
+	body.set("authoritative", host)
+	body.set("predicted", false)
+	body.set("play_bounds", Rect2(Vector2(0, 0), Vector2(zone_size.x, RULES.ZONE_SIZE.y)))
+	body.set("player_mask", players[slot].get("player_mask"))
+	body.set("remote_solid", not host)
+	body.set("step_height", STEP_HEIGHT)
+	if host:
+		body.set("ride_rules", self)
+	body.position = at
+	world.add_child(body)
+	body.call("set_display_name", String(display_names.get(slot, "")) + " 분신")
+	body.call("apply_shared_gravity", Vector2.DOWN)
+	(body.get("visual") as CanvasItem).modulate = CLONE_TINT
+	return body
+
+
+## Host, F at a clone button: the presser's one clone pops out of the machine.
+func _make_clone(slot: int, device: int) -> void:
+	if clones.has(slot):
+		return # One each: C trades places with it.
+	var machine: Vector2 = clone_devices[device]["machine"]
+	var at: Vector2 = machine + Vector2(0, -BODY_HALF - 1.0)
+	var clone: CharacterBody2D = _new_clone_body(slot, at)
+	clone.velocity = Vector2(0, -CLONE_POP_UP)
+	clone.set("snapshot_grounded", false)
+	clone.set("_restored_contact", true)
+	clones[slot] = clone
+	for body: CharacterBody2D in players.values():
+		if absf(body.position.x - at.x) < 31.0 and absf(body.position.y - at.y) < 31.0:
+			_clone_passing[slot] = true # Someone stood in the machine: pass through until apart.
+			clone.add_collision_exception_with(body)
+			body.add_collision_exception_with(clone)
+	if slot == owner_slot:
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## Host: the resting bodies keep their physics (no input).
+func _step_clones(delta: float) -> void:
+	for slot: int in clones:
+		var clone: CharacterBody2D = clones[slot]
+		clone.set("edit_frozen", false)
+		clone.call("simulate", delta, 0.0, false, false)
+		if bool(_clone_passing.get(slot, false)):
+			var apart: bool = true
+			for body: CharacterBody2D in players.values():
+				if absf(clone.position.x - body.position.x) < 31.0 and absf(clone.position.y - body.position.y) < 31.0:
+					apart = false
+			if apart:
+				_clone_passing.erase(slot)
+				for body: CharacterBody2D in players.values():
+					clone.remove_collision_exception_with(body)
+					body.remove_collision_exception_with(clone)
+
+
+## Host: a resting body fell out, hit spikes, a spear or a live wire.
+func _clone_died() -> bool:
+	for clone: CharacterBody2D in clones.values():
+		if clone.call("collision_pending"):
+			continue
+		if clone.position.y > RULES.FALL_DEATH_Y or _spear_hits(clone) or _on_spikes(clone) or _touches_live_wire(clone):
+			return true
+		for trap: Area2D in trap_areas:
+			if trap.overlaps_body(clone):
+				return true
+	return false
+
+
+## Client: no C of ours waits for the Host any more (confirmed, clone gone or
+## our body reset with fresh input numbers).
+func _forget_own_swaps() -> void:
+	_clone_hold.clear()
+	_own_clone_state.clear()
+
+
+func _remove_clones() -> void:
+	_forget_own_swaps()
+	for slot: int in clones:
+		var clone: CharacterBody2D = clones[slot]
+		for body: CharacterBody2D in players.values():
+			body.remove_collision_exception_with(clone)
+		clone.call("reset_prediction")
+		world.remove_child(clone)
+		clone.queue_free()
+	clones.clear()
+	_clone_passing.clear()
+
+
+## Host snapshot: each slot's clone state, {} without one.
+func _clone_states() -> Array:
+	var states: Array = [{}, {}]
+	for slot: int in clones:
+		var full: Dictionary = clones[slot].call("physical_state", 0)
+		var small: Dictionary = {} # Only what drawing and a swap need (the snapshot stays under the MTU).
+		for key: String in ["slot", "generation", "position", "velocity", "grounded", "rotation", "warp"]:
+			small[key] = full[key]
+		states[slot - 1] = small
+	return states
+
+
+## Client: clone bodies follow the Host's states (drawn like the partner);
+## ours stays where our predicted C put it until the Host has that input.
+func _apply_clones() -> void:
+	for slot: int in [1, 2]:
+		var state: Dictionary = transport.clone_states.get(slot, {})
+		if state.is_empty():
+			if slot == owner_slot:
+				_forget_own_swaps() # Codex review W3-3: a new clone never inherits an old C's wait.
+			if clones.has(slot):
+				var gone: CharacterBody2D = clones[slot]
+				clones.erase(slot)
+				world.remove_child(gone)
+				gone.queue_free()
+			continue
+		if not clones.has(slot):
+			clones[slot] = _new_clone_body(slot, Vector2(state["position"][0], state["position"][1]))
+		var clone: CharacterBody2D = clones[slot]
+		if slot == owner_slot and not _clone_hold.is_empty():
+			if int(transport.last_ack) < int(_clone_hold["seq"]):
+				clone.call("reset_prediction")
+				clone.position = _clone_hold["pos"]
+				continue
+			_forget_own_swaps() # Confirmed: the Host's clone again.
+		clone.call("queue_snapshot", state, transport.player_tick)
+
+
+## Shared step (coop_player swap): the controlled body takes its clone's
+## physical state and the clone takes the old one (a held box is put down, a
+## held ball let go, a ride ends first). The Host moves its clone body; the
+## Client keeps the clone's new spot shown until the Host confirms.
+func swap_step(body: CharacterBody2D) -> void:
+	var slot: int = int(body.get("slot"))
+	if players.get(slot) != body:
+		return
+	var other: Dictionary = {}
+	if transport.role == "host":
+		if not clones.has(slot):
+			return
+		other = clones[slot].call("physical_state", 0)
+	else:
+		other = _own_clone_state if not _own_clone_state.is_empty() else transport.clone_states.get(slot, {})
+		if other.is_empty():
+			return
+	if int(body.get("carry")) >= 0:
+		_let_go(body, int(body.get("carry")), 0.0)
+	if int(body.get("hold_ball")) >= 0:
+		_release_ball(body)
+	release_left(body)
+	var mine: Array = [body.position, body.velocity, body.is_on_floor()]
+	_put_body(body, Vector2(other["position"][0], other["position"][1]), Vector2(other["velocity"][0], other["velocity"][1]), bool(other["grounded"]))
+	if clones.has(slot):
+		var clone: CharacterBody2D = clones[slot]
+		body.add_collision_exception_with(clone)
+		clone.add_collision_exception_with(body)
+		_swap_pairs.append([body, clone, Engine.get_physics_frames() + 2])
+	if transport.role == "host":
+		_put_body(clones[slot], mine[0], mine[1], mine[2])
+	else:
+		_own_clone_state = {"position": [mine[0].x, mine[0].y], "velocity": [mine[1].x, mine[1].y], "grounded": mine[2]}
+		if clones.has(slot):
+			_place_own_clone(slot, mine[0]) # Out of our way at once, in a replay too.
+		if not bool(body.get("_replaying")):
+			_clone_hold = {"seq": int(transport.get("_input_sequence")), "pos": mine[0]}
+	if slot == owner_slot and not bool(body.get("_replaying")):
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## The swapped bodies collide again once the server has their new spots.
+func _end_swap_pairs() -> void:
+	var now: int = Engine.get_physics_frames()
+	var kept: Array = []
+	for pair: Array in _swap_pairs:
+		if int(pair[2]) > now:
+			kept.append(pair)
+		elif is_instance_valid(pair[0]) and is_instance_valid(pair[1]):
+			(pair[0] as CharacterBody2D).remove_collision_exception_with(pair[1])
+			(pair[1] as CharacterBody2D).remove_collision_exception_with(pair[0])
+	_swap_pairs = kept
+
+
+## Client: our clone's solid body where the step needs it (the Host's spot on a
+## snapshot restore, our old spot after a predicted C).
+func _place_own_clone(slot: int, at: Vector2) -> void:
+	var clone: CharacterBody2D = clones[slot]
+	clone.call("reset_prediction")
+	clone.position = at
+
+
+func _put_body(body: CharacterBody2D, at: Vector2, velocity: Vector2, grounded: bool) -> void:
+	body.position = at
+	body.velocity = velocity
+	body.set("snapshot_grounded", grounded)
+	body.set("_restored_contact", true)
+	body.set("flight_vx", 0.0)
+	body.set("ride", {})
+	body.set("reboard_ticks", 0)
+	body.set("warp_count", int(body.get("warp_count")) + 1) # Drawn there at once, no slide.
 
 
 ## The lever our own player stands at, or "".
@@ -3512,6 +3827,9 @@ func _step_devices() -> void:
 		for ball: Dictionary in balls:
 			if (plates[id]["area"] as Area2D).overlaps_body(ball["rigid"]):
 				on = true # W3-2b: a ball on it.
+		for clone: CharacterBody2D in clones.values():
+			if not clone.call("collision_pending") and (plates[id]["area"] as Area2D).overlaps_body(clone):
+				on = true # W3-3: a resting clone presses it.
 		plate_state[id] = on
 	var gate_state: Array = []
 	for index: int in range(gates.size()):
@@ -3567,9 +3885,14 @@ func _update_lever_hint() -> void:
 	var lever: String = _standing_lever() if free and portal.is_empty() else ""
 	var device: String = _standing_device() if free and lever.is_empty() and portal.is_empty() else ""
 	lever_hint.visible = not lever.is_empty() or not device.is_empty() or not portal.is_empty()
+	var clone_button: int = _clone_device_at(players[owner_slot]) if free and portal.is_empty() and players.has(owner_slot) else -1
+	lever_hint.visible = lever_hint.visible or clone_button >= 0
 	if not portal.is_empty():
 		lever_hint.text = "F  연결 문"
 		lever_hint.position = (portals[portal]["center"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -110)
+	elif clone_button >= 0:
+		lever_hint.text = "F  분신 만들기" if not clones.has(owner_slot) else "분신이 이미 있음 · C로 바꾸기"
+		lever_hint.position = (clone_devices[clone_button]["button"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -120)
 	elif not lever.is_empty():
 		lever_hint.text = "F  레버"
 		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -96)

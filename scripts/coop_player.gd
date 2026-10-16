@@ -138,7 +138,7 @@ func _play_jump_sound() -> void:
 
 ## jump_requested = the press edge, jump_held = the key still down (both from
 ## the same input record on Host, prediction and replay).
-func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false, door: bool = false, grab: bool = false) -> void:
+func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false, door: bool = false, grab: bool = false, swap: bool = false) -> void:
 	if gameplay_enabled:
 		resume_collision()
 		if edit_frozen:
@@ -148,6 +148,8 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 			return
 		if door and door_hook.is_valid():
 			door_hook.call(self)
+		if swap and ride_rules != null:
+			ride_rules.call("swap_step", self) # W3-3: C trades places with the own clone.
 		var steering: bool = axis != 0.0 # An arrow held: lets go of a wind.
 		if steering:
 			facing = signf(axis)
@@ -303,7 +305,7 @@ func reconcile(transport: Node) -> void:
 	for input: Dictionary in transport.input_history:
 		# move_and_slide uses the engine physics delta. Run replay here, inside
 		# the same fixed 60Hz callback as prediction, never in an RPC/_process.
-		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)), bool(input.get("door", false)), bool(input.get("grab", false)))
+		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)), bool(input.get("door", false)), bool(input.get("grab", false)), bool(input.get("swap", false)))
 		replay_count += 1
 	_replaying = false
 	var correction: Vector2 = displayed - position

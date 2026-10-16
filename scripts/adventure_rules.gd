@@ -17,7 +17,7 @@ const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # W3-0: 7-1; W3-1: 7-2 wind and 7-3 auto-move).
 const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8] # W3-2a: 8-1 (boxes) so far.
 # Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
-const BUILT_ZONES: Dictionary[int, int] = {8: 2} # W3-2b: 8-1 and 8-2; 8-3 comes with the clones (W3-3).
+const BUILT_ZONES: Dictionary[int, int] = {}
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -400,11 +400,25 @@ static func zone_layout(zone_id: String) -> Dictionary:
 			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 1900, 60), Rect2(1900, 620, 900, 80)],
 				"traps": [],
-				"door": {"position": Vector2(2700, 620), "final": true},
+				"door": {"position": Vector2(2700, 620), "final": false},
 				"edit_points": [],
 				"balls": [Vector2(700, 622)],
 				"towers": [{"id": "ts", "position": Vector2(1320, 640), "terminal": Vector2(1320, 625), "source": true}],
 				"fixed_wires": [{"id": "8-2/wire", "origin": Vector2(1300, 640), "x_max": 12.0, "formula": "0.3"}]}
+		# W3-3 clones: "clone_devices" [{button, machine}] (floor points): F at the
+		# button makes your one clone in that machine, C trades places with it.
+		# 8-3 "각자 분신을 남겨 판 두 개 + 문": the gate far right needs both plates
+		# at once, so without clones both players would stand on them. Each makes
+		# a clone, takes it (C) onto a plate, comes back (C) and walks to the exit.
+		"8-3":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2700, 640), "final": true},
+				"edit_points": [],
+				"clone_devices": [{"button": Vector2(300, 640), "machine": Vector2(420, 640)},
+					{"button": Vector2(600, 640), "machine": Vector2(720, 640)}],
+				"plates": [{"id": "p1", "position": Vector2(1100, 640)}, {"id": "p2", "position": Vector2(1350, 640)}],
+				"gates": [{"rect": Rect2(1800, 0, 40, 640), "needs": ["p1", "p2"]}]}
 	return {}
 
 

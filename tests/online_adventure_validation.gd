@@ -174,7 +174,7 @@ func _view(name: String) -> Control:
 func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and ", ".join(RULES.zone_ids(7)) == "7-1, 7-2, 7-3" and RULES.zone_ids(10).is_empty(), "Three checkpoint zones per Stage, Stage 7 too (W3-1)")
-	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and RULES.has_content(8) and not RULES.has_content(9) and RULES.zone_count(7) == 3 and RULES.zone_count(8) == 2 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
+	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and RULES.has_content(8) and not RULES.has_content(9) and RULES.zone_count(7) == 3 and RULES.zone_count(8) == 3 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
 	_check(RULES.has_content(6) and RULES.zone_layout("6-3").get("boss") == "generator" and RULES.zone_layout("6-2").get("circuit", false), "W2-3b content: Stages 1-6 with the 6-3 generator boss")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
@@ -1966,7 +1966,9 @@ func _w30_host() -> void:
 	await _w32_host()
 	await _wait(func() -> bool: return _zone_ready("8-2"), "Both through the 8-1 door → 8-2", 20000)
 	await _w32b_host()
-	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 8-2 exit: Stage 8 Clear (8-3 comes in W3-3)", 20000)
+	await _wait(func() -> bool: return _zone_ready("8-3"), "Both through the 8-2 door → 8-3", 20000)
+	await _w33_host()
+	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 8-3 exit: Stage 8 Clear", 20000)
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3 and transport.adventure_unlocked == 9, "Back on 월드 3's cards, Stage 9 open", 10000)
 	await _key(KEY_RIGHT)
 	await _wait(func() -> bool: return transport.selected_stage == 9, "→ Stage 9")
@@ -2040,6 +2042,8 @@ func _w30_client() -> void:
 	await _w32_client()
 	await _wait(func() -> bool: return _zone_ready("8-2"), "Client: 8-2", 30000)
 	await _w32b_client()
+	await _wait(func() -> bool: return _zone_ready("8-3"), "Client: 8-3", 30000)
+	await _w33_client()
 	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 8 Clear", 30000)
 	await _sync("w32-done")
 
@@ -2321,3 +2325,86 @@ func _w32b_client() -> void:
 	await _jump_right_past(1930.0, "Client: over the ball onto the step")
 	await _sync("w32b-p2-up")
 	await _walk_into_door()
+
+
+func _tap(code: Key) -> void:
+	_hold(code, true)
+	await _ticks(2)
+	_hold(code, false)
+	await _ticks(1)
+
+
+## W3-3 clones in 8-3: F at a button makes your clone, C trades places with it
+## (predicted on the Client), a resting clone presses a plate.
+func _w33_host() -> void:
+	var stage: Control = _stage()
+	var clones: Dictionary = stage.get("clones")
+	await _sync("w33-83")
+	await _sync("w33-p2-made") # The Client walked to its button first and made its clone.
+	_check(clones.has(2) and clones[2].position.x > 680.0, "Host: the Client's clone stands in machine 2")
+	_hold(KEY_SHIFT, true) # User report 2026-10-16: Shift stopped walking (only a cannon lever may).
+	await _walk_to(300.0)
+	_hold(KEY_SHIFT, false)
+	_check(absf(_body(1).position.x - 300.0) < 8.0, "Walking with Shift held away from any cannon lever works")
+	await _tap(KEY_F)
+	await _wait(func() -> bool: return clones.has(1), "F at button 1 makes P1's clone")
+	await _wait(func() -> bool: return clones[1].is_on_floor() and absf(clones[1].position.x - 420.0) < 10.0, "P1's clone lands in machine 1")
+	await _sync("w33-p1-made")
+	await _sync("w33-p2-placed") # The Client's clone rests on plate 2.
+	await _wait(func() -> bool: return bool(transport.device_state["plates"].get("p2", false)) and not bool(transport.device_state["gates"][0]), "Host: the Client's clone presses plate 2; one plate keeps the gate shut")
+	await _tap(KEY_C)
+	await _wait(func() -> bool: return absf(_body(1).position.x - 420.0) < 10.0 and absf(clones[1].position.x - 300.0) < 10.0, "C: P1 now controls the body in machine 1")
+	await _hop_to(1100.0) # Over P2 waiting at its button.
+	await _tap(KEY_C)
+	await _wait(func() -> bool: return absf(_body(1).position.x - 300.0) < 10.0 and absf(clones[1].position.x - 1100.0) < 12.0, "C again: back at button 1, the clone stays on plate 1")
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]), "Both clones on the plates: the gate opens")
+	await _sync("w33-open")
+	await _sync("w33-p2-out") # The Client went into the exit first.
+	await _hop_to(1500.0)
+	await _walk_into_door()
+
+
+func _w33_client() -> void:
+	var stage: Control = _stage()
+	var clones: Dictionary = stage.get("clones")
+	await _sync("w33-83")
+	await _walk_to(600.0)
+	await _wait(func() -> bool: return (stage.get("lever_hint") as Label).visible and (stage.get("lever_hint") as Label).text == "F  분신 만들기", "Client: hint F 분신 만들기 at button 2")
+	await _tap(KEY_F)
+	await _wait(func() -> bool: return clones.has(2), "Client: F at button 2 makes our clone (shown from the Host)")
+	await _wait(func() -> bool: return absf(clones[2].position.x - 720.0) < 10.0 and absf(clones[2].position.y - 625.0) < 3.0, "Client: our clone rests in machine 2")
+	await _sync("w33-p2-made")
+	# Codex review W3-3: two C presses before the Host confirms the first one
+	# end where they began (each from the clone the one before left).
+	_hold(KEY_C, true)
+	await _ticks(1)
+	_hold(KEY_C, false)
+	await _ticks(1)
+	_hold(KEY_C, true)
+	await _ticks(1)
+	_hold(KEY_C, false)
+	var twice_snaps: int = 0
+	for step: int in range(40):
+		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
+			twice_snaps += 1
+		await _ticks(1)
+	_check(twice_snaps == 0 and absf(_body(2).position.x - 600.0) < 10.0 and absf(clones[2].position.x - 720.0) < 10.0 and absf(float(transport.clone_states[2]["position"][0]) - 720.0) < 10.0, "Client: C twice quickly → back where it began, as the Host (snaps %d, body %.0f, clone %.0f)" % [twice_snaps, _body(2).position.x, clones[2].position.x])
+	await _tap(KEY_C)
+	_check(absf(_body(2).position.x - 720.0) < 10.0, "Client: C trades places at once (predicted, at %.0f)" % _body(2).position.x)
+	var snaps: int = 0
+	for step: int in range(40):
+		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
+			snaps += 1
+		await _ticks(1)
+	_check(snaps == 0 and absf(_body(2).position.x - 720.0) < 10.0 and absf(clones[2].position.x - 600.0) < 10.0, "Client: the Host agrees (no snap %d); the clone shows at our old spot (clone %s, Host clone %s, body %s)" % [snaps, str(clones[2].position), str(transport.clone_states.get(2, {}).get("position")), str(_body(2).position)])
+	await _walk_to(1350.0)
+	await _tap(KEY_C)
+	await _wait(func() -> bool: return absf(_body(2).position.x - 600.0) < 10.0, "Client: C again, back at button 2")
+	await _wait(func() -> bool: return absf(clones[2].position.x - 1350.0) < 12.0, "Client: our clone stays on plate 2")
+	await _sync("w33-p1-made")
+	await _sync("w33-p2-placed")
+	await _sync("w33-open")
+	await _capture("w33-clones")
+	await _hop_to(1500.0) # Over both clones on their plates.
+	await _walk_into_door()
+	await _sync("w33-p2-out")

@@ -1183,3 +1183,25 @@
 - Validation: online_adventure_validation -Only w3 두 인스턴스 헤드리스 PASS(1분 55초), online_prediction_replay_validation PASS, git diff --check PASS. 1·2월드·멀티 퍼즐은 사용자 지시로 생략(미검증).
 - Human Verification: W3-2a 상자 사용자 직접 확인 정상(2026-10-16). W3-2b 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-17 — 멀티 모험 월드 3 W3-3 분신 · 8-3 · Shift 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W3-3 + Shift 수정). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(분신 절·C 입력·맞바꾸기·사망·판·안내·Shift), coop_player.gd(simulate swap), online_transport.gd(입력 swap, 스냅샷 clones, 구역 시작 때 비움), adventure_rules.gd(8-3, 8-2 출구), tests/online_adventure_validation.gd·online_prediction_replay_validation.gd, STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md.
+- Main Changes: STATUS 2026-10-17 W3-3 절. 사용자 질의 1회(C 반영 시점, 분신 죽음, 8-3).
+- Validation: online_adventure_validation -Only w3 두 인스턴스 헤드리스 PASS(구현 중 4회 실패·수정 — 분신 겹침, 순간이동 반영 지연, 검사 동기화 순서, 전선 계산 시점), online_prediction_replay_validation PASS, git diff --check PASS. 1·2월드·멀티 퍼즐은 사용자 지시로 생략(미검증).
+- Human Verification: 없음.
+- Notes: commit/push 없음.
+
+## 2026-10-17 — W3-3 Codex Review 1차 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-3 리뷰 수정). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(_own_clone_state·_forget_own_swaps, swap_step·restore_ride·_apply_clones·_apply_respawns·_remove_clones), tests/online_adventure_validation.gd(연속 C 검사), STATUS·AI_WORKLOG.
+- Main Changes: STATUS W3-3 절 "Codex Review 1차 수정".
+- Validation: online_adventure_validation -Only w3 두 인스턴스 헤드리스 PASS, git diff --check PASS.
+- Human Verification: W3-3 사용자 직접 확인(분신 만들기·C·판·분신 머리 위·Shift) 정상, 분신 사망은 맵에 위험물이 없어 미확인.
+- Notes: commit/push 없음.
