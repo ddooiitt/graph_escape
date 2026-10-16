@@ -15,9 +15,9 @@ const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
 # Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b;
 # W3-0: 7-1; W3-1: 7-2 wind and 7-3 auto-move).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7]
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8] # W3-2a: 8-1 (boxes) so far.
 # Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
-const BUILT_ZONES: Dictionary[int, int] = {}
+const BUILT_ZONES: Dictionary[int, int] = {8: 2} # W3-2b: 8-1 and 8-2; 8-3 comes with the clones (W3-3).
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -375,6 +375,36 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"plates": [{"id": "p1", "position": Vector2(400, 640)}],
 				"levers": [{"id": "l1", "position": Vector2(2100, 640)}],
 				"gates": [{"rect": Rect2(1300, 0, 30, 360), "any": ["p1", "l1"]}]}
+		# W3-2a boxes: "boxes" [center] (40×40, Host rigid bodies, F held = overhead,
+		# standable even while held). 8-1 "상자로 판 누르기·발판": a box left on the
+		# plate keeps the gate open; past it a ledge 160px up is out of a jump even
+		# from a box on the floor, but not from a box held overhead by the partner
+		# (stand on it and jump). From up there, a pencil draws the ramp below for
+		# the holder (e.g. y = 0.64x, 32°).
+		"8-1":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1800, 60), Rect2(1800, 480, 1000, 220)],
+				"traps": [],
+				"door": {"position": Vector2(2700, 480), "final": false},
+				"edit_points": [{"id": "8-1/edit/0", "position": Vector2(1880, 480), "origin": Vector2(1550, 640), "x_max": 5.0}],
+				"boxes": [Vector2(500, 620), Vector2(1400, 620)],
+				"plates": [{"id": "p1", "position": Vector2(900, 640)}],
+				"gates": [{"rect": Rect2(1100, 0, 40, 640), "any": ["p1"]}]}
+		# W3-2b balls: "balls" [center] (radius 18, Host rigid bodies, F held =
+		# pulled along beside). A box or ball inside a wire piece cuts it.
+		# 8-2 "공 굴려 전선 끊기": a live map wire just above the floor all along
+		# the corridor (touching it is a joint death). Bring the ball onto it
+		# (held beside, or rolled) and leave it against the step at the far end:
+		# the whole wire stays dead while both cross.
+		"8-2":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1900, 60), Rect2(1900, 620, 900, 80)],
+				"traps": [],
+				"door": {"position": Vector2(2700, 620), "final": true},
+				"edit_points": [],
+				"balls": [Vector2(700, 622)],
+				"towers": [{"id": "ts", "position": Vector2(1320, 640), "terminal": Vector2(1320, 625), "source": true}],
+				"fixed_wires": [{"id": "8-2/wire", "origin": Vector2(1300, 640), "x_max": 12.0, "formula": "0.3"}]}
 	return {}
 
 

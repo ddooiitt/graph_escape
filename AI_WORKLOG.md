@@ -1161,3 +1161,25 @@
 - Validation: online_adventure_validation 두 인스턴스 헤드리스 PASS(1회차 검사 실수 → 수정 후 PASS), online_prediction_replay_validation PASS, git diff --check PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 새 검사의 수정 전 실패 여부는 다시 확인하지 않음(Codex 재현 근거).
+
+## 2026-10-16 — 멀티 모험 월드 3 W3-2a 상자 · 8-1
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시("다음 작업") Implementation Owner(W3-2a). Review Codex(요청 예정). 서브에이전트 사용 없음(사용자가 필요 시 허용 — opus는 노력 high까지).
+- Scope: scripts/adventure_stage.gd(상자 절·판·가시·입력 grab·Host 단계·Client 그림), coop_player.gd(carry 상태·스냅샷·재생), online_transport.gd(입력 grab·스냅샷 objects), adventure_rules.gd(8-1, 스테이지 8 내용), tests/online_adventure_validation.gd·online_prediction_replay_validation.gd, STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md, thesis/notes.
+- Main Changes: STATUS 2026-10-16 W3-2a 절. 사용자 질의 2회(나누기·물리·든 상자 위, 물리 방식 기술 확인).
+- Validation: online_adventure_validation 두 인스턴스 헤드리스 PASS(1회차 검사 기대값 → 갱신, 2회차 Host 상자가 그림으로만 만들어짐 → 수정, 3회차 PASS), online_prediction_replay_validation PASS, single_adventure_validation --only=world1-2 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 동작 코드 변경 — 두 PC는 3월드 끝난 뒤 1회.
+
+## 2026-10-16 — 멀티 모험 월드 3 W3-2b 공 · 전선 끊기 · 8-2 · 3월드만 검사
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W3-2b). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(공 절·끌기·밀기 감속·전선 끊기·문/바람 공용화), coop_player.gd(ball·ball_side), online_transport.gd(objects 4칸 허용), adventure_rules.gd(8-2, 8-1 출구), tests/online_adventure_validation.gd(`--only=w3`, W3-2b 단계, W3-1 기다리는 자리), tests/run_online_adventure.ps1(`-Only`), STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md.
+- Main Changes: STATUS 2026-10-16 W3-2b 절. 사용자 지시: 바꾼 것만 검증(3월드만).
+- Validation: online_adventure_validation -Only w3 두 인스턴스 헤드리스 PASS(1분 55초), online_prediction_replay_validation PASS, git diff --check PASS. 1·2월드·멀티 퍼즐은 사용자 지시로 생략(미검증).
+- Human Verification: W3-2a 상자 사용자 직접 확인 정상(2026-10-16). W3-2b 없음.
+- Notes: commit/push 없음.

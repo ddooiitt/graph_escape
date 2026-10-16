@@ -42,7 +42,14 @@ func _run() -> void:
 	)
 	transport.message.connect(func(text: String) -> void: print(text))
 	await process_frame
-	if "--host" in OS.get_cmdline_user_args():
+	# `--only=w3`: World 3 steps alone (user rule 2026-10-16: check only what
+	# changed). Starts as after the Stage 6 Clear: 월드 2's cards, Stage 7 open.
+	var only_w3: bool = "--only=w3" in OS.get_cmdline_user_args()
+	if "--host" in OS.get_cmdline_user_args() and only_w3:
+		_rules_checks()
+		transport.host_session("호스트")
+		await _w3_only_host()
+	elif "--host" in OS.get_cmdline_user_args():
 		_rules_checks()
 		await _stack_physics_checks()
 		await _step_up_checks()
@@ -52,6 +59,16 @@ func _run() -> void:
 		_progress_checks()
 		transport.host_session("호스트")
 		await _host()
+	elif only_w3:
+		for attempt: int in range(6):
+			if transport.join_session("127.0.0.1", "손님") == OK:
+				var deadline: int = Time.get_ticks_msec() + 20000
+				while transport.role == "connecting" and Time.get_ticks_msec() < deadline:
+					await process_frame
+			if transport.role == "client":
+				break
+			await create_timer(1.0).timeout
+		await _w3_only_client()
 	else:
 		# The Host runs its offline checks before opening the room, so an early
 		# join can time out; retry (test-only flake fix, B8).
@@ -157,7 +174,7 @@ func _view(name: String) -> Control:
 func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and ", ".join(RULES.zone_ids(7)) == "7-1, 7-2, 7-3" and RULES.zone_ids(10).is_empty(), "Three checkpoint zones per Stage, Stage 7 too (W3-1)")
-	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and not RULES.has_content(8) and RULES.zone_count(7) == 3 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
+	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and RULES.has_content(8) and not RULES.has_content(9) and RULES.zone_count(7) == 3 and RULES.zone_count(8) == 2 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
 	_check(RULES.has_content(6) and RULES.zone_layout("6-3").get("boss") == "generator" and RULES.zone_layout("6-2").get("circuit", false), "W2-3b content: Stages 1-6 with the 6-3 generator boss")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
@@ -1940,13 +1957,23 @@ func _w30_host() -> void:
 	await _w31_host()
 	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 7-3 exit: Stage 7 Clear", 20000)
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3 and transport.adventure_unlocked == 8, "Back on 월드 3's cards, Stage 8 open", 10000)
-	_check(((select.get("cards") as Array)[0] as Button).text.contains("클리어") and ((select.get("cards") as Array)[1] as Button).text.contains("준비 중"), "Stage 7 cleared; Stage 8 open but not built yet")
+	_check(((select.get("cards") as Array)[0] as Button).text.contains("클리어") and ((select.get("cards") as Array)[1] as Button).text.contains("열림"), "Stage 7 cleared; Stage 8 open (8-1 so far, W3-2a)")
 	await _key(KEY_RIGHT)
 	await _wait(func() -> bool: return transport.selected_stage == 8, "→ Stage 8")
+	await _sync("w30-done")
+	await _key(KEY_ENTER)
+	await _wait(func() -> bool: return _zone_ready("8-1"), "Enter → 8-1", 20000)
+	await _w32_host()
+	await _wait(func() -> bool: return _zone_ready("8-2"), "Both through the 8-1 door → 8-2", 20000)
+	await _w32b_host()
+	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 8-2 exit: Stage 8 Clear (8-3 comes in W3-3)", 20000)
+	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3 and transport.adventure_unlocked == 9, "Back on 월드 3's cards, Stage 9 open", 10000)
+	await _key(KEY_RIGHT)
+	await _wait(func() -> bool: return transport.selected_stage == 9, "→ Stage 9")
 	await _key(KEY_ENTER)
 	await _ticks(4)
-	_check(transport.phase == "stage_select" and transport.request_stage_enter() == ERR_UNAVAILABLE, "Stage 8 (no content yet) cannot be entered")
-	await _sync("w30-done")
+	_check(transport.phase == "stage_select" and transport.request_stage_enter() == ERR_UNAVAILABLE, "Stage 9 (no content yet) cannot be entered")
+	await _sync("w32-done")
 
 
 func _w30_client() -> void:
@@ -2009,6 +2036,12 @@ func _w30_client() -> void:
 	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 7 Clear", 30000)
 	await _wait(func() -> bool: return transport.phase == "stage_select" and transport.adventure_world == 3, "Client: back on 월드 3's cards", 10000)
 	await _sync("w30-done")
+	await _wait(func() -> bool: return _zone_ready("8-1"), "Client: 8-1", 20000)
+	await _w32_client()
+	await _wait(func() -> bool: return _zone_ready("8-2"), "Client: 8-2", 30000)
+	await _w32b_client()
+	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 8 Clear", 30000)
+	await _sync("w32-done")
 
 
 ## Hold → until our body starts riding (an arrow held lets go of a wind),
@@ -2113,7 +2146,7 @@ func _w31_client() -> void:
 	await _walk_to(2450.0)
 	await _key(KEY_F)
 	await _wait(func() -> bool: return bool(transport.device_state["levers"].get("l1", false)), "Client: the 7-2 lever is on")
-	await _walk_to(1815.0) # Right at the wind's far end: the Host's rider must wait.
+	await _walk_to(1818.0) # Right at the wind's far end (18px from the ledge edge, still in the last spots' way): the Host's rider must wait.
 	await _sync("w31-p2-edge")
 	await _sync("w31-p1-waiting")
 	await _walk_into_door()
@@ -2134,4 +2167,157 @@ func _w31_client() -> void:
 	await _key(KEY_F)
 	await _wait(func() -> bool: return bool(transport.device_state["levers"].get("l1", false)), "Client: the 7-3 lever is on")
 	await _sync("w31-73-lever")
+	await _walk_into_door()
+
+
+## One jump to the right: → held, ↑ tapped, → let go once past x (W3-2a).
+func _jump_right_past(x: float, text: String) -> void:
+	var own: int = transport.local_slot()
+	_hold(KEY_RIGHT, true)
+	_hold(KEY_UP, true)
+	await _ticks(2)
+	_hold(KEY_UP, false)
+	for step: int in range(180):
+		if _body(own).position.x >= x:
+			break
+		await _ticks(1)
+	_hold(KEY_RIGHT, false)
+	_check(_body(own).position.x >= x, text + ": past x %.0f" % x)
+	await _wait(func() -> bool: return bool(_body(own).is_on_floor()), text + ": landed")
+
+
+## W3-2a boxes in 8-1: Host rigid boxes, the holder's carry predicted.
+func _w32_host() -> void:
+	var stage: Control = _stage()
+	var boxes: Array = stage.get("boxes")
+	_check(boxes.size() == 2 and boxes[0]["rigid"] is RigidBody2D and (int(_body(1).get("player_mask")) & 8) != 0, "8-1: two Host rigid boxes; their solid tops stop and carry players")
+	await _sync("w32-81")
+	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 2, "Host: the Client holds box 1 overhead (F)", 15000)
+	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 0 and bool(transport.device_state["plates"].get("p1", false)) and bool(transport.device_state["gates"][0]), "Box 1 put down on the plate keeps the gate open", 20000)
+	await _sync("w32-plate")
+	await _sync("w32-holding") # The Client holds box 2 by the ledge.
+	await _hop_to(1000.0) # Over box 1 on the plate.
+	await _walk_to(1620.0)
+	await _jump_right_past(1722.0, "P1 jumps onto the box P2 holds")
+	_check(absf(_body(1).position.y - 551.0) < 5.0, "P1 stands on the box P2 holds overhead (user decision 2026-10-16) at y %.1f" % _body(1).position.y)
+	await _ticks(10)
+	await _jump_right_past(1830.0, "From the held box onto the ledge")
+	_check(_body(1).position.y < 470.0, "P1 is up on the ledge (160px: out of reach from the floor or a box on it)")
+	await _sync("w32-p1-up")
+	await _sync("w32-left") # The Client left the ramp's way.
+	await _draw_at("8-1/edit/0", 1880.0, "0.64x", KEY_Q)
+	await _sync("w32-ramp")
+	await _wait(func() -> bool: return _body(2).position.x > 1820.0 and _body(2).position.y < 470.0 and int(boxes[1]["carrier"]) == 2, "P2 carried box 2 up the ramp", 30000)
+	await _walk_into_door()
+
+
+func _w32_client() -> void:
+	await _sync("w32-81")
+	await _walk_to(470.0)
+	_hold(KEY_F, true)
+	await _ticks(2)
+	_check(int(_body(2).get("carry")) == 0, "Client: F takes box 1 overhead at once (predicted)")
+	await _wait(func() -> bool: return transport.object_states.size() == 2 and int(transport.object_states[0][2]) == 2, "Client: the Host confirms the hold")
+	var snaps: int = 0
+	_hold(KEY_RIGHT, true)
+	for step: int in range(400):
+		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
+			snaps += 1
+		if _body(2).position.x >= 858.0:
+			break
+		await _ticks(1)
+	_hold(KEY_RIGHT, false)
+	_check(snaps == 0 and int(_body(2).get("carry")) == 0, "Client: carrying needs no snap correction (%d)" % snaps)
+	await _ticks(4)
+	_hold(KEY_F, false)
+	await _ticks(2)
+	_check(int(_body(2).get("carry")) == -1, "Client: F up puts the box down at once")
+	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]) and int(transport.object_states[0][2]) == 0, "Client: on the plate, the gate opens")
+	await _capture("w32-plate")
+	await _sync("w32-plate")
+	await _hop_to(1000.0)
+	await _walk_to(1365.0)
+	_hold(KEY_F, true)
+	await _wait(func() -> bool: return int(_body(2).get("carry")) == 1 and int(transport.object_states[1][2]) == 2, "Client holds box 2")
+	await _walk_to(1730.0)
+	await _sync("w32-holding")
+	await _sync("w32-p1-up")
+	await _capture("w32-held")
+	await _walk_to(1450.0) # Out from under where the ramp goes.
+	await _sync("w32-left")
+	await _sync("w32-ramp")
+	_hold(KEY_RIGHT, true)
+	await _wait(func() -> bool: return _body(2).position.x > 1620.0, "Client: onto the ramp with the box")
+	var x0: float = _body(2).position.x
+	await _ticks(30)
+	var dx: float = _body(2).position.x - x0
+	await _wait(func() -> bool: return _body(2).position.x > 1820.0 and _body(2).position.y < 470.0, "Client: up the ramp with box 2", 20000)
+	_hold(KEY_RIGHT, false)
+	_check(dx > 20.0 and dx < 75.0, "Client: an uphill carry is slower (%.1f px in 30 ticks, a free walk ~95)" % dx)
+	_check(int(_body(2).get("carry")) == 1, "Client: still holding box 2")
+	await _walk_into_door()
+	_hold(KEY_F, false)
+
+
+## `--only=w3`: Lobby → Adventure with Stages 1-6 cleared → the World 3 steps.
+func _w3_only_host() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Client joined", 30000)
+	transport.set_ready(true)
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Lobby READY → mode window", 20000)
+	PROGRESS.record_clear(6, MARKS + "missing-progress.cfg") # Test progress: World 3 open.
+	_check(transport.select_mode("adventure") == OK and transport.select_world(2) == OK and transport.select_stage(6) == OK, "Test start: 월드 2's cards, Stage 6 cleared")
+	await _ticks(4)
+	await _w30_host()
+
+
+func _w3_only_client() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Joined", 30000)
+	transport.set_ready(true)
+	await _w30_client()
+
+
+func _wire_live(stage: Control, id: String) -> bool:
+	return (stage.get("wires")[id]["live"] as Array).has(true)
+
+
+## W3-2b balls in 8-2: the Client pulls the ball onto the live wire (held,
+## predicted) and leaves it at the step; the wire stays dead while both cross.
+func _w32b_host() -> void:
+	var stage: Control = _stage()
+	var balls: Array = stage.get("balls")
+	_check(balls.size() == 1 and balls[0]["rigid"] is RigidBody2D, "8-2: one Host rigid ball")
+	await _ticks(4)
+	_check(_wire_live(stage, "8-2/wire"), "8-2: the floor wire is live")
+	var deaths: int = transport.adventure_deaths
+	await _sync("w32b-82")
+	await _wait(func() -> bool: return int(balls[0]["holder"]) == 2, "Host: the Client holds the ball beside it", 15000)
+	await _wait(func() -> bool: return _body(2).position.x > 1400.0 and not _wire_live(stage, "8-2/wire"), "The held ball on the wire cuts it while P2 walks on it", 20000)
+	await _sync("w32b-left")
+	await _wait(func() -> bool: return int(balls[0]["holder"]) == 0, "Host: the ball was let go")
+	await _ticks(30)
+	_check(not _wire_live(stage, "8-2/wire") and (balls[0]["rigid"] as RigidBody2D).position.x > 1850.0, "The ball resting at the step keeps the wire dead")
+	await _sync("w32b-p2-up")
+	await _walk_to(1840.0)
+	await _jump_right_past(1930.0, "P1 over the ball onto the step")
+	_check(transport.adventure_deaths == deaths, "Nobody touched a live wire (deaths %d → %d)" % [deaths, transport.adventure_deaths])
+	await _walk_into_door()
+
+
+func _w32b_client() -> void:
+	var stage: Control = _stage()
+	await _sync("w32b-82")
+	await _walk_to(680.0)
+	_hold(KEY_F, true)
+	await _ticks(2)
+	_check(int(_body(2).get("hold_ball")) == 0 and float(_body(2).get("ball_side")) > 0.0, "Client: F takes the ball beside at once (predicted)")
+	await _walk_to(1840.0)
+	_check(not _wire_live(stage, "8-2/wire"), "Client: the wire under the held ball is shown dead")
+	await _capture("w32b-ball")
+	_hold(KEY_F, false)
+	await _ticks(2)
+	_check(int(_body(2).get("hold_ball")) == -1, "Client: F up lets go at once")
+	await _sync("w32b-left")
+	await _ticks(30)
+	await _jump_right_past(1930.0, "Client: over the ball onto the step")
+	await _sync("w32b-p2-up")
 	await _walk_into_door()

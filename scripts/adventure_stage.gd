@@ -270,6 +270,8 @@ func _build_zone() -> void:
 		_add_lever(data)
 	for data: Dictionary in layout.get("portals", []):
 		_add_portal(data)
+	_box_homes.assign(layout.get("boxes", [])) # Built in bind_transport: the Host's are rigid bodies.
+	_ball_homes.assign(layout.get("balls", []))
 	for data: Dictionary in layout.get("plates", []):
 		_add_plate(data)
 	for data: Dictionary in layout.get("gates", []):
@@ -983,7 +985,7 @@ func _add_trap(rect: Rect2) -> void:
 	area.name = "Trap%d" % trap_areas.size()
 	area.position = rect.get_center()
 	area.collision_layer = 0
-	area.collision_mask = 2
+	area.collision_mask = 2 | 16 # Players; W3-2a boxes are lost there.
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	var box: RectangleShape2D = RectangleShape2D.new()
 	box.size = rect.size
@@ -1565,6 +1567,10 @@ func set_participants(host_name: String, client_name: String) -> void:
 func bind_transport(value: Node) -> void:
 	transport = value
 	owner_slot = transport.local_slot()
+	for at: Vector2 in _box_homes:
+		_add_box(at)
+	for at: Vector2 in _ball_homes:
+		_add_ball(at)
 	transport.players_changed.connect(_apply_players)
 	transport.changed.connect(_refresh_dev)
 	_refresh_dev()
@@ -1707,7 +1713,7 @@ func _spawn_players() -> void:
 		player.set("predicted", transport.role == "client" and slot == 2)
 		player.set("play_bounds", Rect2(Vector2(0, 0), Vector2(zone_size.x, RULES.ZONE_SIZE.y)))
 		# U23: players collide; the Client keeps the remote body solid.
-		player.set("player_mask", 3)
+		player.set("player_mask", 3 if boxes.is_empty() else 3 | TOP_LAYER) # W3-2a: box tops are solid to players.
 		player.set("remote_solid", transport.role == "client" and slot == 1)
 		player.set("step_height", STEP_HEIGHT)
 		if not portals.is_empty():
@@ -1856,6 +1862,10 @@ func _physics_process(delta: float) -> void:
 	var jump_blocked: bool = false # No jump now, nor one kept while waiting for the Host.
 	var door: bool = _door_request
 	_door_request = false
+	# W3-2a: F held = a box stays overhead; a menu or the editor never lets go.
+	var grab: bool = Input.is_action_pressed("adv_interact")
+	if menu.visible or transport.is_editing(owner_slot):
+		grab = int(players[owner_slot].get("carry")) >= 0
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
@@ -1892,12 +1902,18 @@ func _physics_process(delta: float) -> void:
 		if jump_blocked or not _active(2):
 			transport.cancel_busy_jump() # Codex W2-4b: a kept jump never skips the menu / device / editor block.
 		if _active(2):
+			_sync_client_boxes() # The box tops where the Host last put them, before the replay.
 			players[2].call("reconcile", transport)
-			if transport.submit_player_input(axis, jump, defend, turn, held, door) == OK:
+			if transport.submit_player_input(axis, jump, defend, turn, held, door, grab) == OK:
 				# The sent record may carry a jump pressed while waiting for the Host.
-				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held, door)
+				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held, door, grab)
 			elif door:
 				_door_request = true # Waiting for the Host: the door goes with the next sent input (Codex review W3-0), like a kept jump.
+			if not boxes.is_empty():
+				_sync_client_boxes() # Ours follows our predicted head.
+				_lift_on_boxes([2])
+		if not wires.is_empty() and not (boxes.is_empty() and balls.is_empty()):
+			_refresh_power() # Shown from the object spots the Host sent.
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
 		if not launchers.is_empty() or not spears.is_empty() or boss != null:
@@ -1915,6 +1931,8 @@ func _physics_process(delta: float) -> void:
 		if transport.begin_adventure_death(_death_reason):
 			for slot: int in [1, 2]:
 				_respawn_slot(slot)
+			_reset_boxes() # W3-2a: every box back to its start.
+			_reset_balls()
 			if boss != null and transport.boss_state.get("state") == "fight":
 				# U34: the fight stops; the Host picks 3-2 or here (HP resets).
 				transport.boss_state["state"] = "choice"
@@ -1931,12 +1949,18 @@ func _physics_process(delta: float) -> void:
 		extra = {} if extra.is_empty() else intent
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
-		players[1].call("simulate", delta, axis, jump, held, door)
+		players[1].call("simulate", delta, axis, jump, held, door, grab)
 	if _active(2):
-		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)))
+		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)))
 		if not extra.is_empty():
-			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)))
+			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)), bool(extra.get("grab", false)))
 	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
+	if not boxes.is_empty():
+		_step_boxes({1: axis, 2: float(intent["axis"])})
+	if not balls.is_empty():
+		_step_balls()
+	if not wires.is_empty() and not (boxes.is_empty() and balls.is_empty()):
+		_refresh_power() # W3-2b: objects moving on wires cut and free them every step.
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
 	if not cannons.is_empty():
@@ -1979,7 +2003,7 @@ func _physics_process(delta: float) -> void:
 	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
 	states[0]["defend"] = defend_masks[1] # Shields shown on the Client.
 	states[1]["defend"] = defend_masks[2]
-	transport.publish_players(states)
+	transport.publish_players(states, _box_states())
 	if _death_pending:
 		return # A death outranks a door entered in the same tick.
 	for slot: int in entered:
@@ -2036,6 +2060,10 @@ func _turning_cannon(slot: int, turn: int) -> bool:
 func _process(_delta: float) -> void:
 	if not wind_marks.is_empty():
 		_flow_wind()
+	if not boxes.is_empty() and transport != null and transport.role == "client":
+		_draw_client_boxes(_delta)
+	if not balls.is_empty() and transport != null and transport.role == "client":
+		_draw_client_balls(_delta)
 	if players.has(owner_slot) and not _overview and not fixed_view:
 		# Presentation only: never writes body/World position or velocity.
 		# While our player waits in the door, follow the partner.
@@ -2288,7 +2316,7 @@ func _add_plate(data: Dictionary) -> void:
 	area.name = "Plate_" + String(data["id"])
 	area.position = data["position"]
 	area.collision_layer = 0
-	area.collision_mask = 2
+	area.collision_mask = 2 | 16 # Players; W3-2a boxes (OBJECT_LAYER) press it too.
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	var box: RectangleShape2D = RectangleShape2D.new()
 	box.size = Vector2(width - 8.0, 16)
@@ -2655,6 +2683,7 @@ func release_left(body: CharacterBody2D) -> void:
 
 ## Client replay: the Host's ride state (and the Graph-end exception with it).
 func restore_ride(body: CharacterBody2D, state: Dictionary) -> void:
+	_restore_carry(body, state)
 	release_left(body)
 	body.set("ride", (state.get("ride", {}) as Dictionary).duplicate())
 	body.set("reboard_ticks", int(state.get("reboard", 0)))
@@ -2706,6 +2735,746 @@ func _flow_wind() -> void:
 				mark.rotation = slope.angle()
 
 
+# ------------------------------------------ W3-2a boxes
+# Boxes as in the single player (user decision 2026-10-16): on the Host real
+# rigid bodies (no rotation, OBJECT_LAYER, hitting terrain, Graphs, gates,
+# each other and the players), and on both peers a kinematic solid copy on
+# TOP_LAYER the players stand on and are stopped by (the bodies never touch
+# the rigid box itself, so nothing presses a player into the floor). The Client
+# never simulates a box: it draws the Host's 20Hz positions; only the box our
+# own body holds overhead is predicted with it (the holder's `carry`). A held
+# box stays solid on top, so the partner can stand on it (user decision).
+
+const OBJECT_LAYER: int = 16
+const TOP_LAYER: int = 8
+const BOX_SIZE: float = 40.0
+const CARRY_LIFT: float = 39.0 # Box center above the player center while held.
+const REACH_X: float = 55.0
+const REACH_Y: float = 40.0
+const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
+const THROW_SPEED: Vector2 = Vector2(380, -260) # Let go in the air with ← or → held.
+const THROW_TICKS: int = 90 # A thrown box flies free of the push speed limit this long.
+const CARRY_EASY_SLOPE: float = 0.1 # Carrying or pushing uphill: slower from this slope ...
+const CARRY_STEEP_FACTOR: float = 0.15 # ... down to 15 % at slope 1.0.
+const OBJECT_PORTAL_TICKS: int = 20
+# {home, rigid (Host), node (picture), top, carrier, thrown, door_wait, wind}
+var boxes: Array[Dictionary] = []
+var _box_homes: Array[Vector2] = []
+
+
+func _add_box(at: Vector2) -> void:
+	var picture: Node2D
+	var rigid: RigidBody2D = null
+	if transport != null and transport.role == "host":
+		rigid = RigidBody2D.new()
+		rigid.name = "Box%d" % boxes.size()
+		rigid.position = at
+		rigid.collision_layer = OBJECT_LAYER
+		rigid.collision_mask = 1 | OBJECT_LAYER | 2
+		rigid.lock_rotation = true
+		rigid.can_sleep = false
+		rigid.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
+		var material: PhysicsMaterial = PhysicsMaterial.new()
+		material.friction = 1.0
+		material.bounce = 0.05
+		rigid.physics_material_override = material
+		var shape: CollisionShape2D = CollisionShape2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2(BOX_SIZE, BOX_SIZE)
+		shape.shape = square
+		rigid.add_child(shape)
+		picture = rigid
+	else:
+		picture = Node2D.new()
+		picture.name = "Box%d" % boxes.size()
+		picture.position = at
+	picture.z_index = 1 # In front of doors and devices.
+	var crate: ColorRect = ColorRect.new()
+	crate.position = Vector2(-BOX_SIZE * 0.5, -BOX_SIZE * 0.5)
+	crate.size = Vector2(BOX_SIZE, BOX_SIZE)
+	crate.color = Color("c4965f")
+	crate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.add_child(crate)
+	var cross: Line2D = Line2D.new()
+	cross.points = PackedVector2Array([Vector2(-16, -16), Vector2(16, 16)])
+	cross.width = 3.0
+	cross.default_color = Color("8a6238")
+	picture.add_child(cross)
+	world.add_child(picture)
+	var top: AnimatableBody2D = AnimatableBody2D.new()
+	top.name = picture.name + "Solid"
+	top.collision_layer = TOP_LAYER
+	top.collision_mask = 0
+	top.sync_to_physics = false # Moved every physics step.
+	var top_shape: CollisionShape2D = CollisionShape2D.new()
+	var solid: RectangleShape2D = RectangleShape2D.new()
+	solid.size = Vector2(BOX_SIZE - 2.0, BOX_SIZE - 4.0)
+	top_shape.shape = solid
+	top_shape.position = Vector2(0, -2.0) # Top flush with the box, bottom 4px up.
+	top.add_child(top_shape)
+	top.position = at
+	world.add_child(top)
+	boxes.append({"home": at, "rigid": rigid, "node": picture, "top": top, "carrier": 0, "thrown": 0, "door_wait": 0, "wind": false})
+
+
+## Where a box is now: the Host's rigid body; on the Client over the head of
+## the body holding it, else the Host's last snapshot.
+func _box_at(index: int) -> Vector2:
+	var box: Dictionary = boxes[index]
+	if box["rigid"] != null:
+		return (box["rigid"] as RigidBody2D).position
+	var carrier: int = _box_carrier(index)
+	if carrier != 0 and players.has(carrier):
+		return players[carrier].position + Vector2(0, -CARRY_LIFT)
+	var states: Array = transport.object_states
+	if index < states.size():
+		return Vector2(float(states[index][0]), float(states[index][1]))
+	return box["home"]
+
+
+## Who holds a box (0 = nobody). On the Client our own predicted carry comes
+## first, then the Host's word (its "ours" is over once we let go).
+func _box_carrier(index: int) -> int:
+	if transport.role == "host":
+		return int(boxes[index]["carrier"])
+	if players.has(owner_slot) and int(players[owner_slot].get("carry")) == index:
+		return owner_slot
+	var states: Array = transport.object_states
+	var host_carrier: int = int(states[index][2]) if index < states.size() else 0
+	return 0 if host_carrier == owner_slot else host_carrier
+
+
+## F here works a door, lever or device first: no box is taken.
+func _f_device_at(body: CharacterBody2D) -> bool:
+	for id: String in portals:
+		if _in_portal(id, body.position):
+			return true
+	for id: String in levers:
+		if (levers[id]["area"] as Area2D).overlaps_body(body):
+			return true
+	for id: String in dials:
+		if (dials[id]["area"] as Area2D).overlaps_body(body):
+			return true
+	for id: String in repairs:
+		if (repairs[id]["area"] as Area2D).overlaps_body(body):
+			return true
+	return false
+
+
+## The nearest free box within reach, or -1.
+func _reachable_box(body: CharacterBody2D) -> int:
+	var best: int = -1
+	var best_distance: float = INF
+	for index: int in range(boxes.size()):
+		if _box_carrier(index) != 0:
+			continue
+		var offset: Vector2 = _box_at(index) - body.position
+		if absf(offset.x) <= REACH_X and absf(offset.y) <= REACH_Y and offset.length() < best_distance:
+			best = index
+			best_distance = offset.length()
+	return best
+
+
+## Shared step (coop_player.ride_rules): an uphill carry or push is slower, from
+## a slope of 0.1 down to 15 % at slope 1.0; in the air the take-off slope still
+## counts toward its uphill side (single-player rule, kept as body state).
+func carry_factor(body: CharacterBody2D, axis: float) -> float:
+	return (_box_factor(body, axis) if not boxes.is_empty() else 1.0) * (_ball_push_factor(body, axis) if not balls.is_empty() else 1.0)
+
+
+## W3-2b (single-player rule): walking straight into a ball that is not held
+## slows to 75 %; with a box right in front of that ball, to the box push speed.
+func _ball_push_factor(body: CharacterBody2D, axis: float) -> float:
+	if not body.is_on_floor():
+		return 1.0
+	for index: int in range(balls.size()):
+		if _ball_holder(index) != 0:
+			continue
+		var offset: Vector2 = _ball_at(index) - body.position
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= BODY_HALF + BALL_RADIUS + 3.0 and absf(offset.y + 3.0) < 14.0:
+			for box: int in range(boxes.size()):
+				var ahead: Vector2 = _box_at(box) - _ball_at(index)
+				if _box_carrier(box) == 0 and signf(ahead.x) == signf(axis) and absf(ahead.x) <= BALL_RADIUS + BOX_SIZE * 0.5 + 3.0 and absf(ahead.y + 3.0) < 16.0:
+					return BOX_PUSH_SPEED / 250.0
+			return BALL_PUSH_FACTOR
+	return 1.0
+
+
+func _box_factor(body: CharacterBody2D, axis: float) -> float:
+	if int(body.get("carry")) < 0:
+		body.set("carry_air", [1.0, 0.0, 1.0])
+		if not body.is_on_floor():
+			return 1.0
+		var floor_normal: Vector2 = body.get_floor_normal()
+		if floor_normal.x * axis >= 0.0 or absf(floor_normal.y) < 0.001 or _box_ahead(body, axis) < 0:
+			return 1.0
+		return _box_slope_factor(absf(floor_normal.x / floor_normal.y))
+	if float(body.get("flight_vx")) != 0.0:
+		body.set("carry_air", [1.0, 0.0, 1.0])
+		return 1.0
+	if body.is_on_floor():
+		var normal: Vector2 = body.get_floor_normal()
+		var uphill: float = -signf(normal.x) if absf(normal.y) > 0.001 else 0.0
+		var slope: float = absf(normal.x / normal.y) if absf(normal.y) > 0.001 else 0.0
+		var factor: float = _box_slope_factor(slope)
+		body.set("carry_air", [factor, uphill, absf(normal.y)])
+		return factor if uphill != 0.0 and signf(axis) == uphill else 1.0
+	var air: Array = body.get("carry_air")
+	if float(air[0]) >= 1.0 or float(air[1]) == 0.0 or signf(axis) != float(air[1]):
+		return 1.0
+	return float(air[0]) * float(air[2])
+
+
+func _box_slope_factor(slope: float) -> float:
+	return lerpf(1.0, CARRY_STEEP_FACTOR, clampf((slope - CARRY_EASY_SLOPE) / (1.0 - CARRY_EASY_SLOPE), 0.0, 1.0))
+
+
+## The free box right in front of a walking body (higher up on a slope), or -1.
+func _box_ahead(body: CharacterBody2D, axis: float) -> int:
+	var normal: Vector2 = body.get_floor_normal()
+	var rise: float = absf(normal.x / normal.y) if absf(normal.y) > 0.001 else 0.0
+	for index: int in range(boxes.size()):
+		if _box_carrier(index) != 0:
+			continue
+		var offset: Vector2 = _box_at(index) - body.position
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= BODY_HALF + BOX_SIZE * 0.5 + 3.0 and absf(offset.y + 5.0) < 12.0 + absf(offset.x) * rise:
+			return index
+	return -1
+
+
+## Shared step, after moving: an F press takes the nearest free box overhead
+## (not at a door, lever or device); letting go puts it down in front (else
+## behind, else straight down), or throws it the arrow's way in the air. The
+## Host moves the rigid box; the Client only changes its own carry.
+func carry_step(body: CharacterBody2D, grab: bool, aim: float, jump: bool = false) -> void:
+	if boxes.is_empty() and balls.is_empty():
+		return
+	var pressed: bool = grab and not bool(body.get("grab_prev"))
+	body.set("grab_prev", grab)
+	var held: int = int(body.get("carry"))
+	if held >= 0:
+		if not grab:
+			_let_go(body, held, aim)
+		return
+	var ball: int = int(body.get("hold_ball"))
+	if ball >= 0:
+		# W3-2b (single-player rule): letting go of F, a jump, leaving the floor,
+		# a slope down toward the ball or the ball left behind lets it roll on.
+		var side: float = float(body.get("ball_side"))
+		var downhill_ahead: bool = aim != 0.0 and signf(aim) == side and body.is_on_floor() and body.get_floor_normal().x * side > 0.15
+		var far: bool = _ball_at(ball).distance_to(body.position + Vector2(side * BALL_GAP, -3.0)) > 60.0
+		if not grab or jump or not body.is_on_floor() or downhill_ahead or far:
+			_release_ball(body)
+		return
+	if pressed and not _f_device_at(body):
+		var near_ball: int = _reachable_ball(body) if _reachable_box(body) < 0 else -1
+		if near_ball >= 0:
+			body.set("hold_ball", near_ball)
+			var dx: float = _ball_at(near_ball).x - body.position.x
+			body.set("ball_side", signf(dx) if dx != 0.0 else float(body.get("facing")))
+			if transport.role == "host":
+				balls[near_ball]["holder"] = int(body.get("slot"))
+				(balls[near_ball]["rigid"] as RigidBody2D).collision_mask = 1 | OBJECT_LAYER # Held: no shoving against the holder.
+			return
+		var index: int = _reachable_box(body)
+		if index >= 0:
+			body.set("carry", index)
+			body.add_collision_exception_with(boxes[index]["top"]) # Never its own ceiling.
+			if transport.role == "host":
+				var rigid: RigidBody2D = boxes[index]["rigid"]
+				boxes[index]["carrier"] = int(body.get("slot"))
+				boxes[index]["wind"] = false
+				rigid.gravity_scale = 1.0
+				rigid.freeze = true
+				rigid.collision_layer = 0 # Overhead: only its solid top counts.
+				rigid.collision_mask = 0
+				_place_box(index, body.position + Vector2(0, -CARRY_LIFT), Vector2.ZERO)
+
+
+func _let_go(body: CharacterBody2D, index: int, aim: float) -> void:
+	body.set("carry", -1)
+	body.remove_collision_exception_with(boxes[index]["top"])
+	if transport.role != "host":
+		return
+	boxes[index]["carrier"] = 0
+	var rigid: RigidBody2D = boxes[index]["rigid"]
+	rigid.collision_layer = OBJECT_LAYER
+	rigid.collision_mask = 1 | OBJECT_LAYER | 2
+	rigid.freeze = false
+	if not body.is_on_floor() and aim != 0.0:
+		_place_box(index, rigid.position, Vector2(signf(aim) * THROW_SPEED.x, THROW_SPEED.y) + body.velocity * 0.5)
+		boxes[index]["thrown"] = THROW_TICKS
+		if int(body.get("slot")) == owner_slot:
+			get_node("/root/GameAudio").play_sound(&"jump")
+		return
+	var spot: Vector2 = rigid.position
+	var facing: float = float(body.get("facing"))
+	for side: float in [facing, -facing]:
+		var at: Vector2 = body.position + Vector2(side * (BODY_HALF + BOX_SIZE * 0.5 + 4.0), -5.0)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2(BOX_SIZE - 2.0, BOX_SIZE - 2.0)
+		query.shape = square
+		query.transform = Transform2D(0.0, at)
+		query.collision_mask = 1 | OBJECT_LAYER | 2 | TOP_LAYER
+		query.exclude = [rigid.get_rid(), (boxes[index]["top"] as AnimatableBody2D).get_rid()]
+		if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+			spot = at
+			break
+	_place_box(index, spot, Vector2.ZERO)
+
+
+## The ball rolls on with its speed (Host); the holder holds nothing.
+func _release_ball(body: CharacterBody2D) -> void:
+	var ball: int = int(body.get("hold_ball"))
+	body.set("hold_ball", -1)
+	if transport.role == "host" and ball >= 0 and ball < balls.size() and int(balls[ball]["holder"]) == int(body.get("slot")):
+		balls[ball]["holder"] = 0
+		(balls[ball]["rigid"] as RigidBody2D).collision_mask = 1 | OBJECT_LAYER | 2
+
+
+## A respawn or reset: the body holds nothing (the Host frees the box where it is).
+func release_carry(body: CharacterBody2D) -> void:
+	if int(body.get("hold_ball")) >= 0:
+		_release_ball(body)
+	var held: int = int(body.get("carry"))
+	if held < 0 or held >= boxes.size():
+		return
+	body.remove_collision_exception_with(boxes[held]["top"])
+	body.set("carry", -1)
+	if transport.role == "host" and int(boxes[held]["carrier"]) == int(body.get("slot")):
+		boxes[held]["carrier"] = 0
+		var rigid: RigidBody2D = boxes[held]["rigid"]
+		rigid.collision_layer = OBJECT_LAYER
+		rigid.collision_mask = 1 | OBJECT_LAYER | 2
+		rigid.freeze = false
+
+
+## Client replay: the Host's carry state (and the own-top exception with it).
+func _restore_carry(body: CharacterBody2D, state: Dictionary) -> void:
+	var before: int = int(body.get("carry"))
+	if before >= 0 and before < boxes.size():
+		body.remove_collision_exception_with(boxes[before]["top"])
+	var held: int = int(state.get("carry", -1))
+	if held >= boxes.size():
+		held = -1
+	body.set("carry", held)
+	var ball: int = int(state.get("ball", -1))
+	body.set("hold_ball", ball if ball < balls.size() else -1)
+	body.set("ball_side", float(state.get("ball_side", 1.0)))
+	body.set("grab_prev", bool(state.get("grab_prev", false)))
+	body.set("carry_air", (state.get("carry_air", [1.0, 0.0, 1.0]) as Array).duplicate())
+	if held >= 0:
+		body.add_collision_exception_with(boxes[held]["top"])
+
+
+func _place_box(index: int, at: Vector2, velocity: Vector2) -> void:
+	var rigid: RigidBody2D = boxes[index]["rigid"]
+	rigid.global_position = at
+	PhysicsServer2D.body_set_state(rigid.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, at))
+	rigid.linear_velocity = velocity
+	rigid.angular_velocity = 0.0
+	(boxes[index]["top"] as AnimatableBody2D).position = at
+
+
+## Host, after both bodies moved: held boxes ride overhead, walking into a box
+## pushes it, boxes keep their heavy speed limit, go through linked doors,
+## float in a wind and come back home when lost (single-player rules).
+func _step_boxes(axes: Dictionary) -> void:
+	for index: int in range(boxes.size()):
+		var box: Dictionary = boxes[index]
+		var rigid: RigidBody2D = box["rigid"]
+		var carrier: int = int(box["carrier"])
+		if carrier != 0:
+			if not _active(carrier):
+				release_carry(players[carrier]) # Gone into the exit door: let go.
+			else:
+				_place_box(index, players[carrier].position + Vector2(0, -CARRY_LIFT), Vector2.ZERO)
+				continue
+		box["thrown"] = maxi(0, int(box["thrown"]) - 1)
+		box["door_wait"] = maxi(0, int(box["door_wait"]) - 1)
+		if not bool(box["wind"]) and int(box["thrown"]) == 0 and absf(rigid.linear_velocity.x) > BOX_PUSH_SPEED:
+			rigid.linear_velocity.x = signf(rigid.linear_velocity.x) * BOX_PUSH_SPEED
+		var lost: bool = rigid.position.y > RULES.FALL_DEATH_Y + 40.0
+		for trap: Area2D in trap_areas:
+			lost = lost or trap.overlaps_body(rigid)
+		if lost:
+			_place_box(index, box["home"], Vector2.ZERO)
+			continue
+		_box_through_door(index)
+		_box_in_wind(index)
+		(box["top"] as AnimatableBody2D).position = rigid.position
+	for slot: int in [1, 2]:
+		var axis: float = axes[slot]
+		if axis == 0.0 or not _active(slot) or not players[slot].is_on_floor() or int(players[slot].get("carry")) >= 0 or transport.is_editing(slot):
+			continue
+		var ahead: int = _box_ahead(players[slot], axis)
+		if ahead >= 0:
+			var normal: Vector2 = players[slot].get_floor_normal()
+			var factor: float = 1.0
+			if normal.x * axis < 0.0 and absf(normal.y) > 0.001:
+				factor = _box_slope_factor(absf(normal.x / normal.y))
+			(boxes[ahead]["rigid"] as RigidBody2D).linear_velocity.x = signf(axis) * BOX_PUSH_SPEED * factor
+	_lift_on_boxes([1, 2])
+
+
+## A box touching a linked door comes out of its pair (Host), like a body.
+func _box_through_door(index: int) -> void:
+	var box: Dictionary = boxes[index]
+	if portals.is_empty() or int(box["door_wait"]) > 0:
+		return
+	var rigid: RigidBody2D = box["rigid"]
+	for id: String in portals:
+		var gap: Vector2 = (rigid.position - (portals[id]["center"] as Vector2)).abs()
+		if gap.x < PORTAL_SIZE.x * 0.5 + BOX_SIZE * 0.5 and gap.y < PORTAL_SIZE.y * 0.5 + BOX_SIZE * 0.5:
+			var exit: Dictionary = portals[String(portals[id]["pair"])]
+			var dir: Vector2 = exit["dir"]
+			var center: Vector2 = exit["center"]
+			var half: float = BOX_SIZE * 0.5
+			if absf(dir.x) > 0.5:
+				center.y += PORTAL_SIZE.y * 0.5 - half - 0.5
+			var spot: Vector2 = center + dir * ((PORTAL_SIZE.x * 0.5 if absf(dir.x) > 0.5 else PORTAL_SIZE.y * 0.5) + half + 4.0)
+			var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+			var square: RectangleShape2D = RectangleShape2D.new()
+			square.size = Vector2.ONE * (BOX_SIZE - 2.0)
+			query.shape = square
+			query.transform = Transform2D(0.0, spot)
+			query.collision_mask = 1 | OBJECT_LAYER | 2
+			query.exclude = [rigid.get_rid()]
+			if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+				_place_box(index, spot, dir * maxf(rigid.linear_velocity.length(), PORTAL_MIN_SPEED))
+				box["door_wait"] = OBJECT_PORTAL_TICKS
+			return
+
+
+## A box near a wind path floats along it without gravity (Host).
+func _box_in_wind(index: int) -> void:
+	var box: Dictionary = boxes[index]
+	var rigid: RigidBody2D = box["rigid"]
+	var hit: Dictionary = {}
+	if not wind_marks.is_empty():
+		hit = _wind_spot(rigid.position + Vector2(0, BOX_SIZE * 0.5 + 3.0 + WIND_LIFT.y))
+	if not hit.is_empty():
+		var graph: GraphPlatform = edit_graphs[String(hit["id"])]
+		var u: float = hit["u"]
+		var at: Vector2 = graph.position + _graph_local(graph, u) + Vector2(0, -BOX_SIZE * 0.5 - 3.0)
+		rigid.gravity_scale = 0.0
+		rigid.linear_velocity = _graph_slope(graph, u).normalized() * WIND_SPEED + (at - rigid.position) * 8.0
+		box["wind"] = true
+	elif bool(box["wind"]):
+		box["wind"] = false
+		rigid.gravity_scale = 1.0
+
+
+## A body resting on a held box is lifted with it (the holder's jump), like a
+## partner on a head (_settle_stack). Host: both bodies; Client: our own.
+func _lift_on_boxes(slots: Array) -> void:
+	for index: int in range(boxes.size()):
+		var carrier: int = _box_carrier(index)
+		if carrier == 0:
+			continue
+		var top: AnimatableBody2D = boxes[index]["top"]
+		var top_y: float = top.position.y - BOX_SIZE * 0.5
+		for slot: int in slots:
+			if slot == carrier or not _active(slot) or transport.is_editing(slot):
+				continue
+			var body: CharacterBody2D = players[slot]
+			var gap: float = top_y - (body.position.y + BODY_HALF)
+			if absf(body.position.x - top.position.x) < BOX_SIZE * 0.5 + BODY_HALF - 2.0 and gap < -0.5 and gap > -14.0:
+				body.add_collision_exception_with(top)
+				body.move_and_collide(Vector2(0, gap))
+				body.remove_collision_exception_with(top)
+				body.velocity.y = minf(body.velocity.y, 0.0)
+
+
+## Host joint reset: every box back home, held by nobody.
+func _reset_boxes() -> void:
+	for index: int in range(boxes.size()):
+		var box: Dictionary = boxes[index]
+		box["carrier"] = 0
+		box["thrown"] = 0
+		box["door_wait"] = 0
+		box["wind"] = false
+		var rigid: RigidBody2D = box["rigid"]
+		rigid.collision_layer = OBJECT_LAYER
+		rigid.collision_mask = 1 | OBJECT_LAYER | 2
+		rigid.gravity_scale = 1.0
+		rigid.freeze = false
+		_place_box(index, box["home"], Vector2.ZERO)
+
+
+## Host snapshot: [x, y, holder] per box, then [x, y, holder, roll] per ball.
+func _box_states() -> Array:
+	var states: Array = []
+	for box: Dictionary in boxes:
+		var at: Vector2 = (box["rigid"] as RigidBody2D).position
+		states.append([at.x, at.y, int(box["carrier"])])
+	for ball: Dictionary in balls:
+		var rigid: RigidBody2D = ball["rigid"]
+		states.append([rigid.position.x, rigid.position.y, int(ball["holder"]), wrapf(rigid.rotation, -PI, PI)])
+	return states
+
+
+## Client: each box's solid top where the Host last put it, or over the head
+## of the body holding it (ours predicted, the partner's at its latest spot).
+func _sync_client_boxes() -> void:
+	for index: int in range(boxes.size()):
+		(boxes[index]["top"] as AnimatableBody2D).position = _box_at(index)
+
+
+## Client picture: a held box over the holder's drawn body, a free one eased
+## toward the Host's spot (rendering only).
+func _draw_client_boxes(delta: float) -> void:
+	for index: int in range(boxes.size()):
+		var picture: Node2D = boxes[index]["node"]
+		var carrier: int = _box_carrier(index)
+		if carrier != 0 and players.has(carrier):
+			var drawn: Node2D = players[carrier].get("visual")
+			picture.position = drawn.global_position - world.global_position + Vector2(0, -CARRY_LIFT)
+		else:
+			var target: Vector2 = _box_at(index)
+			picture.position = target if picture.position.distance_to(target) > 120.0 else picture.position.lerp(target, 1.0 - exp(-delta * 18.0))
+
+
+# ------------------------------------------ W3-2b balls
+# As in the single player: a Host rigid ball rolls (damped), is rolled by a
+# body walking into it and is pulled along beside its holder while F is held.
+# The Client draws the Host's positions (and our own held ball beside us).
+
+const BALL_RADIUS: float = 18.0
+const BALL_GAP: float = 37.0 # Ball center beside the holder's center.
+const BALL_DAMP: float = 1.2
+const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: 75 % speed.
+# {home, rigid (Host), node (picture), holder, door_wait, wind}
+var balls: Array[Dictionary] = []
+var _ball_homes: Array[Vector2] = []
+
+
+func _add_ball(at: Vector2) -> void:
+	var picture: Node2D
+	var rigid: RigidBody2D = null
+	if transport.role == "host":
+		rigid = RigidBody2D.new()
+		rigid.position = at
+		rigid.collision_layer = OBJECT_LAYER
+		rigid.collision_mask = 1 | OBJECT_LAYER | 2
+		rigid.linear_damp = BALL_DAMP
+		rigid.can_sleep = false
+		var material: PhysicsMaterial = PhysicsMaterial.new()
+		material.friction = 0.8
+		material.bounce = 0.05
+		rigid.physics_material_override = material
+		var shape: CollisionShape2D = CollisionShape2D.new()
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = BALL_RADIUS
+		shape.shape = circle
+		rigid.add_child(shape)
+		picture = rigid
+	else:
+		picture = Node2D.new()
+		picture.position = at
+	picture.name = "Ball%d" % balls.size()
+	picture.z_index = 1
+	var disc: Polygon2D = Polygon2D.new()
+	var points: PackedVector2Array = PackedVector2Array()
+	for step: int in range(24):
+		points.append(Vector2.from_angle(TAU * step / 24.0) * BALL_RADIUS)
+	disc.polygon = points
+	disc.color = Color("f0963c")
+	picture.add_child(disc)
+	var stripe: Line2D = Line2D.new()
+	stripe.points = PackedVector2Array([Vector2(-BALL_RADIUS + 4, 0), Vector2(BALL_RADIUS - 4, 0)])
+	stripe.width = 3.0
+	stripe.default_color = Color("21384f")
+	picture.add_child(stripe) # Shows the roll.
+	world.add_child(picture)
+	balls.append({"home": at, "rigid": rigid, "node": picture, "holder": 0, "door_wait": 0, "wind": false})
+
+
+func _ball_holder(index: int) -> int:
+	if transport.role == "host":
+		return int(balls[index]["holder"])
+	if players.has(owner_slot) and int(players[owner_slot].get("hold_ball")) == index:
+		return owner_slot
+	var states: Array = transport.object_states
+	var slot: int = boxes.size() + index
+	var host_holder: int = int(states[slot][2]) if slot < states.size() else 0
+	return 0 if host_holder == owner_slot else host_holder
+
+
+func _ball_at(index: int) -> Vector2:
+	var ball: Dictionary = balls[index]
+	if ball["rigid"] != null:
+		return (ball["rigid"] as RigidBody2D).position
+	var holder: int = _ball_holder(index)
+	if holder == owner_slot and players.has(holder):
+		return players[holder].position + Vector2(float(players[holder].get("ball_side")) * BALL_GAP, -3.0)
+	var states: Array = transport.object_states
+	var slot: int = boxes.size() + index
+	if slot < states.size():
+		return Vector2(float(states[slot][0]), float(states[slot][1]))
+	return ball["home"]
+
+
+func _reachable_ball(body: CharacterBody2D) -> int:
+	var best: int = -1
+	var best_distance: float = INF
+	for index: int in range(balls.size()):
+		if _ball_holder(index) != 0:
+			continue
+		var offset: Vector2 = _ball_at(index) - body.position
+		if absf(offset.x) <= REACH_X and absf(offset.y) <= REACH_Y and offset.length() < best_distance:
+			best = index
+			best_distance = offset.length()
+	return best
+
+
+func _place_ball(index: int, at: Vector2, velocity: Vector2) -> void:
+	var rigid: RigidBody2D = balls[index]["rigid"]
+	rigid.global_position = at
+	PhysicsServer2D.body_set_state(rigid.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, at))
+	rigid.linear_velocity = velocity
+	rigid.angular_velocity = 0.0
+
+
+## Host: a held ball is pulled beside its holder; lost balls come home; balls
+## go through linked doors and float in a wind like boxes.
+func _step_balls() -> void:
+	for index: int in range(balls.size()):
+		var ball: Dictionary = balls[index]
+		var rigid: RigidBody2D = ball["rigid"]
+		var holder: int = int(ball["holder"])
+		if holder != 0:
+			if not _active(holder):
+				_release_ball(players[holder])
+			else:
+				var body: CharacterBody2D = players[holder]
+				var target: Vector2 = body.position + Vector2(float(body.get("ball_side")) * BALL_GAP, -3.0)
+				var pull: Vector2 = ((target - rigid.position) * 12.0).limit_length(600.0)
+				rigid.linear_velocity = pull
+				rigid.angular_velocity = pull.x / BALL_RADIUS
+				continue
+		ball["door_wait"] = maxi(0, int(ball["door_wait"]) - 1)
+		var lost: bool = rigid.position.y > RULES.FALL_DEATH_Y + 40.0
+		for trap: Area2D in trap_areas:
+			lost = lost or trap.overlaps_body(rigid)
+		if lost:
+			_place_ball(index, ball["home"], Vector2.ZERO)
+			continue
+		_object_through_door(ball, rigid, BALL_RADIUS)
+		_object_in_wind(ball, rigid, BALL_RADIUS)
+
+
+func _reset_balls() -> void:
+	for index: int in range(balls.size()):
+		var ball: Dictionary = balls[index]
+		ball["holder"] = 0
+		ball["door_wait"] = 0
+		ball["wind"] = false
+		var rigid: RigidBody2D = ball["rigid"]
+		rigid.collision_mask = 1 | OBJECT_LAYER | 2
+		rigid.gravity_scale = 1.0
+		_place_ball(index, ball["home"], Vector2.ZERO)
+
+
+## A box or ball touching a linked door comes out of its pair (Host).
+func _object_through_door(object: Dictionary, rigid: RigidBody2D, half: float) -> void:
+	if portals.is_empty() or int(object["door_wait"]) > 0:
+		return
+	for id: String in portals:
+		var gap: Vector2 = (rigid.position - (portals[id]["center"] as Vector2)).abs()
+		if gap.x < PORTAL_SIZE.x * 0.5 + half and gap.y < PORTAL_SIZE.y * 0.5 + half:
+			var exit: Dictionary = portals[String(portals[id]["pair"])]
+			var dir: Vector2 = exit["dir"]
+			var center: Vector2 = exit["center"]
+			if absf(dir.x) > 0.5:
+				center.y += PORTAL_SIZE.y * 0.5 - half - 0.5
+			var spot: Vector2 = center + dir * ((PORTAL_SIZE.x * 0.5 if absf(dir.x) > 0.5 else PORTAL_SIZE.y * 0.5) + half + 4.0)
+			var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+			var square: RectangleShape2D = RectangleShape2D.new()
+			square.size = Vector2.ONE * (half * 2.0 - 2.0)
+			query.shape = square
+			query.transform = Transform2D(0.0, spot)
+			query.collision_mask = 1 | OBJECT_LAYER | 2
+			query.exclude = [rigid.get_rid()]
+			if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+				rigid.global_position = spot
+				PhysicsServer2D.body_set_state(rigid.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, Transform2D(0.0, spot))
+				rigid.linear_velocity = dir * maxf(rigid.linear_velocity.length(), PORTAL_MIN_SPEED)
+				object["door_wait"] = OBJECT_PORTAL_TICKS
+			return
+
+
+## A box or ball near a wind path floats along it without gravity (Host).
+func _object_in_wind(object: Dictionary, rigid: RigidBody2D, half: float) -> void:
+	var hit: Dictionary = {}
+	if not wind_marks.is_empty():
+		hit = _wind_spot(rigid.position + Vector2(0, half + 3.0 + WIND_LIFT.y))
+	if not hit.is_empty():
+		var graph: GraphPlatform = edit_graphs[String(hit["id"])]
+		var u: float = hit["u"]
+		var at: Vector2 = graph.position + _graph_local(graph, u) + Vector2(0, -half - 3.0)
+		rigid.gravity_scale = 0.0
+		rigid.linear_velocity = _graph_slope(graph, u).normalized() * WIND_SPEED + (at - rigid.position) * 8.0
+		object["wind"] = true
+	elif bool(object["wind"]):
+		object["wind"] = false
+		rigid.gravity_scale = 1.0
+
+
+## Client picture of the balls: ours beside our drawn body, the others eased
+## toward the Host's spot, rolled as the Host says.
+func _draw_client_balls(delta: float) -> void:
+	var states: Array = transport.object_states
+	for index: int in range(balls.size()):
+		var picture: Node2D = balls[index]["node"]
+		var holder: int = _ball_holder(index)
+		var slot: int = boxes.size() + index
+		if slot < states.size() and (states[slot] as Array).size() > 3:
+			picture.rotation = float(states[slot][3])
+		if holder == owner_slot and players.has(holder):
+			var drawn: Node2D = players[holder].get("visual")
+			picture.position = drawn.global_position - world.global_position + Vector2(float(players[holder].get("ball_side")) * BALL_GAP, -3.0)
+		else:
+			var target: Vector2 = _ball_at(index)
+			picture.position = target if picture.position.distance_to(target) > 120.0 else picture.position.lerp(target, 1.0 - exp(-delta * 18.0))
+
+
+## Wire pieces with a box or ball inside carry no power (single-player rule,
+## held objects too). Both peers: each from the object spots it knows.
+func _cut_pieces() -> Dictionary:
+	var cut: Dictionary = {} # Wire id -> {piece: true}
+	if wires.is_empty() or (boxes.is_empty() and balls.is_empty()):
+		return cut
+	var spots: Array = []
+	for index: int in range(boxes.size()):
+		spots.append([_box_at(index), BOX_SIZE * 0.5 + 3.0, false])
+	for index: int in range(balls.size()):
+		spots.append([_ball_at(index), BALL_RADIUS + 3.0, true])
+	for spot: Array in spots:
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		if bool(spot[2]):
+			var circle: CircleShape2D = CircleShape2D.new()
+			circle.radius = float(spot[1])
+			query.shape = circle
+		else:
+			var square: RectangleShape2D = RectangleShape2D.new()
+			square.size = Vector2.ONE * float(spot[1]) * 2.0
+			query.shape = square
+		query.transform = Transform2D(0.0, spot[0])
+		query.collision_mask = WIRE_LAYER
+		for hit: Dictionary in world.get_world_2d().direct_space_state.intersect_shape(query, 32):
+			for id: String in wires:
+				if _wire_graph(id).collision_body == hit["collider"]:
+					var shape_piece: PackedInt32Array = wires[id]["shape_piece"]
+					var shape: int = int(hit["shape"])
+					if shape < shape_piece.size():
+						if not cut.has(id):
+							cut[id] = {}
+						cut[id][shape_piece[shape]] = true
+	return cut
+
+
 ## The lever our own player stands at, or "".
 func _standing_lever() -> String:
 	if not players.has(owner_slot) or not _active(owner_slot):
@@ -2737,6 +3506,12 @@ func _step_devices() -> void:
 		for slot: int in [1, 2]:
 			if _active(slot) and not players[slot].call("collision_pending") and (plates[id]["area"] as Area2D).overlaps_body(players[slot]):
 				on = true
+		for box: Dictionary in boxes:
+			if int(box["carrier"]) == 0 and (plates[id]["area"] as Area2D).overlaps_body(box["rigid"]):
+				on = true # W3-2a: a box resting on it.
+		for ball: Dictionary in balls:
+			if (plates[id]["area"] as Area2D).overlaps_body(ball["rigid"]):
+				on = true # W3-2b: a ball on it.
 		plate_state[id] = on
 	var gate_state: Array = []
 	for index: int in range(gates.size()):
@@ -2968,13 +3743,18 @@ func _refresh_power() -> void:
 		if _source_live(tower):
 			powered[tower] = true
 	var broken: Dictionary = transport.boss_state.get("broken", {}) if transport != null and boss_kind == "generator" else {}
+	var cut: Dictionary = _cut_pieces() # W3-2b: a box or ball on a wire piece.
 	var spread: bool = true
 	while spread:
 		spread = false
 		for id: String in wires:
 			if broken.has(id):
 				continue # Hit by an orb: dark, no power until mended (W2-3b).
-			for group: PackedStringArray in wires[id]["pieces"]:
+			var pieces: Array = wires[id]["pieces"]
+			for piece: int in range(pieces.size()):
+				if (cut.get(id, {}) as Dictionary).has(piece):
+					continue
+				var group: PackedStringArray = pieces[piece]
 				var live: bool = false
 				for tower: String in group:
 					live = live or powered.has(tower)
@@ -2985,9 +3765,11 @@ func _refresh_power() -> void:
 							spread = true
 	for id: String in wires:
 		var live: Array[bool] = []
-		for group: PackedStringArray in wires[id]["pieces"]:
+		var pieces: Array = wires[id]["pieces"]
+		for piece: int in range(pieces.size()):
+			var group: PackedStringArray = pieces[piece]
 			var on: bool = false
-			if broken.has(id):
+			if broken.has(id) or (cut.get(id, {}) as Dictionary).has(piece):
 				live.append(false)
 				continue
 			for tower: String in group:

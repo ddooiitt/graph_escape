@@ -79,6 +79,17 @@ var ride: Dictionary = {} # {id, u, dir, wind}
 var reboard_ticks: int = 0 # After leaving, no boarding for a moment.
 var ride_left: String = "" # The Graph just left: no snag on its own end meanwhile.
 var facing: float = 1.0
+# Adventure boxes (W3-2a): the box held overhead (index, -1 none) is part of
+# this body's simulation (snapshot), so the holder sees it move at once. The
+# Stage's rules (carry_factor / carry_step / restore_carry / release_carry)
+# pick it up on an F press, drop or throw it on release and slow an uphill
+# carry; the box itself is a Host rigid body.
+var carry: int = -1
+var grab_prev: bool = false # F was down on the last step (a press = pick up).
+var carry_air: Array = [1.0, 0.0, 1.0] # Take-off slope factor, its uphill side, its cos.
+# W3-2b: the ball held beside (index, -1 none) and the side it is on.
+var hold_ball: int = -1
+var ball_side: float = 1.0
 
 func _ready() -> void:
 	super._ready()
@@ -127,7 +138,7 @@ func _play_jump_sound() -> void:
 
 ## jump_requested = the press edge, jump_held = the key still down (both from
 ## the same input record on Host, prediction and replay).
-func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false, door: bool = false) -> void:
+func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false, door: bool = false, grab: bool = false) -> void:
 	if gameplay_enabled:
 		resume_collision()
 		if edit_frozen:
@@ -145,14 +156,18 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 				ride_rules.call("end_ride", self, Vector2.ZERO) # Walking and falling as usual.
 			else:
 				ride_rules.call("step_ride", self, delta, jump_requested)
+				ride_rules.call("carry_step", self, grab, axis, jump_requested)
 				_tick_reboard()
 				# No real contact during a ride: the "not grounded" set when it
 				# ends must reach the next step on the Host and in a replay alike
 				# (the stale contact cache differs between them, Codex review W3-1).
 				_display_visual()
 				return
+		var aim: float = axis # The arrow as pressed (a throw's way).
 		if flight_vx != 0.0:
 			axis = flight_vx / MOVE_SPEED + axis * FLIGHT_CONTROL
+		if ride_rules != null and axis != 0.0:
+			axis *= float(ride_rules.call("carry_factor", self, axis))
 		var before: Vector2 = velocity
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
@@ -176,6 +191,7 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 			flight_vx = 0.0 # Landed or hit a wall: walking again.
 		if ride_rules != null:
 			ride_rules.call("try_board", self, before, steering)
+			ride_rules.call("carry_step", self, grab, aim, jump_requested)
 		_tick_reboard()
 		simulation_rotation = visual.rotation
 		_restored_contact = false # All subsequent contacts come from real physics.
@@ -241,7 +257,8 @@ func physical_state(sequence: int) -> Dictionary:
 	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y],
 		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left, "flight": flight_vx, "warp": warp_count,
-		"ride": ride.duplicate(), "reboard": reboard_ticks, "left": ride_left, "facing": facing}
+		"ride": ride.duplicate(), "reboard": reboard_ticks, "left": ride_left, "facing": facing,
+		"carry": carry, "grab_prev": grab_prev, "carry_air": carry_air.duplicate(), "ball": hold_ball, "ball_side": ball_side}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
 	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
@@ -286,7 +303,7 @@ func reconcile(transport: Node) -> void:
 	for input: Dictionary in transport.input_history:
 		# move_and_slide uses the engine physics delta. Run replay here, inside
 		# the same fixed 60Hz callback as prediction, never in an RPC/_process.
-		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)), bool(input.get("door", false)))
+		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)), bool(input.get("door", false)), bool(input.get("grab", false)))
 		replay_count += 1
 	_replaying = false
 	var correction: Vector2 = displayed - position
@@ -386,8 +403,13 @@ func reset_prediction() -> void:
 	flight_vx = 0.0
 	if ride_rules != null:
 		ride_rules.call("release_left", self)
+		ride_rules.call("release_carry", self)
 	ride.clear()
 	reboard_ticks = 0
+	carry = -1
+	grab_prev = false
+	carry_air = [1.0, 0.0, 1.0]
+	hold_ball = -1
 	_reset_movement_state()
 	_display_visual()
 

@@ -1,4 +1,4 @@
-param([string]$Label = 'native', [switch]$Headless, [switch]$Capture, [switch]$TestPort)
+param([string]$Label = 'native', [switch]$Headless, [switch]$Capture, [switch]$TestPort, [string]$Only = '')
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $taskLogs = [IO.Path]::GetFullPath((Join-Path $taskRoot '.godot/adventure'))
@@ -13,6 +13,7 @@ foreach ($taskRole in @('host','client')) {
     $taskArgs += @('--',"--$taskRole",'--play-trace','--physics-trace')
     if ($Capture -and !$Headless) { $taskArgs += '--capture' }
     if ($TestPort) { $taskArgs += '--test-port' }
+    if ($Only) { $taskArgs += "--only=$Only" } # e.g. -Only w3: World 3 steps alone.
     $taskProcess = Start-Process -FilePath $taskGodot -ArgumentList $taskArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$taskLogs/$Label-$taskRole.out" -RedirectStandardError "$taskLogs/$Label-$taskRole.err"
     $null = $taskProcess.Handle # Cache the handle so ExitCode is available (PowerShell 5.1).
     $taskProcesses += $taskProcess
