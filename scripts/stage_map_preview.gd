@@ -61,6 +61,8 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 		elif path.ends_with("exit.gd"):
 			color = Color("#73e0cc")
 			kind = "exit"
+		if path.ends_with("coop_coin.gd") or path.ends_with("coop_exit.gd"):
+			color = Color("37cfc8") if int(parent.get("owner_slot")) == 1 else Color("ff946b") # Multiplayer puzzle: the owner's color.
 		elif path.ends_with("hazard.gd"):
 			color = Color("#ee7a78")
 			kind = "moving_hazard" if path.ends_with("moving_hazard.gd") or path.ends_with("orbit_hazard.gd") else "hazard"

@@ -51,6 +51,11 @@ var clip_y_max: float = INF
 var formula_engine: MathFormula = MathFormula.new()
 
 var confirmed: bool = false
+# Multiplayer puzzle (MPZ-0): the physics layer this Graph stands on while active
+# (each player's own Graphs use their own layer), and a display alpha for the
+# partner's Graphs. Defaults keep every other mode unchanged.
+var active_layer: int = 1
+var display_alpha: float = 1.0
 
 var collision_active: bool = false
 
@@ -444,6 +449,7 @@ func update_graph_state() -> void:
 
 
 	var display_color: Color = graph_color
+	display_color.a *= display_alpha
 
 
 	# Preview
@@ -463,7 +469,7 @@ func update_graph_state() -> void:
 
 	# 실제 충돌
 	if collision_active:
-		collision_body.collision_layer = 1
+		collision_body.collision_layer = active_layer
 		collision_body.collision_mask = 1
 
 	else:

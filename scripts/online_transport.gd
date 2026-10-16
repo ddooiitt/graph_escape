@@ -25,16 +25,19 @@ var _edit_desired: bool = false
 var _edit_revision: int = 0
 var respawn_generations: Dictionary[int, int] = {1: 0, 2: 0}
 var respawn_states: Dictionary[int, Dictionary] = {}
-const COOP_COIN_IDS: Array[String] = ["stage1/coin/left", "stage1/coin/center", "stage1/coin/right"] # Stage 1 IDs (kept for existing checks).
 # Objects of the loaded Stage Scene, registered identically by both peers.
 var stage_coin_ids: Array[String] = []
+# Multiplayer puzzle (MPZ-0): coin id -> the only slot that collects it, and the
+# Stage's Graph limits (max Graphs per player, grid x range).
+var stage_coin_owners: Dictionary[String, int] = {}
+var puzzle_limits: Dictionary = GRAPH_RULES.rules(1, 0.0, 20.0)
 var stage_item_ids: Dictionary[String, String] = {} # stable item key -> kind
 var default_gravity: Vector2 = Vector2.DOWN
 # Host-confirmed shared PLAY world. attempt increments on every joint reset.
 var attempt_id: int = 0
 var world_revision: int = 0
 var gravity: Vector2 = Vector2.DOWN
-var terrain: Dictionary[int, String] = {}
+var terrain: Dictionary[String, String] = {} # Graph id ("slot:index") -> live formula
 var items_taken: Dictionary[String, int] = {}
 var inventories: Dictionary[int, Dictionary] = {1: {}, 2: {}}
 var previews: Dictionary[int, Dictionary] = {1: {}, 2: {}}
@@ -75,6 +78,7 @@ var _play_load: int = 0
 var _play_local_ready: bool = false
 
 const MP5_MAGIC: int = 0x47453535
+const COOP_STAGE_PATH: String = "res://scenes/coop_stage_1.tscn"
 var session_id: String = ""
 var load_id: int = 0
 var loaded: Dictionary[int, bool] = {}
@@ -86,9 +90,9 @@ var selected_stage: int = 1
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const ADVENTURE_PROGRESS: GDScript = preload("res://scripts/adventure_progress.gd")
 const ADVENTURE_DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
-# "coop" (the legacy Co-op) is archived in the `coop-legacy` git tag (B10,
-# 2026-10-11); its code below stays unused until a multiplayer puzzle mode.
-const GAME_MODES: Array[String] = ["", "adventure"]
+# "puzzle" = the multiplayer puzzle mode (MPZ-0), rebuilt on the legacy Co-op
+# flow (EDIT -> READY -> PLAY, archived in the `coop-legacy` tag).
+const GAME_MODES: Array[String] = ["", "puzzle", "adventure"]
 # Host-chosen mode of the shared Stage Select ("" = the mode window).
 var game_mode: String = ""
 # Highest Adventure Stage unlocked by the Host's progress file.
@@ -635,6 +639,11 @@ func _accept_flow(action: String, stage: int) -> Error:
 			if phase != "play" or not coop_clear:
 				return ERR_UNAUTHORIZED
 			_restore_edit("clear_retry")
+		"edit":
+			# Puzzle ESC menu "편집으로": both back to EDIT at once (user decision 2026-10-16).
+			if phase != "play" or coop_clear or game_mode != "puzzle":
+				return ERR_UNAUTHORIZED
+			_restore_edit("menu_edit")
 		"next":
 			if phase != "play" or not coop_clear or not GRAPH_RULES.valid_stage(selected_stage + 1):
 				return ERR_UNAUTHORIZED
@@ -902,16 +911,22 @@ func _reset_graphs() -> void:
 	play_available = false
 
 
-func request_graph(action: String, owner: int, revision: int, formula: String = "", domain: bool = false, minimum: float = 0.0, maximum: float = 28.0, ready: bool = false) -> Error:
-	graph_trace("confirm_request" if action == "confirm" else "ready_request", {"action": action, "owner": owner, "revision": revision, "ready": ready})
-	if phase != "edit" or owner != local_slot() or _closing or not graph_states.has(owner) or revision != int(graph_states[owner]["revision"]) or action not in ["confirm", "ready"]:
+## Local EDIT intent for one's own Graphs: "set" (index = an existing one, or the
+## next free index to add), "remove" (index), or "ready" (on/off). The Host
+## validates against the Stage limits and confirms both players' lists.
+func request_graph(action: String, revision: int, index: int = -1, entry: Dictionary = {}, ready: bool = false) -> Error:
+	var owner: int = local_slot()
+	graph_trace("graph_request", {"action": action, "owner": owner, "revision": revision, "index": index, "ready": ready})
+	if phase != "edit" or _closing or not graph_states.has(owner) or revision != int(graph_states[owner]["revision"]) or action not in ["set", "remove", "ready"]:
 		return ERR_UNAUTHORIZED
-	if action == "confirm" and not GRAPH_RULES.validate_stage1(owner, formula, domain, minimum, maximum).is_empty():
-		graph_trace("request_rejected", {"reason": "formula_or_fixed_range"})
+	var graphs: Array = graph_states[owner]["graphs"]
+	if action == "set" and (index < 0 or index > graphs.size() or index >= int(puzzle_limits["max_graphs"]) or not GRAPH_RULES.validate_graph(entry, puzzle_limits).is_empty()):
 		return ERR_INVALID_PARAMETER
-	if action == "ready" and not graph_states[owner]["valid"]:
+	if action == "remove" and (index < 0 or index >= graphs.size()):
+		return ERR_INVALID_PARAMETER
+	if action == "ready" and ready and graphs.is_empty():
 		return ERR_UNCONFIGURED
-	var data: Dictionary = {"kind": "graph_request", "load": load_id, "transition": transition_id, "action": action, "owner": owner, "revision": revision, "formula": formula.strip_edges(), "domain": domain, "min": minimum, "max": maximum, "ready": ready}
+	var data: Dictionary = {"kind": "graph_request", "load": load_id, "transition": transition_id, "action": action, "owner": owner, "revision": revision, "index": index, "entry": GRAPH_RULES.clean_graph(entry) if action == "set" else {}, "ready": ready}
 	if role == "host":
 		_accept_graph(1, data)
 	else:
@@ -922,41 +937,43 @@ func request_graph(action: String, owner: int, revision: int, formula: String = 
 func _accept_graph(slot: int, data: Dictionary) -> void:
 	if phase != "edit" or role != "host" or _closing:
 		return
-	graph_trace("host_validation", {"slot": slot, "request": data, "before": graph_states.get(slot, {}).duplicate()})
-	for field: String in ["owner", "revision"]:
-		if not data.get(field) is int and not data.get(field) is float:
-			return
-	if not graph_states.has(slot) or data.get("owner") != slot or data.get("revision") != graph_states[slot]["revision"]:
+	graph_trace("host_validation", {"slot": slot, "request": data, "before": graph_states.get(slot, {}).duplicate(true)})
+	if not _whole_number(data.get("owner")) or not _whole_number(data.get("revision")) or not (data.get("index") is int or data.get("index") is float) or not is_finite(float(data["index"])):
+		return
+	if not graph_states.has(slot) or int(data["owner"]) != slot or int(data["revision"]) != int(graph_states[slot]["revision"]):
 		graph_trace("request_rejected", {"reason": "owner_or_stale_revision"})
 		return
 	var state: Dictionary = graph_states[slot]
-	if data.get("action") == "ready":
-		if not data.get("ready") is bool or not state["valid"]:
-			return
-		# Explicit desired state makes duplicate reliable requests idempotent.
-		if state["ready"] and not data["ready"]:
-			graph_trace("ready_off_reason", {"slot": slot, "reason": "ready_toggle"})
-		state["ready"] = data["ready"]
-		graph_trace("ready_confirmed", state.duplicate())
-	elif data.get("action") == "confirm":
-		if not data.get("formula") is String or not data.get("domain") is bool or not data.get("min") is float and not data.get("min") is int or not data.get("max") is float and not data.get("max") is int:
-			return
-		var minimum: float = float(data["min"])
-		var maximum: float = float(data["max"])
-		if not is_finite(minimum) or not is_finite(maximum) or not GRAPH_RULES.validate_stage1(slot, data["formula"], data["domain"], minimum, maximum).is_empty():
-			graph_trace("request_rejected", {"reason": "formula_or_fixed_range"})
-			return
-		var formula: String = data["formula"].strip_edges()
-		if not state["valid"] or state["formula"] != formula:
-			if state["ready"]:
-				graph_trace("ready_off_reason", {"slot": slot, "reason": "changed_confirm"})
-			state["formula"] = formula
-			state["valid"] = true
+	var graphs: Array = state["graphs"]
+	var index: int = int(data["index"])
+	match data.get("action"):
+		"ready":
+			if not data.get("ready") is bool or (data["ready"] and graphs.is_empty()):
+				return
+			state["ready"] = data["ready"] # Explicit desired state: duplicates are idempotent.
+		"set":
+			if index < 0 or index > graphs.size() or index >= int(puzzle_limits["max_graphs"]) or not GRAPH_RULES.validate_graph(data.get("entry"), puzzle_limits).is_empty():
+				graph_trace("request_rejected", {"reason": "formula_or_range"})
+				return
+			var entry: Dictionary = GRAPH_RULES.clean_graph(data["entry"])
+			if index < graphs.size() and graphs[index] == entry:
+				_confirm_graphs()
+				return # Nothing changed: READY stays.
+			if index == graphs.size():
+				graphs.append(entry)
+			else:
+				graphs[index] = entry
+			state["ready"] = false # A changed list needs READY again.
+			state["revision"] = int(state["revision"]) + 1
+		"remove":
+			if index < 0 or index >= graphs.size():
+				return
+			graphs.remove_at(index)
 			state["ready"] = false
 			state["revision"] = int(state["revision"]) + 1
-		graph_trace("confirmed_revision", state.duplicate())
-	else:
-		return
+		_:
+			return
+	graph_trace("confirmed_revision", state.duplicate(true))
 	_confirm_graphs()
 
 
@@ -966,14 +983,21 @@ func _confirm_graphs() -> void:
 	# Host always initializes both slots before entering EDIT. An empty EDIT state
 	# on Host is an invariant failure, never a successful empty snapshot.
 	if graph_states.size() != 2:
-		push_error("Co-op EDIT requires two initialized Graph slots")
+		push_error("Puzzle EDIT requires two initialized Graph slots")
 		_abort_stage("Graph state initialization failed")
 		return
-	graph_revision += 1 # Snapshot ordering; distinct from confirmed Graph revisions.
-	play_available = graph_states[1]["valid"] and graph_states[1]["ready"] and graph_states[2]["valid"] and graph_states[2]["ready"]
+	graph_revision += 1 # Snapshot ordering; distinct from each player's list revision.
+	play_available = _both_ready(graph_states)
 	graph_trace("play_capable", {"available": play_available, "snapshot": graph_revision})
 	_send_mp({"kind": "graphs", "load": load_id, "transition": transition_id, "revision": graph_revision, "p1": graph_states[1], "p2": graph_states[2], "play_available": play_available})
 	graphs_changed.emit()
+
+
+func _both_ready(states: Dictionary) -> bool:
+	for slot: int in [1, 2]:
+		if not states.has(slot) or not states[slot]["ready"] or (states[slot]["graphs"] as Array).is_empty():
+			return false
+	return true
 
 
 func _receive_graphs(id: int, data: Dictionary) -> void:
@@ -983,22 +1007,30 @@ func _receive_graphs(id: int, data: Dictionary) -> void:
 	if role == "host" and id == remote_id and data.get("kind") == "graph_request":
 		_accept_graph(2, data)
 	elif role == "client" and id == 1 and data.get("kind") == "graphs":
-		if not data.get("revision") is float and not data.get("revision") is int or not data.get("p1") is Dictionary or not data.get("p2") is Dictionary or not data.get("play_available") is bool:
+		if not _whole_number(data.get("revision")) or not data.get("play_available") is bool:
 			return
-		if float(data["revision"]) != floorf(float(data["revision"])) or int(data["revision"]) <= graph_revision or not GRAPH_RULES.valid_state(data["p1"], 1) or not GRAPH_RULES.valid_state(data["p2"], 2):
+		if int(data["revision"]) <= graph_revision or not GRAPH_RULES.valid_state(data.get("p1"), 1, puzzle_limits) or not GRAPH_RULES.valid_state(data.get("p2"), 2, puzzle_limits):
 			graph_trace("packet_ignored", {"reason": "stale_or_invalid_snapshot", "snapshot": data.get("revision")})
 			return
 		for slot: int in [1, 2]:
 			if graph_states.has(slot) and int(data["p%d" % slot]["revision"]) < int(graph_states[slot]["revision"]):
 				return
-		var available: bool = data["p1"]["valid"] and data["p1"]["ready"] and data["p2"]["valid"] and data["p2"]["ready"]
-		if data["play_available"] != available:
+		var incoming: Dictionary[int, Dictionary] = {1: _clean_state(data["p1"]), 2: _clean_state(data["p2"])}
+		if data["play_available"] != _both_ready(incoming):
 			return
 		graph_revision = int(data["revision"])
-		graph_states = {1: data["p1"], 2: data["p2"]}
-		graph_trace("snapshot_apply", {"snapshot": graph_revision, "p1": data["p1"], "p2": data["p2"]})
-		play_available = available
+		graph_states = incoming
+		graph_trace("snapshot_apply", {"snapshot": graph_revision, "p1": incoming[1], "p2": incoming[2]})
+		play_available = data["play_available"]
 		graphs_changed.emit()
+
+
+## A validated snapshot slot with plain types (JSON numbers arrive as floats).
+func _clean_state(state: Dictionary) -> Dictionary:
+	var graphs: Array = []
+	for entry: Dictionary in state["graphs"]:
+		graphs.append(GRAPH_RULES.clean_graph(entry))
+	return {"owner": int(state["owner"]), "graphs": graphs, "revision": int(state["revision"]), "ready": bool(state["ready"])}
 
 
 func play_trace(event: String, details: Dictionary = {}) -> void:
@@ -1047,9 +1079,9 @@ func _graphs_play_valid() -> bool:
 	if _closing or remote_id == 0 or peer == null or peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED or player_names.size() != 2 or graph_states.size() != 2:
 		return false
 	for slot: int in [1, 2]:
-		if not graph_states.has(slot) or not GRAPH_RULES.valid_state(graph_states[slot], slot) or not graph_states[slot]["valid"] or not graph_states[slot]["ready"]:
+		if not GRAPH_RULES.valid_state(graph_states[slot], slot, puzzle_limits):
 			return false
-	return true
+	return _both_ready(graph_states)
 
 
 func can_start_play() -> bool:
@@ -1148,7 +1180,7 @@ func _accept_edit_request(slot: int, data: Dictionary) -> void:
 	edit_requests_changed.emit()
 	play_trace("edit_request_confirmed", {"slot": slot, "sequence": _edit_sequences[slot], "requests": edit_requests.duplicate()})
 	if edit_requests[1] and edit_requests[2]:
-		_return_to_edit()
+		_return_to_edit() # R from both (user decision 2026-10-16; the ESC menu goes at once).
 
 
 func _return_to_edit() -> void:
@@ -1239,8 +1271,8 @@ func accept_objective_contact(coin_id: String, slot: int) -> bool:
 		coop_clear = exited[1] and exited[2]
 		_commit_objectives("exit", {"exit_slot": slot})
 	else:
-		if coin_id not in stage_coin_ids or collected_coins.has(coin_id):
-			return false
+		if coin_id not in stage_coin_ids or collected_coins.has(coin_id) or stage_coin_owners.get(coin_id, 0) != slot:
+			return false # Each player collects only coins of its own color.
 		collected_coins[coin_id] = slot # Set before emitting/sending; same-frame race is idempotent.
 		coin_revision += 1
 		_commit_objectives("coin", {"coin_id": coin_id, "coin_collected_by_slot": slot})
@@ -1256,7 +1288,7 @@ func _receive_objectives(id: int, data: Dictionary) -> void:
 	if coins.size() > stage_coin_ids.size() or data.get("team_coin_count") != coins.size() or data["coin_revision"] != coins.size() or data["clear"] != (data["p1_exited"] and data["p2_exited"]) or data["revision"] != 1 + coins.size() + int(data["p1_exited"]) + int(data["p2_exited"]):
 		return
 	for coin_id: Variant in coins:
-		if coin_id not in stage_coin_ids or not _whole_number(coins[coin_id]) or int(coins[coin_id]) not in [1, 2]:
+		if coin_id not in stage_coin_ids or not _whole_number(coins[coin_id]) or int(coins[coin_id]) != stage_coin_owners.get(coin_id, 0):
 			return
 	for coin_id: String in collected_coins:
 		if coins.get(coin_id) != collected_coins[coin_id]:
@@ -1502,8 +1534,11 @@ func _receive_respawn(id: int, data: Dictionary) -> void:
 # ==========================================
 
 ## Both peers register the loaded Stage Scene's stable objects before PLAY.
-func register_stage(coin_ids: Array[String], item_ids: Dictionary[String, String], stage_gravity: Vector2) -> void:
+func register_stage(coin_ids: Array[String], item_ids: Dictionary[String, String], stage_gravity: Vector2, coin_owners: Dictionary[String, int] = {}, limits: Dictionary = {}) -> void:
 	stage_coin_ids = coin_ids.duplicate()
+	stage_coin_owners = coin_owners.duplicate()
+	if not limits.is_empty():
+		puzzle_limits = limits.duplicate()
 	stage_item_ids = item_ids.duplicate()
 	default_gravity = stage_gravity if stage_gravity in GRAPH_RULES.GRAVITY_DIRECTIONS else Vector2.DOWN
 	_reset_world()
@@ -1521,11 +1556,29 @@ func _reset_world() -> void:
 	world_changed.emit()
 
 
-func _play_terrain() -> Dictionary[int, String]:
-	var formulas: Dictionary[int, String] = {}
+func _play_terrain() -> Dictionary[String, String]:
+	var formulas: Dictionary[String, String] = {}
 	for slot: int in [1, 2]:
-		formulas[slot] = String((_play_graphs.get(slot, {}) as Dictionary).get("formula", ""))
+		var graphs: Array = (_play_graphs.get(slot, {}) as Dictionary).get("graphs", [])
+		for index: int in range(graphs.size()):
+			formulas[GRAPH_RULES.graph_id(slot, index)] = String(graphs[index]["formula"])
 	return formulas
+
+
+## The PLAY start entry (Domain included) of one Graph id, or {}.
+func play_graph(id: String) -> Dictionary:
+	var owner: int = GRAPH_RULES.graph_owner(id)
+	var graphs: Array = (_play_graphs.get(owner, {}) as Dictionary).get("graphs", []) if owner != 0 else []
+	var index: int = GRAPH_RULES.graph_index(id)
+	return (graphs[index] as Dictionary).duplicate() if index >= 0 and index < graphs.size() else {}
+
+
+## Item base: a Graph's live formula with its PLAY Domain.
+func _item_base(id: String) -> Dictionary:
+	var entry: Dictionary = play_graph(id)
+	if not entry.is_empty():
+		entry["formula"] = terrain.get(id, "")
+	return entry
 
 
 ## Host, once per PLAY after both bodies exist.
@@ -1542,7 +1595,7 @@ func world_snapshot() -> Dictionary:
 		item_state[key] = items_taken[key]
 	return {"kind": "world", "session": session_id, "load": load_id, "transition": transition_id, "phase": phase,
 		"revision": world_revision, "attempt": attempt_id, "gravity": [gravity.x, gravity.y],
-		"terrain": {"1": terrain.get(1, ""), "2": terrain.get(2, "")}, "items": item_state,
+		"terrain": terrain.duplicate(), "items": item_state,
 		"inventories": {"1": inventories[1].duplicate(), "2": inventories[2].duplicate()},
 		"previews": {"1": previews[1].duplicate(), "2": previews[2].duplicate()}, "paused": coop_paused}
 
@@ -1563,14 +1616,21 @@ func _receive_world(id: int, data: Dictionary) -> void:
 	var new_gravity: Vector2 = Vector2(float(data["gravity"][0]), float(data["gravity"][1]))
 	if new_gravity not in GRAPH_RULES.GRAVITY_DIRECTIONS:
 		return
-	var new_terrain: Dictionary[int, String] = {}
+	var new_terrain: Dictionary[String, String] = {}
 	var new_inventories: Dictionary[int, Dictionary] = {}
 	var new_previews: Dictionary[int, Dictionary] = {}
-	for slot: int in [1, 2]:
-		var formula: Variant = data["terrain"].get(str(slot))
-		if not formula is String or not GRAPH_RULES.validate(formula, true, GRAPH_RULES.minimum(slot), GRAPH_RULES.maximum(slot)).is_empty():
+	if (data["terrain"] as Dictionary).size() != _play_terrain().size():
+		return
+	for graph: Variant in data["terrain"]:
+		var entry: Dictionary = play_graph(String(graph)) if graph is String else {}
+		var formula: Variant = data["terrain"][graph]
+		if entry.is_empty() or not formula is String:
 			return
-		new_terrain[slot] = formula
+		entry["formula"] = formula
+		if not GRAPH_RULES.validate_graph(entry, puzzle_limits).is_empty():
+			return
+		new_terrain[graph] = formula
+	for slot: int in [1, 2]:
 		var inventory: Variant = data["inventories"].get(str(slot))
 		if not inventory is Dictionary:
 			return
@@ -1615,7 +1675,7 @@ func _receive_world(id: int, data: Dictionary) -> void:
 func _valid_preview(preview: Dictionary) -> bool:
 	if preview.is_empty():
 		return true
-	return preview.get("item") in ["differentiate", "integrate"] and preview.get("target") is String and GRAPH_RULES.graph_owner(preview["target"]) != 0 and preview.get("formula") is String and preview.get("error") is String and (preview.get("constant") is float or preview.get("constant") is int) and is_finite(float(preview["constant"]))
+	return preview.get("item") in ["differentiate", "integrate"] and preview.get("target") is String and not play_graph(preview["target"]).is_empty() and preview.get("formula") is String and preview.get("error") is String and (preview.get("constant") is float or preview.get("constant") is int) and is_finite(float(preview["constant"]))
 
 
 ## Host: a real Area2D contact from the Host World picks up a field Item.
@@ -1670,11 +1730,11 @@ func _accept_item_request(slot: int, data: Dictionary) -> Error:
 		_consume(slot, item)
 		_commit_world()
 		return OK
-	var owner: int = GRAPH_RULES.graph_owner(data["target"])
-	if item not in ["differentiate", "integrate"] or owner == 0 or not terrain.has(owner):
+	var target: String = data["target"]
+	if item not in ["differentiate", "integrate"] or not terrain.has(target):
 		return ERR_INVALID_PARAMETER
 	var constant: float = float(data["constant"]) if item == "integrate" else 0.0
-	var result: Dictionary = GRAPH_RULES.item_result(item, terrain[owner], owner, constant)
+	var result: Dictionary = GRAPH_RULES.item_result(item, _item_base(target), constant, puzzle_limits)
 	if action == "preview":
 		previews[slot] = {"item": item, "target": data["target"], "constant": constant, "formula": result["formula"], "error": result["error"]}
 		_commit_world()
@@ -1682,10 +1742,10 @@ func _accept_item_request(slot: int, data: Dictionary) -> Error:
 	if action != "apply":
 		return ERR_INVALID_PARAMETER
 	# The applier saw a specific base; a Graph changed meanwhile is stale.
-	if data["base"] != terrain[owner] or String(result["formula"]).is_empty():
+	if data["base"] != terrain[target] or String(result["formula"]).is_empty():
 		_commit_world() # Republish so the requester refreshes its preview.
 		return ERR_INVALID_DATA
-	terrain[owner] = result["formula"]
+	terrain[target] = result["formula"]
 	_consume(slot, item)
 	previews[slot] = {}
 	_refresh_previews()
@@ -1707,8 +1767,7 @@ func _refresh_previews() -> void:
 		var preview: Dictionary = previews[slot]
 		if preview.is_empty():
 			continue
-		var owner: int = GRAPH_RULES.graph_owner(preview["target"])
-		var result: Dictionary = GRAPH_RULES.item_result(preview["item"], terrain[owner], owner, float(preview["constant"]))
+		var result: Dictionary = GRAPH_RULES.item_result(preview["item"], _item_base(preview["target"]), float(preview["constant"]), puzzle_limits)
 		preview["formula"] = result["formula"]
 		preview["error"] = result["error"]
 

@@ -44,8 +44,8 @@ func _run() -> void:
 				scene.call("_select_mode", "join")
 				_check((scene.get("join_button") as Button).visible and not (scene.get("host_button") as Button).visible, "Join tab presents Join Room")
 				await _capture("join")
-				# The legacy Co-op Stage Select is archived (coop-legacy tag, B10).
-				_check(scene.get("stage_select_screen") == null, "No legacy Co-op Stage Select in the multiplayer screen")
+				# The puzzle Stage Select (MPZ-0, rebuilt from coop-legacy) exists, hidden until chosen.
+				_check(scene.get("stage_select_screen") != null and not (scene.get("stage_select_screen") as Control).visible, "Puzzle Stage Select exists, hidden in the Lobby")
 			root.remove_child(scene)
 			scene.free()
 			await process_frame

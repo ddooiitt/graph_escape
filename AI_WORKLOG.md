@@ -1084,3 +1084,14 @@
 - Validation: localhost 재현(이전 코드 끊김 → 수정 후 유지), 밀기 간격 측정, online_adventure_validation 두 인스턴스 헤드리스 PASS(1회 검사 이동 빗나감 후 재실행 PASS).
 - Human Verification: 두 PC 1차(사용자) — 결과는 STATUS. 재확인 필요.
 - Notes: commit/push 없음. 네트워크 동작 코드 변경 → 두 PC 재확인.
+
+## 2026-10-16 — 멀티 퍼즐 MPZ-0 틀
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(MPZ-0). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: coop-legacy 태그에서 되살림(scripts/coop_stage·coin·exit·hazard·math_item·coordinate_grid·stage_select·stage_preview, scenes/coop_stage_1·coop_stage_select) 후 새 규칙으로 고침, scripts/coop_graph_rules.gd(다시 씀), online_transport.gd(그래프 요청·스냅샷·terrain id·코인 주인·R 한 번·모드 puzzle), online_mode_select.gd·online_transport_screen.gd(B10 진입 경로 되돌림 + 퍼즐), graph_platform.gd(active_layer·display_alpha), tests/online_puzzle_validation.gd·run_online_puzzle.ps1(새), tests/online_adventure_validation.gd(모드 창 확인), docs/multi_puzzle_plan.md·PLAN·STATUS·CURRENT_PLAN, thesis/notes.
+- Main Changes: STATUS 2026-10-16 MPZ-0 절. 사용자 질의 1회(편집/실행, 그래프 수, 스테이지, 아이템) + 3월드·두 PC 시점 기록.
+- Validation: online_puzzle_validation 두 인스턴스 헤드리스·창 캡처 PASS, online_adventure_validation·online_transport_validation 두 인스턴스 PASS, fix_validation PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 되살린 파일은 git에 추가되지 않은 새 파일 상태(사용자가 add). 두 PC는 멀티 퍼즐 끝난 뒤.

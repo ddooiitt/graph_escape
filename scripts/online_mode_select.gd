@@ -1,7 +1,6 @@
 extends Control
 ## Multiplayer mode window shown after the Lobby. The Host decides; the Client
-## only sees the choice. The legacy Co-op mode is archived in the `coop-legacy`
-## git tag (B10, 2026-10-11); Adventure is the only mode for now.
+## only sees the choice: Adventure or the multiplayer puzzle mode (MPZ-0).
 ## Mouse only (user decision 2026-10-08): no keys, no button focus.
 
 signal mode_requested(mode: String)
@@ -10,6 +9,7 @@ signal disconnect_requested
 
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 var adventure_button: Button
+var puzzle_button: Button
 var back_button: Button
 var close_button: Button
 var notice: Label
@@ -46,12 +46,16 @@ func _ready() -> void:
 	adventure_button.theme_type_variation = &"CoralButton"
 	adventure_button.custom_minimum_size.y = 72
 	adventure_button.add_theme_font_size_override("font_size", 26)
+	puzzle_button = _button(box, "퍼즐 모드", func() -> void: mode_requested.emit("puzzle"))
+	puzzle_button.theme_type_variation = &"PrimaryButton"
+	puzzle_button.custom_minimum_size.y = 72
+	puzzle_button.add_theme_font_size_override("font_size", 26)
 	var actions: HBoxContainer = HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
 	back_button = _button(actions, "로비로", func() -> void: lobby_requested.emit())
 	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
-	for button: Button in [adventure_button, back_button, close_button]:
+	for button: Button in [adventure_button, puzzle_button, back_button, close_button]:
 		button.focus_mode = Control.FOCUS_NONE
 	refresh(false, false)
 
@@ -70,6 +74,7 @@ func refresh(is_host: bool, active: bool) -> void:
 	_host = is_host
 	_active = active
 	adventure_button.disabled = not (active and is_host)
+	puzzle_button.disabled = not (active and is_host)
 	back_button.disabled = not active
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"

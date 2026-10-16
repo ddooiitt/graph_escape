@@ -1,0 +1,106 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_data.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="5"]
+[ext_resource type="Script" path="res://scripts/coop_coin.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
+
+[sub_resource type="Resource" id="GridData"]
+script = ExtResource("3")
+stage_title = "두 갈래 (임시)"
+hint = "MPZ-0 임시 스테이지: P1(파랑)은 위쪽 출구, P2(주황)는 아래쪽 출구. 예: P1 y = 0.3*x + 1.5, P2 y = 1"
+max_graph_count = 2
+graph_origin = Vector2(120, 560)
+pixels_per_unit = 50.0
+graph_x_min = 0.0
+graph_x_max = 20.0
+graph_y_min = -1.0
+graph_y_max = 9.0
+
+[node name="CoopStage1" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="WorldBackground" type="ColorRect" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+color = Color(0.95686275, 0.9372549, 0.8901961, 1)
+
+[node name="WorldView" type="SubViewportContainer" parent="."]
+offset_left = 120.0
+offset_top = 110.0
+offset_right = 820.0
+offset_bottom = 610.0
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="WorldView"]
+size = Vector2i(700, 500)
+transparent_bg = true
+render_target_update_mode = 4
+
+[node name="World" type="Node2D" parent="WorldView/Viewport"]
+
+[node name="Camera" type="Camera2D" parent="WorldView/Viewport"]
+position = Vector2(620, 360)
+
+[node name="CoordinateGrid" type="Node2D" parent="WorldView/Viewport/World"]
+script = ExtResource("2")
+data = SubResource("GridData")
+
+[node name="Spawn1" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(195, 410)
+
+[node name="Spawn2" type="Node2D" parent="WorldView/Viewport/World"]
+position = Vector2(245, 410)
+
+[node name="CoinP1A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(520, 340)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle1/coin/p1a"
+owner_slot = 1
+
+[node name="CoinP1B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(820, 250)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle1/coin/p1b"
+owner_slot = 1
+
+[node name="CoinP2A" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(520, 485)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle1/coin/p2a"
+owner_slot = 2
+
+[node name="CoinP2B" parent="WorldView/Viewport/World" instance=ExtResource("4")]
+position = Vector2(820, 485)
+monitoring = false
+script = ExtResource("6")
+coin_id = "puzzle1/coin/p2b"
+owner_slot = 2
+
+[node name="ExitP1" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(1045, 177)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 1
+
+[node name="ExitP2" parent="WorldView/Viewport/World" instance=ExtResource("5")]
+position = Vector2(1045, 480)
+monitoring = false
+script = ExtResource("7")
+owner_slot = 2
