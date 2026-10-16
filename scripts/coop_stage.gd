@@ -40,6 +40,7 @@ var _visual_revisions: Dictionary[int, int] = {}
 var edit_index: int = 0 # Which own Graph the editor shows.
 var _editor_revision: int = -1 # Own list revision the editor last loaded.
 var _active: bool = false
+var _shown_ready: bool = false # Own READY as the editor last showed it.
 # Editor panel
 var editor_panel: PanelContainer
 var graph_tabs: HBoxContainer
@@ -245,7 +246,7 @@ func _build_editor() -> void:
 	error_label.add_theme_font_size_override("font_size", 15)
 	error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	buttons.add_child(error_label)
-	confirm_button = _panel_button(buttons, "확정 (Enter)", _confirm)
+	confirm_button = _panel_button(buttons, "확정", _confirm)
 	confirm_button.theme_type_variation = &"CoralButton"
 	remove_button = _panel_button(buttons, "삭제 (D)", _remove)
 	ready_button = _panel_button(buttons, "준비 (Enter)", _toggle_ready)
@@ -537,6 +538,14 @@ func _update_preview() -> void:
 	play_hint_label.text = _play_block_reason() if play_button.visible and play_button.disabled else ""
 	play_hint_label.visible = not play_hint_label.text.is_empty()
 	var ready: bool = bool(state.get("ready", false))
+	if ready != _shown_ready and _active:
+		_shown_ready = ready
+		if ready:
+			for line: LineEdit in [formula_input, domain_min_input, domain_max_input]:
+				if line.has_focus():
+					line.release_focus() # READY: P (start) and the shortcuts work (also from an x range box, Codex review).
+		elif not ready:
+			formula_input.grab_focus() # Not READY: back to typing (user feedback 2026-10-16).
 	ready_button.text = "준비 취소 (Enter)" if ready else "준비 (Enter)"
 	ready_button.disabled = not _active or graphs.is_empty()
 	remove_button.disabled = not _active or edit_index >= graphs.size()
@@ -1322,12 +1331,12 @@ func _build_item_ui() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(buttons)
 	var cancel: Button = Button.new()
-	cancel.text = "취소 (ESC)"
+	cancel.text = "취소"
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(_close_item_ui.bind(true))
 	buttons.add_child(cancel)
 	item_apply = Button.new()
-	item_apply.text = "적용 (Enter)"
+	item_apply.text = "적용"
 	item_apply.focus_mode = Control.FOCUS_NONE
 	item_apply.theme_type_variation = &"CoralButton"
 	item_apply.pressed.connect(_apply_item)
@@ -1591,7 +1600,7 @@ func _build_pause_ui() -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 24)
 	box.add_child(label)
-	pause_resume = _hud_button(box, "계속하기 (ESC)", _flow.bind("resume"))
+	pause_resume = _hud_button(box, "계속하기", _flow.bind("resume"))
 	pause_resume.theme_type_variation = &"PrimaryButton"
 	_hud_button(box, "편집으로", _flow.bind("edit")).name = "MenuEdit" # Both back to EDIT at once (user feedback 2026-10-16).
 	_add_dev_controls(box)

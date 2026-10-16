@@ -97,6 +97,9 @@ const GAME_MODES: Array[String] = ["", "puzzle", "adventure"]
 var game_mode: String = ""
 # Highest Adventure Stage unlocked by the Host's progress file.
 var adventure_unlocked: int = 1
+# Adventure select view (W3-0, like the single-player select): 0 = the world
+# cards, else that world's Stage cards. The Host picks; the Client mirrors.
+var adventure_world: int = 0
 # Host: mode applied automatically when Stage Select opens (checks/debug only).
 var preset_mode: String = ""
 var adventure_progress_path: String = ADVENTURE_PROGRESS.SAVE_PATH
@@ -279,6 +282,7 @@ func _peer_disconnected(id: int) -> void:
 		player_names.erase(id)
 		game_mode = "" # A new partner starts again from the mode window.
 		adventure_zone = 1
+		adventure_world = 0
 		if phase != "lobby":
 			_reset_graphs()
 			load_id += 1
@@ -472,6 +476,7 @@ func _reset_selection() -> void:
 	game_mode = ""
 	adventure_unlocked = 1
 	adventure_zone = 1
+	adventure_world = 0
 	dev_mode = false # A new room starts with developer mode off.
 	cannon_revision = 0
 	_reset_cannons()
@@ -503,7 +508,7 @@ func _confirm_mp() -> void:
 	_send_mp({"kind": "state", "revision": _mp_revision, "transition": transition_id,
 		"load": load_id, "error": load_error,
 		"phase": phase, "stage": selected_stage, "enter": enter_count,
-		"mode": game_mode, "unlocked": adventure_unlocked, "zone": adventure_zone, "dev": dev_mode,
+		"mode": game_mode, "unlocked": adventure_unlocked, "zone": adventure_zone, "world": adventure_world, "dev": dev_mode,
 		"play_snapshot": play_snapshot, "play_revisions": play_revisions,
 		"host_name": player_names.get(1, ""), "client_name": player_names.get(remote_id, "")})
 	changed.emit()
@@ -556,6 +561,7 @@ func select_mode(value: String) -> Error:
 func _apply_mode(value: String) -> void:
 	game_mode = value
 	selected_stage = 1
+	adventure_world = 0 # Adventure opens on the world cards.
 	load_error = ""
 	if value == "adventure":
 		adventure_unlocked = ADVENTURE_PROGRESS.load_unlocked(adventure_progress_path)
@@ -571,6 +577,19 @@ func select_stage(value: int) -> Error:
 	if role != "host" or phase != "stage_select" or game_mode.is_empty() or not mode_valid_stage(value) or _closing:
 		return ERR_UNAUTHORIZED
 	selected_stage = value
+	_confirm_mp()
+	return OK
+
+
+## Host, Adventure select (W3-0): open a world's Stage cards (1..3) or go back
+## to the world cards (0). The selection moves to that world's first Stage
+## unless it is already in it.
+func select_world(value: int) -> Error:
+	if role != "host" or phase != "stage_select" or game_mode != "adventure" or _closing or value < 0 or value > ADVENTURE_RULES.WORLD_COUNT:
+		return ERR_UNAUTHORIZED
+	adventure_world = value
+	if value > 0 and ADVENTURE_RULES.world_of(selected_stage) != value:
+		selected_stage = ADVENTURE_RULES.world_stages(value)[0]
 	_confirm_mp()
 	return OK
 
@@ -609,6 +628,8 @@ func _begin_stage_load(zone: int = 1) -> void:
 func _return_to_stage_select() -> void:
 	_reset_graphs()
 	adventure_zone = 1 # Leaving resets the checkpoint (U03).
+	if game_mode == "adventure":
+		adventure_world = ADVENTURE_RULES.world_of(selected_stage) # Back on that world's cards.
 	_reset_cannons()
 	_adventure_clear_deadline = 0
 	load_id += 1
@@ -849,6 +870,9 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	var incoming_zone: Variant = data.get("zone", 1)
 	if not _whole_number(incoming_zone) or int(incoming_zone) < 1 or int(incoming_zone) > ADVENTURE_RULES.ZONES_PER_STAGE:
 		return
+	var incoming_world: Variant = data.get("world", 0)
+	if not _whole_number(incoming_world) or int(incoming_world) < 0 or int(incoming_world) > ADVENTURE_RULES.WORLD_COUNT:
+		return
 	if not mode_valid_stage(int(data["stage"]), incoming_mode) or int(data["transition"]) < 0 or int(data["enter"]) < 0:
 		return
 	if int(data["load"]) < load_id or not data.get("error") is String:
@@ -905,6 +929,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	game_mode = incoming_mode
 	adventure_unlocked = int(data["unlocked"])
 	adventure_zone = int(incoming_zone)
+	adventure_world = int(incoming_world)
 	dev_mode = data.get("dev", false) == true # The Host decides.
 	enter_count = int(data["enter"])
 	play_trace("phase_received", {"phase": phase})
@@ -1337,7 +1362,10 @@ func objective_trace(event: String, details: Dictionary = {}) -> void:
 		print("OBJECTIVE_TRACE " + JSON.stringify(state))
 
 
-func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0, held: bool = false) -> Error:
+## `door` = F pressed this tick inside a linked door (W3-0): the shared step
+## puts the body out of the pair door on the Host, in the prediction and in
+## its replay alike (the Host checks the body really stands in the door).
+func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0, held: bool = false, door: bool = false) -> Error:
 	if role != "client" or phase != "play" or _closing or remote_id != 1 or exited[2] or coop_clear or coop_paused:
 		return ERR_UNAUTHORIZED
 	if not is_finite(axis) or absf(axis) > 1.0 or not ADVENTURE_DEFENSE.valid_mask(defend) or turn not in [-1, 0, 1]:
@@ -1355,8 +1383,8 @@ func submit_player_input(axis: float, jump: bool, defend: int = 0, turn: int = 0
 		close_session()
 		return ERR_OUT_OF_MEMORY
 	_input_sequence += 1
-	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump, "held": held})
-	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "held": held, "defend": defend, "turn": turn}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
+	input_history.append({"sequence": _input_sequence, "step": 1, "axis": axis, "jump": jump, "held": held, "door": door})
+	_send_mp({"kind": "player_input", "load": load_id, "transition": transition_id, "phase": phase, "slot": 2, "generation": respawn_generations[2], "sequence": _input_sequence, "axis": axis, "jump": jump, "held": held, "door": door, "defend": defend, "turn": turn}, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 	if jump or _input_sequence % 30 == 0:
 		physics_trace("input_sent", {"input_seq": _input_sequence, "axis": axis, "jump": jump, "unacked_count": input_history.size()})
 	return OK
@@ -1403,7 +1431,7 @@ func take_client_input() -> Dictionary:
 		_input_defend = int(input["defend"])
 		_input_turn = int(input["turn"])
 		_input_held = bool(input["held"])
-		return {"axis": _input_axis, "jump": input["jump"], "held": _input_held}
+		return {"axis": _input_axis, "jump": input["jump"], "held": _input_held, "door": bool(input.get("door", false))}
 	return {"axis": _input_axis, "jump": false, "held": _input_held}
 
 
@@ -1456,14 +1484,14 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if id != remote_id or data.get("kind") != "player_input" or data.get("slot") != 2 or not _whole_number(data.get("sequence")) or int(data["sequence"]) != _received_input_sequence + 1:
 			physics_trace("packet_ignored", {"reason": "input_sender_slot_sequence_authority"})
 			return
-		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not data.get("held", false) is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)) or data.get("turn", 0) not in [-1, 0, 1, -1.0, 0.0, 1.0]:
+		if data.has("position") or data.has("velocity") or data.has("grounded") or not data.get("axis") is float and not data.get("axis") is int or not is_finite(float(data["axis"])) or absf(float(data["axis"])) > 1.0 or not data.get("jump") is bool or not data.get("held", false) is bool or not data.get("door", false) is bool or not ADVENTURE_DEFENSE.valid_mask(data.get("defend", 0)) or data.get("turn", 0) not in [-1, 0, 1, -1.0, 0.0, 1.0]:
 			physics_trace("packet_ignored", {"reason": "input_shape"})
 			return
 		if _host_inputs.size() >= MAX_INPUT_HISTORY:
 			physics_trace("packet_ignored", {"reason": "input_queue_limit"})
 			return
 		_received_input_sequence = int(data["sequence"])
-		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "held": bool(data.get("held", false)), "defend": int(data.get("defend", 0)), "turn": int(data.get("turn", 0))})
+		_host_inputs.append({"sequence": _received_input_sequence, "axis": float(data["axis"]), "jump": data["jump"], "held": bool(data.get("held", false)), "door": bool(data.get("door", false)), "defend": int(data.get("defend", 0)), "turn": int(data.get("turn", 0))})
 		_input_received_ms = Time.get_ticks_msec()
 		if data["jump"] or _received_input_sequence % 30 == 0:
 			physics_trace("input_accepted", {"input_seq": _received_input_sequence, "host_applied_seq": last_input_sequence})
@@ -1483,6 +1511,12 @@ func _receive_players(id: int, data: Dictionary) -> void:
 			if not (value is float or value is int) or not is_finite(float(value)) or float(value) < 0.0 or float(value) > 1.0:
 				physics_trace("packet_ignored", {"reason": "snapshot_jump_timer"})
 				return
+		# W3-0 linked doors: the kept horizontal speed out of a door and the
+		# passage count (optional for older states).
+		var flight: Variant = state.get("flight", 0.0)
+		if not (flight is float or flight is int) or not is_finite(float(flight)) or absf(float(flight)) > 5000.0 or not _whole_number(state.get("warp", 0)) or int(state.get("warp", 0)) < 0:
+			physics_trace("packet_ignored", {"reason": "snapshot_door"})
+			return
 		var slot: int = int(state["slot"])
 		if state.get("generation") != respawn_generations[slot] or (respawn_states.has(slot) and int(data["tick"]) < int(respawn_states[slot]["tick"])):
 			return
@@ -2084,7 +2118,7 @@ func set_dev_mode(value: bool) -> Error:
 ## any zone with content as a fresh Stage entry. A boss zone needs the cannons
 ## set in the zone before it, so it cannot be a jump target.
 func can_dev_jump(stage: int, zone: int) -> bool:
-	return role == "host" and dev_mode and not _closing and game_mode == "adventure" and phase in ["play", "stage_select"] and ADVENTURE_RULES.has_content(stage) and zone >= 1 and zone <= ADVENTURE_RULES.ZONES_PER_STAGE and not (zone == ADVENTURE_RULES.ZONES_PER_STAGE and ADVENTURE_RULES.is_boss_stage(stage))
+	return role == "host" and dev_mode and not _closing and game_mode == "adventure" and phase in ["play", "stage_select"] and ADVENTURE_RULES.has_content(stage) and zone >= 1 and zone <= ADVENTURE_RULES.zone_count(stage) and not (zone == ADVENTURE_RULES.ZONES_PER_STAGE and ADVENTURE_RULES.is_boss_stage(stage))
 
 
 func dev_jump(stage: int, zone: int) -> Error:
@@ -2121,7 +2155,7 @@ func accept_adventure_exit(slot: int) -> bool:
 		return false
 	exited[slot] = true
 	var both: bool = exited[1] and exited[2]
-	if both and adventure_zone >= ADVENTURE_RULES.ZONES_PER_STAGE:
+	if both and adventure_zone >= ADVENTURE_RULES.zone_count(selected_stage):
 		adventure_clear = true
 		adventure_unlocked = ADVENTURE_PROGRESS.record_clear(selected_stage, adventure_progress_path)
 		_adventure_clear_deadline = Time.get_ticks_msec() + ADVENTURE_CLEAR_MS
@@ -2177,7 +2211,7 @@ func _receive_adventure_zone(id: int, data: Dictionary) -> void:
 	# Exits only end through a death; Clear needs both inside the last zone.
 	if not died and ((exited[1] and not data["p1_exited"]) or (exited[2] and not data["p2_exited"])):
 		return
-	if data["clear"] != (data["p1_exited"] and data["p2_exited"] and adventure_zone >= ADVENTURE_RULES.ZONES_PER_STAGE) or (adventure_clear and not data["clear"]):
+	if data["clear"] != (data["p1_exited"] and data["p2_exited"] and adventure_zone >= ADVENTURE_RULES.zone_count(selected_stage)) or (adventure_clear and not data["clear"]):
 		return
 	adventure_zone_revision = int(data["revision"])
 	adventure_deaths = int(data["deaths"])

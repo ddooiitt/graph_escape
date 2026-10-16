@@ -71,7 +71,10 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 			color = Color("#ad8ae4") if item == &"differentiate" else (Color("#73e0cc") if item == &"integrate" else Color("#eba672"))
 			kind = String(item)
 		var extent: Vector2 = (shape as RectangleShape2D).size if shape is RectangleShape2D else Vector2.ONE * (shape as CircleShape2D).radius * 2.0
-		shapes.append({"position": transform.origin, "size": extent * transform.get_scale().abs(), "color": color, "circle": shape is CircleShape2D, "kind": kind, "source": String(parent.name)})
+		# Axis-aligned footprint, so a rotated rectangle (puzzle spike ceilings and
+		# cup walls) is drawn where it is; unrotated shapes are unchanged.
+		var footprint: Vector2 = (transform.basis_xform(Vector2(extent.x, 0)).abs() + transform.basis_xform(Vector2(0, extent.y)).abs()) if shape is RectangleShape2D else extent * transform.get_scale().abs()
+		shapes.append({"position": transform.origin, "size": footprint, "color": color, "circle": shape is CircleShape2D, "kind": kind, "source": String(parent.name)})
 	for child: Node in node.get_children():
 		_snapshot(child, transform)
 
@@ -187,7 +190,10 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 			else:
 				var width: float = maxf(10.0, extent.x)
 				var height: float = maxf(8.0, extent.y)
-				draw_colored_polygon(PackedVector2Array([at+Vector2(-width/2, height/2), at+Vector2(0, -height/2), at+Vector2(width/2, height/2)]), color)
+				if width > height * 3.0 or height > width * 3.0:
+					draw_rect(Rect2(at - Vector2(width, height) * 0.5, Vector2(width, height)), color) # A spike strip.
+				else:
+					draw_colored_polygon(PackedVector2Array([at+Vector2(-width/2, height/2), at+Vector2(0, -height/2), at+Vector2(width/2, height/2)]), color)
 		"differentiate", "integrate", "gravity":
 			draw_circle(at, 9.0, Color("#0b1420"))
 			draw_arc(at, 9.0, 0, TAU, 24, color, 1.0)

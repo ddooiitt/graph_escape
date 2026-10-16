@@ -1117,3 +1117,25 @@
 - Validation: online_puzzle_validation 두 인스턴스 헤드리스·창 캡처 PASS(6스테이지 전부).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 사용자 지시로 Codex Review는 멀티 퍼즐 전체를 한 번에.
+
+## 2026-10-16 — 멀티 모험 월드 3 W3-0 선택 화면 · 스테이지 7~9 · 연결 문
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W3-0). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_rules.gd(스테이지 7~9·구역 수·7-1), adventure_stage_select.gd(다시 씀), adventure_stage.gd(연결 문·F·안내·카메라), coop_player.gd(door_hook·flight_vx·warp_count), online_transport.gd(입력 door·상태 world·스냅샷 검사·구역 수), online_transport_screen.gd, tests/online_adventure_validation.gd·online_prediction_replay_validation.gd, STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md, thesis/notes.
+- Main Changes: STATUS 2026-10-16 W3-0 절. 사용자 질의 1회(쿨타임 적용 범위, 연결 문 조작, 스테이지 7 범위, 선택 화면 모양).
+- Validation: online_adventure_validation 두 인스턴스 헤드리스 PASS(1회차 Host 입력 door 키 오류 → 수정, 2회차 검사의 역할 지정 누락 → 검사 수정, 3회차 PASS), online_prediction_replay_validation PASS, single_adventure_validation --only=world1-2 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 네트워크 동작 코드 변경 — 두 PC는 3월드 끝난 뒤 1회(사용자 결정). 작업 시작 시 있던 멀티 퍼즐 미커밋 변경(coop_stage·coop_stage_select·stage_map_preview·online_puzzle_validation·CURRENT_PLAN·STATUS)은 건드리지 않음(CURRENT_PLAN·STATUS는 같은 파일에 W3-0 내용만 추가).
+
+## 2026-10-16 — W3-0 Codex Review 1차 수정 + 퍼즐 ESC·준비 커서
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-0 리뷰 수정, 사용자 지시 퍼즐 ESC 수정). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(대기 중 문 F 유지, 문 통과 중 옆 붙이기 끔), coop_stage.gd(준비 때 x 범위 칸 커서도 놓음), coop_stage_select.gd(ESC → 모드 창), tests/online_adventure_validation.gd·online_puzzle_validation.gd, STATUS·AI_WORKLOG.
+- Main Changes: STATUS W3-0 절 "Codex Review 1차 수정", MPZ-2 절 ESC·[P3] 줄.
+- Validation: online_adventure_validation·online_puzzle_validation 두 인스턴스 헤드리스 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 새 검사가 수정 전 코드에서 실패하는지는 다시 확인하지 않음(Codex 재현 근거).

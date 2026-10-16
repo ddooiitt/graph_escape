@@ -123,6 +123,7 @@ func _ready() -> void:
 	add_child(adventure_select)
 	adventure_select.hide()
 	adventure_select.selection_requested.connect(func(stage: int) -> void: transport.select_stage(stage))
+	adventure_select.world_requested.connect(func(world: int) -> void: transport.select_world(world))
 	adventure_select.enter_requested.connect(transport.request_stage_enter)
 	adventure_select.mode_requested.connect(func(mode: String) -> void: transport.select_mode(mode))
 	adventure_select.disconnect_requested.connect(transport.close_session)
@@ -230,7 +231,7 @@ func _refresh() -> void:
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
 		mode_screen.call("refresh", transport.role == "host", transport.phase == "stage_select")
 		# Developer mode opens every Stage (user decision 2026-10-09).
-		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error)
+		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error, transport.adventure_world)
 	adventure_select.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	stage_select_screen.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	_update_phase()

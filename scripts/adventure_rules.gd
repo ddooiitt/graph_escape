@@ -8,12 +8,16 @@ const ZONE_SIZE: Vector2 = Vector2(2800, 700)
 const PIXELS_PER_UNIT: float = 50.0
 const ZONES_PER_STAGE: int = 3
 const STAGES_PER_WORLD: int = 3
-const STAGE_COUNT: int = 6 # World 1 (1-3) and World 2 (4-6, W2 batches).
+const STAGE_COUNT: int = 9 # World 1 (1-3), World 2 (4-6), World 3 (7-9, W3 batches).
+const WORLD_COUNT: int = 3
 const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # Stages with playable content in this build (B4: Stage 1, B5: Stage 2,
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
-# Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6]
+# Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b;
+# W3-0: 7-1 only, 7-2 and 7-3 come with the wind in W3-1).
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7]
+# Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
+const BUILT_ZONES: Dictionary[int, int] = {7: 1}
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -35,11 +39,23 @@ static func world_of(stage: int) -> int:
 static func is_boss_stage(stage: int) -> bool:
 	return valid_stage(stage) and stage % STAGES_PER_WORLD == 0
 
+## Stages of a world, e.g. World 3 → [7, 8, 9].
+static func world_stages(world: int) -> Array[int]:
+	var stages: Array[int] = []
+	if world >= 1 and world <= WORLD_COUNT:
+		for stage: int in range((world - 1) * STAGES_PER_WORLD + 1, world * STAGES_PER_WORLD + 1):
+			stages.append(stage)
+	return stages
+
+## Zones a Stage has in this build: the last one holds the exit.
+static func zone_count(stage: int) -> int:
+	return BUILT_ZONES.get(stage, ZONES_PER_STAGE)
+
 ## Checkpoint zone IDs, e.g. Stage 1 → ["1-1", "1-2", "1-3"].
 static func zone_ids(stage: int) -> Array[String]:
 	var ids: Array[String] = []
 	if valid_stage(stage):
-		for zone: int in range(1, ZONES_PER_STAGE + 1):
+		for zone: int in range(1, zone_count(stage) + 1):
 			ids.append("%d-%d" % [stage, zone])
 	return ids
 
@@ -304,6 +320,28 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": "a1", "position": Vector2(400, 640), "terminal": Vector2(400, 390), "label": "공격 탑 1"},
 					{"id": "a2", "position": Vector2(700, 640), "terminal": Vector2(700, 540), "label": "공격 탑 2"},
 					{"id": "a3", "position": Vector2(1000, 640), "terminal": Vector2(1000, 390), "label": "공격 탑 3"}]}
+		# World 3 (docs/multi_adventure_world3.md). "portals" [{id, position (the
+		# floor under the door), pair, dir (the way out)}]: F inside a door puts
+		# the body out of its pair door (W3-0, same rule as the single player).
+		# 7-1 "연결 문 익히기": a wall splits the start from the rest. Door A
+		# leads to a ledge over the spike pit with a plate, door B to the floor
+		# before the pit. One holds the plate (the gate opens) while the other
+		# draws a bridge (2 units up, e.g. y = x/7) and passes the gate, then
+		# turns the lever behind it (the gate stays open); the plate holder comes
+		# back through A and goes through B (e.g. both at the exit together).
+		"7-1":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 800, 60), Rect2(800, 0, 100, 700), Rect2(900, 640, 600, 60), Rect2(1600, 280, 400, 30), Rect2(2200, 540, 600, 160)],
+				"traps": [Rect2(1500, 660, 700, 40)],
+				"door": {"position": Vector2(2700, 540), "final": true},
+				"edit_points": [{"id": "7-1/edit/0", "position": Vector2(1440, 640), "origin": Vector2(1500, 640), "x_max": 14.0}],
+				"portals": [{"id": "A", "position": Vector2(450, 640), "pair": "A2", "dir": Vector2.RIGHT},
+					{"id": "B", "position": Vector2(650, 640), "pair": "B2", "dir": Vector2.RIGHT},
+					{"id": "A2", "position": Vector2(1640, 280), "pair": "A", "dir": Vector2.RIGHT},
+					{"id": "B2", "position": Vector2(960, 640), "pair": "B", "dir": Vector2.RIGHT}],
+				"plates": [{"id": "p1", "position": Vector2(1900, 280)}],
+				"levers": [{"id": "l1", "position": Vector2(2550, 540)}],
+				"gates": [{"rect": Rect2(2350, 0, 40, 540), "any": ["p1", "l1"]}]}
 	return {}
 
 

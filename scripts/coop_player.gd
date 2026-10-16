@@ -57,6 +57,18 @@ var step_height: float = 0.0
 # Adventure: this body is editing. It hangs where it is, without gravity, as a
 # solid structure the partner can stand on (user decision 2026-10-08).
 var edit_frozen: bool = false
+# Adventure linked doors (W3-0): the Stage's door rule, called inside
+# simulate() when the step's input pressed F, so the Host step, the Client
+# prediction and its replay all move the body the same way. Returns true when
+# the body went through. Unset = no doors (single player, puzzle).
+var door_hook: Callable = Callable()
+# Out of a door the horizontal speed is kept until landing or a wall (as in
+# the single player): ← → only steer a little meanwhile. Simulation state.
+var flight_vx: float = 0.0
+const FLIGHT_CONTROL: float = 0.4
+# Times this body went through a door (Host count, snapshot): the remote body
+# is drawn jumping there, never sliding across the zone.
+var warp_count: int = 0
 
 func _ready() -> void:
 	super._ready()
@@ -105,7 +117,7 @@ func _play_jump_sound() -> void:
 
 ## jump_requested = the press edge, jump_held = the key still down (both from
 ## the same input record on Host, prediction and replay).
-func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false) -> void:
+func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool = false, door: bool = false) -> void:
 	if gameplay_enabled:
 		resume_collision()
 		if edit_frozen:
@@ -113,6 +125,10 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 			_restored_contact = false
 			_display_visual()
 			return
+		if door and door_hook.is_valid():
+			door_hook.call(self)
+		if flight_vx != 0.0:
+			axis = flight_vx / MOVE_SPEED + axis * FLIGHT_CONTROL
 		visual.rotation = simulation_rotation
 		var stacked: bool = _partner_on_top()
 		var under_editor: bool = stacked and partner_frozen
@@ -131,6 +147,8 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 		if stacked:
 			remove_collision_exception_with(stack_partner)
 		_try_step_up(delta, axis)
+		if flight_vx != 0.0 and (is_on_floor() or is_on_wall()):
+			flight_vx = 0.0 # Landed or hit a wall: walking again.
 		simulation_rotation = visual.rotation
 		_restored_contact = false # All subsequent contacts come from real physics.
 		_display_visual()
@@ -188,7 +206,7 @@ func _partner_on_top() -> bool:
 func physical_state(sequence: int) -> Dictionary:
 	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y],
-		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left}
+		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left, "flight": flight_vx, "warp": warp_count}
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
 	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
@@ -210,7 +228,7 @@ func queue_snapshot(state: Dictionary, tick: int) -> void:
 		correction_offset = drawn - position
 		correction_rotation = angle_difference(simulation_rotation, drawn_rotation)
 		_display_visual()
-	_remote_buffer.append({"tick": tick, "position": position, "rotation": simulation_rotation})
+	_remote_buffer.append({"tick": tick, "position": position, "rotation": simulation_rotation, "warp": int(state.get("warp", 0))})
 	if _remote_buffer.size() > MAX_REMOTE_SNAPSHOTS:
 		_remote_buffer.pop_front()
 	if _render_tick < 0:
@@ -233,7 +251,7 @@ func reconcile(transport: Node) -> void:
 	for input: Dictionary in transport.input_history:
 		# move_and_slide uses the engine physics delta. Run replay here, inside
 		# the same fixed 60Hz callback as prediction, never in an RPC/_process.
-		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)))
+		simulate(1.0 / float(Engine.physics_ticks_per_second), float(input["axis"]), bool(input["jump"]), bool(input.get("held", false)), bool(input.get("door", false)))
 		replay_count += 1
 	_replaying = false
 	var correction: Vector2 = displayed - position
@@ -264,6 +282,7 @@ func _restore_physics(state: Dictionary) -> void:
 	# Jump timers are simulation state: a replay starts from the Host's values.
 	sp_coyote_left = float(state.get("coyote", 0.0))
 	sp_jump_buffer_left = float(state.get("buffer", 0.0))
+	flight_vx = float(state.get("flight", 0.0))
 	_restored_contact = true
 
 func _process(delta: float) -> void:
@@ -297,6 +316,8 @@ func _interpolate_remote(delta: float) -> void:
 		target = sample
 	var span: float = float(target["tick"]) - float(first["tick"])
 	var weight: float = clampf((_render_tick - float(first["tick"])) / span, 0.0, 1.0) if span > 0 else 0.0
+	if int(first.get("warp", 0)) != int(target.get("warp", 0)):
+		weight = 1.0 if weight >= 1.0 else 0.0 # Through a door: jump there, no slide.
 	var rendered_position: Vector2 = (first["position"] as Vector2).lerp(target["position"], weight)
 	correction_offset = rendered_position - position
 	var rendered_rotation: float = lerp_angle(float(first["rotation"]), float(target["rotation"]), weight)
@@ -324,6 +345,7 @@ func reset_prediction() -> void:
 	snapshot_grounded = false
 	_restored_contact = false
 	_replaying = false
+	flight_vx = 0.0
 	_reset_movement_state()
 	_display_visual()
 

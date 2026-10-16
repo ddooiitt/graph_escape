@@ -107,12 +107,12 @@ func _ready() -> void:
 	navigation.alignment = BoxContainer.ALIGNMENT_CENTER
 	navigation.add_theme_constant_override("separation", 16)
 	box.add_child(navigation)
-	left_button = _button(navigation, "← 이전 (←)", func() -> void: selection_requested.emit(selected - 1))
+	left_button = _button(navigation, "← 이전", func() -> void: selection_requested.emit(selected - 1))
 	# The Host action loads the shared Stage into EDIT, not PLAY.
-	enter_button = _button(navigation, "편집 시작 (Enter)", func() -> void: enter_requested.emit())
+	enter_button = _button(navigation, "편집 시작", func() -> void: enter_requested.emit())
 	enter_button.theme_type_variation = &"CoralButton"
 	enter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_button = _button(navigation, "다음 (→) →", func() -> void: selection_requested.emit(selected + 1))
+	right_button = _button(navigation, "다음 →", func() -> void: selection_requested.emit(selected + 1))
 	var actions: HBoxContainer = HBoxContainer.new()
 	box.add_child(actions)
 	mode_button = _button(actions, "모드 선택으로", func() -> void: mode_requested.emit("")) # User feedback 2026-10-16.
@@ -224,5 +224,5 @@ func _input(event: InputEvent) -> void:
 		right_button.pressed.emit()
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not enter_button.disabled:
 		enter_requested.emit()
-	elif event.keycode == KEY_ESCAPE:
-		lobby_requested.emit()
+	elif event.keycode == KEY_ESCAPE and not mode_button.disabled:
+		mode_requested.emit("") # Host: the mode window, not the Lobby (user report 2026-10-16).

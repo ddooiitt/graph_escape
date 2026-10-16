@@ -25,6 +25,14 @@ var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle}
 var plates: Dictionary[String, Dictionary] = {} # id -> {area, top}
 var gates: Array[Dictionary] = [] # {rect, shape, visual, needs, any}
 var lever_hint: Label
+# W3-0 linked doors: id -> {center, pair, dir}. A door is a 60×90 box on the
+# floor point given in the layout; judged by position (not an Area), so the
+# Host, the prediction and its replay see the same.
+const PORTAL_SIZE: Vector2 = Vector2(60, 90)
+const PORTAL_MIN_SPEED: float = 250.0 # Out at least at walking speed (single player rule).
+const BODY_HALF: float = 15.0
+var portals: Dictionary[String, Dictionary] = {}
+var _door_request: bool = false # Our F inside a door, sent with the next input.
 # W2-1 circuits: roles, towers, wires, spike Graphs.
 const WIRE_LAYER: int = 32 # Electric Graphs: found by queries only, solid to nothing.
 const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c")}
@@ -260,6 +268,8 @@ func _build_zone() -> void:
 		_add_fixed_wire(data)
 	for data: Dictionary in layout.get("levers", []):
 		_add_lever(data)
+	for data: Dictionary in layout.get("portals", []):
+		_add_portal(data)
 	for data: Dictionary in layout.get("plates", []):
 		_add_plate(data)
 	for data: Dictionary in layout.get("gates", []):
@@ -270,7 +280,7 @@ func _build_zone() -> void:
 		_add_repair(data)
 	for data: Dictionary in layout.get("phase_graphs", []):
 		_add_phase(data)
-	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty():
+	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty() or not portals.is_empty():
 		lever_hint = Label.new() # Text only, like the single-player F hints.
 		lever_hint.text = "F  레버"
 		lever_hint.size = Vector2(360, 28)
@@ -1457,7 +1467,7 @@ func _build_menu() -> void:
 	grid.columns = 4
 	menu_jump.add_child(grid)
 	for stage: int in RULES.CONTENT_STAGES:
-		for zone: int in range(1, RULES.ZONES_PER_STAGE + 1):
+		for zone: int in range(1, RULES.zone_count(stage) + 1):
 			if zone == RULES.ZONES_PER_STAGE and RULES.is_boss_stage(stage):
 				continue # The boss needs the cannons set in 3-2.
 			var jump: Button = Button.new()
@@ -1692,6 +1702,8 @@ func _spawn_players() -> void:
 		player.set("player_mask", 3)
 		player.set("remote_solid", transport.role == "client" and slot == 1)
 		player.set("step_height", STEP_HEIGHT)
+		if not portals.is_empty():
+			player.set("door_hook", _portal_warp)
 		player.position = _spawn_of(slot)
 		world.add_child(player)
 		players[slot] = player
@@ -1832,6 +1844,8 @@ func _physics_process(delta: float) -> void:
 	var jump: bool = Input.is_action_just_pressed("adv_jump")
 	var held: bool = Input.is_action_pressed("adv_jump") # Held jump repeats on landing (2026-10-11).
 	var jump_blocked: bool = false # No jump now, nor one kept while waiting for the Host.
+	var door: bool = _door_request
+	_door_request = false
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
@@ -1858,6 +1872,8 @@ func _physics_process(delta: float) -> void:
 		held = false
 		turn = 0
 		jump_blocked = true
+	if jump_blocked:
+		door = false # Menu, editor, device, cannon or downed: no door either.
 	var defend: int = _local_defend()
 	defend_masks[owner_slot] = defend
 	if transport.role == "client":
@@ -1867,9 +1883,11 @@ func _physics_process(delta: float) -> void:
 			transport.cancel_busy_jump() # Codex W2-4b: a kept jump never skips the menu / device / editor block.
 		if _active(2):
 			players[2].call("reconcile", transport)
-			if transport.submit_player_input(axis, jump, defend, turn, held) == OK:
+			if transport.submit_player_input(axis, jump, defend, turn, held, door) == OK:
 				# The sent record may carry a jump pressed while waiting for the Host.
-				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held)
+				players[2].call("simulate", delta, axis, bool(transport.input_history.back()["jump"]), held, door)
+			elif door:
+				_door_request = true # Waiting for the Host: the door goes with the next sent input (Codex review W3-0), like a kept jump.
 		_settle_stack(players[2], players[1]) # Our P2 riding the remote P1's jump.
 		defend_masks[1] = int(transport.player_states.get(1, {}).get("defend", 0)) # Shown only.
 		if not launchers.is_empty() or not spears.is_empty() or boss != null:
@@ -1903,11 +1921,11 @@ func _physics_process(delta: float) -> void:
 		extra = {} if extra.is_empty() else intent
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
-		players[1].call("simulate", delta, axis, jump, held)
+		players[1].call("simulate", delta, axis, jump, held, door)
 	if _active(2):
-		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)))
+		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)))
 		if not extra.is_empty():
-			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)))
+			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)))
 	_push_players(delta, {1: axis, 2: float(intent["axis"])}, {1: turn, 2: transport.client_turn()})
 	_settle_stack(players[1], players[2])
 	_settle_stack(players[2], players[1])
@@ -2010,7 +2028,11 @@ func _process(_delta: float) -> void:
 		# Presentation only: never writes body/World position or velocity.
 		# While our player waits in the door, follow the partner.
 		var target: int = owner_slot if _active(owner_slot) or not _active(3 - owner_slot) else 3 - owner_slot
-		camera.position = _camera_target(target)
+		var follow: Vector2 = _camera_target(target)
+		var jumped: bool = camera.position.distance_to(follow) > 300.0 # Through a door: no slide across the zone.
+		camera.position = follow
+		if jumped:
+			camera.reset_smoothing()
 	if window_boss != null:
 		var t: float = Time.get_ticks_msec() / 1000.0
 		window_boss.position = _window_center + Vector2(sin(t * 0.5) * _window_swing.x, sin(t * 1.1) * _window_swing.y)
@@ -2060,7 +2082,14 @@ func _follow_side(delta: float) -> void:
 	var own: CharacterBody2D = players[2]
 	var states: Dictionary = transport.player_states
 	var target: Vector2 = Vector2.ZERO
-	if _active(1) and _active(2) and states.has(1) and states.has(2):
+	# The drawn P1 still far from its Host spot (it went through a linked door
+	# and is drawn jumping there later, W3-0): no side attach, and none left to
+	# ease out, or it would be drawn sliding across or past the door (Codex review).
+	var drawn_gap: Vector2 = (low.get("correction_offset") as Vector2).abs()
+	if drawn_gap.x > 120.0 or drawn_gap.y > 120.0:
+		_side_blend = 0.0
+		_side_target = Vector2.ZERO
+	elif _active(1) and _active(2) and states.has(1) and states.has(2):
 		# The spacing on the Host at the same tick (P1 alone moves only every
 		# snapshot, so the local spacing would saw-tooth).
 		var dx: float = float(states[1]["position"][0]) - float(states[2]["position"][0])
@@ -2180,6 +2209,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			transport.request_restore(point) # The Host counts the presses.
 			return
+	if event.is_action_pressed("adv_interact") and not menu.visible and not transport.is_editing(owner_slot) and not _standing_portal().is_empty():
+		get_viewport().set_input_as_handled()
+		_door_request = true # Goes out with this tick's input; the shared step moves the body.
+		return
 	if event.is_action_pressed("adv_interact") and not menu.visible and not transport.is_editing(owner_slot):
 		var lever: String = _standing_lever()
 		if not lever.is_empty():
@@ -2298,6 +2331,105 @@ func _near_device(slot: int, area: Area2D) -> bool:
 	return absf(offset.x) < 45.0 + CONTACT_SLACK and absf(offset.y) < 45.0 + CONTACT_SLACK
 
 
+## W3-0: a linked door as in the single player (frame, purple panel, the
+## arrow of its way out, "연결 문 A"). Drawn only; judged by _in_portal.
+func _add_portal(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var center: Vector2 = (data["position"] as Vector2) + Vector2(0, -PORTAL_SIZE.y * 0.5)
+	var dir: Vector2 = (data.get("dir", Vector2.RIGHT) as Vector2).normalized()
+	var node: Node2D = Node2D.new()
+	node.name = "Portal_" + id
+	node.position = center
+	var frame: ColorRect = ColorRect.new()
+	frame.position = Vector2(-34, -49)
+	frame.size = Vector2(68, 94)
+	frame.color = Color("21384f")
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_child(frame)
+	var panel: ColorRect = ColorRect.new()
+	panel.position = Vector2(-28, -43)
+	panel.size = Vector2(56, 88)
+	panel.color = Color("8e6bd6")
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_child(panel)
+	var arrow: Polygon2D = Polygon2D.new() # Which way one comes out of this door.
+	arrow.polygon = PackedVector2Array([dir * 18.0, dir.orthogonal() * 9.0 - dir * 6.0, -dir.orthogonal() * 9.0 - dir * 6.0])
+	arrow.color = Color("fff3df")
+	node.add_child(arrow)
+	var label: Label = Label.new()
+	label.text = "연결 문 " + id
+	label.position = Vector2(-60, -82)
+	label.size = Vector2(120, 26)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color("21384f"))
+	node.add_child(label)
+	world.add_child(node)
+	portals[id] = {"center": center, "pair": String(data["pair"]), "dir": dir}
+
+
+## The body's box touches the door's box.
+func _in_portal(id: String, at: Vector2) -> bool:
+	var gap: Vector2 = (at - (portals[id]["center"] as Vector2)).abs()
+	return gap.x < PORTAL_SIZE.x * 0.5 + BODY_HALF and gap.y < PORTAL_SIZE.y * 0.5 + BODY_HALF
+
+
+## The door our own player stands in, or "".
+func _standing_portal() -> String:
+	if portals.is_empty() or not players.has(owner_slot) or not _active(owner_slot):
+		return ""
+	for id: String in portals:
+		if _in_portal(id, players[owner_slot].position):
+			return id
+	return ""
+
+
+## Shared step (coop_player.door_hook, W3-0): out of the pair door, facing its
+## way, at least walking speed, the horizontal speed kept until landing; a few
+## steps further out when the spot in front is blocked (terrain, a closed gate
+## or the other player), not at all when all are (single player rule).
+func _portal_warp(body: CharacterBody2D) -> bool:
+	var id: String = ""
+	for door: String in portals:
+		if _in_portal(door, body.position):
+			id = door
+			break
+	if id.is_empty():
+		return false
+	var exit: Dictionary = portals[String(portals[id]["pair"])]
+	var dir: Vector2 = exit["dir"]
+	var center: Vector2 = exit["center"]
+	var reach: float = (PORTAL_SIZE.x * 0.5 if absf(dir.x) > 0.5 else PORTAL_SIZE.y * 0.5) + BODY_HALF + 4.0
+	if absf(dir.x) > 0.5:
+		center.y += PORTAL_SIZE.y * 0.5 - BODY_HALF - 0.5 # Out on the floor in front of the door.
+	var spot: Vector2 = Vector2.INF
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	for extra: float in [0.0, 20.0, 40.0]:
+		var test: Vector2 = center + dir * (reach + extra)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var square: RectangleShape2D = RectangleShape2D.new()
+		square.size = Vector2.ONE * (BODY_HALF * 2.0 - 2.0)
+		query.shape = square
+		query.transform = Transform2D(0.0, test)
+		query.collision_mask = 1 | 2 # Terrain, gates and solid Graphs; the other player.
+		query.exclude = [body.get_rid()]
+		if space.intersect_shape(query, 1).is_empty():
+			spot = test
+			break
+	if not spot.is_finite():
+		return false # The way out is blocked: stay.
+	var speed: float = maxf(body.velocity.length(), PORTAL_MIN_SPEED)
+	body.position = spot
+	body.velocity = dir * speed
+	body.set("flight_vx", body.velocity.x)
+	body.set("snapshot_grounded", false)
+	body.set("_restored_contact", true)
+	body.set("warp_count", int(body.get("warp_count")) + 1)
+	if int(body.get("slot")) == owner_slot and not bool(body.get("_replaying")):
+		get_node("/root/GameAudio").play_sound(&"ui")
+	return true
+
+
 ## The lever our own player stands at, or "".
 func _standing_lever() -> String:
 	if not players.has(owner_slot) or not _active(owner_slot):
@@ -2380,10 +2512,14 @@ func _update_lever_hint() -> void:
 	if lever_hint == null:
 		return
 	var free: bool = transport != null and not transport.is_editing(owner_slot) and _hold.is_empty()
-	var lever: String = _standing_lever() if free else ""
-	var device: String = _standing_device() if free and lever.is_empty() else ""
-	lever_hint.visible = not lever.is_empty() or not device.is_empty()
-	if not lever.is_empty():
+	var portal: String = _standing_portal() if free else ""
+	var lever: String = _standing_lever() if free and portal.is_empty() else ""
+	var device: String = _standing_device() if free and lever.is_empty() and portal.is_empty() else ""
+	lever_hint.visible = not lever.is_empty() or not device.is_empty() or not portal.is_empty()
+	if not portal.is_empty():
+		lever_hint.text = "F  연결 문"
+		lever_hint.position = (portals[portal]["center"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -110)
+	elif not lever.is_empty():
 		lever_hint.text = "F  레버"
 		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -96)
 	elif not device.is_empty():

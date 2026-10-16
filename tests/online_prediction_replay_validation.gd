@@ -111,7 +111,7 @@ func _input_contract() -> void:
 		sender.submit_player_input(0.0, sequence == 2)
 	sender.acknowledge_inputs(2)
 	_check(sender.input_history.size() == 2 and sender.input_history[0]["sequence"] == 3 and sender.last_ack == 2, "Host snapshot ACK removes exactly acknowledged history")
-	_check(sender.input_history[0].keys().size() == 5 and sender.input_history[0]["step"] == 1 and sender.input_history[0].has("held"), "History stores only sequence/fixed step/axis/jump/held, no Node or Player state")
+	_check(sender.input_history[0].keys().size() == 6 and sender.input_history[0]["step"] == 1 and sender.input_history[0].has("held") and sender.input_history[0].has("door"), "History stores only sequence/fixed step/axis/jump/held/door (W3-0), no Node or Player state")
 	sender.call("_reset_players")
 	_check(sender.input_history.is_empty() and sender.get("_input_sequence") == 0 and sender.last_ack == 0, "Reset clears Client sequence/history/ACK")
 	sender.free()

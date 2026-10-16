@@ -1,11 +1,12 @@
 extends Control
-## Adventure Stage Select (World 1). The Host chooses and enters; the Client
-## sees the same Host-confirmed selection and lock state.
-## Mouse only (user decision 2026-10-08): the Host drags the card strip
-## sideways; on release the nearest card snaps to the center and becomes the
-## selection. Clicking a card selects it too. No keyboard, no button focus.
+## Adventure select (W3-0, user decision 2026-10-16: like the single-player
+## select): world cards, then that world's Stage cards. The Host chooses with
+## ← → / Enter / ESC or the mouse (click a card to select it, click it again
+## to open it); the Client sees the same Host-confirmed view and selection.
+## ESC: Stage cards → world cards → mode window. Nothing takes focus.
 
 signal selection_requested(stage: int)
+signal world_requested(world: int) # 0 = back to the world cards.
 signal enter_requested
 signal mode_requested(mode: String)
 signal disconnect_requested
@@ -13,27 +14,22 @@ signal dev_mode_requested(on: bool)
 
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
-const CARD_SIZE: Vector2 = Vector2(300, 220)
-const CARD_GAP: float = 40.0
-const CLICK_SLOP: float = 8.0 # Less movement than this is a click, not a drag.
-var cards: Dictionary[int, PanelContainer] = {}
-var card_labels: Dictionary[int, Label] = {}
-var card_states: Dictionary[int, Label] = {}
-var strip_view: Control # Clipped window the cards slide in.
-var enter_button: Button
-var mode_button: Button
+const NAVY: Color = Color("21384f")
+const CORAL: Color = Color("e2725b")
+var title: Label
+var subtitle: Label
+var row: HBoxContainer
+var notice: Label
+var back_button: Button
 var close_button: Button
 var dev_toggle: CheckButton
-var notice: Label
-var selected: int = 1
+var cards: Array[Button] = []
+var card_ids: Array[int] = [] # World ids on the world cards, else Stage numbers.
+var selected: int = 1 # Host-confirmed Stage.
 var unlocked: int = 1
-var scroll: float = 0.0 # Strip offset in px; card n is centered at (n-1)*step.
-var dragging: bool = false
-var _drag_start_x: float = 0.0
-var _drag_start_scroll: float = 0.0
+var world_id: int = 0 # Host-confirmed view: 0 = the world cards.
 var _host: bool = false
 var _active: bool = false
-var title: Label # "월드 N" follows the selected Stage.
 
 
 func _ready() -> void:
@@ -43,127 +39,82 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(980, 0)
+	panel.custom_minimum_size = Vector2(1040, 0)
 	center.add_child(panel)
 	var margin: MarginContainer = MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
+		margin.add_theme_constant_override("margin_" + side, 22)
 	panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 16)
 	margin.add_child(box)
 	title = Label.new()
-	title.text = "모험 모드 · 월드 1 스테이지 선택"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", 30)
 	box.add_child(title)
-	strip_view = Control.new()
-	strip_view.custom_minimum_size = Vector2(940, CARD_SIZE.y + 20)
-	strip_view.clip_contents = true
-	strip_view.mouse_filter = Control.MOUSE_FILTER_STOP
-	strip_view.mouse_default_cursor_shape = Control.CURSOR_DRAG
-	strip_view.gui_input.connect(_strip_input)
-	strip_view.resized.connect(_layout_cards)
-	box.add_child(strip_view)
-	for stage: int in range(1, RULES.STAGE_COUNT + 1):
-		var card: PanelContainer = PanelContainer.new()
-		card.size = CARD_SIZE
-		card.pivot_offset = CARD_SIZE * 0.5
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE # The strip handles the mouse.
-		strip_view.add_child(card)
-		cards[stage] = card
-		var content: VBoxContainer = VBoxContainer.new()
-		content.alignment = BoxContainer.ALIGNMENT_CENTER
-		content.add_theme_constant_override("separation", 10)
-		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(content)
-		var label: Label = Label.new()
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 30)
-		content.add_child(label)
-		card_labels[stage] = label
-		var zones: Label = Label.new()
-		zones.text = "%s ~ %s%s" % [RULES.zone_ids(stage)[0], RULES.zone_ids(stage)[-1], " · 보스" if RULES.is_boss_stage(stage) else ""]
-		zones.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		zones.add_theme_font_size_override("font_size", 18)
-		content.add_child(zones)
-		var state: Label = Label.new()
-		state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		state.add_theme_font_size_override("font_size", 17)
-		content.add_child(state)
-		card_states[stage] = state
+	subtitle = Label.new()
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 17)
+	box.add_child(subtitle)
+	row = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 18)
+	row.custom_minimum_size.y = 190
+	box.add_child(row)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.add_theme_font_size_override("font_size", 17)
 	box.add_child(notice)
-	enter_button = _button(box, "입장", func() -> void: enter_requested.emit())
-	enter_button.theme_type_variation = &"CoralButton"
 	var actions: HBoxContainer = HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
-	mode_button = _button(actions, "모드 선택으로", func() -> void: mode_requested.emit(""))
+	back_button = Button.new()
+	back_button.text = "뒤로"
+	back_button.custom_minimum_size = Vector2(140, 48)
+	back_button.focus_mode = Control.FOCUS_NONE
+	back_button.pressed.connect(go_back)
+	actions.add_child(back_button)
 	# Developer mode: Host only, mouse (user decision 2026-10-09).
 	dev_toggle = CheckButton.new()
 	dev_toggle.text = "개발자 모드 (피격 무적)"
 	dev_toggle.focus_mode = Control.FOCUS_NONE
-	dev_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dev_toggle.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	dev_toggle.toggled.connect(func(on: bool) -> void: dev_mode_requested.emit(on))
 	actions.add_child(dev_toggle)
+	var keys: Label = Label.new()
+	keys.text = "← → 고르기  ·  Enter 시작  ·  ESC 뒤로"
+	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	keys.add_theme_font_size_override("font_size", 15)
+	keys.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
+	actions.add_child(keys)
 	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
 	refresh(false, 1, false, 1)
-	visibility_changed.connect(_snap) # Shown again: start on the selection, no slide.
-	_snap()
 
 
-func _snap() -> void:
-	dragging = false
-	scroll = _target_scroll()
-	_layout_cards()
-
-
-func _button(parent: Node, text: String, action: Callable) -> Button:
-	var button: Button = Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(140, 48)
-	button.focus_mode = Control.FOCUS_NONE # Mouse only.
-	button.pressed.connect(action)
-	parent.add_child(button)
-	return button
-
-
-func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error: String = "") -> void:
+## Host-confirmed state from the Transport (every change on both peers).
+func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error: String = "", world: int = 0) -> void:
 	_host = is_host
 	_active = active
 	selected = stage
 	unlocked = unlocked_stage
-	title.text = "모험 모드 · 월드 %d 스테이지 선택" % RULES.world_of(stage) # World 2 from Stage 4 (W2-0).
-	if not is_visible_in_tree():
-		_snap() # Hidden: no slide to watch later.
-	for value: int in cards:
-		var locked: bool = value > unlocked
-		card_labels[value].text = "스테이지 %d" % value
-		card_states[value].text = "잠김" if locked else ("열림" if RULES.has_content(value) else "열림 · 준비 중")
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("e6dccb") if locked else Color("f8ead5")
-		style.border_color = Color("e2725b") if value == selected else Color("21384f")
-		style.set_border_width_all(4 if value == selected else 2)
-		style.set_corner_radius_all(10)
-		cards[value].add_theme_stylebox_override("panel", style)
-	var host_active: bool = active and is_host
-	strip_view.mouse_default_cursor_shape = Control.CURSOR_DRAG if host_active else Control.CURSOR_ARROW
-	enter_button.disabled = not host_active or not can_enter(selected)
-	mode_button.disabled = not host_active
+	if world != world_id or cards.is_empty():
+		world_id = world
+		_show_cards()
+	_paint()
+	back_button.disabled = not (active and is_host)
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
 	if not is_host:
-		notice.text = "호스트가 스테이지를 고르는 중입니다."
+		notice.text = "호스트가 %s 고르는 중입니다." % ("월드를" if world_id == 0 else "스테이지를")
+	elif world_id == 0:
+		notice.text = "Enter 또는 다시 클릭하면 스테이지를 고릅니다." if _world_open(RULES.world_of(selected)) else "준비 중인 월드입니다."
 	elif selected > unlocked:
 		notice.text = "잠긴 스테이지입니다. 앞 스테이지를 클리어하면 열립니다."
 	elif not RULES.has_content(selected):
 		notice.text = "아직 준비 중인 스테이지입니다."
 	else:
-		notice.text = "카드를 끌어서 고르고 입장을 누르세요."
+		notice.text = "Enter 또는 다시 클릭하면 시작합니다."
 	if not error.is_empty():
 		notice.text = error
 
@@ -177,86 +128,153 @@ func can_enter(stage: int) -> bool:
 	return RULES.valid_stage(stage) and stage <= unlocked and RULES.has_content(stage)
 
 
-## Nothing takes keyboard focus here (mouse only); clear any leftover focus.
+## A world opens with its first Stage; one without any built Stage waits.
+func _world_open(world: int) -> bool:
+	var stages: Array[int] = RULES.world_stages(world)
+	if stages.is_empty() or stages[0] > unlocked:
+		return false
+	for stage: int in stages:
+		if RULES.has_content(stage):
+			return true
+	return false
+
+
+## Nothing takes keyboard focus here; clear any leftover focus.
 func focus_default() -> void:
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused != null:
 		focused.release_focus()
 
 
-func _step() -> float:
-	return CARD_SIZE.x + CARD_GAP
+func _show_cards() -> void:
+	for card: Button in cards:
+		row.remove_child(card)
+		card.queue_free()
+	cards.clear()
+	card_ids.clear()
+	if world_id == 0:
+		title.text = "모험 모드"
+		subtitle.text = "월드를 고르세요"
+		for world: int in range(1, RULES.WORLD_COUNT + 1):
+			_add_card(world)
+	else:
+		title.text = "모험 모드 · 월드 %d" % world_id
+		subtitle.text = "스테이지를 고르세요 · 클리어하면 다음 스테이지가 열립니다"
+		for stage: int in RULES.world_stages(world_id):
+			_add_card(stage)
 
 
-func _target_scroll() -> float:
-	return (selected - 1) * _step()
+func _add_card(id: int) -> void:
+	var card: Button = Button.new()
+	card.name = "Card%d" % cards.size()
+	card.custom_minimum_size = Vector2(240, 170)
+	card.focus_mode = Control.FOCUS_NONE
+	card.add_theme_font_size_override("font_size", 22)
+	card.pressed.connect(func() -> void: _clicked(id))
+	row.add_child(card)
+	cards.append(card)
+	card_ids.append(id)
 
 
-## Host drag: the strip follows the mouse; release snaps to the nearest card,
-## a click (no real movement) selects the card under the pointer.
-func _strip_input(event: InputEvent) -> void:
+## Card text, lock color and the coral selection frame.
+func _paint() -> void:
+	var current: int = RULES.world_of(selected) if world_id == 0 else selected
+	for i: int in range(cards.size()):
+		var id: int = card_ids[i]
+		var open: bool
+		if world_id == 0:
+			var stages: Array[int] = RULES.world_stages(id)
+			var done: int = 0
+			for stage: int in stages:
+				done += 1 if stage < unlocked else 0
+			open = _world_open(id)
+			cards[i].text = "월드 %d\n\n%s" % [id, "스테이지 %d / %d 클리어" % [done, stages.size()] if open else ("잠김" if stages[0] > unlocked else "준비 중")]
+		else:
+			open = can_enter(id)
+			var zones: Array[String] = RULES.zone_ids(id)
+			var state: String = "잠김" if id > unlocked else ("클리어" if id < unlocked else ("열림" if RULES.has_content(id) else "준비 중"))
+			cards[i].text = "스테이지 %d\n%s%s\n\n%s" % [id, "%s ~ %s" % [zones[0], zones[-1]] if zones.size() > 1 else zones[0], " · 보스" if RULES.is_boss_stage(id) else "", state]
+		var style: StyleBoxFlat = StyleBoxFlat.new()
+		style.bg_color = Color("f8ead5") if open else Color("ece3d3")
+		style.border_color = CORAL if id == current else NAVY
+		style.set_border_width_all(4 if id == current else 2)
+		style.set_corner_radius_all(12)
+		for state_name: String in ["normal", "hover", "pressed", "disabled"]:
+			cards[i].add_theme_stylebox_override(state_name, style)
+		cards[i].add_theme_color_override("font_color", NAVY if open else Color(0.13, 0.22, 0.31, 0.5))
+		cards[i].add_theme_color_override("font_hover_color", NAVY)
+
+
+func _clicked(id: int) -> void:
 	if not _active or not _host:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			dragging = true
-			_drag_start_x = event.position.x
-			_drag_start_scroll = scroll
-		elif dragging:
-			dragging = false
-			var moved: float = event.position.x - _drag_start_x
-			var stage: int = _card_at(event.position.x) if absf(moved) < CLICK_SLOP else roundi(scroll / _step()) + 1
-			stage = clampi(stage, 1, RULES.STAGE_COUNT)
-			if stage != selected:
-				selection_requested.emit(stage)
-		accept_event()
-	elif event is InputEventMouseMotion and dragging:
-		var max_scroll: float = (RULES.STAGE_COUNT - 1) * _step()
-		scroll = clampf(_drag_start_scroll - (event.position.x - _drag_start_x), -CARD_SIZE.x * 0.4, max_scroll + CARD_SIZE.x * 0.4)
-		_layout_cards()
-		accept_event()
+	var current: int = RULES.world_of(selected) if world_id == 0 else selected
+	if id == current:
+		activate()
+	else:
+		_choose(id)
 
 
-## Stage of the card under this x in the strip (the strip is centered).
-func _card_at(x: float) -> int:
-	return roundi((x - strip_view.size.x * 0.5 + scroll) / _step()) + 1
+## Host: select a card (a world selects its first Stage, so the Client sees it).
+func _choose(id: int) -> void:
+	get_node("/root/GameAudio").play_sound(&"ui")
+	selection_requested.emit(RULES.world_stages(id)[0] if world_id == 0 else id)
 
 
-func _process(delta: float) -> void:
-	if not is_visible_in_tree() or dragging:
+## Host: open the selected world, or enter the selected Stage.
+func activate() -> void:
+	if not _active or not _host:
 		return
-	var target: float = _target_scroll()
-	if not is_equal_approx(scroll, target):
-		scroll = lerpf(scroll, target, 1.0 - exp(-delta * 14.0))
-		if absf(scroll - target) < 0.5:
-			scroll = target
-		_layout_cards()
+	if world_id == 0:
+		var world: int = RULES.world_of(selected)
+		if _world_open(world):
+			get_node("/root/GameAudio").play_sound(&"ui")
+			world_requested.emit(world)
+	elif can_enter(selected):
+		enter_requested.emit()
 
 
-## Cards sit on one row; the centered one is full size, the others smaller.
-func _layout_cards() -> void:
-	if strip_view == null:
+## Host: Stage cards → world cards → mode window.
+func go_back() -> void:
+	if not _active or not _host:
 		return
-	var middle: float = strip_view.size.x * 0.5 if strip_view.size.x > 0.0 else strip_view.custom_minimum_size.x * 0.5
-	for stage: int in cards:
-		var card: PanelContainer = cards[stage]
-		var x: float = middle + (stage - 1) * _step() - scroll
-		var distance: float = clampf(absf(x - middle) / _step(), 0.0, 1.0)
-		card.position = Vector2(x - CARD_SIZE.x * 0.5, 10)
-		card.scale = Vector2.ONE * lerpf(1.0, 0.86, distance)
-		card.modulate.a = lerpf(1.0, 0.7, distance)
+	get_node("/root/GameAudio").play_sound(&"ui")
+	if world_id != 0:
+		world_requested.emit(0)
+	else:
+		mode_requested.emit("")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or event is not InputEventKey or not event.pressed or event.echo:
+		return
+	var key: InputEventKey = event as InputEventKey
+	if key.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+		return
+	get_viewport().set_input_as_handled()
+	if not _active or not _host:
+		return # The Client only watches.
+	if key.keycode in [KEY_LEFT, KEY_RIGHT]:
+		var current: int = RULES.world_of(selected) if world_id == 0 else selected
+		var index: int = card_ids.find(current) + (1 if key.keycode == KEY_RIGHT else -1)
+		if index >= 0 and index < card_ids.size():
+			_choose(card_ids[index])
+	elif key.keycode == KEY_ESCAPE:
+		go_back()
+	else:
+		activate()
 
 
 ## Leaving the room is a small corner action, never the default focus.
 func _corner_button(parent: Node, text: String, action: Callable) -> Button:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	parent.add_child(row)
+	var corner: HBoxContainer = HBoxContainer.new()
+	corner.alignment = BoxContainer.ALIGNMENT_END
+	parent.add_child(corner)
 	var button: Button = Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(96, 32)
 	button.add_theme_font_size_override("font_size", 14)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
-	row.add_child(button)
+	corner.add_child(button)
 	return button
