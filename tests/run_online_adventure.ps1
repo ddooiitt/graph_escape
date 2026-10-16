@@ -19,7 +19,7 @@ foreach ($taskRole in @('host','client')) {
     $taskProcesses += $taskProcess
     if ($taskRole -eq 'host') { Start-Sleep -Milliseconds 700 }
 }
-$taskDeadline = [DateTime]::UtcNow.AddSeconds(480)
+$taskDeadline = [DateTime]::UtcNow.AddSeconds(600)
 while (($taskProcesses | Where-Object { !$_.HasExited }) -and [DateTime]::UtcNow -lt $taskDeadline) { Start-Sleep -Milliseconds 250 }
 $taskFailed = $false
 foreach ($taskProcess in $taskProcesses) {

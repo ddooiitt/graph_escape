@@ -63,6 +63,8 @@ const MAX_OBJECTS: int = 16
 # W3-3 clones: each player's resting body (Host-simulated), slot -> its
 # physical state in the 20Hz snapshot (empty = no clone).
 var clone_states: Dictionary[int, Dictionary] = {}
+# W3-4a launchers: [reload tick, loaded 1·2·3 (0/1), broken targets (0/1)...].
+var launch_state: Array = []
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
@@ -1458,15 +1460,16 @@ func client_turn() -> int:
 	return _input_turn
 
 
-func publish_players(states: Array, objects: Array = [], clones: Array = [{}, {}]) -> Error:
+func publish_players(states: Array, objects: Array = [], clones: Array = [{}, {}], launch: Array = []) -> Error:
 	if role != "host" or phase != "play" or _closing or remote_id == 0 or states.size() != 2:
 		return ERR_UNAUTHORIZED
 	player_tick += 1
 	player_states = {1: states[0].duplicate(true), 2: states[1].duplicate(true)}
 	object_states = objects.duplicate(true)
 	clone_states = {1: (clones[0] as Dictionary).duplicate(true), 2: (clones[1] as Dictionary).duplicate(true)}
+	launch_state = launch.duplicate()
 	if player_tick == 1 or player_tick % 3 == 0: # 20Hz at the existing 60Hz physics rate.
-		_send_mp({"kind": "players", "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "states": states, "objects": objects, "clones": clones}, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 2)
+		_send_mp({"kind": "players", "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "states": states, "objects": objects, "clones": clones, "launch": launch}, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 2)
 		if player_tick % 30 == 0:
 			physics_trace("authoritative_step", {"states": states})
 	return OK
@@ -1546,7 +1549,7 @@ func _receive_players(id: int, data: Dictionary) -> void:
 	if not objects is Array or (objects as Array).size() > MAX_OBJECTS:
 		return
 	for entry: Variant in objects:
-		if not entry is Array or (entry as Array).size() not in [3, 4] or not _finite_pair([entry[0], entry[1]]) or not _whole_number(entry[2]) or int(entry[2]) > 2 or ((entry as Array).size() == 4 and not _finite_pair([entry[3], 0.0])):
+		if not entry is Array or (entry as Array).size() not in [3, 4] or not _finite_pair([entry[0], entry[1]]) or not _whole_number(entry[2]) or int(entry[2]) > 4 or ((entry as Array).size() == 4 and not _finite_pair([entry[3], 0.0])):
 			physics_trace("packet_ignored", {"reason": "snapshot_objects"})
 			return
 	var clones: Variant = data.get("clones", [{}, {}])
@@ -1556,7 +1559,15 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if not clone is Dictionary or (not (clone as Dictionary).is_empty() and (not _finite_pair(clone.get("position")) or not _finite_pair(clone.get("velocity")) or not clone.get("grounded") is bool or not _whole_number(clone.get("warp", 0)))):
 			physics_trace("packet_ignored", {"reason": "snapshot_clones"})
 			return
+	var launch: Variant = data.get("launch", [])
+	if not launch is Array or (launch as Array).size() > 16:
+		return
+	for value: Variant in launch:
+		if not _whole_number(value):
+			physics_trace("packet_ignored", {"reason": "snapshot_launch"})
+			return
 	player_tick = int(data["tick"])
+	launch_state = (launch as Array).duplicate()
 	object_states = (objects as Array).duplicate(true)
 	clone_states = {1: (clones[0] as Dictionary).duplicate(true), 2: (clones[1] as Dictionary).duplicate(true)}
 	player_states = incoming
@@ -2192,6 +2203,7 @@ func adventure_zone_id() -> String:
 func _reset_adventure_zone() -> void:
 	clone_states.clear() # W3-3: a new zone starts without clones (and W3-2 objects).
 	object_states.clear()
+	launch_state.clear()
 	adventure_deaths = 0
 	adventure_clear = false
 	adventure_zone_revision = 0
@@ -2625,8 +2637,8 @@ func commit_boss() -> void:
 
 ## Keys 1·2·3 (U34): the Host alone checks the reload and fires.
 func request_fire(cannon: int) -> Error:
-	if phase != "play" or game_mode != "adventure" or _closing or cannon not in [1, 2, 3] or boss_state.get("state") != "fight":
-		return ERR_UNAVAILABLE
+	if phase != "play" or game_mode != "adventure" or _closing or cannon not in [1, 2, 3] or (not boss_state.is_empty() and boss_state.get("state") != "fight"):
+		return ERR_UNAVAILABLE # No boss here: the Stage decides (W3-4a launchers).
 	if role == "host":
 		boss_fire_requested.emit(1, cannon)
 	else:

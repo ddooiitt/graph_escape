@@ -1205,3 +1205,25 @@
 - Validation: online_adventure_validation -Only w3 두 인스턴스 헤드리스 PASS, git diff --check PASS.
 - Human Verification: W3-3 사용자 직접 확인(분신 만들기·C·판·분신 머리 위·Shift) 정상, 분신 사망은 맵에 위험물이 없어 미확인.
 - Notes: commit/push 없음.
+
+## 2026-10-17 — 멀티 모험 월드 3 W3-4a 9-1·9-2 · 폭탄·발사대 · 쿨타임 공유
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W3-4a). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(폭탄·발사대·과녁 절, 쿨타임 공유, 분신 옆으로), online_transport.gd(스냅샷 launch, 물체 칸 3, request_fire 조건), adventure_rules.gd(9-1·9-2, 스테이지 9 내용), tests/online_adventure_validation.gd(W3-4a 단계, 3-3·6-3 공유 재충전), tests/run_online_adventure.ps1(제한 600초), STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md.
+- Main Changes: STATUS 2026-10-17 W3-4a 절. 사용자 질의 1회(나누기·공격 물체·준비 구역).
+- Validation: online_adventure_validation -Only w3 PASS(3분 9초), 전체 흐름 1회 PASS(7분 14초, 3-3·6-3 변경 때문), git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음.
+
+## 2026-10-17 — W3-4a Codex Review 1차 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-4a 리뷰 수정). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(BOMB_FLYING, 발판 칸 끄기·켜기, Client 폭발 표시), online_transport.gd(물체 칸 4 허용), tests/online_adventure_validation.gd, STATUS·AI_WORKLOG.
+- Main Changes: STATUS W3-4a 절 "Codex Review 1차 수정".
+- Validation: online_adventure_validation -Only w3 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

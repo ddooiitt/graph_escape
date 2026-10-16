@@ -15,9 +15,9 @@ const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
 # Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b;
 # W3-0: 7-1; W3-1: 7-2 wind and 7-3 auto-move).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8] # W3-2a: 8-1 (boxes) so far.
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9] # W3-4a: 9-1 and 9-2 (the boss 9-3 in W3-4b).
 # Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
-const BUILT_ZONES: Dictionary[int, int] = {}
+const BUILT_ZONES: Dictionary[int, int] = {9: 2}
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -419,6 +419,39 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"button": Vector2(600, 640), "machine": Vector2(720, 640)}],
 				"plates": [{"id": "p1", "position": Vector2(1100, 640)}, {"id": "p2", "position": Vector2(1350, 640)}],
 				"gates": [{"rect": Rect2(1800, 0, 40, 640), "needs": ["p1", "p2"]}]}
+		# Stage 9 (W3-4a): two zones going over World 3 before the boss.
+		# 9-1 "분신과 문": one clone machine for both (user note 2026-10-17), a
+		# spike strip by it (a clone walked onto it is a joint death), a wall with
+		# door A as the only way on, and two plates that hold the gate open. Each
+		# takes a clone through A onto a plate, comes back (C) and goes through A.
+		"9-1":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1100, 60), Rect2(1100, 0, 60, 640), Rect2(1160, 640, 1640, 60)],
+				"traps": [Rect2(860, 625, 60, 15)],
+				"door": {"position": Vector2(2700, 640), "final": false},
+				"edit_points": [],
+				"clone_devices": [{"button": Vector2(300, 640), "machine": Vector2(450, 640)}],
+				"portals": [{"id": "A", "position": Vector2(700, 640), "pair": "A2", "dir": Vector2.RIGHT},
+					{"id": "A2", "position": Vector2(1300, 640), "pair": "A", "dir": Vector2.RIGHT}],
+				"plates": [{"id": "p1", "position": Vector2(1600, 640)}, {"id": "p2", "position": Vector2(1800, 640)}],
+				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["p1", "p2"]}]}
+		# W3-4a bombs: "bombs" [home] (carried like a box), "bomb_launchers" [{id
+		# 1..3, position (floor), dir}] (a bomb put down inside loads it; key =
+		# id fires it straight that way, one shared reload), "bomb_targets" [{id,
+		# position, radius}] (a bomb hit breaks it; gates can need target ids).
+		# 9-2 "폭탄 연습": carry the bomb into launcher 2 and fire (key 2) at the
+		# target: the gate opens. Launchers 1 and 3 point elsewhere.
+		"9-2":
+			return {"spawn": Vector2(200, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
+				"door": {"position": Vector2(2700, 640), "final": true},
+				"edit_points": [],
+				"bombs": [Vector2(320, 620)],
+				"bomb_launchers": [{"id": 1, "position": Vector2(700, 640), "dir": Vector2(1, -1)},
+					{"id": 2, "position": Vector2(1000, 640), "dir": Vector2(0.5, -1)},
+					{"id": 3, "position": Vector2(1300, 640), "dir": Vector2(-1, -1)}],
+				"bomb_targets": [{"id": "t1", "position": Vector2(1190, 230), "radius": 40.0}],
+				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["t1"]}]}
 	return {}
 
 
