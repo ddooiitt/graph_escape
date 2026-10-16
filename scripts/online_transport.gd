@@ -65,6 +65,8 @@ const MAX_OBJECTS: int = 16
 var clone_states: Dictionary[int, Dictionary] = {}
 # W3-4a launchers: [reload tick, loaded 1·2·3 (0/1), broken targets (0/1)...].
 var launch_state: Array = []
+# W3-4b: the gatekeeper's homing arrows, [[id, x, y, angle], ...] (Host-moved).
+var homing_state: Array = []
 # Reliable ordered fixed-step inputs; ACK advances only on actual consumption.
 const MAX_INPUT_HISTORY: int = 120 # Two seconds at 60Hz; bounded on both peers.
 var input_history: Array[Dictionary] = []
@@ -1460,7 +1462,7 @@ func client_turn() -> int:
 	return _input_turn
 
 
-func publish_players(states: Array, objects: Array = [], clones: Array = [{}, {}], launch: Array = []) -> Error:
+func publish_players(states: Array, objects: Array = [], clones: Array = [{}, {}], launch: Array = [], homing: Array = []) -> Error:
 	if role != "host" or phase != "play" or _closing or remote_id == 0 or states.size() != 2:
 		return ERR_UNAUTHORIZED
 	player_tick += 1
@@ -1468,8 +1470,9 @@ func publish_players(states: Array, objects: Array = [], clones: Array = [{}, {}
 	object_states = objects.duplicate(true)
 	clone_states = {1: (clones[0] as Dictionary).duplicate(true), 2: (clones[1] as Dictionary).duplicate(true)}
 	launch_state = launch.duplicate()
+	homing_state = homing.duplicate(true)
 	if player_tick == 1 or player_tick % 3 == 0: # 20Hz at the existing 60Hz physics rate.
-		_send_mp({"kind": "players", "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "states": states, "objects": objects, "clones": clones, "launch": launch}, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 2)
+		_send_mp({"kind": "players", "load": load_id, "transition": transition_id, "phase": phase, "tick": player_tick, "states": states, "objects": objects, "clones": clones, "launch": launch, "homing": homing}, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 2)
 		if player_tick % 30 == 0:
 			physics_trace("authoritative_step", {"states": states})
 	return OK
@@ -1566,8 +1569,16 @@ func _receive_players(id: int, data: Dictionary) -> void:
 		if not _whole_number(value):
 			physics_trace("packet_ignored", {"reason": "snapshot_launch"})
 			return
+	var homing: Variant = data.get("homing", [])
+	if not homing is Array or (homing as Array).size() > 12:
+		return
+	for entry: Variant in homing:
+		if not entry is Array or (entry as Array).size() != 4 or not _whole_number(entry[0]) or not _finite_pair([entry[1], entry[2]]) or not _finite_pair([entry[3], 0.0]):
+			physics_trace("packet_ignored", {"reason": "snapshot_homing"})
+			return
 	player_tick = int(data["tick"])
 	launch_state = (launch as Array).duplicate()
+	homing_state = (homing as Array).duplicate(true)
 	object_states = (objects as Array).duplicate(true)
 	clone_states = {1: (clones[0] as Dictionary).duplicate(true), 2: (clones[1] as Dictionary).duplicate(true)}
 	player_states = incoming
@@ -2204,6 +2215,7 @@ func _reset_adventure_zone() -> void:
 	clone_states.clear() # W3-3: a new zone starts without clones (and W3-2 objects).
 	object_states.clear()
 	launch_state.clear()
+	homing_state.clear()
 	adventure_deaths = 0
 	adventure_clear = false
 	adventure_zone_revision = 0

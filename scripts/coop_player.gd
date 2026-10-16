@@ -256,11 +256,35 @@ func _partner_on_top() -> bool:
 
 
 func physical_state(sequence: int) -> Dictionary:
-	return {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
+	var state: Dictionary = {"slot": slot, "generation": respawn_generation, "position": [position.x, position.y], "velocity": [velocity.x, velocity.y], "grounded": is_on_floor(), "rotation": simulation_rotation, "input_sequence": sequence,
 		"wedged": wedged_support, "steep": steep_sliding, "steep_normal": [steep_surface_normal.x, steep_surface_normal.y], "steep_direction": [steep_slide_direction.x, steep_slide_direction.y],
-		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left, "flight": flight_vx, "warp": warp_count,
-		"ride": ride.duplicate(), "reboard": reboard_ticks, "left": ride_left, "facing": facing,
-		"carry": carry, "grab_prev": grab_prev, "carry_air": carry_air.duplicate(), "ball": hold_ball, "ball_side": ball_side}
+		"coyote": sp_coyote_left, "buffer": sp_jump_buffer_left}
+	# World 3 state only when it is not the default (every reader falls back
+	# to the same default): the 20Hz snapshot stays under the MTU (1392 bytes;
+	# user report 2026-10-17 from 9-3).
+	if flight_vx != 0.0:
+		state["flight"] = flight_vx
+	if warp_count != 0:
+		state["warp"] = warp_count
+	if not ride.is_empty():
+		state["ride"] = ride.duplicate()
+	if reboard_ticks != 0:
+		state["reboard"] = reboard_ticks
+	if not ride_left.is_empty():
+		state["left"] = ride_left
+	if facing != 1.0:
+		state["facing"] = facing
+	if carry != -1:
+		state["carry"] = carry
+	if grab_prev:
+		state["grab_prev"] = true
+	if carry_air != [1.0, 0.0, 1.0]:
+		state["carry_air"] = carry_air.duplicate()
+	if hold_ball != -1:
+		state["ball"] = hold_ball
+	if ball_side != 1.0:
+		state["ball_side"] = ball_side
+	return state
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
 	if not stage_active or authoritative or tick <= last_host_tick or state.get("generation") != respawn_generation:
@@ -337,7 +361,7 @@ func _restore_physics(state: Dictionary) -> void:
 	sp_coyote_left = float(state.get("coyote", 0.0))
 	sp_jump_buffer_left = float(state.get("buffer", 0.0))
 	flight_vx = float(state.get("flight", 0.0))
-	facing = float(state.get("facing", facing))
+	facing = float(state.get("facing", 1.0)) # Omitted = right, as physical_state leaves it out (Codex review W3-4b).
 	if ride_rules != null:
 		ride_rules.call("restore_ride", self, state) # Ride, reboard wait, the Graph just left.
 	_restored_contact = true

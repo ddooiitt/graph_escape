@@ -1227,3 +1227,55 @@
 - Validation: online_adventure_validation -Only w3 PASS, git diff --check PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-17 — 멀티 모험 월드 3 W3-4b 9-3 문지기 보스 (3월드 완성)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python·PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: 사용자 지시 Implementation Owner(W3-4b). Review Codex(요청 예정). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(W3-4b 문지기 절, 보스 이름·HUD·키, 폭탄 명중, 대포 경로 건너뜀), online_transport.gd(스냅샷 homing), adventure_rules.gd(9-3, 9-2 출구), tests/online_adventure_validation.gd(_w34b_*), STATUS·CURRENT_PLAN·docs/multi_adventure_world3.md.
+- Main Changes: STATUS 2026-10-17 W3-4b 절. 사용자 질의 1회(공격·짝 주기·맵·패배 규칙).
+- Validation: online_adventure_validation -Only w3 PASS(3분 22초, 구현 중 2회 실패·수정), 창 캡처 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 3월드 끝 → 두 PC 확인 차례.
+
+## 2026-10-17 — W3-4b 사용자 플레이 피드백 반영
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Bash·Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-4b 피드백). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(던진 폭탄 명중, 발사대 Shift 회전·각도 동기화, 문 통과 때 F 들기 무시, F·Shift 도움말, 발사대별 재충전), tests/online_adventure_validation.gd(기대값), STATUS·AI_WORKLOG.
+- Main Changes: STATUS W3-4b 절 "사용자 플레이 피드백".
+- Validation: 문법 검사(check-only)만. 두 인스턴스 검사는 사용자 지시("검사는 하지마")로 중단·미실행.
+- Human Verification: 사용자 플레이 중(피드백 출처).
+- Notes: commit/push 없음.
+
+## 2026-10-17 — W3-4b 피드백 2차(발사대 각도·위치)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-4b 피드백). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(포신 회전 범위·속도, 명중 거리), adventure_rules.gd(9-3 발사대·L1 문), STATUS·AI_WORKLOG.
+- Validation: 문법 검사만(사용자 지시로 두 인스턴스 검사 생략).
+- Human Verification: 사용자 플레이 중.
+- Notes: commit/push 없음.
+
+## 2026-10-17 — 스냅샷 MTU 초과 줄이기
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(W3-4b 후속). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/coop_player.gd(physical_state 기본값 항목 생략), adventure_stage.gd(분신 warp 기본값, 물체·유도 화살 표시값 반올림), STATUS·AI_WORKLOG.
+- Validation: 문법 검사만(사용자 지시로 두 인스턴스 검사 생략).
+- Human Verification: 사용자가 9-3에서 MTU 경고 발견.
+- Notes: commit/push 없음. 네트워크 패킷 크기 변경 — 두 PC 확인 때 함께.
+
+## 2026-10-17 — W3-4b Codex Review 수정(facing 기본값)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/coop_player.gd(_restore_physics의 facing 기본값), STATUS·AI_WORKLOG.
+- Validation: 문법 검사만(사용자 지시로 두 인스턴스 검사 생략). 다른 생략 항목의 기본값 일치는 코드로 확인.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

@@ -174,7 +174,7 @@ func _view(name: String) -> Control:
 func _rules_checks() -> void:
 	_check(RULES.ZONE_SIZE == Vector2(2800, 700) and RULES.ZONE_SIZE / RULES.PIXELS_PER_UNIT == Vector2(56, 14), "Zone size 2800×700 = 56×14 units")
 	_check(", ".join(RULES.zone_ids(1)) == "1-1, 1-2, 1-3" and ", ".join(RULES.zone_ids(4)) == "4-1, 4-2, 4-3" and ", ".join(RULES.zone_ids(7)) == "7-1, 7-2, 7-3" and RULES.zone_ids(10).is_empty(), "Three checkpoint zones per Stage, Stage 7 too (W3-1)")
-	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and RULES.has_content(8) and RULES.has_content(9) and RULES.zone_count(7) == 3 and RULES.zone_count(8) == 3 and RULES.zone_count(9) == 2 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
+	_check(str(RULES.world_stages(3)) == "[7, 8, 9]" and RULES.world_of(7) == 3 and RULES.is_boss_stage(9) and RULES.has_content(7) and RULES.has_content(8) and RULES.has_content(9) and RULES.zone_count(7) == 3 and RULES.zone_count(8) == 3 and RULES.zone_count(9) == 3 and RULES.zone_count(1) == 3, "World 3 = Stages 7-9 (W3-0)")
 	_check(RULES.is_boss_stage(3) and RULES.is_boss_stage(6) and not RULES.is_boss_stage(4) and RULES.world_of(3) == 1 and RULES.world_of(4) == 2, "Bosses on Stages 3 and 6; Stage 4 starts World 2")
 	_check(RULES.has_content(6) and RULES.zone_layout("6-3").get("boss") == "generator" and RULES.zone_layout("6-2").get("circuit", false), "W2-3b content: Stages 1-6 with the 6-3 generator boss")
 	_check(RULES.zone_layout("3-2")["size"] == Vector2(1240, 700) and RULES.zone_layout("3-2")["fixed"] and (RULES.zone_layout("3-2")["cannons"] as Array).size() == 3, "3-2: one fixed screen with three cannons (U31)")
@@ -1979,7 +1979,9 @@ func _w30_host() -> void:
 	await _key(KEY_ENTER)
 	await _wait(func() -> bool: return _zone_ready("9-1"), "Enter → 9-1", 20000)
 	await _w34_host()
-	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 9-2 exit: Stage 9 Clear (9-3 boss in W3-4b)", 20000)
+	await _wait(func() -> bool: return _zone_ready("9-3"), "Both through the 9-2 door → 9-3", 20000)
+	await _w34b_host()
+	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 9-3 exit: Stage 9 Clear, World 3 done", 20000)
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select after Stage 9", 10000)
 	await _sync("w34-done")
 
@@ -2054,6 +2056,8 @@ func _w30_client() -> void:
 	await _sync("w32-done")
 	await _wait(func() -> bool: return _zone_ready("9-1"), "Client: 9-1", 30000)
 	await _w34_client()
+	await _wait(func() -> bool: return _zone_ready("9-3"), "Client: 9-3", 30000)
+	await _w34b_client()
 	await _wait(func() -> bool: return transport.adventure_clear, "Client: Stage 9 Clear", 30000)
 	await _sync("w34-done")
 
@@ -2466,7 +2470,7 @@ func _w34_host() -> void:
 	await _sync("w34-92")
 	await _sync("w34-p2-away")
 	await _sync("w34-key1") # The Client pressed key 1 with nothing loaded.
-	_check(int(stage.get("launch_ready")) == 0, "Key 1 with an empty launcher fires nothing (no reload)")
+	_check(int((stage.get("launch_ready") as Array)[0]) == 0, "Key 1 with an empty launcher fires nothing (no reload)")
 	await _walk_to(285.0)
 	_hold(KEY_F, true)
 	await _wait(func() -> bool: return int(_body(1).get("carry")) == 0, "P1 holds the bomb overhead")
@@ -2476,7 +2480,8 @@ func _w34_host() -> void:
 	await _sync("w34-loaded")
 	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 4, "Key 2 (the Client) fires the bomb", 10000)
 	_check(stage.call("_reachable_box", _body(1)) == -1 and (((boxes[0]["top"] as AnimatableBody2D).get_child(0) as CollisionShape2D).disabled), "A flying bomb is no one's to take and has no solid top (Codex review W3-4a)")
-	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 3 and int(stage.get("launch_ready")) > transport.player_tick, "The bomb goes off; keys 1·2·3 reload", 10000)
+	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 3 and int((stage.get("launch_ready") as Array)[1]) > transport.player_tick, "The bomb goes off; launcher 2 reloads", 10000)
+	_check(int((stage.get("launch_ready") as Array)[0]) <= transport.player_tick and int((stage.get("launch_ready") as Array)[2]) <= transport.player_tick, "Launchers 1 and 3 do not reload with it: each its own reload (user feedback 2026-10-17)")
 	await _wait(func() -> bool: return bool((stage.get("bomb_targets") as Dictionary)["t1"]["broken"]) and bool(transport.device_state["gates"][0]), "The bomb broke the target: the gate opens")
 	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 0 and (boxes[0]["rigid"] as RigidBody2D).position.distance_to(boxes[0]["home"]) < 30.0 and not (((boxes[0]["top"] as AnimatableBody2D).get_child(0) as CollisionShape2D).disabled), "The bomb comes back home, solid again", 5000)
 	await _sync("w34-hit")
@@ -2525,10 +2530,112 @@ func _w34_client() -> void:
 	await _ticks(10)
 	await _sync("w34-key1")
 	await _sync("w34-loaded")
-	await _wait(func() -> bool: return transport.launch_state.size() >= 4 and int(transport.launch_state[2]) == 1, "Client: launcher 2 shows loaded")
+	await _wait(func() -> bool: return transport.launch_state.size() >= 6 and int(transport.launch_state[4]) == 1, "Client: launcher 2 shows loaded")
 	await _capture("w34-loaded")
 	await _key(KEY_2)
 	await _wait(func() -> bool: return bool((stage.get("bomb_targets") as Dictionary)["t1"]["broken"]) and bool(transport.device_state["gates"][0]), "Client: its key 2 broke the target; the gate opens", 10000)
 	_check(bool((stage.get("boxes") as Array)[0].get("seen_away", false)) or int(transport.object_states[0][2]) != 3, "Client: the explosion was shown (Codex review W3-4a)")
 	await _sync("w34-hit")
 	await _walk_into_door()
+
+
+## W3-4b: the gatekeeper in 9-3 (developer mode: hits only flash).
+func _w34b_host() -> void:
+	var stage: Control = _stage()
+	transport.set_dev_mode(true)
+	var portals: Dictionary = stage.get("portals")
+	_check(String(stage.get("boss_kind")) == "gatekeeper" and int(transport.boss_state.get("hp", 0)) == BOSS.HP and (stage.get("bomb_launchers") as Dictionary).size() == 3, "9-3: the gatekeeper (HP 6), three launchers")
+	await _sync("w34b-93")
+	var first: String = String(portals["S"]["pair"])
+	await _wait(func() -> bool: return String(portals["S"]["pair"]) != first, "The gatekeeper changes where door S leads (every 5 s)", 8000)
+	var homing: Dictionary = stage.get("homing")
+	await _wait(func() -> bool: return not homing.is_empty(), "The gatekeeper shoots a homing arrow", 10000)
+	var id: int = homing.keys()[0]
+	var target: int = int(homing[id]["target"])
+	var before: float = (homing[id]["position"] as Vector2).distance_to(_body(target).position)
+	var dir_before: Vector2 = homing[id]["dir"]
+	await _ticks(12)
+	if homing.has(id):
+		var to_target: Vector2 = _body(target).position - (homing[id]["position"] as Vector2)
+		_check(absf((homing[id]["dir"] as Vector2).angle_to(to_target)) <= absf(dir_before.angle_to(to_target)) + 0.01 and to_target.length() < before, "The arrow turns toward its target and closes in")
+	await _sync("w34b-p2-away")
+	await _walk_to(215.0)
+	_hold(KEY_F, true)
+	await _wait(func() -> bool: return int(_body(1).get("carry")) >= 0, "P1 holds a bomb")
+	await _walk_to(450.0)
+	var ledge: String = String(portals["S"]["pair"])
+	await _key(KEY_F)
+	await _wait(func() -> bool: return _body(1).position.y < 330.0, "Through S with the bomb onto ledge " + ledge)
+	await _ticks(4)
+	_hold(KEY_F, false)
+	var pads: Dictionary = stage.get("bomb_launchers")
+	await _wait(func() -> bool: return pads.values().any(func(pad: Dictionary) -> bool: return int(pad["loaded"]) >= 0), "Put down on the ledge, the bomb loads that launcher")
+	# User feedback 2026-10-17: Shift + ← → at a launcher turns its barrel.
+	var pad_id: int = 0
+	for launcher: int in pads:
+		if int(pads[launcher]["loaded"]) >= 0:
+			pad_id = launcher
+	var angle_before: float = (pads[pad_id]["dir"] as Vector2).angle()
+	await _walk_to((pads[pad_id]["position"] as Vector2).x - 40.0)
+	_hold(KEY_SHIFT, true)
+	_hold(KEY_RIGHT, true)
+	await _ticks(25)
+	_hold(KEY_RIGHT, false)
+	_hold(KEY_SHIFT, false)
+	var angle_after: float = (pads[pad_id]["dir"] as Vector2).angle()
+	_check(absf(rad_to_deg(angle_after - angle_before)) > 15.0 or rad_to_deg(angle_after) > -11.0, "Shift + → at launcher %d turns its barrel (%.0f° → %.0f°)" % [pad_id, rad_to_deg(angle_before), rad_to_deg(angle_after)])
+	_check(_launcher_at_hint(stage), "The hint at a launcher names Shift + ← →")
+	await _sync("w34b-loaded")
+	var boxes: Array = stage.get("boxes")
+	await _wait(func() -> bool: return boxes.any(func(box: Dictionary) -> bool: return int(box["carrier"]) == 4), "The Client's key fires the bomb", 10000)
+	var flying: int = -1
+	for index: int in range(boxes.size()):
+		if int(boxes[index]["carrier"]) == 4:
+			flying = index
+	stage.call("_place_box", flying, (stage.get("boss") as Node2D).position, Vector2.ZERO) # Test shortcut: onto the boss.
+	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 1, "A bomb hit costs the gatekeeper 1 HP")
+	# User feedback 2026-10-17: a thrown bomb hits too (test shortcut: a throw ends on the boss).
+	await _wait(func() -> bool: return boxes.any(func(box: Dictionary) -> bool: return int(box["carrier"]) == 0), "A bomb back in play")
+	for index: int in range(boxes.size()):
+		if int(boxes[index]["carrier"]) == 0:
+			boxes[index]["thrown"] = 60
+			stage.call("_place_box", index, (stage.get("boss") as Node2D).position, Vector2.ZERO)
+			break
+	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 2, "A thrown bomb hitting the gatekeeper costs 1 HP too")
+	for attempt: int in range(BOSS.HP):
+		if transport.boss_state.get("state") == "defeated":
+			break
+		stage.call("_damage_boss", transport.player_tick)
+		transport.commit_boss()
+		await _ticks(3)
+	await _wait(func() -> bool: return transport.boss_state.get("state") == "defeated" and (stage.get("door_area") as Area2D).visible and (stage.get("homing") as Dictionary).is_empty(), "The gatekeeper falls: its arrows vanish, the exit opens")
+	transport.set_dev_mode(false)
+	await _sync("w34b-defeated")
+	await _ticks(30)
+	await _walk_into_door()
+
+
+func _w34b_client() -> void:
+	var stage: Control = _stage()
+	await _sync("w34b-93")
+	await _wait(func() -> bool: return not transport.homing_state.is_empty() and not (stage.get("homing") as Dictionary).is_empty(), "Client: the homing arrows arrive from the Host", 15000)
+	await _walk_to(695.0) # Under the middle roof, out of P1's way.
+	await _sync("w34b-p2-away")
+	await _sync("w34b-loaded")
+	await _wait(func() -> bool: return transport.launch_state.size() >= 6 and (int(transport.launch_state[3]) == 1 or int(transport.launch_state[4]) == 1 or int(transport.launch_state[5]) == 1), "Client: a launcher shows loaded")
+	var client_pads: Dictionary = stage.get("bomb_launchers")
+	_check(client_pads.values().any(func(pad: Dictionary) -> bool: return absf(rad_to_deg((pad["dir"] as Vector2).angle())) < 85.0 or absf(rad_to_deg((pad["dir"] as Vector2).angle())) > 95.0), "Client: the turned barrel angle came from the Host")
+	var key: int = 1
+	for id: int in [1, 2, 3]:
+		if int(transport.launch_state[2 + id]) == 1:
+			key = id
+	await _capture("w34b-boss")
+	await _key([KEY_1, KEY_2, KEY_3][key - 1])
+	await _sync("w34b-defeated")
+	await _wait(func() -> bool: return (stage.get("door_area") as Area2D).visible, "Client: the exit is open")
+	await _walk_into_door()
+
+
+func _launcher_at_hint(stage: Control) -> bool:
+	var hint: Label = stage.get("lever_hint")
+	return hint != null and hint.visible and hint.text.contains("Shift")

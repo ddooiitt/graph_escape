@@ -15,9 +15,9 @@ const SCENE_PATH: String = "res://scenes/adventure_stage.tscn"
 # B6: Stage 3 with the 3-3 boss fight; W2-1: Stage 4 circuits; W2-2:
 # Stage 5 machines; W2-3a: 6-1 and 6-2, the boss 6-3 comes in W2-3b;
 # W3-0: 7-1; W3-1: 7-2 wind and 7-3 auto-move).
-const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9] # W3-4a: 9-1 and 9-2 (the boss 9-3 in W3-4b).
+const CONTENT_STAGES: Array[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9] # W3-4b: 9-3 the gatekeeper.
 # Stages still built with fewer zones than ZONES_PER_STAGE (W3-0: 7-1 alone).
-const BUILT_ZONES: Dictionary[int, int] = {9: 2}
+const BUILT_ZONES: Dictionary[int, int] = {}
 # Cannon functions (U33, button = instant confirm, no tan): label → formula.
 # Each starts at the muzzle: cos is shifted to cos(x)-1, log to log(1+x).
 const CANNON_FUNCTIONS: Array[Array] = [["x", "x"], ["x²", "x^2"], ["x³", "x^3"], ["sin", "sin(x)"], ["cos", "cos(x)-1"], ["√x", "sqrt(x)"], ["log", "log(1+x)"]]
@@ -444,7 +444,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 		"9-2":
 			return {"spawn": Vector2(200, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
-				"door": {"position": Vector2(2700, 640), "final": true},
+				"door": {"position": Vector2(2700, 640), "final": false},
 				"edit_points": [],
 				"bombs": [Vector2(320, 620)],
 				"bomb_launchers": [{"id": 1, "position": Vector2(700, 640), "dir": Vector2(1, -1)},
@@ -452,6 +452,31 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": 3, "position": Vector2(1300, 640), "dir": Vector2(-1, -1)}],
 				"bomb_targets": [{"id": "t1", "position": Vector2(1190, 230), "radius": 40.0}],
 				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["t1"]}]}
+		# 9-3 the gatekeeper (W3-4b, one fixed screen like 3-3): bombs and door S
+		# on the floor; S leads to one of three launcher ledges (doors L1·L2·L3,
+		# always back to S) and the boss keeps changing which. Carry a bomb
+		# through S, put it down (it lands in that ledge's launcher), fire with
+		# the key when the boss crosses the barrel's line. Its homing arrows stop
+		# on terrain: the three roofs over the floor are cover. The exit opens
+		# when it falls.
+		"9-3":
+			return {"size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(300, 625), "wall": 40.0,
+				"solids": [Rect2(0, 640, 1240, 60), Rect2(40, 300, 200, 20), Rect2(520, 220, 200, 20), Rect2(1000, 300, 200, 20),
+					Rect2(250, 560, 110, 14), Rect2(640, 560, 110, 14), Rect2(900, 560, 110, 14)],
+				"traps": [],
+				"door": {"position": Vector2(1190, 640), "final": true},
+				"edit_points": [], "boss": "gatekeeper",
+				"bombs": [Vector2(120, 620), Vector2(180, 620)],
+				"portals": [{"id": "S", "position": Vector2(450, 640), "pair": "L1", "dir": Vector2.RIGHT},
+					{"id": "L1", "position": Vector2(110, 300), "pair": "S", "dir": Vector2.RIGHT},
+					{"id": "L2", "position": Vector2(550, 220), "pair": "S", "dir": Vector2.RIGHT},
+					{"id": "L3", "position": Vector2(1030, 300), "pair": "S", "dir": Vector2.RIGHT}],
+				# Launchers 1 and 3 sit at the arena edge of their ledges, first aimed
+				# across at the boss's height; any of them turns almost all the way
+				# round (Shift + ← →, user feedback 2026-10-17).
+				"bomb_launchers": [{"id": 1, "position": Vector2(205, 300), "dir": Vector2(1, -0.35)},
+					{"id": 2, "position": Vector2(650, 220), "dir": Vector2(0, -1)},
+					{"id": 3, "position": Vector2(1120, 300), "dir": Vector2(-1, -0.35)}]}
 	return {}
 
 

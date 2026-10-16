@@ -237,7 +237,7 @@ func _build_zone() -> void:
 	if layout.has("window"):
 		_add_window(layout["window"])
 	if layout.get("boss", false):
-		boss_kind = "generator" if layout["boss"] is String and layout["boss"] == "generator" else "castle"
+		boss_kind = String(layout["boss"]) if layout["boss"] is String and layout["boss"] in ["generator", "gatekeeper"] else "castle"
 		if boss_kind == "castle":
 			_add_castle()
 	for rect: Rect2 in layout.get("voids", []):
@@ -289,7 +289,7 @@ func _build_zone() -> void:
 		_add_repair(data)
 	for data: Dictionary in layout.get("phase_graphs", []):
 		_add_phase(data)
-	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty() or not portals.is_empty() or not clone_devices.is_empty():
+	if not levers.is_empty() or not dials.is_empty() or not repairs.is_empty() or not portals.is_empty() or not clone_devices.is_empty() or not (layout.get("boxes", []) as Array).is_empty() or not (layout.get("bombs", []) as Array).is_empty() or not (layout.get("balls", []) as Array).is_empty():
 		lever_hint = Label.new() # Text only, like the single-player F hints.
 		lever_hint.text = "F  레버"
 		lever_hint.size = Vector2(360, 28)
@@ -1428,7 +1428,7 @@ func _build_key_guide() -> void:
 	if not launchers.is_empty() or boss != null:
 		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
 	if boss != null:
-		text.text += "\n1 2 3  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\nF 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else "\n1 2 3  대포 발사(재장전 4초)"
+		text.text += "\n1 2 3  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\nF 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else ("\n1 2 3  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\nShift + ← →  발사대 방향(발사대 앞에서)" if boss_kind == "gatekeeper" else "\n1 2 3  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
 		text.text += "\nShift + ← →  대포 회전(레버 위)"
 	text.add_theme_font_size_override("font_size", 15)
@@ -1996,6 +1996,8 @@ func _physics_process(delta: float) -> void:
 	_settle_stack(players[2], players[1])
 	if not cannons.is_empty():
 		_turn_cannons(delta, {1: turn, 2: transport.client_turn()})
+	if not bomb_launchers.is_empty():
+		_turn_launchers(delta, {1: turn, 2: transport.client_turn()})
 	_step_devices()
 	if (not launchers.is_empty() or not spears.is_empty() or boss != null) and not _death_pending:
 		_arrow_tick = transport.player_tick
@@ -2037,7 +2039,7 @@ func _physics_process(delta: float) -> void:
 	var states: Array[Dictionary] = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
 	states[0]["defend"] = defend_masks[1] # Shields shown on the Client.
 	states[1]["defend"] = defend_masks[2]
-	transport.publish_players(states, _box_states(), _clone_states(), _launch_state())
+	transport.publish_players(states, _box_states(), _clone_states(), _launch_state(), _homing_state())
 	if _death_pending:
 		return # A death outranks a door entered in the same tick.
 	for slot: int in entered:
@@ -2083,6 +2085,8 @@ func _push_players(delta: float, axes: Dictionary, turns: Dictionary = {}) -> vo
 ## Host: this player is turning a cannon from its lever (Shift+←/→). Like the
 ## editor, it is not pushed off meanwhile (user report 2026-10-11).
 func _turning_cannon(slot: int, turn: int) -> bool:
+	if turn != 0 and _launcher_at(players[slot]) >= 0:
+		return true # User feedback 2026-10-17: Shift + ← → turns a bomb launcher too.
 	if turn == 0 or cannons.is_empty():
 		return false
 	for id: int in cannons:
@@ -2509,6 +2513,7 @@ func _portal_warp(body: CharacterBody2D) -> bool:
 	body.set("snapshot_grounded", false)
 	body.set("_restored_contact", true)
 	body.set("warp_count", int(body.get("warp_count")) + 1)
+	body.set("grab_prev", true) # User feedback 2026-10-17: the F that opened the door never takes a bomb out there.
 	if int(body.get("slot")) == owner_slot and not bool(body.get("_replaying")):
 		get_node("/root/GameAudio").play_sound(&"ui")
 	return true
@@ -3275,10 +3280,10 @@ func _box_states() -> Array:
 	var states: Array = []
 	for box: Dictionary in boxes:
 		var at: Vector2 = (box["rigid"] as RigidBody2D).position
-		states.append([at.x, at.y, int(box["carrier"])])
+		states.append([snappedf(at.x, 0.1), snappedf(at.y, 0.1), int(box["carrier"])]) # Shown only: 0.1 px keeps the packet small.
 	for ball: Dictionary in balls:
 		var rigid: RigidBody2D = ball["rigid"]
-		states.append([rigid.position.x, rigid.position.y, int(ball["holder"]), wrapf(rigid.rotation, -PI, PI)])
+		states.append([snappedf(rigid.position.x, 0.1), snappedf(rigid.position.y, 0.1), int(ball["holder"]), snappedf(wrapf(rigid.rotation, -PI, PI), 0.01)])
 	return states
 
 
@@ -3730,8 +3735,9 @@ func _clone_states() -> Array:
 	for slot: int in clones:
 		var full: Dictionary = clones[slot].call("physical_state", 0)
 		var small: Dictionary = {} # Only what drawing and a swap need (the snapshot stays under the MTU).
-		for key: String in ["slot", "generation", "position", "velocity", "grounded", "rotation", "warp"]:
+		for key: String in ["slot", "generation", "position", "velocity", "grounded", "rotation"]:
 			small[key] = full[key]
+		small["warp"] = int(full.get("warp", 0))
 		states[slot - 1] = small
 	return states
 
@@ -3849,12 +3855,16 @@ const BOMB_FLYING: int = 4
 const BOMB_SPEED: float = 620.0
 const BOMB_FLIGHT: int = 180 # 3 s at most.
 const BOMB_HOME_TICKS: int = 90 # Back home 1.5 s after going off.
-const BOMB_REACH: float = 26.0 # Bomb center this close to a target's edge hits it.
+const BOMB_REACH: float = 34.0 # Bomb center this close to a target's edge hits it (user feedback 2026-10-17: was 26, too hard).
+const LAUNCH_TURN_SPEED: float = 150.0 # Degrees a second with Shift + ← →.
+const LAUNCH_LOWEST: float = 20.0 # The barrel turns down to 20° below level, no further.
 const LAUNCH_RELOAD: int = 240 # 4 s, keys 1·2·3 together.
 var _bomb_homes: Array[Vector2] = []
 var bomb_launchers: Dictionary[int, Dictionary] = {} # id -> {position, dir, loaded (box index), label}
 var bomb_targets: Dictionary[String, Dictionary] = {} # id -> {position, radius, broken, node}
-var launch_ready: int = 0 # Host tick from which a key fires again.
+# Host tick from which each launcher fires again: its own reload (user
+# feedback 2026-10-17; the 3-3 and 6-3 keys keep one shared reload).
+var launch_ready: Array = [0, 0, 0]
 var _blasts: Array = [] # [Node2D, ticks left] (rendering only).
 
 
@@ -3899,7 +3909,7 @@ func _add_launcher_pad(data: Dictionary) -> void:
 	label.add_theme_font_size_override("font_size", 18)
 	node.add_child(label)
 	world.add_child(node)
-	bomb_launchers[id] = {"position": at, "dir": dir, "loaded": -1, "label": label}
+	bomb_launchers[id] = {"position": at, "dir": dir, "loaded": -1, "label": label, "barrel": barrel}
 
 
 func _add_bomb_target(data: Dictionary) -> void:
@@ -3964,6 +3974,10 @@ func _step_bombs() -> void:
 				_place_box(index, box["home"], Vector2.ZERO)
 			continue
 		if int(box["flying"]) <= 0:
+			if int(box["carrier"]) == 0 and int(box["thrown"]) > 0 and boss_kind == "gatekeeper" and boss != null and transport.boss_state.get("state") == "fight" and rigid.position.distance_to(boss.position) < BOSS.RADIUS + BOMB_REACH:
+				_damage_boss(transport.player_tick) # User feedback 2026-10-17: a thrown bomb hits too.
+				transport.commit_boss()
+				_explode(index)
 			continue
 		box["flying"] = int(box["flying"]) - 1
 		(box["top"] as AnimatableBody2D).position = rigid.position
@@ -3972,11 +3986,48 @@ func _step_bombs() -> void:
 			var info: Dictionary = bomb_targets[target]
 			if not bool(info["broken"]) and rigid.position.distance_to(info["position"]) < float(info["radius"]) + BOMB_REACH:
 				hit = target
+		if boss_kind == "gatekeeper" and boss != null and transport.boss_state.get("state") == "fight" and rigid.position.distance_to(boss.position) < BOSS.RADIUS + BOMB_REACH:
+			_damage_boss(transport.player_tick) # W3-4b: a bomb hit costs the gatekeeper 1 HP.
+			transport.commit_boss()
+			_explode(index)
+			continue
 		var touched: bool = rigid.get_contact_count() > 0 and int(box["flying"]) < BOMB_FLIGHT - 3
 		if not hit.is_empty() or touched or int(box["flying"]) == 0 or rigid.position.y < -40.0:
 			if not hit.is_empty():
 				bomb_targets[hit]["broken"] = true
 			_explode(index)
+
+
+## The launcher this body stands at (Shift + ← → turns it), or -1.
+func _launcher_at(body: CharacterBody2D) -> int:
+	for id: int in bomb_launchers:
+		var offset: Vector2 = body.position - (bomb_launchers[id]["position"] as Vector2)
+		if absf(offset.x) < 44.0 and offset.y < 4.0 and offset.y > -60.0:
+			return id
+	return -1
+
+
+## Host: Shift + ← → at a launcher turns its barrel (Shift + → clockwise),
+## 150° a second, almost all the way round: only down past 20° below level is
+## out (user feedback 2026-10-17: the upper half alone was too little).
+func _turn_launchers(delta: float, turns: Dictionary) -> void:
+	for slot: int in [1, 2]:
+		var turn: int = int(turns[slot])
+		if turn == 0 or not _alive(slot) or transport.is_editing(slot):
+			continue
+		var id: int = _launcher_at(players[slot])
+		if id < 0:
+			continue
+		var turned: Vector2 = (bomb_launchers[id]["dir"] as Vector2).rotated(deg_to_rad(turn * LAUNCH_TURN_SPEED * delta))
+		if turned.y > sin(deg_to_rad(LAUNCH_LOWEST)):
+			continue # Never down into its own ledge (user feedback 2026-10-17: otherwise all the way round).
+		bomb_launchers[id]["dir"] = turned
+		_aim_barrel(id)
+
+
+func _aim_barrel(id: int) -> void:
+	var barrel: Line2D = bomb_launchers[id]["barrel"]
+	barrel.points = PackedVector2Array([Vector2(0, -30), Vector2(0, -30) + (bomb_launchers[id]["dir"] as Vector2) * 46.0])
 
 
 func _bomb_loaded_in(index: int) -> int:
@@ -3993,9 +4044,9 @@ func _fire_launcher(slot: int, id: int) -> void:
 	var tick: int = transport.player_tick
 	var pad: Dictionary = bomb_launchers[id]
 	var index: int = int(pad["loaded"])
-	if tick < launch_ready or index < 0:
+	if tick < int(launch_ready[id - 1]) or index < 0:
 		return
-	launch_ready = tick + LAUNCH_RELOAD
+	launch_ready[id - 1] = tick + LAUNCH_RELOAD
 	pad["loaded"] = -1
 	var box: Dictionary = boxes[index]
 	var rigid: RigidBody2D = box["rigid"]
@@ -4042,38 +4093,46 @@ func _show_blast(at: Vector2) -> void:
 func _reset_launchers() -> void:
 	for id: int in bomb_launchers:
 		bomb_launchers[id]["loaded"] = -1
-	launch_ready = 0
+	launch_ready = [0, 0, 0]
 
 
-## Host snapshot: [reload tick, loaded 1, 2, 3 (0/1), broken targets (0/1)...].
+## Host snapshot: [reload ticks 1, 2, 3, loaded 1, 2, 3 (0/1), broken targets
+## (0/1)..., barrel angles 1, 2, 3 (degrees + 360)].
 func _launch_state() -> Array:
 	if bomb_launchers.is_empty():
 		return []
-	var state: Array = [launch_ready]
+	var state: Array = launch_ready.duplicate()
 	for id: int in [1, 2, 3]:
 		state.append(1 if bomb_launchers.has(id) and int(bomb_launchers[id]["loaded"]) >= 0 else 0)
 	var names: Array = bomb_targets.keys()
 	names.sort()
 	for target: String in names:
 		state.append(1 if bool(bomb_targets[target]["broken"]) else 0)
+	for id: int in [1, 2, 3]: # Barrel angles (degrees + 360, whole numbers).
+		state.append(roundi(rad_to_deg((bomb_launchers[id]["dir"] as Vector2).angle())) + 360 if bomb_launchers.has(id) else 0)
 	return state
 
 
 ## Client: loaded launchers, the reload and broken targets from the Host.
 func _apply_launch_state() -> void:
 	var state: Array = transport.launch_state
-	if state.size() < 4:
+	if state.size() < 6:
 		return
-	launch_ready = int(state[0])
+	launch_ready = [int(state[0]), int(state[1]), int(state[2])]
 	for id: int in [1, 2, 3]:
 		if bomb_launchers.has(id):
-			bomb_launchers[id]["loaded"] = 0 if int(state[id]) == 1 else -1
+			bomb_launchers[id]["loaded"] = 0 if int(state[2 + id]) == 1 else -1
 	var names: Array = bomb_targets.keys()
 	names.sort()
 	for index: int in range(names.size()):
-		if 4 + index < state.size():
-			bomb_targets[names[index]]["broken"] = int(state[4 + index]) == 1
+		if 6 + index < state.size():
+			bomb_targets[names[index]]["broken"] = int(state[6 + index]) == 1
 	# Codex review W3-4a: every explosion flashes on the Client too, hit or miss.
+	var turns_at: int = 6 + names.size()
+	for id: int in [1, 2, 3]:
+		if bomb_launchers.has(id) and turns_at + id - 1 < state.size() and int(state[turns_at + id - 1]) > 0:
+			bomb_launchers[id]["dir"] = Vector2.from_angle(deg_to_rad(float(int(state[turns_at + id - 1]) - 360)))
+			_aim_barrel(id)
 	var objects: Array = transport.object_states
 	for index: int in range(boxes.size()):
 		if not bool(boxes[index]["bomb"]) or index >= objects.size():
@@ -4092,8 +4151,9 @@ func _show_launchers() -> void:
 		var pad: Dictionary = bomb_launchers[id]
 		var label: Label = pad["label"]
 		var loaded: bool = int(pad["loaded"]) >= 0
-		label.text = "%d · %s" % [id, ("장전됨" if tick >= launch_ready else "재충전") if loaded else "비어 있음"]
-		label.add_theme_color_override("font_color", Color("c78a12") if loaded and tick >= launch_ready else Color("21384f"))
+		var ready_now: bool = tick >= int(launch_ready[id - 1])
+		label.text = "%d · %s" % [id, ("장전됨" if ready_now else "재충전") if loaded else "비어 있음"]
+		label.add_theme_color_override("font_color", Color("c78a12") if loaded and ready_now else Color("21384f"))
 	for target: String in bomb_targets:
 		(bomb_targets[target]["node"] as Node2D).modulate.a = 0.25 if bool(bomb_targets[target]["broken"]) else 1.0
 	for blast: Array in _blasts:
@@ -4102,6 +4162,203 @@ func _show_launchers() -> void:
 		if int(blast[1]) <= 0:
 			(blast[0] as Node2D).queue_free()
 	_blasts = _blasts.filter(func(blast: Array) -> bool: return int(blast[1]) > 0)
+
+
+# ------------------------------------------ W3-4b the gatekeeper (9-3)
+# User decisions 2026-10-17: the gatekeeper drifts like the 3-3 boss and only
+# shoots arrows that home in on their target all the way (turning at most a
+# few degrees a tick, so running and the roofs ("cover") let you dodge; terrain
+# and a shield stop them). It keeps changing which launcher ledge door S leads
+# to: every 5 s, every 3 s in phase 2 (from the fight's start tick, the same on
+# both peers; the door blinks before it changes). Bombs carried through S load
+# a ledge launcher; a bomb hit costs 1 of 6 HP. Downs and the choice as in 3-3.
+
+const HOMING_SPEED: float = 280.0 # A little faster than walking: run under a roof.
+const HOMING_TURN: float = 2.2 # Degrees per tick.
+const HOMING_LIFE: int = 420
+const GATE_ARROW_GAP: Dictionary = {1: 150, 2: 100}
+const GATE_SWAP: Dictionary = {1: 300, 2: 180}
+const GATE_DOORS: Array[String] = ["L1", "L2", "L3"]
+var homing: Dictionary[int, Dictionary] = {} # id -> {position, previous, dir, target, born, node}
+var _homing_next_id: int = 1
+
+
+func _step_gatekeeper(tick: int) -> void:
+	var state: Dictionary = transport.boss_state
+	var phase_name: String = str(state.get("state", ""))
+	var start: int = int(state.get("start", tick))
+	var at: Vector2 = BOSS.position(tick - start)
+	if phase_name != "defeated":
+		boss.position = at
+	var fighting: bool = phase_name == "fight"
+	var phase: int = 2 if int(state.get("phase2", 0)) > 0 else 1
+	var eye: Polygon2D = boss.get_node("Eye") as Polygon2D
+	eye.color = Color("f3eee2")
+	if fighting:
+		_gate_pairs(tick, start, int(state.get("phase2", 0)))
+		var since: int = tick - start - BOSS.GRACE
+		var gap: int = GATE_ARROW_GAP[phase]
+		if since >= 0:
+			var until: int = gap - 1 - posmod(since, gap)
+			if until < 30:
+				eye.color = Color("ff4d4d") if posmod(until, 8) < 5 else Color("ffb0a0")
+			if until == 0 and transport.role == "host":
+				_fire_homing(tick, at, phase)
+	if transport.role == "host":
+		_step_homing(tick, fighting)
+	else:
+		_show_homing()
+
+
+## Door S leads to one ledge door at a time; the ledge doors always lead back.
+func _gate_pairs(tick: int, start: int, phase2: int) -> void:
+	if not portals.has("S"):
+		return
+	var period: int = GATE_SWAP[2 if phase2 > 0 else 1]
+	var from: int = phase2 if phase2 > 0 else start
+	var step: int = floori(float(maxi(tick - from, 0)) / period) + (1000 if phase2 > 0 else 0)
+	var target: String = GATE_DOORS[posmod(step * 2 + start, 3)]
+	portals["S"]["pair"] = target
+	var label: Label = (world.get_node_or_null("Portal_S") as Node2D).get_child(3) as Label if world.get_node_or_null("Portal_S") != null else null
+	if label != null:
+		var left: int = period - posmod(tick - from, period)
+		label.text = "연결 문 S → %s" % target.substr(1)
+		label.modulate.a = 0.35 if left < 60 and posmod(left, 12) < 6 else 1.0 # About to change.
+
+
+## Host: an arrow (phase 2: one at each standing player) that homes in.
+func _fire_homing(tick: int, at: Vector2, phase: int) -> void:
+	var targets: Array[int] = []
+	for slot: int in [1, 2]:
+		if _alive(slot):
+			targets.append(slot)
+	if targets.is_empty():
+		return
+	if phase == 1 and targets.size() > 1:
+		targets = [targets[0] if players[targets[0]].position.distance_to(at) <= players[targets[1]].position.distance_to(at) else targets[1]]
+	for slot: int in targets:
+		var id: int = _homing_next_id
+		_homing_next_id += 1
+		homing[id] = {"position": at, "previous": at, "dir": (players[slot].position - at).normalized(), "target": slot, "born": tick, "node": _homing_node()}
+	get_node("/root/GameAudio").play_sound(&"ui")
+
+
+func _homing_node() -> Node2D:
+	var node: Node2D = Node2D.new()
+	var shaft: Line2D = Line2D.new()
+	shaft.points = PackedVector2Array([Vector2(-ARROW_LENGTH, 0), Vector2(0, 0)])
+	shaft.width = 4.0
+	shaft.default_color = Color("5a2a55")
+	node.add_child(shaft)
+	var head: Polygon2D = Polygon2D.new()
+	head.polygon = PackedVector2Array([Vector2(7, 0), Vector2(-4, -7), Vector2(-4, 7)])
+	head.color = Color("c0392b")
+	node.add_child(head)
+	world.add_child(node)
+	return node
+
+
+## Host: steer each arrow a little toward its target, move it, stop it on
+## terrain (the roofs), the zone edge or old age; a shield stops it, a body
+## hit downs that player (3-3 rule).
+func _step_homing(tick: int, fighting: bool) -> void:
+	if not fighting:
+		_clear_homing()
+		return
+	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
+	var bounds: Rect2 = Rect2(-60, -60, zone_size.x + 120, RULES.VIEW_BOTTOM + 120)
+	for id: int in homing.keys():
+		var arrow: Dictionary = homing[id]
+		var slot: int = arrow["target"]
+		var dir: Vector2 = arrow["dir"]
+		if _active(slot):
+			var want: float = dir.angle_to(players[slot].position - (arrow["position"] as Vector2))
+			dir = dir.rotated(clampf(want, -deg_to_rad(HOMING_TURN), deg_to_rad(HOMING_TURN)))
+		var previous: Vector2 = arrow["position"]
+		var next: Vector2 = previous + dir * HOMING_SPEED / float(Engine.physics_ticks_per_second)
+		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, 1)
+		if tick - int(arrow["born"]) > HOMING_LIFE or not bounds.has_point(next) or not space.intersect_ray(query).is_empty():
+			_drop_homing(id)
+			continue
+		arrow["dir"] = dir
+		arrow["previous"] = previous
+		arrow["position"] = next
+		var node: Node2D = arrow["node"]
+		node.position = next
+		node.rotation = dir.angle()
+		var stopped: bool = false
+		for other: int in [1, 2]:
+			if _active(other) and DEFENSE.blocks(defend_masks[other], players[other].position, previous, next):
+				stopped = true
+				arrow_blocks += 1
+		if stopped:
+			_drop_homing(id)
+			continue
+		for other: int in [1, 2]:
+			if _alive(other) and not players[other].call("collision_pending") and DEFENSE.hits_body(players[other].position, next):
+				_drop_homing(id)
+				_boss_hit_player(other, "arrow")
+				break
+
+
+func _drop_homing(id: int) -> void:
+	if homing.has(id):
+		(homing[id]["node"] as Node2D).queue_free()
+		homing.erase(id)
+
+
+func _clear_homing() -> void:
+	for id: int in homing.keys():
+		_drop_homing(id)
+
+
+## Host snapshot: [[id, x, y, angle], ...].
+func _homing_state() -> Array:
+	var state: Array = []
+	for id: int in homing:
+		var arrow: Dictionary = homing[id]
+		state.append([id, snappedf((arrow["position"] as Vector2).x, 0.1), snappedf((arrow["position"] as Vector2).y, 0.1), snappedf((arrow["dir"] as Vector2).angle(), 0.01)])
+	return state
+
+
+## Client: the Host's arrows, eased toward their latest spots.
+func _show_homing() -> void:
+	var seen: Dictionary[int, bool] = {}
+	for entry: Array in transport.homing_state:
+		var id: int = int(entry[0])
+		seen[id] = true
+		var at: Vector2 = Vector2(float(entry[1]), float(entry[2]))
+		if not homing.has(id):
+			homing[id] = {"position": at, "previous": at, "dir": Vector2.from_angle(float(entry[3])), "target": 0, "born": 0, "node": _homing_node()}
+			(homing[id]["node"] as Node2D).position = at
+		var node: Node2D = homing[id]["node"]
+		node.position = node.position.lerp(at, 0.5)
+		node.rotation = float(entry[3])
+	for id: int in homing.keys():
+		if not seen.has(id):
+			_drop_homing(id)
+
+
+## Hint over our body for objects; false when nothing to say.
+func _object_hint(body: CharacterBody2D) -> bool:
+	var text: String = ""
+	if int(body.get("carry")) >= 0:
+		text = "F 떼기 · 내려놓기  (점프 중 ← →와 떼면 던지기)"
+	elif int(body.get("hold_ball")) >= 0:
+		text = "F 떼기 · 놓기"
+	elif _launcher_at(body) >= 0:
+		text = "Shift + ← →  발사대 방향" + ("  ·  F 누르고 있기 · 폭탄 들기" if _reachable_box(body) >= 0 else "")
+	elif _reachable_box(body) >= 0:
+		text = "F 누르고 있기 · 폭탄 들기" if bool(boxes[_reachable_box(body)]["bomb"]) else "F 누르고 있기 · 상자 들기"
+	elif not balls.is_empty() and _reachable_ball(body) >= 0:
+		text = "F 누르고 있기 · 공 끌기"
+	if text.is_empty():
+		return false
+	lever_hint.visible = true
+	lever_hint.text = text
+	lever_hint.size.x = 480.0
+	lever_hint.position = body.position + Vector2(-lever_hint.size.x * 0.5, -96)
+	return true
 
 
 ## The lever our own player stands at, or "".
@@ -4212,6 +4469,8 @@ func _update_lever_hint() -> void:
 	elif not lever.is_empty():
 		lever_hint.text = "F  레버"
 		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -96)
+	elif free and players.has(owner_slot) and _active(owner_slot) and _object_hint(players[owner_slot]):
+		pass # User feedback 2026-10-17: what F (and Shift) do with bombs, boxes and launchers.
 	elif not device.is_empty():
 		var busy: bool = (transport.device_state["pending"] as Dictionary).has(device)
 		lever_hint.text = "다른 플레이어가 조작 중" if busy else ("F + ← →  계수" if dials.has(device) else "F + ← →  함수 · F + ↑ ↓  %s" % repairs[device]["broken"])
@@ -5187,6 +5446,15 @@ func _add_boss() -> void:
 	if boss_kind == "generator":
 		_add_generator()
 		return
+	if boss_kind == "gatekeeper":
+		boss = make_boss(BOSS.RADIUS) # W3-4b: drifts like the 3-3 boss, no castle or cannon paths.
+		boss.position = BOSS.position(0)
+		world.add_child(boss)
+		boss_wave = Line2D.new()
+		boss_wave.hide()
+		world.add_child(boss_wave)
+		door_area.hide() # Opens when the boss falls.
+		return
 	for id: int in [1, 2, 3]:
 		var line: Line2D = Line2D.new()
 		line.width = 8.0
@@ -5227,7 +5495,7 @@ func _build_boss_hud() -> void:
 	boss_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(boss_hud)
 	var name_label: Label = Label.new()
-	name_label.text = "발전기" if boss_kind == "generator" else "마왕"
+	name_label.text = {"generator": "발전기", "gatekeeper": "문지기"}.get(boss_kind, "마왕")
 	name_label.add_theme_font_size_override("font_size", 18)
 	name_label.add_theme_color_override("font_color", Color("fff3df"))
 	boss_hud.add_child(name_label)
@@ -5295,12 +5563,16 @@ func _draw_boss_key(id: int) -> void:
 	var key: Control = boss_keys[id]
 	var center: Vector2 = key.size * 0.5
 	var armed: bool = (bool(towers.get("a%d" % id, {}).get("powered", false)) and _shield_down()) if boss_kind == "generator" else boss_paths.get(id, PackedVector2Array()).size() > 1
+	if boss_kind == "gatekeeper":
+		armed = bomb_launchers.has(id) and int(bomb_launchers[id]["loaded"]) >= 0 # A bomb loaded there.
 	var ready_color: Color = (Color("e0a81c") if boss_kind == "generator" else CANNON_BLUE) if armed else Color("6b6478")
 	key.draw_circle(center, 21.0, Color("21384f"))
 	key.draw_circle(center, 18.0, ready_color)
 	var ready: Array = transport.boss_state.get("ready", []) if transport != null else []
+	if boss_kind == "gatekeeper":
+		ready = launch_ready # Each launcher its own reload (user feedback 2026-10-17).
 	if ready.size() == 3:
-		var left: float = clampf(float(int(ready[id - 1]) - _boss_tick) / BOSS.RELOAD, 0.0, 1.0)
+		var left: float = clampf(float(int(ready[id - 1]) - _boss_tick) / (LAUNCH_RELOAD if boss_kind == "gatekeeper" else BOSS.RELOAD), 0.0, 1.0)
 		if left > 0.0: # Reloading: a dark sector that shrinks clockwise.
 			var fan: PackedVector2Array = PackedVector2Array([center])
 			for step: int in range(25):
@@ -5312,8 +5584,8 @@ func _draw_boss_key(id: int) -> void:
 ## Paths from the confirmed 3-2 cannons, drawn where they hung in 3-2: thin
 ## at the castle muzzle (top, far), thicker as they come down (near).
 func _apply_boss_paths() -> void:
-	if boss_kind == "generator":
-		return # Bolts go from the attack towers; no 3-2 cannon paths.
+	if boss_kind in ["generator", "gatekeeper"]:
+		return # Bolts from the attack towers / bombs from launchers: no 3-2 cannon paths.
 	for cannon: Dictionary in RULES.zone_layout("3-2")["cannons"]:
 		var id: int = cannon["id"]
 		var setting: Dictionary = transport.cannon_settings.get(id, {"fn": "", "angle": 270.0})
@@ -5368,7 +5640,7 @@ func _apply_boss() -> void:
 		get_node("/root/GameAudio").play_sound(&"coin")
 	_boss_seen_hp = hp
 	if phase2 > 0 and _boss_seen_phase2 == 0 and phase_name == "fight":
-		_show_title("발전기가 과열됐다!" if boss_kind == "generator" else "마왕이 분노했다!") # Phase 2: faster, three-arrow fans.
+		_show_title({"generator": "발전기가 과열됐다!", "gatekeeper": "문지기가 분노했다!"}.get(boss_kind, "마왕이 분노했다!")) # Phase 2: faster.
 		boss.modulate = Color(3, 0.6, 0.6)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.8)
 		get_node("/root/GameAudio").play_sound(&"respawn")
@@ -5392,7 +5664,8 @@ func _apply_boss() -> void:
 		fade.tween_property(boss, "modulate:a", 0.0, 0.9)
 		boss_wave.hide()
 		door_area.show()
-		_show_title("발전기 격파!" if boss_kind == "generator" else "마왕 격파!")
+		_show_title({"generator": "발전기 격파!", "gatekeeper": "문지기 격파!"}.get(boss_kind, "마왕 격파!"))
+		_clear_homing()
 	elif phase_name == "fight" and _boss_seen_state == "choice":
 		_show_title(zone_id) # Restarted here.
 	_boss_seen_state = phase_name
@@ -5448,6 +5721,9 @@ func _boss_attack(tick: int, state: Dictionary) -> Dictionary:
 ## lasers run down their paths.
 func _step_boss(tick: int) -> void:
 	_boss_tick = tick
+	if boss_kind == "gatekeeper":
+		_step_gatekeeper(tick)
+		return
 	var state: Dictionary = transport.boss_state
 	var phase_name: String = str(state.get("state", ""))
 	if phase_name == "defeated":
@@ -5556,6 +5832,12 @@ func _boss_hit_player(slot: int, reason: String) -> void:
 ## Host: keys 1·2·3 from either standing player. One reload for all three keys,
 ## shared by both players (U34; user decision 2026-10-16: all keys together).
 func _try_fire(slot: int, cannon: int) -> void:
+	if (boss == null or boss_kind == "gatekeeper") and not bomb_launchers.is_empty():
+		if boss_kind == "gatekeeper" and transport.boss_state.get("state") != "fight":
+			return
+		if transport.role == "host":
+			_fire_launcher(slot, cannon)
+		return
 	if boss == null and not bomb_launchers.is_empty():
 		if transport.role == "host":
 			_fire_launcher(slot, cannon)
