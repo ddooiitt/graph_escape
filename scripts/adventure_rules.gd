@@ -391,16 +391,16 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"plates": [{"id": "p1", "position": Vector2(900, 640)}],
 				"gates": [{"rect": Rect2(1100, 0, 40, 640), "any": ["p1"]}]}
 		# W3-2b balls: "balls" [center] (radius 18, Host rigid bodies, F held =
-		# pulled along beside). A box or ball inside a wire piece cuts it.
+		# overhead like a box since 2026-10-17). A box or ball inside a wire piece cuts it.
 		# 8-2 "공 굴려 전선 끊기": a live map wire just above the floor all along
-		# the corridor (touching it is a joint death). Bring the ball onto it
-		# (held beside, or rolled) and leave it against the step at the far end:
-		# the whole wire stays dead while both cross.
+		# the corridor (touching it is a joint death). Set the ball down on it,
+		# throw or kick it there (held overhead it cuts nothing): the whole wire
+		# stays dead while both cross.
 		"8-2":
 			return {"spawn": Vector2(200, 625), "wall": 40.0,
-				"solids": [Rect2(0, 640, 1900, 60), Rect2(1900, 620, 900, 80)],
+				"solids": [Rect2(0, 640, 1900, 60), Rect2(1900, 600, 900, 100)], # Step 40 high: a kicked ball bounces back, never rolls over (2026-10-17).
 				"traps": [],
-				"door": {"position": Vector2(2700, 620), "final": false},
+				"door": {"position": Vector2(2700, 600), "final": false},
 				"edit_points": [],
 				"balls": [Vector2(700, 622)],
 				"towers": [{"id": "ts", "position": Vector2(1320, 640), "terminal": Vector2(1320, 625), "source": true}],

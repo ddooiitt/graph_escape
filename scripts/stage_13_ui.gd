@@ -591,19 +591,19 @@ func _update_help(editor: Node, playing: bool) -> void:
 	var data: StageData = stage.data
 	var lines: PackedStringArray = PackedStringArray()
 	if playing:
-		lines.append_array(PackedStringArray(["이동  ← →", "점프  ↑ / Space", "R  편집으로 · H  도움말", "ESC  메뉴"]))
+		lines.append_array(PackedStringArray(["이동  {left} {right}", "점프  ↑ / {jump}", "{restart}  편집으로 · {help}  도움말", "ESC  메뉴"]))
 		if not data.allowed_items.is_empty():
-			lines.append("\n아이템  A S D F")
+			lines.append("\n아이템  {item1} {item2} {item3} {item4}")
 			if data.allowed_items.has("differentiate"): lines.append("↻  d/dx  미분")
 			if data.allowed_items.has("integrate"): lines.append("□  ∫  적분 + C")
 			if data.allowed_items.has("gravity"): lines.append("↓  중력  ↑ ↓ ← →")
 			lines.append("\n그래프 고르기 → 미리보기 → 적용(클릭)")
 			lines.append("ESC  취소")
 	else:
-		lines.append_array(PackedStringArray(["버튼은 마우스로 누릅니다", "P  실행 · H  도움말", "Enter  수식 확정 · ESC  닫기", "", "연산  + - * / % ^", "곱셈 생략  2x · 3(x+1)", "\n함수", "sin · cos · tan · sqrt", "abs · exp · log"]))
+		lines.append_array(PackedStringArray(["버튼은 마우스로 누릅니다", "{start}  실행 · {help}  도움말", "Enter  수식 확정 · ESC  닫기", "", "연산  + - * / % ^", "곱셈 생략  2x · 3(x+1)", "\n함수", "sin · cos · tan · sqrt", "abs · exp · log"]))
 		lines.append("상수  pi · e")
 		lines.append("x 범위  선택: 최소 ~ 최대")
-	(labels[1] as Label).text = "\n".join(lines)
+	editor.get_node("/root/KeyBindings").bind_text(labels[1], "\n".join(lines)) # Key settings (review 2026-10-17).
 
 
 func _clear_empty_slots() -> void:

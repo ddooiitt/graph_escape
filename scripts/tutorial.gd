@@ -2,7 +2,7 @@ extends Control
 ## Tutorial (graph practice) mode (T1, 2026-10-11). Entered from the yellow
 ## Home corner button. Step cards slide like the Adventure Stage Select: drag or
 ## click a card (or ← →), then start. Every step is open (user decision).
-## ESC: inside a step opens the menu (계속하기 / 오디오 설정 / 튜토리얼 선택), on the cards goes Home.
+## ESC: inside a step opens the menu (계속하기 / 설정 / 튜토리얼 선택), on the cards goes Home.
 
 const HOME_SCENE_PATH: String = "res://scenes/home.tscn"
 const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
@@ -145,7 +145,7 @@ func _build_menu() -> void:
 	var resume: Button = _button(box, "계속하기", _close_menu)
 	resume.name = "ResumeButton"
 	resume.theme_type_variation = &"CoralButton"
-	menu_audio_button = _button(box, "오디오 설정", _open_audio_settings)
+	menu_audio_button = _button(box, "설정", _open_audio_settings)
 	menu_audio_button.name = "AudioSettingsButton"
 	var back: Button = _button(box, "튜토리얼 선택", func() -> void:
 		menu.hide()

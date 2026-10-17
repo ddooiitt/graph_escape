@@ -1,13 +1,25 @@
 extends ColorRect
 
+## The settings window (Home and every play menu). Categories on the left like
+## a game options screen (user request 2026-10-17): 단축키 (keys per mode) and
+## 음향 (volumes). Unsaved key changes are dropped when it closes.
+
 signal closed
+
+const CATEGORIES: Array[Array] = [["keys", "단축키"], ["audio", "음향"], ["screen", "화면"]]
 
 var sliders: Dictionary = {}
 var value_labels: Dictionary = {}
 var mute_button: Button
+var shake_button: CheckButton
 var back_button: Button
 var panel: PanelContainer
 var return_focus: Control
+var title: Label
+var category_buttons: Dictionary = {}
+var pages: Dictionary = {}
+var key_page: Control
+var category: String = "keys"
 
 
 func _ready() -> void:
@@ -17,25 +29,60 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(520, 380)
+	panel.custom_minimum_size = Vector2(1080, 620)
 	center.add_child(panel)
 	var margin: MarginContainer = MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 24)
 	panel.add_child(margin)
-	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	margin.add_child(box)
-	var title: Label = Label.new()
-	title.text = "오디오 설정"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	margin.add_child(columns)
+	var side_box: VBoxContainer = VBoxContainer.new()
+	side_box.custom_minimum_size.x = 190
+	side_box.add_theme_constant_override("separation", 10)
+	columns.add_child(side_box)
+	title = Label.new()
+	title.text = "설정"
 	title.add_theme_font_size_override("font_size", 26)
-	box.add_child(title)
-	var controls: Array[Control] = []
+	side_box.add_child(title)
+	var group: ButtonGroup = ButtonGroup.new()
+	for entry: Array in CATEGORIES:
+		var button: Button = Button.new()
+		button.name = String(entry[0]).capitalize() + "Category"
+		button.text = String(entry[1])
+		button.toggle_mode = true
+		button.button_group = group
+		button.custom_minimum_size.y = 46
+		button.pressed.connect(_show_category.bind(String(entry[0])))
+		side_box.add_child(button)
+		category_buttons[entry[0]] = button
+	var spacer: Control = Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_box.add_child(spacer)
+	back_button = Button.new()
+	back_button.name = "BackButton"
+	back_button.text = "닫기"
+	back_button.custom_minimum_size.y = 48
+	back_button.pressed.connect(close_panel)
+	side_box.add_child(back_button)
+	columns.add_child(VSeparator.new())
+	var content: MarginContainer = MarginContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(content)
+	key_page = preload("res://scripts/key_settings.gd").new()
+	key_page.name = "KeySettings"
+	content.add_child(key_page)
+	pages["keys"] = key_page
+	var audio_page: VBoxContainer = VBoxContainer.new()
+	audio_page.name = "AudioPage"
+	audio_page.add_theme_constant_override("separation", 16)
+	content.add_child(audio_page)
+	pages["audio"] = audio_page
 	for key: String in ["master", "bgm", "sfx"]:
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
-		box.add_child(row)
+		audio_page.add_child(row)
 		var label: Label = Label.new()
 		label.text = {"master": "전체 음량", "bgm": "배경음", "sfx": "효과음"}[key]
 		label.custom_minimum_size.x = 100
@@ -52,7 +99,6 @@ func _ready() -> void:
 		slider.drag_ended.connect(func(_changed: bool) -> void: get_node("/root/GameAudio").save_settings())
 		row.add_child(slider)
 		sliders[key] = slider
-		controls.append(slider)
 		var number: Label = Label.new()
 		number.custom_minimum_size.x = 36
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -63,29 +109,31 @@ func _ready() -> void:
 	mute_button.toggle_mode = true
 	mute_button.custom_minimum_size.y = 48
 	mute_button.toggled.connect(_mute_changed)
-	box.add_child(mute_button)
-	controls.append(mute_button)
-	back_button = Button.new()
-	back_button.name = "BackButton"
-	back_button.text = "뒤로"
-	back_button.custom_minimum_size.y = 48
-	back_button.pressed.connect(close_panel)
-	box.add_child(back_button)
-	controls.append(back_button)
-	for index: int in range(controls.size()):
-		var control: Control = controls[index]
-		control.focus_neighbor_top = control.get_path_to(controls[posmod(index - 1, controls.size())])
-		control.focus_neighbor_bottom = control.get_path_to(controls[(index + 1) % controls.size()])
-		control.focus_previous = control.focus_neighbor_top
-		control.focus_next = control.focus_neighbor_bottom
+	audio_page.add_child(mute_button)
+	var screen_page: VBoxContainer = VBoxContainer.new()
+	screen_page.name = "ScreenPage"
+	screen_page.add_theme_constant_override("separation", 16)
+	content.add_child(screen_page)
+	pages["screen"] = screen_page
+	shake_button = CheckButton.new()
+	shake_button.name = "ShakeButton"
+	shake_button.text = "화면 흔들림 (보스 피격 · 폭발)"
+	shake_button.custom_minimum_size.y = 48
+	shake_button.toggled.connect(func(on: bool) -> void:
+		get_node("/root/KeyBindings").set_screen_shake(on)
+		get_node("/root/GameAudio").play_sound(&"ui"))
+	screen_page.add_child(shake_button)
 
 
-func open_panel(origin: Control, mint_focus: bool = false) -> void:
+## mint_focus: the play menus' mint focus ring. with_keys is kept for old
+## callers; every settings window has both categories now.
+func open_panel(origin: Control, mint_focus: bool = false, _with_keys: bool = false) -> void:
 	return_focus = origin
 	for key: String in sliders:
 		(sliders[key] as HSlider).set_value_no_signal(float(get_node("/root/GameAudio").settings[key]))
 		(value_labels[key] as Label).text = str(int(get_node("/root/GameAudio").settings[key]))
 	mute_button.set_pressed_no_signal(bool(get_node("/root/GameAudio").settings["muted"]))
+	shake_button.set_pressed_no_signal(bool(get_node("/root/KeyBindings").screen_shake))
 	_update_mute_text()
 	var focus: StyleBoxFlat = origin.get_theme_stylebox("focus", "Button").duplicate() as StyleBoxFlat
 	if focus != null:
@@ -94,10 +142,20 @@ func open_panel(origin: Control, mint_focus: bool = false) -> void:
 			focus.set_border_width_all(2)
 		for slider: HSlider in sliders.values():
 			slider.add_theme_stylebox_override("focus", focus)
-		for button: Button in [mute_button, back_button]:
+		for button: Button in [mute_button, shake_button, back_button] + category_buttons.values():
 			button.add_theme_stylebox_override("focus", focus)
+	key_page.call("open_page")
 	show()
-	(sliders["master"] as HSlider).grab_focus()
+	_show_category(category)
+	(category_buttons[category] as Button).grab_focus()
+
+
+func _show_category(which: String) -> void:
+	category = which
+	key_page.call("cancel_capture")
+	(category_buttons[which] as Button).set_pressed_no_signal(true)
+	for id: String in pages:
+		(pages[id] as Control).visible = id == which
 
 
 func close_panel() -> void:
@@ -105,12 +163,19 @@ func close_panel() -> void:
 	get_node("/root/GameAudio").play_sound(&"ui")
 	hide()
 	closed.emit()
-	if is_instance_valid(return_focus) and return_focus.focus_mode != Control.FOCUS_NONE: # Puzzle buttons are mouse-only.
+	if is_instance_valid(return_focus) and return_focus.focus_mode != Control.FOCUS_NONE and return_focus.is_visible_in_tree(): # Puzzle buttons are mouse-only.
 		return_focus.grab_focus()
 
 
 func handle_modal_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed:
+	if event is not InputEventKey:
+		return
+	if bool(key_page.call("is_capturing")):
+		get_viewport().set_input_as_handled()
+		if event.pressed:
+			key_page.call("capture_input", event)
+		return
+	if event.pressed:
 		if event.keycode == KEY_ESCAPE:
 			if not event.echo:
 				close_panel()

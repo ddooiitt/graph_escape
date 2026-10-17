@@ -89,7 +89,6 @@ var grab_prev: bool = false # F was down on the last step (a press = pick up).
 var carry_air: Array = [1.0, 0.0, 1.0] # Take-off slope factor, its uphill side, its cos.
 # W3-2b: the ball held beside (index, -1 none) and the side it is on.
 var hold_ball: int = -1
-var ball_side: float = 1.0
 
 func _ready() -> void:
 	super._ready()
@@ -282,8 +281,6 @@ func physical_state(sequence: int) -> Dictionary:
 		state["carry_air"] = carry_air.duplicate()
 	if hold_ball != -1:
 		state["ball"] = hold_ball
-	if ball_side != 1.0:
-		state["ball_side"] = ball_side
 	return state
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:

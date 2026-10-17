@@ -1279,3 +1279,63 @@
 - Validation: 문법 검사만(사용자 지시로 두 인스턴스 검사 생략). 다른 생략 항목의 기본값 일치는 코드로 확인.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-17 — 멀티 모험 공 물리 개선(두 PC 확인 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(공 질량·반발·감속, 머리 위 들기·내려놓기·던지기, 걸어서 차기), coop_player.gd(ball_side 삭제), tests/online_adventure_validation.gd(검사 문구), STATUS·AI_WORKLOG·docs/multi_adventure_world3.md.
+- Validation: 문법 검사만(사용자 지시로 검사 생략).
+- Human Verification: 3월드 두 PC 확인 정상(사용자). 공 변경은 미확인.
+- Notes: commit/push 없음. 싱글 모험 공은 바꾸지 않음. -Only w3의 8-2 단계는 이전 끌기 방식 기준.
+
+## 2026-10-17 — 설정·편의 S1 모드별 키 설정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(Roadmap 5, 사용자 지시 "다음 작업 하자"). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/key_bindings.gd(새 자동 로드), key_settings.gd(새 창), audio_settings.gd·home.gd(키 설정 버튼), graph_editor.gd·coop_stage.gd·single_adventure_stage.gd·adventure_stage.gd(키 읽기·안내 문구), project.godot(autoload), STATUS·AI_WORKLOG·CURRENT_PLAN·PLAN·thesis/notes.
+- Validation: 문법 검사, 키 설정 창 headless 실행 확인. 게임 플레이 검사 없음.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 언어 선택은 사용자 결정으로 뺌. 다음: 연출 → 연필 색.
+
+## 2026-10-17 — 설정·편의 S1 피드백(분류형 설정 창·플레이 메뉴 설정)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/audio_settings.gd(분류형 설정 창), key_settings.gd(단축키 쪽), key_bindings.gd(탭 순서·bind_text·changed), single_adventure_stage.gd·adventure_stage.gd·coop_stage.gd(메뉴 설정 버튼·입력 넘기기), graph_editor.gd·tutorial.gd(버튼 이름), tests/tutorial_validation.gd(문구), STATUS·AI_WORKLOG.
+- Validation: 문법 검사, headless 설정 창 실행 확인. 게임 플레이 검사 없음.
+- Human Verification: 없음(사용자가 S1 첫 화면을 보고 피드백).
+- Notes: commit/push 없음. audio_validation의 포커스 기대는 새 구조와 다름.
+
+## 2026-10-17 — 설정·편의 S2 연출(화면 흔들림)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시로 S1 피드백 직후 진행). Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(카메라 흔들림), key_bindings.gd(screen_shake 저장), audio_settings.gd(화면 분류), STATUS·AI_WORKLOG·CURRENT_PLAN·thesis/notes.
+- Validation: 문법 검사, headless 설정 창 실행. 게임 플레이 검사 없음.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 범위는 Claude 기본안(보스 피격·2페이즈·쓰러짐·폭발).
+
+## 2026-10-17 — 설정·편의 S3 연필 색 소유
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(_tint_pencil, 연필 노드 이름·기본 색), STATUS·AI_WORKLOG·CURRENT_PLAN·PLAN.
+- Validation: 문법 검사만.
+- Human Verification: 없음.
+- Notes: commit/push 없음. Roadmap 5 설정·편의 완료(언어 선택 제외).
+
+## 2026-10-17 — 공·S1~S3 리뷰(서브에이전트) 및 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 2개: opus(effort high) 키 설정 리뷰, opus(effort medium) 공·흔들림·연필 리뷰 — 사용자 지시로 Codex 리뷰 대신.
+- Role: Implementation Owner + 리뷰 진행(사용자 지시). 서브에이전트는 읽기 전용.
+- Scope: scripts/adventure_stage.gd, single_adventure_stage.gd, graph_editor.gd, stage_13_ui.gd, key_bindings.gd, key_settings.gd, audio_settings.gd, adventure_rules.gd(8-2 계단 40px), tests/online_adventure_validation.gd(8-2 단계), STATUS·AI_WORKLOG.
+- Validation: 문법 검사, -Only w3 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 남은 P3는 STATUS에 기록.

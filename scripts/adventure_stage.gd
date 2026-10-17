@@ -96,6 +96,7 @@ var name_labels: Dictionary[int, Label] = {}
 var zone_label: Label
 var menu: PanelContainer
 var menu_resume: Button
+var settings_panel: Control # Settings from the play menu (user request 2026-10-17); the menu stays open under it.
 var menu_leave: Button
 # B4: door / traps (real Areas the Host checks), presentation labels.
 var door_area: Area2D
@@ -154,6 +155,9 @@ var _defend_order: Array[int] = [] # Held defense keys, oldest first.
 const BOSS: GDScript = preload("res://scripts/adventure_boss.gd")
 const DOWNED_TINT: Color = Color(0.55, 0.55, 0.6)
 var boss: Node2D # 3-3 only (B6b).
+var _shake_left: float = 0.0 # S2 screen shake (camera offset only, each screen on its own).
+var _shake_total: float = 0.0
+var _shake_power: float = 0.0
 var boss_paths: Dictionary[int, PackedVector2Array] = {} # 3-2 cannon paths, start → far end
 var boss_path_lines: Dictionary[int, Line2D] = {}
 var boss_muzzles: Dictionary[int, Node2D] = {}
@@ -176,9 +180,11 @@ var _boss_attack_key: String = ""
 var _show_keys: bool = false # H: the Q~R letters around our player (off by default).
 var menu_jump: VBoxContainer # Developer mode: zone jump (Host).
 const STEP_HEIGHT: float = 5.0 # Walk-up ledge (0.1 unit), user decision 2026-10-08.
+@onready var kb: Node = get_node("/root/KeyBindings") # Key settings (user request 2026-10-17).
 
 
 func _ready() -> void:
+	kb.use_mode("multi_adventure")
 	# Presentation reads the bodies' drawn offsets after they settle this frame
 	# (their own _process), so attached drawings match (W2-4).
 	process_priority = 1
@@ -406,7 +412,9 @@ func _add_cannon(data: Dictionary) -> void:
 	# The edit-point pencil in cannon blue (user decision 2026-10-09).
 	var pencil: Polygon2D = Polygon2D.new()
 	pencil.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, 16), Vector2(0, 28), Vector2(-6, 16)])
+	pencil.name = "Pencil"
 	pencil.color = Color("5aa0ff")
+	pencil.set_meta("free_color", pencil.color)
 	pencil.rotation = 0.5
 	edit_area.add_child(pencil)
 	var cap: Polygon2D = Polygon2D.new()
@@ -427,7 +435,7 @@ func _add_cannon(data: Dictionary) -> void:
 	edit_hints[point] = hint
 	var lever_area: Area2D = _cannon_area(base + Vector2(60, -30))
 	var lever_hint: Label = Label.new()
-	lever_hint.text = "Shift + ←→ 방향 조절"
+	kb.bind_text(lever_hint, "{aim} + {left}{right} 방향 조절")
 	lever_hint.position = Vector2(-110, -96)
 	lever_hint.size = Vector2(220, 28)
 	lever_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -845,8 +853,8 @@ func _local_defend() -> int:
 		_defend_order.clear()
 		return 0
 	var pressed: Array[bool] = []
-	for key: Key in DEFENSE.KEYS:
-		pressed.append(Input.is_physical_key_pressed(key))
+	for key: Key in kb.group_codes("defend", DEFENSE.KEYS.size()):
+		pressed.append(Input.is_physical_key_pressed(key) or Input.is_key_pressed(key))
 	DEFENSE.update_order(_defend_order, pressed)
 	return DEFENSE.mask_from_order(_defend_order)
 
@@ -868,7 +876,7 @@ func _new_shield(slot: int) -> Node2D:
 		node.add_child(arc)
 		if slot == owner_slot:
 			var label: Label = Label.new()
-			label.text = DEFENSE.LETTERS[index]
+			kb.bind_text(label, "{defend%d}" % (index + 1))
 			var at: Vector2 = Vector2(cos(deg_to_rad(center)), -sin(deg_to_rad(center))) * (DEFENSE.SHIELD_RADIUS + 22.0)
 			label.position = at - Vector2(10, 12)
 			label.size = Vector2(20, 24)
@@ -1083,7 +1091,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	area.add_child(shape)
 	var pencil: Polygon2D = Polygon2D.new()
 	pencil.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, 16), Vector2(0, 28), Vector2(-6, 16)])
+	pencil.name = "Pencil"
 	pencil.color = Color("f2b84b")
+	pencil.set_meta("free_color", pencil.color)
 	pencil.rotation = 0.5
 	area.add_child(pencil)
 	var tip: Polygon2D = Polygon2D.new()
@@ -1418,19 +1428,20 @@ func _build_key_guide() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nESC  메뉴"
+	text.text = "{left} {right}  이동\n↑ / {jump}  점프\n{edit}  편집점\nESC  메뉴"
 	if not levers.is_empty():
-		text.text += "\nF  레버"
+		text.text += "\n{interact}  레버"
 	if not dials.is_empty() or not repairs.is_empty():
-		text.text += "\nF 누른 채 ← → (↑ ↓)  장치 조절"
+		text.text += "\n{interact} 누른 채 {left} {right} (↑ ↓)  장치 조절"
 	if not towers.is_empty():
 		text.text += "\nCtrl + Q W  그래프 역할(편집 중)"
 	if not launchers.is_empty() or boss != null:
-		text.text += "\nQ W E R  방어(한 방향씩)\nH  방어 키 표시"
+		text.text += "\n{defend1} {defend2} {defend3} {defend4}  방어(한 방향씩)\n{show_keys}  방어 키 표시"
 	if boss != null:
-		text.text += "\n1 2 3  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\nF 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else ("\n1 2 3  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\nShift + ← →  발사대 방향(발사대 앞에서)" if boss_kind == "gatekeeper" else "\n1 2 3  대포 발사(재장전 4초)")
+		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\n{aim} + {left} {right}  발사대 방향(발사대 앞에서)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
-		text.text += "\nShift + ← →  대포 회전(레버 위)"
+		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
+	kb.bind_text(text, text.text)
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", Color("21384f"))
 	key_guide.add_child(text)
@@ -1457,6 +1468,13 @@ func _build_menu() -> void:
 	menu_resume.custom_minimum_size = Vector2(280, 48)
 	menu_resume.pressed.connect(_close_menu)
 	box.add_child(menu_resume)
+	var settings: Button = Button.new()
+	settings.text = "설정"
+	settings.custom_minimum_size = Vector2(280, 48)
+	settings.pressed.connect(func() -> void: settings_panel.call("open_panel", settings, true))
+	box.add_child(settings)
+	settings_panel = preload("res://scenes/audio_settings.tscn").instantiate() as Control
+	add_child(settings_panel)
 	menu_leave = Button.new()
 	menu_leave.text = "스테이지 선택으로"
 	menu_leave.custom_minimum_size = Vector2(280, 48)
@@ -1496,15 +1514,17 @@ func _build_menu() -> void:
 			grid.add_child(jump)
 	menu_jump.hide()
 	box.add_child(menu_jump)
-	menu_resume.focus_neighbor_bottom = menu_resume.get_path_to(menu_leave)
-	menu_resume.focus_neighbor_top = menu_resume.focus_neighbor_bottom
-	menu_leave.focus_neighbor_top = menu_leave.get_path_to(menu_resume)
-	menu_leave.focus_neighbor_bottom = menu_leave.focus_neighbor_top
+	var order: Array[Button] = [menu_resume, settings, menu_leave]
+	for index: int in range(order.size()):
+		order[index].focus_neighbor_bottom = order[index].get_path_to(order[(index + 1) % order.size()])
+		order[index].focus_neighbor_top = order[index].get_path_to(order[posmod(index - 1, order.size())])
 	menu.hide()
 
 
 func _close_menu() -> void:
 	menu.hide()
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.call("close_panel") # Closed by the game (downed, phase): the menu keys stop with it.
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused != null:
 		focused.release_focus()
@@ -1635,6 +1655,16 @@ func _edit_contact(slot: int, point: String) -> bool:
 	return edit_points.has(point) and edit_points[point].overlaps_body(players[slot])
 
 
+## S3 (Roadmap 5 "연필 색 소유", 2026-10-17): a pencil in use takes its
+## editor's color (P1 / P2), back to its own color when free. Both screens.
+func _tint_pencil(area: Area2D, id: String) -> void:
+	var pencil: Polygon2D = area.get_node_or_null("Pencil")
+	if pencil == null:
+		return
+	var editing: bool = transport.phase == "play" and transport.edit_owners.has(id)
+	pencil.color = Color(PALETTE.owner_color(int(transport.edit_owners[id]))) if editing else pencil.get_meta("free_color", pencil.color)
+
+
 ## Presents the Host-confirmed edit state: Graphs (real collision), the
 ## partner preview (no collision), editor-only grid/window, shared zoom-out.
 func _apply_edit() -> void:
@@ -1674,6 +1704,10 @@ func _apply_edit() -> void:
 			preview.graph_label.hide()
 			preview.show()
 		edit_grids[id].visible = id == my_point
+	for id: String in edit_points:
+		_tint_pencil(edit_points[id], id)
+	for id: String in cannon_edit_areas:
+		_tint_pencil(cannon_edit_areas[id], id)
 	var cannon_mine: bool = cannon_edit_areas.has(my_point)
 	if cannon_mine != cannon_window.visible:
 		cannon_window.visible = cannon_mine
@@ -1708,7 +1742,7 @@ func present_phase(value: String) -> void:
 	if value == "play":
 		_spawn_players()
 	else:
-		menu.hide()
+		_close_menu() # Also closes the settings window (review 2026-10-17).
 		_clear_players()
 	_apply_edit()
 
@@ -1903,7 +1937,7 @@ func _physics_process(delta: float) -> void:
 	var turn: int = 0
 	# Shift+←/→ turns a cannon; no walking meanwhile (U22) — only at a cannon
 	# lever: elsewhere Shift does nothing (user report 2026-10-16: it stopped walking).
-	if Input.is_key_pressed(KEY_SHIFT) and not menu.visible and not transport.is_editing(owner_slot) and _turning_cannon(owner_slot, 1):
+	if kb.held("aim") and not menu.visible and not transport.is_editing(owner_slot) and _turning_cannon(owner_slot, 1):
 		turn = int(signf(axis))
 		axis = 0.0
 		jump = false
@@ -1987,7 +2021,7 @@ func _physics_process(delta: float) -> void:
 	if not boxes.is_empty():
 		_step_boxes({1: axis, 2: float(intent["axis"])})
 	if not balls.is_empty():
-		_step_balls()
+		_step_balls({1: axis, 2: float(intent["axis"])})
 	if not bomb_launchers.is_empty():
 		_step_bombs()
 	if not wires.is_empty() and not (boxes.is_empty() and balls.is_empty()):
@@ -2113,6 +2147,7 @@ func _process(_delta: float) -> void:
 		camera.position = follow
 		if jumped:
 			camera.reset_smoothing()
+	_step_shake(_delta)
 	if window_boss != null:
 		var t: float = Time.get_ticks_msec() / 1000.0
 		window_boss.position = _window_center + Vector2(sin(t * 0.5) * _window_swing.x, sin(t * 1.1) * _window_swing.y)
@@ -2198,12 +2233,12 @@ func _update_edit_hints() -> void:
 		for id: String in restore_hints:
 			restore_hints[id].visible = broken.has(id)
 			if broken.has(id):
-				restore_hints[id].text = "끊김 · F 연타 복구 %d/%d" % [int(broken[id]), transport.RESTORE_PRESSES]
+				restore_hints[id].text = kb.fmt("끊김 · {interact} 연타 복구 %d/%d") % [int(broken[id]), transport.RESTORE_PRESSES]
 		return # 6-3: no editing; repairs under the towers only (user feedback 2026-10-16).
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
 		hint.visible = id == standing and not transport.is_editing(owner_slot)
-		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else "G 수정하기"
+		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else kb.fmt("{edit} 수정하기")
 
 
 ## "Shift + ←→ 방향 조절" while our player stands on a lever (not editing).
@@ -2252,10 +2287,14 @@ func _separate_name_tags() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and not event.echo and DEFENSE.KEYS.has(event.physical_keycode):
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.call("handle_modal_input", event) # The settings window owns the keys (2026-10-17).
+		return
+	var defend_key: int = kb.group_index(event, "defend", DEFENSE.KEYS.size())
+	if event is InputEventKey and not event.echo and defend_key >= 0:
 		# Real press/release order, even within one physics frame (Codex review);
 		# _local_defend() only corrects it with the held state.
-		DEFENSE.note_key(_defend_order, DEFENSE.KEYS.find(event.physical_keycode), event.pressed)
+		DEFENSE.note_key(_defend_order, defend_key, event.pressed)
 	if transport == null or transport.phase != "play" or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if edit_window.visible and (event as InputEventKey).ctrl_pressed and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_W, KEY_R]:
@@ -2268,7 +2307,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if edit_window.visible:
 		return # The edit window owns typing, the confirm key and ESC.
-	if (event as InputEventKey).physical_keycode == KEY_C and not (event as InputEventKey).ctrl_pressed and not menu.visible and not transport.is_editing(owner_slot) and _own_clone_known():
+	if kb.matches(event, "clone") and not (event as InputEventKey).ctrl_pressed and not menu.visible and not transport.is_editing(owner_slot) and _own_clone_known():
 		get_viewport().set_input_as_handled()
 		_swap_request = true # W3-3: trade places with our clone in this tick's step.
 		return
@@ -2277,16 +2316,17 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			transport.request_adventure_edit("cancel", transport.editing_point(owner_slot))
 		return
-	if event.physical_keycode == KEY_H and not menu.visible and not shields.is_empty():
+	if kb.matches(event, "show_keys") and not menu.visible and not shields.is_empty():
 		get_viewport().set_input_as_handled()
 		_show_keys = not _show_keys
 		return
 	if _downed(owner_slot):
 		get_viewport().set_input_as_handled()
 		return # Downed: no menu, attack or defense until the boss falls.
-	if (boss != null or not bomb_launchers.is_empty()) and not menu.visible and event.physical_keycode in [KEY_1, KEY_2, KEY_3]:
+	var fire_key: int = kb.group_index(event, "fire", 3)
+	if (boss != null or not bomb_launchers.is_empty()) and not menu.visible and fire_key >= 0:
 		get_viewport().set_input_as_handled()
-		transport.request_fire(event.physical_keycode - KEY_0) # Keys 1·2·3 = cannons (U34).
+		transport.request_fire(fire_key + 1) # Keys 1·2·3 = cannons (U34).
 		return
 	if boss_kind == "generator" and event.is_action_pressed("adv_interact") and not menu.visible:
 		var point: String = _standing_restore()
@@ -2940,8 +2980,8 @@ func carry_factor(body: CharacterBody2D, axis: float) -> float:
 	return (_box_factor(body, axis) if not boxes.is_empty() else 1.0) * (_ball_push_factor(body, axis) if not balls.is_empty() else 1.0)
 
 
-## W3-2b (single-player rule): walking straight into a ball that is not held
-## slows to 75 %; with a box right in front of that ball, to the box push speed.
+## W3-2b: walking straight into a ball that is not held slows a little (it is
+## kicked ahead, _step_balls); with a box right in front of it, to the box push speed.
 func _ball_push_factor(body: CharacterBody2D, axis: float) -> float:
 	if not body.is_on_floor():
 		return 1.0
@@ -3004,7 +3044,7 @@ func _box_ahead(body: CharacterBody2D, axis: float) -> int:
 ## (not at a door, lever or device); letting go puts it down in front (else
 ## behind, else straight down), or throws it the arrow's way in the air. The
 ## Host moves the rigid box; the Client only changes its own carry.
-func carry_step(body: CharacterBody2D, grab: bool, aim: float, jump: bool = false) -> void:
+func carry_step(body: CharacterBody2D, grab: bool, aim: float, _jump: bool = false) -> void:
 	if boxes.is_empty() and balls.is_empty() and clone_devices.is_empty():
 		return
 	var pressed: bool = grab and not bool(body.get("grab_prev"))
@@ -3019,25 +3059,25 @@ func carry_step(body: CharacterBody2D, grab: bool, aim: float, jump: bool = fals
 		if not grab:
 			_let_go(body, held, aim)
 		return
-	var ball: int = int(body.get("hold_ball"))
-	if ball >= 0:
-		# W3-2b (single-player rule): letting go of F, a jump, leaving the floor,
-		# a slope down toward the ball or the ball left behind lets it roll on.
-		var side: float = float(body.get("ball_side"))
-		var downhill_ahead: bool = aim != 0.0 and signf(aim) == side and body.is_on_floor() and body.get_floor_normal().x * side > 0.15
-		var far: bool = _ball_at(ball).distance_to(body.position + Vector2(side * BALL_GAP, -3.0)) > 60.0
-		if not grab or jump or not body.is_on_floor() or downhill_ahead or far:
-			_release_ball(body)
+	if int(body.get("hold_ball")) >= 0:
+		# User request 2026-10-17: a ball is held overhead like a box; F up puts
+		# it down in front, or throws it the arrow's way (on the floor too).
+		if not grab:
+			_release_ball(body, aim, true)
 		return
 	if pressed and not _f_device_at(body):
 		var near_ball: int = _reachable_ball(body) if _reachable_box(body) < 0 else -1
 		if near_ball >= 0:
 			body.set("hold_ball", near_ball)
-			var dx: float = _ball_at(near_ball).x - body.position.x
-			body.set("ball_side", signf(dx) if dx != 0.0 else float(body.get("facing")))
 			if transport.role == "host":
+				var held_ball: RigidBody2D = balls[near_ball]["rigid"]
 				balls[near_ball]["holder"] = int(body.get("slot"))
-				(balls[near_ball]["rigid"] as RigidBody2D).collision_mask = 1 | OBJECT_LAYER # Held: no shoving against the holder.
+				balls[near_ball]["wind"] = false
+				held_ball.gravity_scale = 1.0
+				held_ball.freeze = true
+				held_ball.collision_layer = 0 # Overhead: touches nothing.
+				held_ball.collision_mask = 0
+				_place_ball(near_ball, body.position + Vector2(0, -CARRY_LIFT), Vector2.ZERO)
 			return
 		var index: int = _reachable_box(body)
 		if index >= 0:
@@ -3087,13 +3127,41 @@ func _let_go(body: CharacterBody2D, index: int, aim: float) -> void:
 	_place_box(index, spot, Vector2.ZERO)
 
 
-## The ball rolls on with its speed (Host); the holder holds nothing.
-func _release_ball(body: CharacterBody2D) -> void:
+## The holder holds nothing. A respawn or swap drops the ball where it is
+## (Host); an F release (`put`) throws it the arrow's way, else sets it down
+## in front (else behind, else where it is).
+func _release_ball(body: CharacterBody2D, aim: float = 0.0, put: bool = false) -> void:
 	var ball: int = int(body.get("hold_ball"))
 	body.set("hold_ball", -1)
-	if transport.role == "host" and ball >= 0 and ball < balls.size() and int(balls[ball]["holder"]) == int(body.get("slot")):
-		balls[ball]["holder"] = 0
-		(balls[ball]["rigid"] as RigidBody2D).collision_mask = 1 | OBJECT_LAYER | 2
+	if transport.role != "host" or ball < 0 or ball >= balls.size() or int(balls[ball]["holder"]) != int(body.get("slot")):
+		return
+	balls[ball]["holder"] = 0
+	var rigid: RigidBody2D = balls[ball]["rigid"]
+	rigid.collision_layer = OBJECT_LAYER
+	rigid.collision_mask = 1 | OBJECT_LAYER | 2
+	rigid.freeze = false
+	if not put:
+		return
+	if aim != 0.0:
+		_place_ball(ball, rigid.position, Vector2(signf(aim) * BALL_THROW_SPEED.x, BALL_THROW_SPEED.y) + body.velocity * 0.5)
+		if int(body.get("slot")) == owner_slot:
+			get_node("/root/GameAudio").play_sound(&"jump")
+		return
+	var spot: Vector2 = rigid.position
+	var facing: float = float(body.get("facing"))
+	for side: float in [facing, -facing]:
+		var at: Vector2 = body.position + Vector2(side * (BODY_HALF + BALL_RADIUS + 4.0), BODY_HALF - BALL_RADIUS - 1.0)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = BALL_RADIUS - 1.0
+		query.shape = circle
+		query.transform = Transform2D(0.0, at)
+		query.collision_mask = 1 | OBJECT_LAYER | 2 | TOP_LAYER
+		query.exclude = [rigid.get_rid()]
+		if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+			spot = at
+			break
+	_place_ball(ball, spot, Vector2(body.velocity.x * 0.5, 0.0))
 
 
 ## A respawn or reset: the body holds nothing (the Host frees the box where it is).
@@ -3124,7 +3192,6 @@ func _restore_carry(body: CharacterBody2D, state: Dictionary) -> void:
 	body.set("carry", held)
 	var ball: int = int(state.get("ball", -1))
 	body.set("hold_ball", ball if ball < balls.size() else -1)
-	body.set("ball_side", float(state.get("ball_side", 1.0)))
 	body.set("grab_prev", bool(state.get("grab_prev", false)))
 	body.set("carry_air", (state.get("carry_air", [1.0, 0.0, 1.0]) as Array).duplicate())
 	if held >= 0:
@@ -3312,14 +3379,18 @@ func _draw_client_boxes(delta: float) -> void:
 
 
 # ------------------------------------------ W3-2b balls
-# As in the single player: a Host rigid ball rolls (damped), is rolled by a
-# body walking into it and is pulled along beside its holder while F is held.
-# The Client draws the Host's positions (and our own held ball beside us).
+# A Host rigid ball rolls and bounces, is kicked ahead by a body walking into
+# it and rides overhead while F is held, like a box (user request 2026-10-17).
+# The Client draws the Host's positions (and our own held ball over us).
 
 const BALL_RADIUS: float = 18.0
-const BALL_GAP: float = 37.0 # Ball center beside the holder's center.
-const BALL_DAMP: float = 1.2
-const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: 75 % speed.
+# User request 2026-10-17: a lighter, bouncier ball, kicked ahead by walking.
+const BALL_DAMP: float = 0.35
+const BALL_MASS: float = 0.6
+const BALL_BOUNCE: float = 0.45
+const BALL_PUSH_FACTOR: float = 0.9 # Walking into a ball: 90 % speed.
+const BALL_KICK_SPEED: float = 320.0 # A ball walked into rolls ahead at least this fast.
+const BALL_THROW_SPEED: Vector2 = Vector2(460, -300) # F up with ← or → held.
 # {home, rigid (Host), node (picture), holder, door_wait, wind}
 var balls: Array[Dictionary] = []
 var _ball_homes: Array[Vector2] = []
@@ -3334,10 +3405,11 @@ func _add_ball(at: Vector2) -> void:
 		rigid.collision_layer = OBJECT_LAYER
 		rigid.collision_mask = 1 | OBJECT_LAYER | 2
 		rigid.linear_damp = BALL_DAMP
+		rigid.mass = BALL_MASS
 		rigid.can_sleep = false
 		var material: PhysicsMaterial = PhysicsMaterial.new()
-		material.friction = 0.8
-		material.bounce = 0.05
+		material.friction = 0.5
+		material.bounce = BALL_BOUNCE
 		rigid.physics_material_override = material
 		var shape: CollisionShape2D = CollisionShape2D.new()
 		var circle: CircleShape2D = CircleShape2D.new()
@@ -3383,7 +3455,7 @@ func _ball_at(index: int) -> Vector2:
 		return (ball["rigid"] as RigidBody2D).position
 	var holder: int = _ball_holder(index)
 	if holder == owner_slot and players.has(holder):
-		return players[holder].position + Vector2(float(players[holder].get("ball_side")) * BALL_GAP, -3.0)
+		return players[holder].position + Vector2(0, -CARRY_LIFT)
 	var states: Array = transport.object_states
 	var slot: int = boxes.size() + index
 	if slot < states.size():
@@ -3412,9 +3484,10 @@ func _place_ball(index: int, at: Vector2, velocity: Vector2) -> void:
 	rigid.angular_velocity = 0.0
 
 
-## Host: a held ball is pulled beside its holder; lost balls come home; balls
-## go through linked doors and float in a wind like boxes.
-func _step_balls() -> void:
+## Host: a held ball rides over its holder; a ball walked into is kicked
+## ahead; lost balls come home; balls go through linked doors and float in a
+## wind like boxes.
+func _step_balls(axes: Dictionary) -> void:
 	for index: int in range(balls.size()):
 		var ball: Dictionary = balls[index]
 		var rigid: RigidBody2D = ball["rigid"]
@@ -3423,11 +3496,7 @@ func _step_balls() -> void:
 			if not _active(holder):
 				_release_ball(players[holder])
 			else:
-				var body: CharacterBody2D = players[holder]
-				var target: Vector2 = body.position + Vector2(float(body.get("ball_side")) * BALL_GAP, -3.0)
-				var pull: Vector2 = ((target - rigid.position) * 12.0).limit_length(600.0)
-				rigid.linear_velocity = pull
-				rigid.angular_velocity = pull.x / BALL_RADIUS
+				_place_ball(index, players[holder].position + Vector2(0, -CARRY_LIFT), Vector2.ZERO)
 				continue
 		ball["door_wait"] = maxi(0, int(ball["door_wait"]) - 1)
 		var lost: bool = rigid.position.y > RULES.FALL_DEATH_Y + 40.0
@@ -3438,6 +3507,20 @@ func _step_balls() -> void:
 			continue
 		_object_through_door(ball, rigid, BALL_RADIUS)
 		_object_in_wind(ball, rigid, BALL_RADIUS)
+	for slot: int in [1, 2]:
+		var axis: float = axes[slot]
+		var body: CharacterBody2D = players[slot]
+		if axis == 0.0 or not _active(slot) or not body.is_on_floor() or int(body.get("carry")) >= 0 or int(body.get("hold_ball")) >= 0 or transport.is_editing(slot):
+			continue
+		if bool(body.get("grab_prev")):
+			continue # F held: reaching for the ball, not kicking it (review 2026-10-17).
+		for index: int in range(balls.size()):
+			if int(balls[index]["holder"]) != 0:
+				continue
+			var rigid: RigidBody2D = balls[index]["rigid"]
+			var offset: Vector2 = rigid.position - body.position
+			if signf(offset.x) == signf(axis) and absf(offset.x) <= BODY_HALF + BALL_RADIUS + 3.0 and absf(offset.y + 3.0) < 14.0 and rigid.linear_velocity.x * signf(axis) < BALL_KICK_SPEED:
+				rigid.linear_velocity.x = signf(axis) * BALL_KICK_SPEED
 
 
 func _reset_balls() -> void:
@@ -3447,8 +3530,10 @@ func _reset_balls() -> void:
 		ball["door_wait"] = 0
 		ball["wind"] = false
 		var rigid: RigidBody2D = ball["rigid"]
+		rigid.collision_layer = OBJECT_LAYER
 		rigid.collision_mask = 1 | OBJECT_LAYER | 2
 		rigid.gravity_scale = 1.0
+		rigid.freeze = false
 		_place_ball(index, ball["home"], Vector2.ZERO)
 
 
@@ -3497,7 +3582,7 @@ func _object_in_wind(object: Dictionary, rigid: RigidBody2D, half: float) -> voi
 		rigid.gravity_scale = 1.0
 
 
-## Client picture of the balls: ours beside our drawn body, the others eased
+## Client picture of the balls: ours over our drawn body, the others eased
 ## toward the Host's spot, rolled as the Host says.
 func _draw_client_balls(delta: float) -> void:
 	var states: Array = transport.object_states
@@ -3507,9 +3592,9 @@ func _draw_client_balls(delta: float) -> void:
 		var slot: int = boxes.size() + index
 		if slot < states.size() and (states[slot] as Array).size() > 3:
 			picture.rotation = float(states[slot][3])
-		if holder == owner_slot and players.has(holder):
+		if holder != 0 and players.has(holder): # Ours or the partner's: over the drawn body (review 2026-10-17).
 			var drawn: Node2D = players[holder].get("visual")
-			picture.position = drawn.global_position - world.global_position + Vector2(float(players[holder].get("ball_side")) * BALL_GAP, -3.0)
+			picture.position = drawn.global_position - world.global_position + Vector2(0, -CARRY_LIFT)
 		else:
 			var target: Vector2 = _ball_at(index)
 			picture.position = target if picture.position.distance_to(target) > 120.0 else picture.position.lerp(target, 1.0 - exp(-delta * 18.0))
@@ -4087,6 +4172,7 @@ func _show_blast(at: Vector2) -> void:
 	flash.z_index = 2
 	world.add_child(flash)
 	_blasts.append([flash, 18])
+	_shake_screen(5.0, 0.2)
 	get_node("/root/GameAudio").play_sound(&"coin")
 
 
@@ -4343,17 +4429,18 @@ func _show_homing() -> void:
 func _object_hint(body: CharacterBody2D) -> bool:
 	var text: String = ""
 	if int(body.get("carry")) >= 0:
-		text = "F 떼기 · 내려놓기  (점프 중 ← →와 떼면 던지기)"
+		text = "{interact} 떼기 · 내려놓기  (점프 중 {left} {right}와 떼면 던지기)"
 	elif int(body.get("hold_ball")) >= 0:
-		text = "F 떼기 · 놓기"
+		text = "{interact} 떼기 · 내려놓기  ({left} {right}와 떼면 던지기)"
 	elif _launcher_at(body) >= 0:
-		text = "Shift + ← →  발사대 방향" + ("  ·  F 누르고 있기 · 폭탄 들기" if _reachable_box(body) >= 0 else "")
+		text = "{aim} + {left} {right}  발사대 방향" + ("  ·  {interact} 누르고 있기 · 폭탄 들기" if _reachable_box(body) >= 0 else "")
 	elif _reachable_box(body) >= 0:
-		text = "F 누르고 있기 · 폭탄 들기" if bool(boxes[_reachable_box(body)]["bomb"]) else "F 누르고 있기 · 상자 들기"
+		text = "{interact} 누르고 있기 · 폭탄 들기" if bool(boxes[_reachable_box(body)]["bomb"]) else "{interact} 누르고 있기 · 상자 들기"
 	elif not balls.is_empty() and _reachable_ball(body) >= 0:
-		text = "F 누르고 있기 · 공 끌기"
+		text = "{interact} 누르고 있기 · 공 들기"
 	if text.is_empty():
 		return false
+	text = kb.fmt(text)
 	lever_hint.visible = true
 	lever_hint.text = text
 	lever_hint.size.x = 480.0
@@ -4461,19 +4548,19 @@ func _update_lever_hint() -> void:
 	var clone_button: int = _clone_device_at(players[owner_slot]) if free and portal.is_empty() and players.has(owner_slot) else -1
 	lever_hint.visible = lever_hint.visible or clone_button >= 0
 	if not portal.is_empty():
-		lever_hint.text = "F  연결 문"
+		lever_hint.text = kb.fmt("{interact}  연결 문")
 		lever_hint.position = (portals[portal]["center"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -110)
 	elif clone_button >= 0:
-		lever_hint.text = "F  분신 만들기" if not clones.has(owner_slot) else "분신이 이미 있음 · C로 바꾸기"
+		lever_hint.text = kb.fmt("{interact}  분신 만들기" if not clones.has(owner_slot) else "분신이 이미 있음 · {clone}로 바꾸기")
 		lever_hint.position = (clone_devices[clone_button]["button"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -120)
 	elif not lever.is_empty():
-		lever_hint.text = "F  레버"
+		lever_hint.text = kb.fmt("{interact}  레버")
 		lever_hint.position = (levers[lever]["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -96)
 	elif free and players.has(owner_slot) and _active(owner_slot) and _object_hint(players[owner_slot]):
 		pass # User feedback 2026-10-17: what F (and Shift) do with bombs, boxes and launchers.
 	elif not device.is_empty():
 		var busy: bool = (transport.device_state["pending"] as Dictionary).has(device)
-		lever_hint.text = "다른 플레이어가 조작 중" if busy else ("F + ← →  계수" if dials.has(device) else "F + ← →  함수 · F + ↑ ↓  %s" % repairs[device]["broken"])
+		lever_hint.text = "다른 플레이어가 조작 중" if busy else kb.fmt("{interact} + {left} {right}  계수" if dials.has(device) else "{interact} + {left} {right}  함수 · {interact} + ↑ ↓  %s" % repairs[device]["broken"])
 		lever_hint.position = (dials.get(device, repairs.get(device, {}))["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -136)
 
 
@@ -5637,12 +5724,14 @@ func _apply_boss() -> void:
 		boss.modulate = Color(4, 4, 4)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.3)
 		_shake_hud()
+		_shake_screen(16.0 if hp == 0 else 9.0, 0.6 if hp == 0 else 0.3)
 		get_node("/root/GameAudio").play_sound(&"coin")
 	_boss_seen_hp = hp
 	if phase2 > 0 and _boss_seen_phase2 == 0 and phase_name == "fight":
 		_show_title({"generator": "발전기가 과열됐다!", "gatekeeper": "문지기가 분노했다!"}.get(boss_kind, "마왕이 분노했다!")) # Phase 2: faster.
 		boss.modulate = Color(3, 0.6, 0.6)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.8)
+		_shake_screen(12.0, 0.5)
 		get_node("/root/GameAudio").play_sound(&"respawn")
 	_boss_seen_phase2 = phase2
 	var hits: Array = state.get("hit", [0, 0])
@@ -5672,6 +5761,28 @@ func _apply_boss() -> void:
 	if phase_name != "fight":
 		for id: int in _boss_on_path:
 			_boss_on_path[id] = false
+
+
+## S2 (Roadmap 5, 2026-10-17): a short camera shake, presentation only — the
+## stronger of two at once wins; off in 설정 > 화면.
+func _shake_screen(power: float, time: float) -> void:
+	if camera == null or not bool(kb.screen_shake):
+		return
+	if _shake_left <= 0.0 or power >= _shake_power:
+		_shake_power = power
+		_shake_total = time
+		_shake_left = time
+
+
+func _step_shake(delta: float) -> void:
+	if camera == null:
+		return
+	if _shake_left <= 0.0:
+		camera.offset = Vector2.ZERO
+		return
+	_shake_left = maxf(_shake_left - delta, 0.0)
+	var strength: float = _shake_power * (_shake_left / _shake_total) / maxf(camera.zoom.x, 0.25)
+	camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength
 
 
 func _shake_hud() -> void:

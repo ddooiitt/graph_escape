@@ -2298,8 +2298,8 @@ func _wire_live(stage: Control, id: String) -> bool:
 	return (stage.get("wires")[id]["live"] as Array).has(true)
 
 
-## W3-2b balls in 8-2: the Client pulls the ball onto the live wire (held,
-## predicted) and leaves it at the step; the wire stays dead while both cross.
+## W3-2b balls in 8-2: the Client lifts the ball (held overhead like a box,
+## predicted), sets it down on the live wire; the wire stays dead while both cross.
 func _w32b_host() -> void:
 	var stage: Control = _stage()
 	var balls: Array = stage.get("balls")
@@ -2308,14 +2308,16 @@ func _w32b_host() -> void:
 	_check(_wire_live(stage, "8-2/wire"), "8-2: the floor wire is live")
 	var deaths: int = transport.adventure_deaths
 	await _sync("w32b-82")
-	await _wait(func() -> bool: return int(balls[0]["holder"]) == 2, "Host: the Client holds the ball beside it", 15000)
-	await _wait(func() -> bool: return _body(2).position.x > 1400.0 and not _wire_live(stage, "8-2/wire"), "The held ball on the wire cuts it while P2 walks on it", 20000)
+	await _wait(func() -> bool: return int(balls[0]["holder"]) == 2, "Host: the Client holds the ball overhead", 15000)
 	await _sync("w32b-left")
 	await _wait(func() -> bool: return int(balls[0]["holder"]) == 0, "Host: the ball was let go")
 	await _ticks(30)
-	_check(not _wire_live(stage, "8-2/wire") and (balls[0]["rigid"] as RigidBody2D).position.x > 1850.0, "The ball resting at the step keeps the wire dead")
+	var ball_x: float = (balls[0]["rigid"] as RigidBody2D).position.x
+	_check(not _wire_live(stage, "8-2/wire") and ball_x > 1290.0 and ball_x < 1900.0, "The ball set down on the wire keeps it dead (x %.0f)" % ball_x)
 	await _sync("w32b-p2-up")
 	await _walk_to(1840.0)
+	# The lighter ball bounces off the step for a while (2026-10-17): jump once it rests.
+	await _wait(func() -> bool: return (balls[0]["rigid"] as RigidBody2D).linear_velocity.length() < 5.0, "The ball rests before P1 jumps", 8000)
 	await _jump_right_past(1930.0, "P1 over the ball onto the step")
 	_check(transport.adventure_deaths == deaths, "Nobody touched a live wire (deaths %d → %d)" % [deaths, transport.adventure_deaths])
 	await _walk_into_door()
@@ -2324,18 +2326,19 @@ func _w32b_host() -> void:
 func _w32b_client() -> void:
 	var stage: Control = _stage()
 	await _sync("w32b-82")
-	await _walk_to(680.0)
+	await _walk_to(650.0) # Within reach, short of the kick (review 2026-10-17).
 	_hold(KEY_F, true)
 	await _ticks(2)
-	_check(int(_body(2).get("hold_ball")) == 0 and float(_body(2).get("ball_side")) > 0.0, "Client: F takes the ball beside at once (predicted)")
-	await _walk_to(1840.0)
-	_check(not _wire_live(stage, "8-2/wire"), "Client: the wire under the held ball is shown dead")
+	_check(int(_body(2).get("hold_ball")) == 0, "Client: F lifts the ball at once (predicted)")
+	await _walk_to(1270.0) # Held overhead it cuts nothing: stop before the wire.
 	await _capture("w32b-ball")
 	_hold(KEY_F, false)
 	await _ticks(2)
-	_check(int(_body(2).get("hold_ball")) == -1, "Client: F up lets go at once")
+	_check(int(_body(2).get("hold_ball")) == -1, "Client: F up sets it down at once")
 	await _sync("w32b-left")
 	await _ticks(30)
+	_check(not _wire_live(stage, "8-2/wire"), "Client: the wire under the ball is shown dead")
+	await _walk_to(1840.0) # Kicks the ball on along the wire; the high step sends it back.
 	await _jump_right_past(1930.0, "Client: over the ball onto the step")
 	await _sync("w32b-p2-up")
 	await _walk_into_door()

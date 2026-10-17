@@ -12,6 +12,7 @@ const PASS_MARKERS: GDScript = preload("res://scripts/tutorial_pass_points.gd")
 ## Where "스테이지 선택" leads: the puzzle Stage Select, or the tutorial cards
 ## when the tutorial launches its practice steps here (T2, 2026-10-11).
 var stage_select_scene_path: String = STAGE_SELECT_SCENE_PATH
+@onready var kb: Node = get_node("/root/KeyBindings") # Key settings (user request 2026-10-17).
 var pass_markers: Node2D # Tutorial: pass point rings on the Stage.
 var pass_states: Array[bool] = []
 var bar_edit_button: Button # Edit / delete the selected Graph from the add row (2026-10-11).
@@ -244,6 +245,7 @@ var mini_hud: PanelContainer
 
 
 func _ready() -> void:
+	kb.use_mode("puzzle")
 	get_node("/root/GameAudio").request_music(&"gameplay")
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -346,23 +348,23 @@ func _unhandled_input(
 	if focus_owner is LineEdit or focus_owner is TextEdit:
 		return
 	if not game_started and not get_tree().paused and not editor_panel.visible and not clear_overlay.visible and not item_use_pending and calculus_item.is_empty():
-		if key_event.keycode == KEY_P:
+		if kb.matches(key_event, "start"):
 			_on_start_pressed() # The one letter shortcut left (user decision 2026-10-09).
 			get_viewport().set_input_as_handled()
 			return
 		# G add · E edit · D delete, like Adventure — only here: EDIT with the
 		# formula window closed and no text field focused (user request 2026-10-11).
-		if key_event.keycode in [KEY_G, KEY_E, KEY_D]:
-			if key_event.keycode == KEY_G:
+		if kb.matches(key_event, "add") or kb.matches(key_event, "edit") or kb.matches(key_event, "delete"):
+			if kb.matches(key_event, "add"):
 				_on_add_pressed()
-			elif key_event.keycode == KEY_E:
+			elif kb.matches(key_event, "edit"):
 				_edit_selected_graph()
 			else:
 				_delete_selected_graph()
 			get_viewport().set_input_as_handled()
 			return
 
-	if key_event.keycode != KEY_H or get_tree().paused:
+	if not kb.matches(key_event, "help") or get_tree().paused:
 		return
 
 
@@ -390,7 +392,7 @@ func _input(event: InputEvent) -> void:
 			if not direction.is_zero_approx(): _apply_gravity_selection(direction)
 		get_viewport().set_input_as_handled()
 		return
-	if editor_panel != null and editor_panel.visible and key.keycode == KEY_H:
+	if editor_panel != null and editor_panel.visible and kb.matches(key, "help") and not get_viewport().gui_get_focus_owner() is LineEdit: # A rebound help key may be a formula letter (review 2026-10-17).
 		toggle_help()
 		get_viewport().set_input_as_handled()
 		return
@@ -520,7 +522,7 @@ func create_bottom_ui() -> void:
 
 	start_button = Button.new()
 
-	start_button.text = "실행  P"
+	kb.bind_text(start_button, "실행  {start}")
 	start_button.custom_minimum_size = Vector2(150.0, 42.0)
 	style_primary_button(start_button)
 
@@ -567,7 +569,7 @@ func create_bottom_ui() -> void:
 
 	add_button = Button.new()
 
-	add_button.text = "+  그래프 추가  G"
+	kb.bind_text(add_button, "+  그래프 추가  {add}")
 	add_button.custom_minimum_size = Vector2(0.0, 40.0)
 
 	add_button.pressed.connect(
@@ -1098,19 +1100,19 @@ func _update_key_guide() -> void:
 		return
 	key_guide.modulate.a = 0.72 if key_guide_open else 0.6
 	if not key_guide_open:
-		key_guide_label.text = "H  키 설명"
+		key_guide_label.text = kb.fmt("{help}  키 설명")
 		return
 	var lines: PackedStringArray = PackedStringArray()
 	if game_started:
-		lines.append_array(["← →  이동", "↑ / Space  점프 (누르고 있으면 계속)"])
+		lines.append_array([kb.fmt("{left} {right}  이동"), kb.fmt("↑ / {jump}  점프 (누르고 있으면 계속)")])
 		if not current_stage.data.allowed_items.is_empty():
-			lines.append("A S D F  아이템")
+			lines.append(kb.fmt("{item1} {item2} {item3} {item4}  아이템"))
 		if current_stage.data.allowed_items.has("gravity"):
 			lines.append("중력 아이템  ↑ ↓ ← →로 방향")
-		lines.append("R  편집으로")
+		lines.append(kb.fmt("{restart}  편집으로"))
 	else:
-		lines.append_array(["G  그래프 추가 · E  수정 · D  삭제", "P  실행", "Enter  수식 확정 · ESC  창 닫기"])
-	lines.append("ESC  메뉴 · H  키 설명 닫기")
+		lines.append_array([kb.fmt("{add}  그래프 추가 · {edit}  수정 · {delete}  삭제"), kb.fmt("{start}  실행"), "Enter  수식 확정 · ESC  창 닫기"])
+	lines.append(kb.fmt("ESC  메뉴 · {help}  키 설명 닫기"))
 	key_guide_label.text = "\n".join(lines)
 
 
@@ -1187,19 +1189,20 @@ func create_help_ui() -> void:
 		+ "sin cos tan sqrt abs exp log\n"
 		+ "constants: pi · e\n\n"
 		+ "조작\n"
-		+ "이동  ← →\n"
-		+ "점프  ↑ / Space\n"
-		+ "아이템  A S D F\n"
-		+ "편집으로  R\n"
-		+ "도움말  H\n\n"
+		+ "이동  {left} {right}\n"
+		+ "점프  ↑ / {jump}\n"
+		+ "아이템  {item1} {item2} {item3} {item4}\n"
+		+ "편집으로  {restart}\n"
+		+ "도움말  {help}\n\n"
 		+ "아이템\n"
 		+ "미분 d/dx  기울기로 (x^2→2x)\n"
 		+ "적분 ∫  넓이로 (2x→x^2+C)\n"
 		+ "중력  ↑ ↓ ← → 방향 고르기"
 	)
+	kb.bind_text(help_text, help_text.text)
 	box.add_child(help_text)
 	var close_button: Button = Button.new()
-	close_button.text = "닫기  H"
+	kb.bind_text(close_button, "닫기  {help}")
 	close_button.custom_minimum_size.y = 42.0
 	close_button.pressed.connect(toggle_help)
 	box.add_child(close_button)
@@ -1303,7 +1306,7 @@ func create_mini_hud() -> void:
 	bulb.draw.connect(_draw_bulb.bind(bulb))
 	hint_button.add_child(bulb)
 	var help_button: Button = Button.new()
-	help_button.text = "도움말  H"
+	kb.bind_text(help_button, "도움말  {help}")
 	help_button.pressed.connect(toggle_help)
 	help_button.visible = false # H toggles the key guide (B9g); kept as the box's last child for the skin.
 	context_normal_box.add_child(help_button)
@@ -2904,7 +2907,7 @@ func collect_math_item(item_id: StringName) -> bool:
 		return false
 	_register_inventory_item(item_id)
 	_refresh_inventory()
-	item_message.text = "%s 획득 · A S D F 또는 클릭으로 사용" % String(ITEM_NAMES[item_id])
+	item_message.text = kb.fmt("%s 획득 · {item1} {item2} {item3} {item4} 또는 클릭으로 사용") % String(ITEM_NAMES[item_id])
 	return true
 
 
@@ -2927,11 +2930,7 @@ func _consume_inventory_item(item_id: StringName) -> bool:
 
 
 func _inventory_slot_for_key(event: InputEventKey) -> int:
-	for code: int in [event.physical_keycode, event.keycode]:
-		var slot: int = [KEY_A, KEY_S, KEY_D, KEY_F].find(code)
-		if slot >= 0:
-			return slot
-	return -1
+	return kb.group_index(event, "item", SLOT_KEYS.size())
 
 
 func _use_inventory_slot(slot_index: int) -> void:
@@ -2959,7 +2958,7 @@ func _refresh_inventory() -> void:
 		if count <= 0:
 			continue
 		var button: Button = Button.new()
-		button.text = "%s · %s" % [SLOT_KEYS[slot_index] if slot_index < SLOT_KEYS.size() else str(slot_index + 1), String(ITEM_SHORT_NAMES[item_id])]
+		button.text = "%s · %s" % [kb.name_of("item%d" % (slot_index + 1)) if slot_index < SLOT_KEYS.size() else str(slot_index + 1), String(ITEM_SHORT_NAMES[item_id])]
 		button.set_meta("item_id", item_id)
 		if count > 1:
 			button.text += " ×%d" % count
@@ -3687,7 +3686,7 @@ func create_pause_ui() -> void:
 
 	pause_resume_button = _window_button(box, "계속하기", _close_pause, true)
 	_window_button(box, "처음부터", _restart_current_stage_from_pause)
-	pause_audio_button = _window_button(box, "오디오 설정", _open_audio_settings)
+	pause_audio_button = _window_button(box, "설정", _open_audio_settings)
 	pause_audio_button.name = "AudioSettingsButton"
 	pause_select_button = _window_button(box, "스테이지 선택", _leave_for_stage_select)
 	for button: Node in box.get_children():

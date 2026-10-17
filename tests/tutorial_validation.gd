@@ -202,14 +202,14 @@ func _tutorial_flow() -> void:
 	var menu_texts: Array[String] = []
 	for button: Node in menu.find_children("*", "Button", true, false):
 		menu_texts.append((button as Button).text)
-	_check(menu_texts == ["계속하기", "오디오 설정", "튜토리얼 선택"] and (menu.find_child("BackButton", true, false) as Button).size.x >= 280.0, "Free graph menu = practice pause look (계속하기 · 오디오 설정 · 튜토리얼 선택)")
+	_check(menu_texts == ["계속하기", "설정", "튜토리얼 선택"] and (menu.find_child("BackButton", true, false) as Button).size.x >= 280.0, "Free graph menu = practice pause look (계속하기 · 설정 · 튜토리얼 선택)")
 	(menu.find_child("AudioSettingsButton", true, false) as Button).pressed.emit()
 	await process_frame
 	var audio: Control = tutorial.get("audio_settings") as Control
-	_check(audio.visible and not menu.visible, "오디오 설정 opens from the free graph menu")
+	_check(audio.visible and not menu.visible, "설정 opens from the free graph menu")
 	_key(KEY_ESCAPE)
 	await process_frame
-	_check(not audio.visible and menu.visible and tutorial.get("step_view") != null, "ESC in 오디오 설정 returns to the menu")
+	_check(not audio.visible and menu.visible and tutorial.get("step_view") != null, "ESC in 설정 returns to the menu")
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(not menu.visible and tutorial.get("step_view") != null, "ESC again = 계속하기")

@@ -247,6 +247,7 @@ var edit_banner: Label
 var edit_window: PanelContainer
 var menu: PanelContainer
 var menu_resume: Button
+var settings_panel: Control # Settings from the play menu (user request 2026-10-17); the menu stays open under it.
 var menu_dev: CheckButton
 var menu_jump: VBoxContainer
 var back_dialog: ColorRect
@@ -254,9 +255,11 @@ var back_confirm: Button
 var clear_panel: PanelContainer
 var dev_badge: Label
 var _title_tween: Tween
+@onready var kb: Node = get_node("/root/KeyBindings") # Key settings (user request 2026-10-17).
 
 
 func _ready() -> void:
+	kb.use_mode("single_adventure")
 	theme = WARM_THEME
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage_id = PROGRESS.last_stage if not PROGRESS.last_stage.is_empty() else RULES.world_stages(1)[0]
@@ -618,7 +621,7 @@ func _add_edit_point(point: Dictionary) -> void:
 	area.add_child(shape)
 	area.add_child(_kind_icon(kind))
 	var hint: Label = Label.new()
-	hint.text = "G  편집" # Written like the F hints (user decision 2026-10-14).
+	kb.bind_text(hint, "{edit}  편집") # Written like the F hints (user decision 2026-10-14).
 	hint.position = Vector2(-160, -90)
 	hint.size = Vector2(320, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1147,6 +1150,9 @@ func _process(delta: float) -> void:
 # ==========================================
 
 func _input(event: InputEvent) -> void:
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.call("handle_modal_input", event) # The settings window owns the keys (2026-10-17).
+		return
 	if cannon_window != null and cannon_window.visible:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -1197,7 +1203,7 @@ func _input(event: InputEvent) -> void:
 	if key.keycode == KEY_BACKSPACE:
 		get_viewport().set_input_as_handled()
 		open_back_dialog()
-	elif key.physical_keycode == KEY_C and not key.ctrl_pressed and clone != null:
+	elif kb.matches(key, "clone") and not key.ctrl_pressed and clone != null:
 		get_viewport().set_input_as_handled()
 		swap_bodies()
 	elif event.is_action_pressed("adv_edit"):
@@ -1287,7 +1293,7 @@ func _build_hud() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	var text: Label = Label.new()
-	text.text = "← →  이동\n↑ / Space  점프\nG  편집점\nF  잡기 · 레버 (누르는 동안 들기)\nF + ← →  손잡이 · 다이얼 · 수리 (↑ ↓)\nF + 방향키  중력\nShift + ← →  대포 각도\nC  분신과 몸 바꾸기\nQ W E R  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴"
+	kb.bind_text(text, "{left} {right}  이동\n↑ / {jump}  점프\n{edit}  편집점\n{interact}  잡기 · 레버 (누르는 동안 들기)\n{interact} + {left} {right}  손잡이 · 다이얼 · 수리 (↑ ↓)\n{interact} + 방향키  중력\n{aim} + {left} {right}  대포 각도\n{clone}  분신과 몸 바꾸기\n{defend1} {defend2} {defend3} {defend4}  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴")
 	text.add_theme_font_size_override("font_size", 15)
 	text.add_theme_color_override("font_color", NAVY)
 	key_guide.add_child(text)
@@ -1341,9 +1347,13 @@ func _build_menu() -> void:
 	var back: Button = _menu_button(box, "체크포인트로", func() -> void:
 		_close_menu()
 		open_back_dialog())
+	var settings: Button = _menu_button(box, "설정", func() -> void:
+		settings_panel.call("open_panel", menu_resume, true))
 	var leave: Button = _menu_button(box, "스테이지 선택으로", func() -> void:
 		_close_menu()
 		leave_to_select())
+	settings_panel = preload("res://scenes/audio_settings.tscn").instantiate() as Control
+	add_child(settings_panel)
 	menu_dev = CheckButton.new()
 	menu_dev.text = "개발자 모드"
 	menu_dev.toggled.connect(func(on: bool) -> void:
@@ -1373,7 +1383,7 @@ func _build_menu() -> void:
 		load_zone(zone_index))
 	menu_jump.add_child(restart)
 	# Keyboard too (Codex review SA0): ↑ ↓ cycle the four items, Enter picks.
-	var order: Array[Control] = [menu_resume, back, leave, menu_dev]
+	var order: Array[Control] = [menu_resume, back, settings, leave, menu_dev]
 	for index: int in range(order.size()):
 		var item: Control = order[index]
 		item.focus_mode = Control.FOCUS_ALL
@@ -1439,6 +1449,8 @@ func _open_menu() -> void:
 
 func _close_menu() -> void:
 	menu.hide()
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.call("close_panel") # Closed by the game (downed, phase): the menu keys stop with it.
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	if focused != null:
 		focused.release_focus()
@@ -2208,8 +2220,8 @@ func _local_defend() -> int:
 		_defend_order.clear() # Ctrl+Q/W/E/R pick a role, never a defense.
 		return 0
 	var pressed: Array[bool] = []
-	for key: Key in DEFENSE.KEYS:
-		pressed.append(Input.is_physical_key_pressed(key))
+	for key: Key in kb.group_codes("defend", DEFENSE.KEYS.size()):
+		pressed.append(Input.is_physical_key_pressed(key) or Input.is_key_pressed(key))
 	DEFENSE.update_order(_defend_order, pressed)
 	return DEFENSE.mask_from_order(_defend_order)
 
@@ -2249,49 +2261,49 @@ func _update_world_ui() -> void:
 		for handle: Dictionary in range_handles:
 			if (handle["area"] as Area2D).overlaps_body(player):
 				target = handle["area"]
-				text = "F + ← →  끝 옮기기"
+				text = "{interact} + {left} {right}  끝 옮기기"
 		for id: String in dials:
 			if (dials[id]["area"] as Area2D).overlaps_body(player):
 				target = dials[id]["area"]
-				text = "F + ← →  계수"
+				text = "{interact} + {left} {right}  계수"
 		for id: String in repairs:
 			if (repairs[id]["area"] as Area2D).overlaps_body(player):
 				target = repairs[id]["area"]
-				text = "F + ← →  함수 · F + ↑ ↓  %s" % repairs[id]["broken"]
+				text = "{interact} + {left} {right}  함수 · {interact} + ↑ ↓  %s" % repairs[id]["broken"]
 		for device: Dictionary in gravity_devices:
 			if (device["area"] as Area2D).overlaps_body(player):
 				target = device["area"]
-				text = "F + 방향키  중력"
+				text = "{interact} + 방향키  중력"
 		for id: String in portals:
 			if (portals[id]["area"] as Area2D).overlaps_body(player):
 				target = portals[id]["area"]
-				text = "F  연결 문"
+				text = "{interact}  연결 문"
 		for device: Dictionary in clone_devices:
 			if (device["button"] as Area2D).overlaps_body(player):
 				target = device["button"]
-				text = "F  분신 만들기" if clone == null else "분신이 이미 있음 · C로 바꾸기"
+				text = "{interact}  분신 만들기" if clone == null else "분신이 이미 있음 · {clone}로 바꾸기"
 		for id: String in cannons:
 			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
 				target = cannons[id]["lever"]
-				text = "F  발사 · Shift + ← →  각도" if not String(cannons[id]["fn"]).is_empty() else "G  대포 함수부터 (왼쪽 연필)"
+				text = "{interact}  발사 · {aim} + {left} {right}  각도" if not String(cannons[id]["fn"]).is_empty() else "{edit}  대포 함수부터 (왼쪽 연필)"
 			elif (cannons[id]["pencil"] as Area2D).overlaps_body(player):
 				target = cannons[id]["pencil"]
-				text = "G  대포 함수"
+				text = "{edit}  대포 함수"
 		for id: String in calculus:
 			if (calculus[id]["area"] as Area2D).overlaps_body(player):
 				target = calculus[id]["area"]
-				text = "F  %s · F + ↓  초기화" % ("미분" if String(calculus[id]["kind"]) == "derivative" else "적분")
+				text = "{interact}  %s · {interact} + ↓  초기화" % ("미분" if String(calculus[id]["kind"]) == "derivative" else "적분")
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				target = levers[id]["area"]
-				text = "F  레버"
+				text = "{interact}  레버"
 		if target == null:
 			target = _reachable(boxes)
-			text = "F  들기"
+			text = "{interact}  들기"
 		if target == null:
 			target = _reachable(balls)
-			text = "F  잡기"
-		interact_hint.text = text
+			text = "{interact}  잡기"
+		interact_hint.text = kb.fmt(text)
 	interact_hint.visible = target != null
 	if target != null:
 		var lift: float = -60.0 if target is not Area2D else (-112.0 if target.name.begins_with("RangeHandle") else (-136.0 if target.name.begins_with("Device") else -90.0))
@@ -4054,7 +4066,7 @@ func _cannon_path(id: String) -> PackedVector2Array:
 
 ## Shift + ← → while standing on a cannon lever: Shift + → turns clockwise.
 func _turn_cannons(delta: float, axis: float) -> bool:
-	if cannons.is_empty() or not Input.is_key_pressed(KEY_SHIFT) or not editing_point.is_empty():
+	if cannons.is_empty() or not kb.held("aim") or not editing_point.is_empty():
 		return false
 	for id: String in cannons:
 		if (cannons[id]["lever"] as Area2D).overlaps_body(player) and not String(cannons[id]["fn"]).is_empty():

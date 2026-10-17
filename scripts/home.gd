@@ -201,7 +201,7 @@ func _open_audio_settings() -> void:
 	start_button.disabled = true
 	settings_button.disabled = true
 	online_button.disabled = true
-	audio_settings.call("open_panel", settings_button)
+	audio_settings.call("open_panel", settings_button, false, true)
 
 
 func _audio_settings_closed() -> void:

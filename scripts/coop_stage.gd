@@ -101,6 +101,7 @@ var _item_count_before: int = 0
 var _overview: bool = false
 var pause_overlay: ColorRect
 var pause_resume: Button
+var settings_panel: Control # Settings from the pause window (user request 2026-10-17).
 var confirm_overlay: ColorRect
 var confirm_label: Label
 var confirm_ok: Button
@@ -109,8 +110,10 @@ var clear_actions: HBoxContainer
 var clear_retry: Button
 var clear_next: Button
 var clear_select: Button
+@onready var kb: Node = get_node("/root/KeyBindings") # Key settings (user request 2026-10-17).
 
 func _ready() -> void:
+	kb.use_mode("multi_puzzle")
 	theme = WARM_THEME
 	world = get_node("WorldView/Viewport/World") as Node2D
 	camera = get_node("WorldView/Viewport/Camera") as Camera2D
@@ -255,11 +258,12 @@ func _build_editor() -> void:
 	play_hint_label.add_theme_font_size_override("font_size", 15)
 	play_hint_label.add_theme_color_override("font_color", Color("6b6a64"))
 	buttons.add_child(play_hint_label)
-	play_button = _panel_button(buttons, "시작 (P)", func() -> void:
+	play_button = _panel_button(buttons, kb.fmt("시작 ({start})"), func() -> void:
 		if transport != null:
 			transport.request_play()
 	)
 	play_button.theme_type_variation = &"CoralButton"
+	kb.bind_text(play_button, "시작 ({start})")
 	host_start_label = Label.new()
 	host_start_label.text = "호스트가 시작합니다"
 	host_start_label.add_theme_font_size_override("font_size", 16)
@@ -412,6 +416,9 @@ func bind_transport(value: Node) -> void:
 func _input(event: InputEvent) -> void:
 	if transport == null:
 		return
+	if settings_panel != null and settings_panel.visible:
+		settings_panel.call("handle_modal_input", event) # The settings window owns the keys (2026-10-17).
+		return
 	if event is InputEventKey and (event as InputEventKey).pressed and not event.is_echo() and (event as InputEventKey).keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_escape()
@@ -434,7 +441,7 @@ func _input(event: InputEvent) -> void:
 	if not _active or not event is InputEventKey:
 		return
 	var key: InputEventKey = event as InputEventKey
-	if key.pressed and not key.echo and _edit_shortcut(key.keycode):
+	if key.pressed and not key.echo and _edit_shortcut(key):
 		get_viewport().set_input_as_handled()
 		return
 	if not key.pressed or key.keycode not in [KEY_ENTER, KEY_KP_ENTER]:
@@ -451,24 +458,25 @@ func _input(event: InputEvent) -> void:
 ## Single puzzle shortcuts (user feedback 2026-10-16), only while no text box
 ## has focus: P start (Host, both ready), G new Graph, E edit, D delete. READY is
 ## Enter, so no key does two things (user feedback 2026-10-16).
-func _edit_shortcut(code: Key) -> bool:
+func _edit_shortcut(key: InputEventKey) -> bool:
 	var focused: Control = get_viewport().gui_get_focus_owner()
-	if focused is LineEdit or code not in [KEY_P, KEY_G, KEY_E, KEY_D]:
+	if focused is LineEdit:
 		return false
-	match code:
-		KEY_P:
-			if transport.role == "host" and transport.can_start_play():
-				transport.request_play()
-		KEY_G:
-			var count: int = _own_graphs().size()
-			if count < int(limits["max_graphs"]):
-				_select_graph(count)
-				formula_input.grab_focus()
-		KEY_E:
+	if kb.matches(key, "start"):
+		if transport.role == "host" and transport.can_start_play():
+			transport.request_play()
+	elif kb.matches(key, "add"):
+		var count: int = _own_graphs().size()
+		if count < int(limits["max_graphs"]):
+			_select_graph(count)
 			formula_input.grab_focus()
-			formula_input.caret_column = formula_input.text.length()
-		KEY_D:
-			_remove()
+	elif kb.matches(key, "edit"):
+		formula_input.grab_focus()
+		formula_input.caret_column = formula_input.text.length()
+	elif kb.matches(key, "delete"):
+		_remove()
+	else:
+		return false
 	return true
 
 
@@ -529,7 +537,7 @@ func _update_preview() -> void:
 	for index: int in range(tab_buttons.size()):
 		var tab: Button = tab_buttons[index]
 		tab.visible = index < max_graphs and index <= graphs.size()
-		tab.text = ("그래프 %d (E)" % (index + 1) if index == edit_index else "그래프 %d" % (index + 1)) if index < graphs.size() else "+ 새 그래프 (G)"
+		tab.text = (kb.fmt("그래프 %d ({edit})") % (index + 1) if index == edit_index else "그래프 %d" % (index + 1)) if index < graphs.size() else kb.fmt("+ 새 그래프 ({add})")
 		tab.theme_type_variation = &"SelectedStage" if index == edit_index else &"StageTile"
 		tab.disabled = not _active
 	play_button.visible = transport.role == "host"
@@ -559,7 +567,7 @@ func _update_preview() -> void:
 	if draft.is_empty():
 		preview.hide()
 		if formula_input.text.strip_edges().is_empty():
-			error_label.text = "식을 입력하고 Enter로 확정 · 한 번 더 Enter면 준비 → 호스트가 P로 시작 · G 새 그래프 · E 편집 · D 삭제"
+			error_label.text = kb.fmt("식을 입력하고 Enter로 확정 · 한 번 더 Enter면 준비 → 호스트가 {start}로 시작 · {add} 새 그래프 · {edit} 편집 · {delete} 삭제")
 		return
 	var unchanged: bool = edit_index < graphs.size() and graphs[edit_index] == draft
 	preview.try_set_formula(draft["formula"])
@@ -1050,7 +1058,7 @@ func _build_status_hud() -> void:
 	coin_label.add_theme_color_override("font_color", Color("21384f"))
 	coin_box.add_child(coin_label)
 	var keys: Label = Label.new()
-	keys.text = "R 편집 요청(둘 다 누르면 편집으로) · 1~3 아이템 · ESC 메뉴"
+	kb.bind_text(keys, "{restart} 편집 요청(둘 다 누르면 편집으로) · 1~3 아이템 · ESC 메뉴")
 	keys.add_theme_font_size_override("font_size", 13)
 	keys.add_theme_color_override("font_color", Color("5f6b73"))
 	status_hud.add_child(keys)
@@ -1139,7 +1147,7 @@ func _apply_edit_requests() -> void:
 		return
 	_refresh_dev_controls()
 	for slot: int in edit_request_labels:
-		edit_request_labels[slot].text = "↻ 편집 요청 · R 취소" if transport.edit_requests[slot] else ""
+		edit_request_labels[slot].text = kb.fmt("↻ 편집 요청 · {restart} 취소") if transport.edit_requests[slot] else ""
 		edit_request_labels[slot].visible = transport.phase == "play" and transport.edit_requests[slot] and not transport.coop_clear
 
 
@@ -1219,7 +1227,9 @@ func _apply_world() -> void:
 	_draw_previews()
 	_refresh_inventory_hud()
 	pause_overlay.visible = playing and transport.coop_paused and not transport.coop_clear
-	if pause_overlay.visible and not pause_resume.has_focus() and not confirm_overlay.visible:
+	if not pause_overlay.visible and settings_panel != null and settings_panel.visible:
+		settings_panel.call("close_panel") # The partner resumed: the game runs again.
+	if pause_overlay.visible and not pause_resume.has_focus() and not confirm_overlay.visible and not settings_panel.visible:
 		pause_resume.grab_focus.call_deferred()
 	_sync_item_ui()
 
@@ -1603,6 +1613,10 @@ func _build_pause_ui() -> void:
 	pause_resume = _hud_button(box, "계속하기", _flow.bind("resume"))
 	pause_resume.theme_type_variation = &"PrimaryButton"
 	_hud_button(box, "편집으로", _flow.bind("edit")).name = "MenuEdit" # Both back to EDIT at once (user feedback 2026-10-16).
+	var settings: Button = _hud_button(box, "설정", func() -> void: settings_panel.call("open_panel", pause_resume, true))
+	settings.name = "MenuSettings"
+	settings_panel = preload("res://scenes/audio_settings.tscn").instantiate() as Control
+	add_child(settings_panel)
 	_add_dev_controls(box)
 	_hud_button(box, "스테이지 선택", func() -> void: _ask("진행을 그만두고 스테이지 선택으로 돌아갈까요?", _flow.bind("stage_select")))
 	_hud_button(box, "방 나가기", func() -> void: _ask("방을 나가 연결을 끊을까요?", func() -> void: disconnect_requested.emit()))
