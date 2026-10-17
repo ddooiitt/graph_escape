@@ -1428,3 +1428,12 @@
 - Human Verification: 없음. 화면·조작감 검증으로 확대하지 않음.
 - Notes: UX-1 보호 파일 7개의 SHA256이 작업 전후 동일함을 확인. 기존 AI_WORKLOG 변경도 보존. 두 번째 자동 보완은 사용하지 않음. commit/push 없음.
 - Codex Review 반영(UX-1): 대포 F 발사·G 함수, 분신 F 만들기, 연결 문 F 안내 추가, 내 IP 여러 개면 후보 모두 표시, STATUS 32건 해결 기록. 검증: single_adventure_validation PASS, 대기실 함수 headless 확인, git diff --check.
+
+## 2026-10-18 — UX-3 선택 화면 정리 · UI 세션이 건드린 게임 코드 목록
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI. Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 없음.
+- Role: Implementation Owner(사용자 선택 UX-3). Review Codex.
+- Scope: adventure_stage_select.gd(월드 탭·↑↓), coop_stage_select.gd(미니 카드), tutorial.gd(기본/응용), STATUS(UX-3 절 + "UI/UX 세션이 건드린 게임 쪽 코드" 절), CURRENT_PLAN.
+- Validation: 멀티 두 인스턴스 1번, 튜토리얼 캡처, git diff --check. 멀티 전체 테스트 미실행.
+- Notes: 사용자 지시로 이 세션은 UI/UX만. 게임 쪽 변경 목록은 STATUS 해당 절. commit/push 없음.
+- UX-4(2026-10-18): 전체 화면 두 크기 점검, 모험 키 안내 근처 흐려짐(fade_guide). 확인: 싱글 1-1 headless, 스크립트 로드, git diff --check.

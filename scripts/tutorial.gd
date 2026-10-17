@@ -181,7 +181,8 @@ func _make_card(index: int) -> PanelContainer:
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(content)
 	var number: Label = Label.new()
-	number.text = "연습 %d" % index if index > 0 else "시작하기"
+	# 기본 1~10 = function families, 응용 1~2 = shifting and the x range (UX-3).
+	number.text = "시작하기" if index == 0 else ("기본 %d" % index if index <= 10 else "응용 %d" % (index - 10))
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.add_theme_font_size_override("font_size", 20)
 	number.add_theme_color_override("font_color", UI.TITLE)

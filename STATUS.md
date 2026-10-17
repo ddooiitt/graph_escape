@@ -15,6 +15,39 @@
 - 검증: 문법 검사만(남은 한도 부족). -Only w3는 Codex 실행에서 localhost 접속 시간 초과로 미도달, 재실행 필요.
 - CURRENT_PLAN 중단점 절은 Codex 재확인 후 삭제.
 
+## UI/UX 세션이 건드린 게임 쪽 코드 — 플레이 작업 세션 참고 (2026-10-18 정리, 계속 갱신)
+
+UI/UX 세션(UI-0~UI-7, UX-1~)은 그림·화면만 바꾸는 것이 원칙이지만, 아래는 게임 스크립트 안에서 바뀐 곳이다. 판정·충돌·네트워크 스냅샷·Host/Client 로직은 바꾸지 않았다. 플레이 기능을 고칠 때 이 목록을 먼저 본다.
+
+- **몸 그림** `scripts/coop_player.gd` `_ready`: `visual`(Polygon2D)에 `PixelBody`(`scripts/pixel_body.gd`, 대기·걷기·공중 애니메이션) 자식을 붙이고 `visual.self_modulate.a = 0`. 몸 색을 바꾸려면 `visual.color` 대신 그림 쪽을 봐야 함. 싱글 모험·멀티 모험·멀티 퍼즐 공통. `pixel_body.gd`는 물리 틱마다 그려진 위치 변화로 동작을 고름(입력·속도 변수는 읽지 않음).
+- **모험 장치 그림** `scripts/adventure_stage.gd`·`single_adventure_stage.gd`: 장치 만드는 함수(`_add_lever`·`_add_plate`·`_add_gate`·`_add_tower`·`_add_cannon`·`_add_launcher`·`_add_launcher_pad`·`_add_box`·`_add_ball`·`_draw_bomb`·`_add_door`·`_add_portal`·`_add_flag`·`_add_clone_device`·`_device_area`·`_spawn_arrow`·`_add_spears`·`_add_trap`·`_add_solid`·`_new_shield`·`make_boss`)에서 **옛 그림 노드는 숨긴 채 남기고**(상태 코드가 참조) 도트 그림을 자식으로 더함. 공용 도우미 `scripts/adventure_art.gd`. 새 장치를 만들 때도 이 도우미를 쓰면 모양이 맞음.
+- **상태 표시 코드에 그림 갱신 한 줄씩 추가**: 레버(`_set_lever`·`_apply_devices` → `ART.set_lever`), 압력판(눌림 색·멀티는 3px 내려감), 차단막(멀티: 열림 표시를 `color` 알파 → `modulate` 알파로), 전기 탑(링 색 바꾸는 곳 → `ART.set_powered`), 깃발(싱글: 활성 깃발 그림 색), 대포 포신·발사대 포신(테두리 선이 포신을 따라감).
+- **멀티 모험 전선 불꽃** `adventure_stage.gd` `_crackle_wires`(`_process`에서 0.06초마다, 그래프 자식 "Sparks"), `_apply_role`에서 역할이 바뀌면 "Sparks" 제거.
+- **멀티 모험 일시정지 버튼** `_build_hud`: ESC 메뉴와 같은 조건(플레이 중, 편집·대포 창·설정 창·쓰러짐 아닐 때). ESC 조건을 바꾸면 이 버튼 조건도 같이 바꿀 것.
+- **싱글 모험 키 안내** `single_adventure_stage.gd` `_refresh_key_guide`: 구역에 있는 장치 키만 보여 줌. **F(interact)나 다른 키를 쓰는 장치를 새로 넣으면 이 함수에 줄을 추가**해야 안내에 나옴(멀티 모험은 `_build_key_guide`가 원래 구역별).
+- **메뉴 버튼 순서**: 싱글 모험 메뉴에 버튼을 넣거나 순서를 바꾸면 `tests/single_adventure_validation.gd`의 메뉴 이동 검사가 영향을 받음(지금은 버튼 글자로 찾음, commit 01f5e25).
+- **멀티 퍼즐** `coop_exit.gd`·`coop_hazard.gd`(`_draw`가 도트 문·가시 타일), `coop_math_item.gd`(`_draw` 도트 아이템 + `_process`에서 다시 그림, 둥둥 뜸 — Area 위치는 그대로), `coop_stage.gd` `_layout_world`(규칙·힌트 줄이 길면 맵 표시 영역 위쪽을 내림, 그림 영역만), `_stage_theme`.
+- **미리보기** `stage_map_preview.gd` `_draw_entity`(싱글 퍼즐 선택), `coop_stage_preview.gd`(멀티 퍼즐 선택) — 도트 그림으로 그림만.
+- **대기실** `online_transport_screen.gd` `_plain`: 전송 코드의 메시지는 그대로, 화면 표시만 쉬운 말로. `online_transport.gd`는 안 건드림.
+- **멀티 모험 선택** `adventure_stage_select.gd`: 스테이지 카드 화면에 월드 탭·↑↓(기존 `world_requested` 신호와 `select_world` 사용, 새 네트워크 메시지 없음).
+- **키 안내 흐려짐** `adventure_stage.gd`·`single_adventure_stage.gd` `_process` 첫 줄 `ART.fade_guide(...)`: 몸이 안내 근처면 흐려짐(UX-4).
+
+## 2026-10-18 — UX-4 마무리 점검 (Claude, Codex Review 전)
+
+- 범위(사용자 "다음 UX 작업"): 모든 화면을 1280×720·1900×960으로 다시 찍어 겹침·잘림·포커스를 봄(34화면 × 2). UI 회귀 테스트는 이전 결정대로 안 돌림.
+- 결과: 두 크기 모두 잘림·겹침 없음. 찾은 문제 1건 — 싱글·멀티 모험 왼쪽 위 키 안내 상자가 그 자리의 월드 물체를 가림(9-3 연결 문 L1·발사대 등).
+- 수정: 몸(싱글은 플레이어·분신, 멀티는 두 플레이어)이 화면에서 키 안내 근처(상자 + 70px)에 오면 안내가 흐려지고(0.15), 벗어나면 돌아옴(`adventure_art.gd` `fade_guide`, 두 스테이지의 `_process` 첫 줄). 그림만.
+- 확인(바뀐 부분만): 싱글 1-1에서 몸을 안내 아래로 옮겨 0.82 → 0.15 → 0.82 확인, 두 스크립트 불러오기 확인, `git diff --check`. 멀티 화면 실제 확인은 안 함(같은 함수).
+- 남은 것(UX-2, 사용자 플레이 필요): 실제 키 입력 감각, 참가자 화면, 멀티 퍼즐 실행 중 HUD·아이템 창.
+
+## 2026-10-18 — UX-3 선택 화면 정리 (Claude 구현, Codex Review 전)
+
+- 사용자 선택: UX-3. 기존 흐름(월드 카드 → Enter → 스테이지 카드 → ESC)은 그대로 두고 더하기만 함 — 멀티 테스트가 그 흐름을 검사하기 때문.
+- 멀티 모험 선택(`adventure_stage_select.gd`): 스테이지 카드 화면 위에 월드 탭(현재 월드 = 남색, 잠긴 월드 = 비활성 "(잠김)", 다 깬 월드 = "✓"). 탭 클릭이나 ↑↓로 바로 다른 열린 월드로(호스트만, 그 월드 첫 스테이지 선택 — 기존 `select_world` 규칙). 월드 카드 화면에서는 ↑↓ 무시(이전과 같음). 키 안내도 화면에 맞게 바뀜(월드 카드: ← → 고르기 / 스테이지 카드: ↑↓ 월드 · ← → 스테이지 · Esc 월드 카드).
+- 멀티 퍼즐 선택(`coop_stage_select.gd`): 가운데 카드 양옆에 앞·뒤 스테이지 미니 카드(번호 + 이름, 누르면 옆 화살표와 같음, 화살표가 막히면 같이 막힘). 이름은 스테이지 장면에서 한 번 읽어 저장. 선택 영역 폭을 넓힘.
+- 튜토리얼 카드 이름: "연습 1~12" → "기본 1~10"(함수 종류) · "응용 1~2"(평행이동 · x 범위).
+- 검증(바뀐 부분만): 멀티 두 인스턴스 1번(월드 3 탭 → ↑ → 월드 2·스테이지 4 선택 확인, 퍼즐 3 미니 카드), 튜토리얼 캡처, `git diff --check`. 멀티 전체 테스트는 안 돌림(기존 흐름을 바꾸지 않아 영향 없다고 판단 — 미검증으로 기록).
+
 ## 2026-10-17 — UX-1 불편한 곳 조정 (Claude 판단, 사용자 위임, Codex Review 전)
 
 - 사용자 지시("불편해 보이는 곳 UX 조정"). 입력 규칙·화면 흐름은 그대로, 보이는 것과 마우스 편의만. 판정·네트워크 변경 없음. commit/push 없음.

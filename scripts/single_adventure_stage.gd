@@ -1136,6 +1136,7 @@ func zoom_edit_view(value: float, at: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	ART.fade_guide(key_guide, [player, clone], delta) # UX-4: no guide over the body.
 	if player != null and not _overview:
 		camera.position = _camera_target()
 	if role_chips.visible:

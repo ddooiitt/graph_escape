@@ -32,6 +32,9 @@ var detail: Label
 var _active: bool = false
 var mode_button: Button
 var dev_toggle: CheckButton
+var prev_card: Button # Side mini cards: the Stage before / after (UX-3 2026-10-18).
+var next_card: Button
+var _titles: Dictionary[int, String] = {}
 
 func _ready() -> void:
 	theme = UI.theme()
@@ -63,6 +66,7 @@ func _ready() -> void:
 	stage_row.add_theme_constant_override("separation", 20)
 	box.add_child(stage_row)
 	left_button = _arrow_button(stage_row, "arrow_left", func() -> void: selection_requested.emit(selected - 1))
+	prev_card = _mini_card(stage_row, -1)
 	carousel = Control.new()
 	carousel.custom_minimum_size = Vector2(760, 300)
 	carousel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,6 +94,7 @@ func _ready() -> void:
 	detail.add_theme_color_override("font_color", UI.TEXT_SUB)
 	content.add_child(detail)
 	carousel.resized.connect(func() -> void: _layout_cards(false))
+	next_card = _mini_card(stage_row, 1)
 	right_button = _arrow_button(stage_row, "arrow_right", func() -> void: selection_requested.emit(selected + 1))
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -161,6 +166,52 @@ func _ready() -> void:
 	)
 
 
+## A small card for the neighbouring Stage; clicking it is the same as its arrow.
+func _mini_card(parent: Node, step: int) -> Button:
+	var card: Button = Button.new()
+	card.name = "PrevCard" if step < 0 else "NextCard"
+	card.theme_type_variation = &"CardButton"
+	card.custom_minimum_size = Vector2(230, 120)
+	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	card.focus_mode = Control.FOCUS_NONE
+	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_theme_font_size_override("font_size", 22)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style: StyleBoxFlat = UI.padded(UI.flat(UI.SURFACE if state != "hover" else UI.SURFACE_2, UI.NAVY, 3, 7, 11), 18, 12)
+		card.add_theme_stylebox_override(state, style)
+	card.add_theme_color_override("font_disabled_color", UI.TEXT_SUB)
+	card.pressed.connect(func() -> void: selection_requested.emit(selected + step))
+	parent.add_child(card)
+	return card
+
+
+## Stage title for a mini card, read once from its scene's data (cached).
+func _stage_title(stage: int) -> String:
+	if not _titles.has(stage):
+		var title: String = ""
+		var packed: PackedScene = load(RULES.stage_path(stage)) as PackedScene
+		if packed != null:
+			var scene: Node = packed.instantiate()
+			var grid: Node = scene.get_node_or_null("WorldView/Viewport/World/CoordinateGrid")
+			var data: StageData = grid.get("data") as StageData if grid != null else null
+			title = data.stage_title if data != null else ""
+			scene.free()
+		_titles[stage] = title
+	return _titles[stage]
+
+
+func _paint_mini_cards() -> void:
+	for entry: Array in [[prev_card, selected - 1, left_button], [next_card, selected + 1, right_button]]:
+		var card: Button = entry[0]
+		var stage: int = entry[1]
+		card.visible = RULES.valid_stage(stage)
+		if not card.visible:
+			continue
+		card.text = "스테이지 %d\n%s" % [stage, _stage_title(stage)]
+		card.disabled = (entry[2] as Button).disabled # Same rule as the arrow beside it.
+
+
 func _arrow_button(parent: Node, icon_name: String, action: Callable) -> Button:
 	var button: Button = UI.icon_button(icon_name, Vector2(62, 74))
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -169,7 +220,7 @@ func _arrow_button(parent: Node, icon_name: String, action: Callable) -> Button:
 	return button
 
 func _resize_select() -> void:
-	select_panel.custom_minimum_size.x = clampf(size.x * 0.6, 900, 1200)
+	select_panel.custom_minimum_size.x = clampf(size.x * 0.86, 1300, 1700) # Room for the side mini cards (UX-3).
 	carousel.custom_minimum_size = Vector2(0, clampf(size.y * 0.52, 380, 520))
 
 
@@ -198,6 +249,7 @@ func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: Stri
 	left_button.disabled = not active or not RULES.valid_stage(selected - 1)
 	right_button.disabled = not active or not RULES.valid_stage(selected + 1)
 	enter_button.disabled = not active or not RULES.valid_stage(selected) or locked
+	_paint_mini_cards()
 	ping_button.disabled = not active
 	mode_button.disabled = not (active and is_host)
 	close_button.disabled = not active

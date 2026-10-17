@@ -22,6 +22,9 @@ var back_button: Button
 var close_button: Button
 var dev_toggle: CheckButton
 var cards: Array[Button] = []
+var world_tabs: HBoxContainer # Stage view: one tab per world (UX-3 2026-10-18).
+var hints_worlds: Control
+var hints_stages: Control
 var card_ids: Array[int] = [] # World ids on the world cards, else Stage numbers.
 var selected: int = 1 # Host-confirmed Stage.
 var unlocked: int = 1
@@ -80,7 +83,14 @@ func _ready() -> void:
 	dev_toggle.toggled.connect(func(on: bool) -> void: dev_mode_requested.emit(on))
 	corner.add_child(dev_toggle)
 	close_button = _corner_button(corner, "연결 해제", func() -> void: disconnect_requested.emit())
-	UI.bottom_hints(self, [[["←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
+	# World tabs over the Stage cards (UX-3): switch worlds without going back.
+	world_tabs = HBoxContainer.new()
+	world_tabs.name = "WorldTabs"
+	world_tabs.add_theme_constant_override("separation", 14)
+	world_tabs.position = Vector2(64, 150)
+	add_child(world_tabs)
+	hints_worlds = UI.bottom_hints(self, [[["←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
+	hints_stages = UI.bottom_hints(self, [[["↑", "↓"], "월드"], [["←", "→"], "스테이지"], [["Enter"], "시작"], [["Esc"], "월드 카드"]])
 	refresh(false, 1, false, 1)
 
 
@@ -169,8 +179,57 @@ func _add_card(id: int) -> void:
 	card_ids.append(id)
 
 
+## World tabs (UX-3): the shown world is navy, a locked or empty world is
+## disabled, a fully cleared world has a check. Host only; the Client watches.
+func _paint_tabs() -> void:
+	world_tabs.visible = world_id != 0
+	hints_worlds.visible = world_id == 0
+	hints_stages.visible = world_id != 0
+	if world_id == 0:
+		return
+	if world_tabs.get_child_count() != RULES.WORLD_COUNT:
+		for child: Node in world_tabs.get_children():
+			world_tabs.remove_child(child)
+			child.queue_free()
+		for world: int in range(1, RULES.WORLD_COUNT + 1):
+			var tab: Button = Button.new()
+			tab.name = "WorldTab%d" % world
+			tab.text = "월드 %d" % world
+			tab.theme_type_variation = &"TabButton"
+			tab.toggle_mode = true
+			tab.focus_mode = Control.FOCUS_NONE
+			tab.custom_minimum_size = Vector2(170, 56)
+			tab.add_theme_font_size_override("font_size", 24)
+			tab.pressed.connect(_tab_pressed.bind(world))
+			world_tabs.add_child(tab)
+	for world: int in range(1, RULES.WORLD_COUNT + 1):
+		var tab: Button = world_tabs.get_child(world - 1) as Button
+		var open: bool = _world_open(world)
+		tab.set_pressed_no_signal(world == world_id)
+		tab.disabled = not open or not (_active and _host)
+		var stages: Array[int] = RULES.world_stages(world)
+		var cleared: bool = not stages.is_empty() and stages[-1] < unlocked
+		tab.text = "월드 %d%s" % [world, "  ✓" if cleared else ("" if open else "  (잠김)")]
+		if world == world_id:
+			tab.disabled = false # The shown world stays readable even for the Client.
+
+
+func _tab_pressed(world: int) -> void:
+	(world_tabs.get_child(world - 1) as Button).set_pressed_no_signal(world == world_id)
+	_switch_world(world)
+
+
+## Host: show another open world's Stage cards (its first Stage selected).
+func _switch_world(world: int) -> void:
+	if not _active or not _host or world == world_id or not _world_open(world):
+		return
+	get_node("/root/GameAudio").play_sound(&"ui")
+	world_requested.emit(world)
+
+
 ## Card text, lock color and the coral selection frame.
 func _paint() -> void:
+	_paint_tabs()
 	var current: int = RULES.world_of(selected) if world_id == 0 else selected
 	for i: int in range(cards.size()):
 		var id: int = card_ids[i]
@@ -257,12 +316,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or event is not InputEventKey or not event.pressed or event.echo:
 		return
 	var key: InputEventKey = event as InputEventKey
-	if key.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+	if key.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 		return
+	if key.keycode in [KEY_UP, KEY_DOWN] and world_id == 0:
+		return # On the world cards ↑ ↓ do nothing (as before).
 	get_viewport().set_input_as_handled()
 	if not _active or not _host:
 		return # The Client only watches.
-	if key.keycode in [KEY_LEFT, KEY_RIGHT]:
+	if key.keycode in [KEY_UP, KEY_DOWN]:
+		# ↑ ↓ on the Stage cards: the previous / next open world (UX-3).
+		var step: int = -1 if key.keycode == KEY_UP else 1
+		var world: int = world_id + step
+		while world >= 1 and world <= RULES.WORLD_COUNT and not _world_open(world):
+			world += step
+		if world >= 1 and world <= RULES.WORLD_COUNT:
+			_switch_world(world)
+	elif key.keycode in [KEY_LEFT, KEY_RIGHT]:
 		var current: int = RULES.world_of(selected) if world_id == 0 else selected
 		var index: int = card_ids.find(current) + (1 if key.keycode == KEY_RIGHT else -1)
 		if index >= 0 and index < card_ids.size():

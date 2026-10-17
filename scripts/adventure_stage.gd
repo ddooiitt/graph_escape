@@ -2132,6 +2132,7 @@ func _turning_cannon(slot: int, turn: int) -> bool:
 
 
 func _process(_delta: float) -> void:
+	ART.fade_guide(key_guide, players.values(), _delta) # UX-4: no guide over the bodies.
 	if not wind_marks.is_empty():
 		_flow_wind()
 	if not boxes.is_empty() and transport != null and transport.role == "client":

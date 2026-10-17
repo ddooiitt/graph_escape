@@ -219,3 +219,17 @@ static func set_lever(art_on: Node2D, art_off: Node2D, on: bool) -> void:
 	var rest: Vector2 = shown.scale
 	shown.scale = Vector2(rest.x * 1.2, rest.y * 0.8)
 	shown.create_tween().tween_property(shown, "scale", rest, 0.18).set_trans(Tween.TRANS_BACK)
+
+
+## Key guide fades while a body is under it on screen (UX-4): it never hides
+## the world there. `bodies` are world nodes; drawing only.
+static func fade_guide(guide: Control, bodies: Array, delta: float, base_alpha: float = 0.82) -> void:
+	if guide == null or not guide.visible:
+		return
+	var area: Rect2 = guide.get_global_rect().grow(70.0)
+	var near: bool = false
+	for body: Variant in bodies:
+		if body is CanvasItem and is_instance_valid(body) and (body as CanvasItem).is_visible_in_tree():
+			near = near or area.has_point((body as CanvasItem).get_global_transform_with_canvas().origin)
+	var target: float = 0.15 if near else base_alpha
+	guide.modulate.a = move_toward(guide.modulate.a, target, delta * 4.0)
