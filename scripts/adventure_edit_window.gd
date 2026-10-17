@@ -10,6 +10,7 @@ signal confirm_requested(formula: String)
 signal cancel_requested
 
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S11b).
 # Button label → inserted text. A trailing "()" puts the caret inside.
 # Labels show exactly what is typed (*, /, sqrt …) so keyboard users learn it.
 # Three wide rows (numbers / operators / functions) keep the window low. No caret
@@ -29,26 +30,26 @@ var cancel_button: Button
 
 
 func _ready() -> void:
+	add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 28, 20))
 	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
 	add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	var prefix: Label = Label.new()
 	prefix.text = "y ="
-	prefix.add_theme_font_size_override("font_size", 26)
+	prefix.add_theme_font_size_override("font_size", 28)
+	prefix.add_theme_color_override("font_color", UI.TEXT_SUB)
 	row.add_child(prefix)
 	formula_input = LineEdit.new()
 	formula_input.custom_minimum_size = Vector2(420, 52)
 	formula_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	formula_input.max_length = RULES.MAX_FORMULA_LENGTH
 	formula_input.placeholder_text = "예: 0.5x+1"
-	formula_input.add_theme_font_size_override("font_size", 26)
+	formula_input.add_theme_font_size_override("font_size", 28)
 	formula_input.text_changed.connect(_on_text_changed)
 	formula_input.caret_force_displayed = true # Always visible while editing.
 	formula_input.add_theme_constant_override("caret_width", 2) # Same color, thicker.
@@ -57,8 +58,8 @@ func _ready() -> void:
 	confirm_button.theme_type_variation = &"CoralButton"
 	cancel_button = _action(row, "취소", func() -> void: cancel_requested.emit())
 	error_label = Label.new()
-	error_label.add_theme_font_size_override("font_size", 16)
-	error_label.add_theme_color_override("font_color", Color("b23a48"))
+	error_label.add_theme_font_size_override("font_size", 20)
+	error_label.add_theme_color_override("font_color", UI.RED)
 	box.add_child(error_label)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = COLUMNS
@@ -69,9 +70,11 @@ func _ready() -> void:
 	for entry: Array in KEYS:
 		var button: Button = Button.new()
 		button.text = entry[0]
-		button.custom_minimum_size = Vector2(64, 46)
+		button.custom_minimum_size = Vector2(64, 52)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size", 20)
+		button.add_theme_font_size_override("font_size", 24)
+		# White key caps; erase and clear stay the neutral fill (S11b).
+		button.theme_type_variation = &"" if String(entry[1]) in ["back", "clear"] else &"KeyButton"
 		button.focus_mode = Control.FOCUS_NONE # Mouse only: the caret stays in the line.
 		button.pressed.connect(_insert.bind(String(entry[1])))
 		grid.add_child(button)
@@ -80,8 +83,7 @@ func _ready() -> void:
 	formula_input.focus_neighbor_bottom = NodePath(".")
 	var hint: Label = Label.new()
 	hint.text = "키보드로 입력 · 버튼은 마우스 · Enter 또는 \\ 확정 · ESC 취소(확정된 그래프는 유지)"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
+	hint.theme_type_variation = &"SubLabel"
 	box.add_child(hint)
 	hide()
 
@@ -89,8 +91,8 @@ func _ready() -> void:
 func _action(parent: Node, text: String, callback: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(150, 52)
-	button.add_theme_font_size_override("font_size", 20)
+	button.custom_minimum_size = Vector2(170, 60)
+	button.add_theme_font_size_override("font_size", 24)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
 	parent.add_child(button)

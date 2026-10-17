@@ -15,7 +15,7 @@ const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
-const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S16).
 const EDIT_VIEW: Rect2 = Rect2(120, 110, 700, 500)
 const COOP_ITEM: GDScript = preload("res://scripts/coop_math_item.gd")
 const COOP_HAZARD: GDScript = preload("res://scripts/coop_hazard.gd")
@@ -27,6 +27,7 @@ var keypad_target: LineEdit # Formula line, or the x range box last clicked.
 @export var stage_number: int = 1
 var header: HBoxContainer
 var _full_world: bool = false
+var _bar_height: float = 96.0 # EDIT top bar: header + rule lines (UI redesign 2026-10-17).
 var players: Dictionary[int, CharacterBody2D] = {}
 var spawn_positions: Dictionary[int, Vector2] = {}
 var transport: Node
@@ -114,7 +115,7 @@ var clear_select: Button
 
 func _ready() -> void:
 	kb.use_mode("multi_puzzle")
-	theme = WARM_THEME
+	theme = _stage_theme()
 	world = get_node("WorldView/Viewport/World") as Node2D
 	camera = get_node("WorldView/Viewport/Camera") as Camera2D
 	data = (world.get_node("CoordinateGrid") as Node2D).get("data") as StageData
@@ -124,21 +125,28 @@ func _ready() -> void:
 	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	header.offset_left = 24
 	header.offset_right = -24
-	header.offset_top = 14
-	header.offset_bottom = 50
-	header.add_theme_constant_override("separation", 8)
+	header.offset_top = 8
+	header.offset_bottom = 52
+	header.add_theme_constant_override("separation", 12)
 	add_child(header)
+	# Top bar behind the header and the rule line (S16): surface, navy bottom edge.
+	header.draw.connect(func() -> void:
+		var bar: Rect2 = Rect2(-header.position.x, -header.position.y, size.x, _bar_height)
+		header.draw_rect(bar, UI.SURFACE)
+		header.draw_rect(Rect2(bar.position.x, bar.end.y - 3.0, bar.size.x, 3.0), UI.NAVY))
+	header.resized.connect(header.queue_redraw)
 	title = Label.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_font_size_override("font_size", 30)
 	header.add_child(title)
 	for text: String in ["스테이지 선택", "방 나가기"]:
 		var button: Button = Button.new()
 		button.text = text
-		button.custom_minimum_size = Vector2(110, 36)
-		button.add_theme_font_size_override("font_size", 15)
+		button.custom_minimum_size = Vector2(150, 44)
+		button.add_theme_font_size_override("font_size", 20)
+		_compact(button)
 		button.focus_mode = Control.FOCUS_NONE
 		header.add_child(button)
 		actions.append(button)
@@ -150,12 +158,14 @@ func _ready() -> void:
 	ready_label.offset_left = 24
 	ready_label.offset_right = -24
 	ready_label.offset_top = 56
-	ready_label.offset_bottom = 84
-	ready_label.add_theme_font_size_override("font_size", 16)
+	ready_label.offset_bottom = 88
+	ready_label.add_theme_font_size_override("font_size", 20)
+	ready_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 	ready_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(ready_label)
 	resized.connect(_layout_world)
 	editor_panel.minimum_size_changed.connect(_layout_world)
+	ready_label.resized.connect(_layout_world) # A wrapped hint moves the map down (UI redesign).
 	(get_node("WorldBackground") as ColorRect).color = PALETTE.WORLD
 	set_edit_enabled(false)
 	_build_status_hud()
@@ -173,22 +183,21 @@ func _build_editor() -> void:
 	editor_panel.offset_right = -24
 	editor_panel.offset_bottom = -16
 	editor_panel.offset_top = -170
+	editor_panel.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 22, 14))
 	add_child(editor_panel)
 	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
 	editor_panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
 	graph_tabs = HBoxContainer.new()
 	graph_tabs.add_theme_constant_override("separation", 6)
 	box.add_child(graph_tabs)
 	for index: int in range(RULES.MAX_GRAPHS):
 		var tab: Button = Button.new()
-		tab.custom_minimum_size = Vector2(120, 32)
+		tab.custom_minimum_size = Vector2(130, 40)
 		tab.focus_mode = Control.FOCUS_NONE
-		tab.add_theme_font_size_override("font_size", 15)
+		tab.add_theme_font_size_override("font_size", 20)
 		tab.pressed.connect(_select_graph.bind(index))
 		graph_tabs.add_child(tab)
 		tab_buttons.append(tab)
@@ -197,11 +206,12 @@ func _build_editor() -> void:
 	box.add_child(row)
 	var y_label: Label = Label.new()
 	y_label.text = "y ="
-	y_label.add_theme_font_size_override("font_size", 20)
+	y_label.add_theme_font_size_override("font_size", 26)
+	y_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 	row.add_child(y_label)
 	formula_input = LineEdit.new()
 	formula_input.max_length = 4096
-	formula_input.custom_minimum_size = Vector2(0, 40)
+	formula_input.custom_minimum_size = Vector2(0, 48)
 	formula_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	formula_input.placeholder_text = "예: 0.5*x + 1"
 	formula_input.text_changed.connect(func(_text: String) -> void: _update_preview())
@@ -209,17 +219,18 @@ func _build_editor() -> void:
 	domain_toggle = CheckBox.new()
 	domain_toggle.text = "x 범위"
 	domain_toggle.focus_mode = Control.FOCUS_NONE
+	domain_toggle.add_theme_font_size_override("font_size", 20)
 	domain_toggle.toggled.connect(func(_on: bool) -> void: _update_preview())
 	row.add_child(domain_toggle)
 	domain_min_input = LineEdit.new()
-	domain_min_input.custom_minimum_size = Vector2(70, 40)
+	domain_min_input.custom_minimum_size = Vector2(90, 48)
 	domain_min_input.text_changed.connect(func(_text: String) -> void: _update_preview())
 	row.add_child(domain_min_input)
 	var to: Label = Label.new()
 	to.text = "~"
 	row.add_child(to)
 	domain_max_input = LineEdit.new()
-	domain_max_input.custom_minimum_size = Vector2(70, 40)
+	domain_max_input.custom_minimum_size = Vector2(90, 48)
 	domain_max_input.text_changed.connect(func(_text: String) -> void: _update_preview())
 	row.add_child(domain_max_input)
 	# The single puzzle's mouse keypad (user feedback 2026-10-16): buttons never
@@ -232,9 +243,10 @@ func _build_editor() -> void:
 	for entry: Array in EDITOR_SCRIPT.FORMULA_KEYS:
 		var key_button: Button = Button.new()
 		key_button.text = entry[0]
-		key_button.custom_minimum_size = Vector2(48, 30)
+		key_button.custom_minimum_size = Vector2(48, 40)
 		key_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		key_button.add_theme_font_size_override("font_size", 16)
+		key_button.add_theme_font_size_override("font_size", 20)
+		key_button.theme_type_variation = &"KeyButton" # White key caps (S16).
 		key_button.focus_mode = Control.FOCUS_NONE
 		key_button.pressed.connect(_insert_token.bind(String(entry[1])))
 		keypad.add_child(key_button)
@@ -246,27 +258,31 @@ func _build_editor() -> void:
 	box.add_child(buttons)
 	error_label = Label.new()
 	error_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	error_label.add_theme_font_size_override("font_size", 15)
+	error_label.add_theme_font_size_override("font_size", 20)
+	error_label.add_theme_color_override("font_color", UI.RED)
 	error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	buttons.add_child(error_label)
 	confirm_button = _panel_button(buttons, "확정", _confirm)
-	confirm_button.theme_type_variation = &"CoralButton"
+	confirm_button.theme_type_variation = &"MintButton" # Mint = confirm; coral is kept for 시작.
 	remove_button = _panel_button(buttons, "삭제 (D)", _remove)
 	ready_button = _panel_button(buttons, "준비 (Enter)", _toggle_ready)
 	ready_button.theme_type_variation = &"PrimaryButton"
 	play_hint_label = Label.new()
-	play_hint_label.add_theme_font_size_override("font_size", 15)
-	play_hint_label.add_theme_color_override("font_color", Color("6b6a64"))
+	play_hint_label.add_theme_font_size_override("font_size", 20)
+	play_hint_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 	buttons.add_child(play_hint_label)
 	play_button = _panel_button(buttons, kb.fmt("시작 ({start})"), func() -> void:
 		if transport != null:
 			transport.request_play()
 	)
 	play_button.theme_type_variation = &"CoralButton"
+	for compact: Button in [confirm_button, remove_button, ready_button, play_button]:
+		_compact(compact) # After the variation: the copy keeps each button's colour.
 	kb.bind_text(play_button, "시작 ({start})")
 	host_start_label = Label.new()
 	host_start_label.text = "호스트가 시작합니다"
-	host_start_label.add_theme_font_size_override("font_size", 16)
+	host_start_label.add_theme_font_size_override("font_size", 20)
+	host_start_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 	buttons.add_child(host_start_label)
 
 
@@ -314,9 +330,9 @@ func _insert_token(token: String) -> void:
 func _panel_button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(110, 40)
+	button.custom_minimum_size = Vector2(130, 52)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", 22)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -357,21 +373,13 @@ func bind_transport(value: Node) -> void:
 	add_child(edit_status_panel)
 	for slot: int in [1, 2]:
 		var card: PanelContainer = PanelContainer.new()
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("fae9d2")
-		style.border_color = PALETTE.owner_color(slot)
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(8)
-		style.content_margin_left = 12
-		style.content_margin_right = 12
-		style.content_margin_top = 8
-		style.content_margin_bottom = 8
-		card.add_theme_stylebox_override("panel", style)
+		# Player card (S16): white, the owner colour as a thick edge.
+		card.add_theme_stylebox_override("panel", UI.padded(UI.flat(Color.WHITE, PALETTE.owner_color(slot), 4, 7, 11), 16, 10))
 		edit_status_panel.add_child(card)
 		var label: Label = Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 16)
-		label.add_theme_color_override("font_color", Color("21384f"))
+		label.add_theme_font_size_override("font_size", 20)
+		label.add_theme_color_override("font_color", UI.NAVY)
 		card.add_child(label)
 		edit_status_labels[slot] = label
 	transport.graphs_changed.connect(_refresh_graphs)
@@ -747,7 +755,10 @@ func _layout_world() -> void:
 	if not _full_world:
 		editor_panel.offset_top = -editor_panel.get_combined_minimum_size().y - 16.0
 		var status_width: float = 240.0
-		var top: float = 100.0
+		# Below the top bar; a long rule/hint line pushes the map down instead of under it.
+		var top: float = maxf(100.0, ready_label.offset_top + ready_label.get_combined_minimum_size().y + 16.0)
+		_bar_height = top - 4.0
+		header.queue_redraw()
 		rectangle = Rect2(24.0, top, maxf(100.0, size.x - 48.0 - status_width - 16.0), maxf(100.0, size.y + editor_panel.offset_top - 12.0 - top))
 	if edit_status_panel != null:
 		edit_status_panel.position = Vector2(rectangle.end.x + 16, rectangle.position.y)
@@ -1015,57 +1026,54 @@ func _build_status_hud() -> void:
 		var marker: Label = Label.new()
 		marker.text = "●"
 		marker.add_theme_color_override("font_color", PALETTE.owner_color(slot))
-		marker.add_theme_font_size_override("font_size", 16)
+		marker.add_theme_font_size_override("font_size", 20)
 		row.add_child(marker)
 		row.add_child(slot_box)
 		var label: Label = Label.new()
-		label.add_theme_font_size_override("font_size", 17)
-		label.add_theme_color_override("font_color", Color("21384f"))
+		label.add_theme_font_size_override("font_size", 20)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 240
+		label.add_theme_color_override("font_color", UI.NAVY)
 		slot_box.add_child(label)
 		status_labels[slot] = label
 		var request_label: Label = Label.new()
-		request_label.add_theme_font_size_override("font_size", 14)
+		request_label.add_theme_font_size_override("font_size", 20)
 		request_label.add_theme_color_override("font_color", PALETTE.owner_color(slot))
 		slot_box.add_child(request_label)
 		edit_request_labels[slot] = request_label
 		var inventory_label: Label = Label.new()
-		inventory_label.add_theme_font_size_override("font_size", 13)
-		inventory_label.add_theme_color_override("font_color", Color("5f6b73"))
+		inventory_label.add_theme_font_size_override("font_size", 20)
+		inventory_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 		slot_box.add_child(inventory_label)
 		inventory_labels[slot] = inventory_label
 	var coin_row: PanelContainer = PanelContainer.new()
 	coin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var coin_style: StyleBoxFlat = StyleBoxFlat.new()
-	coin_style.bg_color = Color("fff3df")
-	coin_style.border_color = Color("c9a24a")
-	coin_style.set_border_width_all(2)
-	coin_style.set_corner_radius_all(6)
-	coin_style.content_margin_left = 10
-	coin_style.content_margin_right = 10
-	coin_style.content_margin_top = 4
-	coin_style.content_margin_bottom = 4
-	coin_row.add_theme_stylebox_override("panel", coin_style)
+	coin_row.add_theme_stylebox_override("panel", UI.chip_style()) # Team coins: navy chip, yellow text (S16).
 	status_hud.add_child(coin_row)
 	var coin_box: HBoxContainer = HBoxContainer.new()
 	coin_row.add_child(coin_box)
 	var coin_marker: Label = Label.new()
 	coin_marker.text = "●"
 	coin_marker.add_theme_color_override("font_color", Color("edc76b"))
-	coin_marker.add_theme_font_size_override("font_size", 16)
+	coin_marker.add_theme_font_size_override("font_size", 20)
 	coin_box.add_child(coin_marker)
 	coin_label = Label.new()
-	coin_label.add_theme_font_size_override("font_size", 17)
-	coin_label.add_theme_color_override("font_color", Color("21384f"))
+	coin_label.add_theme_font_size_override("font_size", 20)
+	coin_label.add_theme_color_override("font_color", UI.YELLOW)
 	coin_box.add_child(coin_label)
 	var keys: Label = Label.new()
 	kb.bind_text(keys, "{restart} 편집 요청(둘 다 누르면 편집으로) · 1~3 아이템 · ESC 메뉴")
-	keys.add_theme_font_size_override("font_size", 13)
-	keys.add_theme_color_override("font_color", Color("5f6b73"))
+	keys.add_theme_font_size_override("font_size", 20)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	keys.custom_minimum_size.x = 280
+	keys.add_theme_color_override("font_color", UI.TEXT_SUB)
 	status_hud.add_child(keys)
 	clear_label = Label.new()
 	clear_label.text = "스테이지 클리어"
-	clear_label.add_theme_font_size_override("font_size", 40)
-	clear_label.add_theme_color_override("font_color", Color("21384f"))
+	clear_label.add_theme_font_size_override("font_size", 44)
+	clear_label.add_theme_color_override("font_color", UI.TITLE)
+	clear_label.add_theme_color_override("font_outline_color", UI.BG)
+	clear_label.add_theme_constant_override("outline_size", 12)
 	clear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(clear_label)
 	clear_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -1121,15 +1129,7 @@ func _apply_objectives() -> void:
 				total += 1
 				own += int(transport.collected_coins.has(coin_id))
 		status_labels[slot].text = "P%d %s%s · 코인 %d/%d · %s" % [slot, "✓ " if completed else "", display_names.get(slot, ""), own, total, "탈출 완료" if completed else "플레이 중"]
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("fff3df")
-		style.border_color = Color("55AD70") if completed else PALETTE.owner_color(slot)
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(6)
-		style.content_margin_left = 10
-		style.content_margin_right = 10
-		style.content_margin_top = 4
-		style.content_margin_bottom = 7
+		var style: StyleBoxFlat = UI.padded(UI.flat(Color.WHITE, UI.MINT_DARK if completed else PALETTE.owner_color(slot), 4, 6, 11), 14, 8)
 		status_rows[slot].add_theme_stylebox_override("panel", style)
 		if completed and players.has(slot):
 			players[slot].call("finish_exit")
@@ -1302,22 +1302,47 @@ func _refresh_inventory_hud() -> void:
 func _hud_button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(170, 44)
-	button.add_theme_font_size_override("font_size", 17)
+	button.custom_minimum_size = Vector2(200, 56)
+	button.add_theme_font_size_override("font_size", 22)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 
 
+static var _theme_cache: Theme
+
+
+## The shared redesign Theme plus the Graph / item target tabs (StageTile =
+## neutral, SelectedStage = navy with white text), tighter than menu buttons.
+func _stage_theme() -> Theme:
+	if _theme_cache == null:
+		_theme_cache = UI.theme().duplicate() as Theme
+		UI.set_button_styles(_theme_cache, "StageTile", UI.SURFACE_2, UI.NAVY, 14, 6)
+		UI.set_button_styles(_theme_cache, "SelectedStage", UI.NAVY, Color.WHITE, 14, 6)
+	return _theme_cache
+
+
+## Smaller side padding for buttons in tight rows (the theme pads 32).
+func _compact(button: Button) -> void:
+	var type: String = "Button" if button.theme_type_variation.is_empty() else String(button.theme_type_variation)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style: StyleBoxFlat = (UI.theme().get_stylebox(state, type) as StyleBoxFlat).duplicate() as StyleBoxFlat
+		style.content_margin_left = 14.0
+		style.content_margin_right = 14.0
+		style.content_margin_top = minf(style.content_margin_top, 8.0)
+		button.add_theme_stylebox_override(state, style)
+
+
 func _build_item_ui() -> void:
 	# In the right column under the HUD, never over the map (user feedback 2026-10-16).
 	item_ui = PanelContainer.new()
+	item_ui.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 18, 14))
 	add_child(item_ui)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	item_ui.add_child(box)
 	item_title = Label.new()
-	item_title.add_theme_font_size_override("font_size", 15)
+	item_title.add_theme_font_size_override("font_size", 20)
 	item_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(item_title)
 	item_targets_box = HFlowContainer.new()
@@ -1334,7 +1359,7 @@ func _build_item_ui() -> void:
 	item_constant.text_changed.connect(func(_text: String) -> void: _request_preview())
 	item_constant_row.add_child(item_constant)
 	item_result_label = Label.new()
-	item_result_label.add_theme_font_size_override("font_size", 15)
+	item_result_label.add_theme_font_size_override("font_size", 20)
 	item_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(item_result_label)
 	var buttons: HBoxContainer = HBoxContainer.new()
@@ -1353,12 +1378,13 @@ func _build_item_ui() -> void:
 	buttons.add_child(item_apply)
 	item_ui.hide()
 	gravity_ui = PanelContainer.new()
+	gravity_ui.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 18, 14))
 	add_child(gravity_ui)
 	var gravity_box: VBoxContainer = VBoxContainer.new()
 	gravity_ui.add_child(gravity_box)
 	var gravity_title: Label = Label.new()
 	gravity_title.text = "중력 G · 두 플레이어 모두 적용 · 방향키 / 버튼 · ESC 취소"
-	gravity_title.add_theme_font_size_override("font_size", 15)
+	gravity_title.add_theme_font_size_override("font_size", 20)
 	gravity_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gravity_box.add_child(gravity_title)
 	var arrows: HBoxContainer = HBoxContainer.new()
@@ -1368,7 +1394,8 @@ func _build_item_ui() -> void:
 		var arrow: Button = Button.new()
 		arrow.text = pair[0]
 		arrow.focus_mode = Control.FOCUS_NONE
-		arrow.custom_minimum_size = Vector2(60, 44)
+		arrow.custom_minimum_size = Vector2(60, 52)
+		_compact(arrow)
 		arrow.pressed.connect(_apply_gravity.bind(pair[1]))
 		arrows.add_child(arrow)
 	gravity_ui.hide()
@@ -1593,7 +1620,7 @@ func _escape() -> void:
 
 func _build_pause_ui() -> void:
 	pause_overlay = ColorRect.new()
-	pause_overlay.color = Color(0.99, 0.95, 0.87, 0.82)
+	pause_overlay.color = UI.DIM
 	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(pause_overlay)
 	pause_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1603,15 +1630,16 @@ func _build_pause_ui() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
+	box.add_child(UI.window_title("일시정지", "pause"))
 	var label: Label = Label.new()
-	label.text = "일시정지 · 두 플레이어 함께"
+	label.text = "두 플레이어 함께 멈춰요"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 24)
+	label.theme_type_variation = &"SubLabel"
 	box.add_child(label)
 	pause_resume = _hud_button(box, "계속하기", _flow.bind("resume"))
-	pause_resume.theme_type_variation = &"PrimaryButton"
+	pause_resume.theme_type_variation = &"MintButton"
 	_hud_button(box, "편집으로", _flow.bind("edit")).name = "MenuEdit" # Both back to EDIT at once (user feedback 2026-10-16).
 	var settings: Button = _hud_button(box, "설정", func() -> void: settings_panel.call("open_panel", pause_resume, true))
 	settings.name = "MenuSettings"
@@ -1620,12 +1648,16 @@ func _build_pause_ui() -> void:
 	_add_dev_controls(box)
 	_hud_button(box, "스테이지 선택", func() -> void: _ask("진행을 그만두고 스테이지 선택으로 돌아갈까요?", _flow.bind("stage_select")))
 	_hud_button(box, "방 나가기", func() -> void: _ask("방을 나가 연결을 끊을까요?", func() -> void: disconnect_requested.emit()))
+	for item: Node in box.get_children():
+		if item is Button:
+			(item as Button).custom_minimum_size = Vector2(420, 60)
+			(item as Button).add_theme_font_size_override("font_size", 24)
 	pause_overlay.hide()
 
 
 func _build_confirm_ui() -> void:
 	confirm_overlay = ColorRect.new()
-	confirm_overlay.color = Color(0.13, 0.22, 0.31, 0.35)
+	confirm_overlay.color = UI.DIM
 	confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(confirm_overlay)
 	confirm_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1638,7 +1670,7 @@ func _build_confirm_ui() -> void:
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
 	confirm_label = Label.new()
-	confirm_label.add_theme_font_size_override("font_size", 20)
+	confirm_label.add_theme_font_size_override("font_size", 26)
 	box.add_child(confirm_label)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1685,6 +1717,8 @@ func _add_dev_controls(parent: Container) -> void:
 	var toggle: CheckButton = CheckButton.new()
 	toggle.text = "개발자 모드"
 	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.add_theme_font_size_override("font_size", 20)
+	UI.flat_check(toggle)
 	toggle.toggled.connect(func(on: bool) -> void:
 		if transport != null:
 			transport.set_dev_mode(on)
@@ -1698,6 +1732,8 @@ func _add_dev_controls(parent: Container) -> void:
 		var button: Button = Button.new()
 		button.text = pair[0]
 		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 20)
+		_compact(button)
 		button.pressed.connect(func() -> void:
 			if transport != null:
 				transport.request_flow("goto", stage_number + int(pair[1]))

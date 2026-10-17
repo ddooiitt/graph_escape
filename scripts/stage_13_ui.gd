@@ -4,6 +4,7 @@ extends RefCounted
 const THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
 const TITLE_FONT: Font = preload("res://assets/ui/kenney_ui/Font/Kenney Future.ttf")
 const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17.
 # Semantic Mint stays for Graph-count/state; Warm UI text uses Navy/Teal on cream.
 const PRIMARY: Color = Color("#73e0cc")
 const TEXT: Color = Color("#21384f")
@@ -15,10 +16,10 @@ const LINE: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/butto
 const BORDER: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_rectangle_border.png")
 const SLOT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/button_square_border.png")
 const INPUT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/input_outline_rectangle.png")
-const NEXT: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/arrow_basic_e.png")
-const PREVIOUS: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/arrow_basic_w.png")
+const NEXT: Texture2D = preload("res://assets/sprites/ui/arrow_right.png")
+const PREVIOUS: Texture2D = preload("res://assets/sprites/ui/arrow_left.png")
 const CROSS: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_cross.png")
-const CHECK: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_checkmark.png")
+const CHECK: Texture2D = preload("res://assets/sprites/ui/check.png")
 const UNCHECKED: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Default/check_square_grey.png")
 const CHECKED: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Default/check_square_grey_checkmark.png")
 
@@ -68,8 +69,8 @@ func configure(editor: Node, enabled: bool) -> void:
 		_primary(editor.get("save_button") as Button)
 		_primary(editor.get("integration_apply_button") as Button)
 		var top_style: StyleBoxFlat = StyleBoxFlat.new()
-		top_style.bg_color = PAGE
-		top_style.border_width_bottom = 1
+		top_style.bg_color = UI.SURFACE
+		top_style.border_width_bottom = 3
 		top_style.border_color = NAVY
 		top_style.content_margin_left = 20.0
 		top_style.content_margin_right = 20.0
@@ -109,7 +110,7 @@ func configure(editor: Node, enabled: bool) -> void:
 			var button: Button = editor.get(pair[0]) as Button
 			button.text = ""
 			_icon(button, pair[1] as Texture2D)
-			button.custom_minimum_size = Vector2(48, 34)
+			button.custom_minimum_size = Vector2(40, 34)
 		var context: VBoxContainer = editor.get("context_normal_box") as VBoxContainer
 		context.offset_left = 4.0
 		context.offset_right = -4.0
@@ -203,7 +204,7 @@ func _style_tree(control: Control) -> void:
 	if control is Button:
 		for state: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
 			control.remove_theme_stylebox_override(state)
-		control.add_theme_font_size_override("font_size", 18)
+		control.add_theme_font_size_override("font_size", 20)
 		control.add_theme_color_override("font_color", TEXT)
 		control.add_theme_color_override("font_hover_color", TEXT)
 		control.add_theme_color_override("font_focus_color", TEXT)
@@ -218,7 +219,7 @@ func _style_tree(control: Control) -> void:
 	if control is Label:
 		control.add_theme_color_override("font_color", MUTED)
 		if not control.has_theme_font_size_override("font_size"):
-			control.add_theme_font_size_override("font_size", 16)
+			control.add_theme_font_size_override("font_size", 20) # 20 is the smallest text (UI rules).
 	for child: Node in control.get_children():
 		if child is Control:
 			_style_tree(child as Control)
@@ -270,17 +271,17 @@ func update(editor: Node) -> void:
 	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
 	var data: StageData = stage.data
 	top_stage.add_theme_font_override("font", TITLE_FONT)
-	top_stage.add_theme_font_size_override("font_size", 20)
+	top_stage.add_theme_font_size_override("font_size", 26)
 	top_stage.add_theme_color_override("font_color", ACCENT_TEXT)
 	top_stage.tooltip_text = "%s\n%s" % [data.stage_title, data.hint]
 	var coin_label: Label = editor.get("coin_hud_label") as Label
 	coin_label.text = "코인  %d / %d" % [int(editor.get("player").get("coin_count")), int(editor.get("total_coins"))]
-	coin_label.add_theme_font_size_override("font_size", 20)
+	coin_label.add_theme_font_size_override("font_size", 22)
 	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
 	_chip(coin_label, true) # Keep Coin Yellow readable on the cream top bar.
 	coin_label.visible = not data.is_tutorial() # Tutorial practice has no coins (T2).
 	var mode: Label = editor.get("context_mode_label") as Label
-	mode.add_theme_font_size_override("font_size", 16)
+	mode.add_theme_font_size_override("font_size", 20)
 	mode.add_theme_color_override("font_color", ACCENT_TEXT)
 	mode.visible = playing
 	mode.text = "현재 상태"
@@ -293,16 +294,16 @@ func update(editor: Node) -> void:
 	var rules: Label = editor.get("stage_rules_label") as Label
 	rules.visible = playing
 	rules.text = rules.text.replace("\n\n", "\n")
-	rules.add_theme_font_size_override("font_size", 18)
+	rules.add_theme_font_size_override("font_size", 21)
 	rules.add_theme_constant_override("line_spacing", 6)
 	rules.add_theme_color_override("font_color", TEXT)
 	var graph_label: Label = editor.get("context_graph_label") as Label
-	graph_label.add_theme_font_size_override("font_size", 18)
+	graph_label.add_theme_font_size_override("font_size", 21)
 	graph_label.add_theme_color_override("font_color", TEXT)
 	var box: VBoxContainer = editor.get("context_normal_box") as VBoxContainer
 	box.add_theme_constant_override("separation", 12)
 	var controls: Label = editor.get("context_status_label") as Label
-	controls.add_theme_font_size_override("font_size", 16)
+	controls.add_theme_font_size_override("font_size", 20)
 	var graph_count: int = (editor.get("graphs") as Array).size()
 	var full_score_count: int = maxi(1, data.recommended_graph_count)
 	controls.add_theme_color_override("font_color", MUTED if playing else (
@@ -332,29 +333,30 @@ func update(editor: Node) -> void:
 			graph_button.modulate = Color.WHITE
 			graph_button.theme_type_variation = &"SelectedStage" if index == int(editor.get("selected_graph_index")) else &"StageTile"
 			graph_button.text = "%s   y = %s" % [graphs[index].graph_name.trim_prefix("그래프 "), graphs[index].formula]
-			graph_button.custom_minimum_size = Vector2(220, 42)
+			graph_button.custom_minimum_size = Vector2(220, 44)
 			graph_button.add_theme_color_override("font_color", graphs[index].graph_color)
-			graph_button.add_theme_font_size_override("font_size", 16)
+			graph_button.add_theme_font_size_override("font_size", 20)
 			_compact_button(graph_button, graph_button.theme_type_variation, 4.0)
 			graph_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			graph_button.add_theme_constant_override("h_separation", 8)
 			graph_button.icon = CHECK if index == int(editor.get("selected_graph_index")) else null
+			graph_button.add_theme_color_override("icon_normal_color", NAVY)
 			graph_button.expand_icon = true
 			graph_button.add_theme_constant_override("icon_max_width", 14)
 		elif graph_buttons[index] is Button: # Empty Graph slot (B9b).
 			var slot: Button = graph_buttons[index] as Button
 			slot.theme_type_variation = &"StageTile"
 			slot.text = "%s   + 빈 칸" % String(editor.call("get_graph_name", index)).trim_prefix("그래프 ")
-			slot.custom_minimum_size = Vector2(150, 42)
-			slot.add_theme_font_size_override("font_size", 15)
+			slot.custom_minimum_size = Vector2(150, 44)
+			slot.add_theme_font_size_override("font_size", 20)
 			_compact_button(slot, slot.theme_type_variation, 4.0)
 			slot.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		elif graph_buttons[index] is Label:
 			(graph_buttons[index] as Label).text = "그래프 없음"
-			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 14)
+			(graph_buttons[index] as Label).add_theme_font_size_override("font_size", 20)
 	(editor.get("editor_title") as Label).add_theme_color_override("font_color", ACCENT_TEXT)
-	(editor.get("editor_title") as Label).add_theme_font_size_override("font_size", 16)
-	(editor.get("formula_input") as LineEdit).add_theme_font_size_override("font_size", 22)
+	(editor.get("editor_title") as Label).add_theme_font_size_override("font_size", 21)
+	(editor.get("formula_input") as LineEdit).add_theme_font_size_override("font_size", 26)
 	var inventory: Control = editor.get("inventory_box") as Control
 	inventory.tooltip_text = (editor.get("item_message") as Label).text
 	_clear_empty_slots()
@@ -364,21 +366,29 @@ func update(editor: Node) -> void:
 			var item_id: StringName = button.get_meta("item_id", &"") as StringName
 			var accent: Color = ENTITY_VISUAL.item_accent(item_id)
 			slot.text = slot.text.replace("Gravity", "↓")
-			_icon(slot, ENTITY_VISUAL.item_icon(item_id))
+			slot.icon = null
 			slot.add_theme_color_override("font_color", accent)
-			for state: StringName in [&"icon_normal_color", &"icon_hover_color", &"icon_pressed_color", &"icon_focus_color"]:
-				slot.add_theme_color_override(state, accent)
-			slot.custom_minimum_size = Vector2(116, 40)
-			slot.add_theme_font_size_override("font_size", 16)
+			slot.custom_minimum_size = Vector2(124, 48)
+			slot.add_theme_font_size_override("font_size", 20)
 			for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-				slot.add_theme_stylebox_override(state, _texture(SLOT, PRIMARY if state == &"hover" else NAVY))
+				var slot_style: StyleBoxFlat = UI.padded(UI.flat(Color.WHITE if state != &"hover" else UI.MINT.lightened(0.5), NAVY, 3, 5, 6), 8, 4)
+				slot_style.content_margin_left = 48.0 # Room for the item badge.
+				slot.add_theme_stylebox_override(state, slot_style)
+			var badge: TextureRect = slot.get_node_or_null("ItemBadge") as TextureRect
+			if badge == null: # Same pixel PNG as the World item and the Item Workspace.
+				badge = UI.icon_rect("item_derivative", 32)
+				badge.name = "ItemBadge"
+				slot.add_child(badge)
+				badge.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+				badge.position = Vector2(10, -16)
+			badge.texture = ENTITY_VISUAL.item_icon(item_id)
 	for index: int in range(maxi(0, mini(3, data.allowed_items.size()) - inventory.get_child_count())):
 		var slot: TextureRect = TextureRect.new()
 		slot.texture = SLOT
 		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		slot.custom_minimum_size = Vector2(40, 40)
-		slot.modulate = NAVY
+		slot.custom_minimum_size = Vector2(48, 48)
+		slot.modulate = UI.DISABLED_TEXT
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inventory.add_child(slot)
 		empty_slots.append(slot)
@@ -415,26 +425,16 @@ func _settle_item_workspace(editor: Node) -> void:
 
 func _build_theme() -> Theme:
 	var theme: Theme = THEME.duplicate(true) as Theme
-	# Warm flat styles with the previous texture content margins (layout unchanged).
+	theme.merge_with(UI.theme()) # UI redesign 2026-10-17: flat + thick bottom edge, yellow focus.
+	# Graph slots: white tiles; the chosen Graph is mint (same 12/8 margins as before).
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-		var fill: Color = Color("#eddcc0")
-		if state == &"hover": fill = Color("#f5d9b3")
-		if state == &"pressed": fill = Color("#d9c2a1")
-		if state == &"disabled": fill = Color("#e4dccd")
-		var edge: Color = Color("#918c80") if state == &"disabled" else NAVY
-		theme.set_stylebox(state, &"Button", _flat(fill, edge, 1, 8))
-		theme.set_stylebox(state, &"StageTile", _flat(fill, edge, 1, 8))
-		theme.set_stylebox(state, &"SelectedStage", _flat(Color("#b5e0cc"), NAVY, 2, 8))
-	var focus: StyleBoxFlat = StyleBoxFlat.new()
-	focus.bg_color = Color.TRANSPARENT
-	focus.set_border_width_all(2)
-	focus.border_color = Color("#d9a42e") # Warm gold focus, as Home/Co-op (darker for cream).
-	focus.set_corner_radius_all(6)
-	theme.set_stylebox(&"focus", &"Button", focus)
-	theme.set_stylebox(&"normal", &"LineEdit", _flat(Color("#fff5e3"), NAVY, 1, 6))
-	theme.set_stylebox(&"focus", &"LineEdit", _flat(Color("#fff5e3"), ACCENT_TEXT, 2, 6))
-	theme.set_stylebox(&"read_only", &"LineEdit", _flat(Color("#efe6d6"), Color("#918c80"), 1, 6))
-	theme.set_stylebox(&"panel", &"PanelContainer", _flat(Color("#fae9d2"), NAVY, 1, 10))
+		var fill: Color = Color.WHITE if state != &"hover" else UI.SURFACE_2
+		if state == &"disabled": fill = UI.DISABLED
+		theme.set_stylebox(state, &"StageTile", _flat(fill, NAVY if state != &"disabled" else UI.DISABLED_TEXT, 3, 8))
+		theme.set_stylebox(state, &"SelectedStage", _flat(UI.MINT, NAVY, 3, 8))
+	theme.set_stylebox(&"focus", &"StageTile", UI.focus_ring())
+	theme.set_stylebox(&"read_only", &"LineEdit", _flat(UI.DISABLED, UI.DISABLED_TEXT, 3, 8))
+	theme.set_stylebox(&"panel", &"PanelContainer", _flat(UI.SURFACE, NAVY, 3, 13))
 	theme.set_color(&"font_color", &"LineEdit", TEXT)
 	theme.set_color(&"font_uneditable_color", &"LineEdit", MUTED)
 	theme.set_icon(&"unchecked", &"CheckBox", UNCHECKED)
@@ -447,6 +447,7 @@ func _flat(fill: Color, edge: Color, width: int, radius: int) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = edge
 	style.set_border_width_all(width)
+	style.border_width_bottom = width + 3 if width > 1 else width # Pixel "shadow" edge.
 	style.set_corner_radius_all(radius)
 	style.content_margin_left = 12.0
 	style.content_margin_right = 12.0
@@ -462,7 +463,7 @@ func _chip(label: Label, enabled: bool) -> void:
 		return
 	var chip: StyleBoxFlat = StyleBoxFlat.new()
 	chip.bg_color = NAVY
-	chip.set_corner_radius_all(6)
+	chip.set_corner_radius_all(20)
 	chip.content_margin_left = 10.0
 	chip.content_margin_right = 10.0
 	chip.content_margin_top = 2.0
@@ -493,6 +494,8 @@ func _icon(button: Button, texture: Texture2D) -> void:
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 16)
 	button.add_theme_constant_override("h_separation", 8)
+	for state: StringName in [&"icon_normal_color", &"icon_hover_color", &"icon_pressed_color", &"icon_focus_color", &"icon_hover_pressed_color"]:
+		button.add_theme_color_override(state, NAVY) # White pixel icons take the text color.
 
 
 func _compact_graph_bar(editor: Node) -> void:

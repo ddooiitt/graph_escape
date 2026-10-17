@@ -12,10 +12,8 @@ signal mode_requested(mode: String)
 signal disconnect_requested
 signal dev_mode_requested(on: bool)
 
-const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S14).
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
-const NAVY: Color = Color("21384f")
-const CORAL: Color = Color("e2725b")
 var title: Label
 var subtitle: Label
 var row: HBoxContainer
@@ -33,62 +31,56 @@ var _active: bool = false
 
 
 func _ready() -> void:
-	theme = WARM_THEME
+	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back_button = UI.header(self, "멀티 모험", "", go_back)
+	title = find_child("Title", true, false) as Label
+	subtitle = find_child("Sub", true, false) as Label
+	subtitle.show()
+	var host_chip: PanelContainer = UI.chip("호스트만 고를 수 있어요", Color.WHITE, UI.NAVY, "person")
+	host_chip.name = "HostOnly"
+	add_child(host_chip)
+	host_chip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	host_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	host_chip.offset_right = -64
+	host_chip.offset_top = 58
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1040, 0)
-	center.add_child(panel)
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 22)
-	panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	margin.add_child(box)
-	title = Label.new()
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	box.add_child(title)
-	subtitle = Label.new()
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 17)
-	box.add_child(subtitle)
+	box.add_theme_constant_override("separation", 24)
+	center.add_child(box)
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 18)
-	row.custom_minimum_size.y = 190
+	row.add_theme_constant_override("separation", 30)
+	row.custom_minimum_size.y = 230
 	box.add_child(row)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.add_theme_font_size_override("font_size", 17)
+	notice.theme_type_variation = &"SubLabel"
 	box.add_child(notice)
-	var actions: HBoxContainer = HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	box.add_child(actions)
-	back_button = Button.new()
-	back_button.text = "뒤로"
-	back_button.custom_minimum_size = Vector2(140, 48)
-	back_button.focus_mode = Control.FOCUS_NONE
-	back_button.pressed.connect(go_back)
-	actions.add_child(back_button)
+	var corner: HBoxContainer = HBoxContainer.new()
+	corner.add_theme_constant_override("separation", 24)
+	add_child(corner)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	corner.offset_right = -64
+	corner.offset_bottom = -40
 	# Developer mode: Host only, mouse (user decision 2026-10-09).
 	dev_toggle = CheckButton.new()
 	dev_toggle.text = "개발자 모드 (피격 무적)"
 	dev_toggle.focus_mode = Control.FOCUS_NONE
+	dev_toggle.add_theme_font_size_override("font_size", 20)
+	UI.flat_check(dev_toggle)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		dev_toggle.add_theme_color_override(state, UI.TEXT_SUB)
 	dev_toggle.toggled.connect(func(on: bool) -> void: dev_mode_requested.emit(on))
-	actions.add_child(dev_toggle)
-	var keys: Label = Label.new()
-	keys.text = "← → 고르기  ·  Enter 시작  ·  ESC 뒤로"
-	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	keys.add_theme_font_size_override("font_size", 15)
-	keys.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
-	actions.add_child(keys)
-	close_button = _corner_button(box, "연결 해제", func() -> void: disconnect_requested.emit())
+	corner.add_child(dev_toggle)
+	close_button = _corner_button(corner, "연결 해제", func() -> void: disconnect_requested.emit())
+	UI.bottom_hints(self, [[["←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
 	refresh(false, 1, false, 1)
 
 
@@ -106,15 +98,15 @@ func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error
 	close_button.disabled = not active
 	close_button.text = "방 종료" if is_host else "연결 해제"
 	if not is_host:
-		notice.text = "호스트가 %s 고르는 중입니다." % ("월드를" if world_id == 0 else "스테이지를")
+		notice.text = "호스트가 %s 고르고 있어요." % ("월드를" if world_id == 0 else "스테이지를")
 	elif world_id == 0:
-		notice.text = "Enter 또는 다시 클릭하면 스테이지를 고릅니다." if _world_open(RULES.world_of(selected)) else "준비 중인 월드입니다."
+		notice.text = "Enter 또는 다시 클릭하면 스테이지를 골라요." if _world_open(RULES.world_of(selected)) else "준비 중인 월드예요."
 	elif selected > unlocked:
-		notice.text = "잠긴 스테이지입니다. 앞 스테이지를 클리어하면 열립니다."
+		notice.text = "잠긴 스테이지예요. 앞 스테이지를 클리어하면 열려요."
 	elif not RULES.has_content(selected):
-		notice.text = "아직 준비 중인 스테이지입니다."
+		notice.text = "아직 준비 중인 스테이지예요."
 	else:
-		notice.text = "Enter 또는 다시 클릭하면 시작합니다."
+		notice.text = "Enter 또는 다시 클릭하면 시작해요."
 	if not error.is_empty():
 		notice.text = error
 
@@ -153,13 +145,13 @@ func _show_cards() -> void:
 	cards.clear()
 	card_ids.clear()
 	if world_id == 0:
-		title.text = "모험 모드"
+		title.text = "멀티 모험"
 		subtitle.text = "월드를 고르세요"
 		for world: int in range(1, RULES.WORLD_COUNT + 1):
 			_add_card(world)
 	else:
-		title.text = "모험 모드 · 월드 %d" % world_id
-		subtitle.text = "스테이지를 고르세요 · 클리어하면 다음 스테이지가 열립니다"
+		title.text = "멀티 모험 · 월드 %d" % world_id
+		subtitle.text = "스테이지를 고르세요 · 클리어하면 다음 스테이지가 열려요"
 		for stage: int in RULES.world_stages(world_id):
 			_add_card(stage)
 
@@ -167,9 +159,10 @@ func _show_cards() -> void:
 func _add_card(id: int) -> void:
 	var card: Button = Button.new()
 	card.name = "Card%d" % cards.size()
-	card.custom_minimum_size = Vector2(240, 170)
+	card.custom_minimum_size = Vector2(330, 220)
 	card.focus_mode = Control.FOCUS_NONE
-	card.add_theme_font_size_override("font_size", 22)
+	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	card.add_theme_font_size_override("font_size", 26)
 	card.pressed.connect(func() -> void: _clicked(id))
 	row.add_child(card)
 	cards.append(card)
@@ -194,15 +187,30 @@ func _paint() -> void:
 			var zones: Array[String] = RULES.zone_ids(id)
 			var state: String = "잠김" if id > unlocked else ("클리어" if id < unlocked else ("열림" if RULES.has_content(id) else "준비 중"))
 			cards[i].text = "스테이지 %d\n%s%s\n\n%s" % [id, "%s ~ %s" % [zones[0], zones[-1]] if zones.size() > 1 else zones[0], " · 보스" if RULES.is_boss_stage(id) else "", state]
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("f8ead5") if open else Color("ece3d3")
-		style.border_color = CORAL if id == current else NAVY
-		style.set_border_width_all(4 if id == current else 2)
-		style.set_corner_radius_all(12)
+		# UI redesign (S14): the chosen card is white with the yellow ring, a
+		# locked one grey with a lock, a cleared Stage gets a check.
+		var chosen: bool = id == current
+		var fill: Color = Color.WHITE if chosen else (UI.SURFACE if open else UI.DISABLED)
+		var edge: Color = UI.YELLOW if chosen else (UI.NAVY if open else UI.DISABLED_TEXT)
+		var style: StyleBoxFlat = UI.flat(fill, edge, 5 if chosen else 3, (10 if chosen else 7) if open else 3, 13)
+		style.content_margin_left = 28.0
+		style.content_margin_right = 28.0
 		for state_name: String in ["normal", "hover", "pressed", "disabled"]:
 			cards[i].add_theme_stylebox_override(state_name, style)
-		cards[i].add_theme_color_override("font_color", NAVY if open else Color(0.13, 0.22, 0.31, 0.5))
-		cards[i].add_theme_color_override("font_hover_color", NAVY)
+		cards[i].add_theme_color_override("font_color", UI.NAVY if open else UI.DISABLED_TEXT)
+		cards[i].add_theme_color_override("font_hover_color", UI.NAVY if open else UI.DISABLED_TEXT)
+		var mark: String = "lock" if not open else ("check" if world_id != 0 and id < unlocked else "")
+		var old: Node = cards[i].get_node_or_null("StateIcon")
+		if old != null and String(old.get_meta("mark", "")) != mark:
+			cards[i].remove_child(old)
+			old.queue_free()
+			old = null
+		if old == null and not mark.is_empty():
+			var icon: TextureRect = UI.icon_rect(mark, 32, UI.MINT_DARK if mark == "check" else UI.DISABLED_TEXT)
+			icon.name = "StateIcon"
+			icon.set_meta("mark", mark)
+			cards[i].add_child(icon)
+			icon.position = Vector2(cards[i].custom_minimum_size.x - 54, 18)
 
 
 func _clicked(id: int) -> void:
@@ -272,8 +280,8 @@ func _corner_button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(corner)
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(96, 32)
-	button.add_theme_font_size_override("font_size", 14)
+	button.custom_minimum_size = Vector2(150, 52)
+	button.add_theme_font_size_override("font_size", 20)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(action)
 	corner.add_child(button)

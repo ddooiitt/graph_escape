@@ -5,25 +5,24 @@ extends Control
 ## ESC: inside a step opens the menu (계속하기 / 설정 / 튜토리얼 선택), on the cards goes Home.
 
 const HOME_SCENE_PATH: String = "res://scenes/home.tscn"
-const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
 const STEPS: GDScript = preload("res://scripts/tutorial_steps.gd")
 const FREE_GRAPH: GDScript = preload("res://scripts/tutorial_free_graph.gd")
 const PROGRESS: GDScript = preload("res://scripts/tutorial_progress.gd")
 const MAIN_SCENE_PATH: String = "res://scenes/main.tscn"
 const SCENE_PATH: String = "res://scenes/tutorial.tscn"
-const CARD_SIZE: Vector2 = Vector2(280, 200)
-const CARD_GAP: float = 36.0
+const CARD_SIZE: Vector2 = Vector2(400, 440)
+const CARD_GAP: float = -12.0 # Side cards are drawn at 0.74 scale (S9).
 const CLICK_SLOP: float = 8.0
 const HOLD_DELAY: float = 0.4 # Holding ← →: one card, a pause, then a quick run.
 const HOLD_REPEAT: float = 0.08
-const PAUSE_THEME: Theme = preload("res://themes/prototype_ui_theme.tres") # Puzzle pause window.
 const AUDIO_SETTINGS: PackedScene = preload("res://scenes/audio_settings.tscn")
-const NAVY: Color = Color("21384f")
+const UI: GDScript = preload("res://scripts/ui_style.gd")
 
 var select_view: Control
 var strip_view: Control
 var cards: Array[PanelContainer] = []
 var notice: Label
+var dots: Control # Step position dots under the cards (S9).
 var start_button: Button
 var step_view: Control # The running step (free graph now; practice steps in T2).
 var menu: ColorRect # ESC menu over a running step.
@@ -39,66 +38,66 @@ var hold_time: float = 0.0
 
 
 func _ready() -> void:
-	theme = WARM_THEME
+	theme = UI.theme() # UI redesign 2026-10-17 (S9).
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_node("/root/GameAudio").request_music(&"menu")
 	var background: ColorRect = ColorRect.new()
-	background.color = Color("fff3df")
+	background.color = UI.BG
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 	select_view = Control.new()
 	select_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(select_view)
+	UI.header(select_view, "튜토리얼", "그래프 연습 · 모든 단계가 처음부터 열려 있어요", _go_home)
 	var center: CenterContainer = CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE # Buttons under it stay clickable (Codex review).
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 70
+	center.offset_bottom = -50
 	select_view.add_child(center)
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1000, 0)
-	center.add_child(panel)
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
-	panel.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	margin.add_child(box)
-	var title: Label = Label.new()
-	title.text = "튜토리얼"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	box.add_child(title)
-	var subtitle: Label = Label.new()
-	subtitle.text = "그래프 연습 · 함수 모양을 직접 그려 보며 익힙니다. 모든 단계를 바로 고를 수 있습니다."
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 17)
-	box.add_child(subtitle)
+	box.add_theme_constant_override("separation", 22)
+	center.add_child(box)
+	var strip_row: HBoxContainer = HBoxContainer.new()
+	strip_row.add_theme_constant_override("separation", 12)
+	box.add_child(strip_row)
+	var left_arrow: Button = UI.icon_button("arrow_left", Vector2(62, 74))
+	left_arrow.name = "PrevButton"
+	left_arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	left_arrow.pressed.connect(func() -> void: _select(selected - 1))
+	strip_row.add_child(left_arrow)
 	strip_view = Control.new()
-	strip_view.custom_minimum_size = Vector2(960, CARD_SIZE.y + 20)
+	strip_view.custom_minimum_size = Vector2(1120, CARD_SIZE.y + 24)
 	strip_view.clip_contents = true
 	strip_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	strip_view.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	strip_view.gui_input.connect(_strip_input)
 	strip_view.resized.connect(_layout_cards)
-	box.add_child(strip_view)
+	strip_row.add_child(strip_view)
+	var right_arrow: Button = UI.icon_button("arrow_right", Vector2(62, 74))
+	right_arrow.name = "NextButton"
+	right_arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right_arrow.pressed.connect(func() -> void: _select(selected + 1))
+	strip_row.add_child(right_arrow)
 	for index: int in range(STEPS.STEPS.size()):
 		strip_view.add_child(_make_card(index))
+	dots = Control.new()
+	dots.name = "StepDots"
+	dots.custom_minimum_size = Vector2(0, 24)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dots.draw.connect(_draw_dots)
+	box.add_child(dots)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notice.add_theme_font_size_override("font_size", 17)
+	notice.theme_type_variation = &"SubLabel"
 	box.add_child(notice)
 	start_button = _button(box, "시작", _start_selected)
 	start_button.theme_type_variation = &"CoralButton"
-	start_button.custom_minimum_size.y = 56.0
-	var actions: HBoxContainer = HBoxContainer.new()
-	box.add_child(actions)
-	_button(actions, "홈으로", _go_home)
-	var keys: Label = Label.new()
-	keys.text = "카드 끌기·클릭 또는 ← →  ·  Enter 시작  ·  ESC 홈"
-	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	keys.add_theme_font_size_override("font_size", 15)
-	keys.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.7))
-	actions.add_child(keys)
+	start_button.custom_minimum_size = Vector2(400, 80)
+	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start_button.add_theme_font_size_override("font_size", 30)
+	UI.add_button_icon(start_button, "arrow_right", 32)
+	UI.bottom_hints(select_view, [[["←", "→"], "단계 고르기"], [["Enter"], "시작"], [["Esc"], "홈으로"]])
 	# Back from a practice step: open on its card (session memory).
 	selected = clampi(int(PROGRESS.last_step), 0, cards.size() - 1) if int(PROGRESS.last_step) >= 0 else 0
 	scroll = selected * _step()
@@ -107,44 +106,29 @@ func _ready() -> void:
 	_build_menu()
 
 
-## ESC menu (user request 2026-10-11): the practice pause window's look
-## (warm dim, cream window, Navy edge) with the items that fit the free graph.
+## ESC menu (user request 2026-10-11) in the redesign pause look (S8b): navy
+## dim, surface window, mint 계속하기 first.
 func _build_menu() -> void:
 	menu = ColorRect.new()
 	menu.name = "StepMenu"
-	menu.color = Color(0.99, 0.95, 0.87, 0.86)
+	menu.color = UI.DIM
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.mouse_filter = Control.MOUSE_FILTER_STOP
-	menu.theme = PAUSE_THEME
 	add_child(menu)
 	var center: CenterContainer = CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE # Buttons under it stay clickable (Codex review).
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
-	style.border_color = NAVY
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 28.0
-	style.content_margin_right = 28.0
-	style.content_margin_top = 18.0
-	style.content_margin_bottom = 22.0
-	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
-	var title: Label = Label.new()
-	title.text = "일시정지"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", NAVY)
-	box.add_child(title)
+	box.add_child(UI.window_title("일시정지", "pause"))
 	var resume: Button = _button(box, "계속하기", _close_menu)
 	resume.name = "ResumeButton"
-	resume.theme_type_variation = &"CoralButton"
+	resume.theme_type_variation = &"MintButton"
 	menu_audio_button = _button(box, "설정", _open_audio_settings)
 	menu_audio_button.name = "AudioSettingsButton"
 	var back: Button = _button(box, "튜토리얼 선택", func() -> void:
@@ -153,11 +137,15 @@ func _build_menu() -> void:
 	back.name = "BackButton"
 	for button: Node in box.get_children():
 		if button is Button:
-			(button as Button).custom_minimum_size = Vector2(280.0, 48.0)
-			(button as Button).add_theme_font_size_override("font_size", 18)
+			(button as Button).custom_minimum_size = Vector2(420.0, 64.0)
+			(button as Button).add_theme_font_size_override("font_size", 26)
+	UI.add_button_icon(menu_audio_button, "gear", 28)
+	UI.add_button_icon(back, "back", 28)
+	var hints: Control = UI.key_hints([[["Esc"], "계속하기"]])
+	hints.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(hints)
 	menu.hide()
 	audio_settings = AUDIO_SETTINGS.instantiate() as Control
-	audio_settings.theme = PAUSE_THEME
 	add_child(audio_settings)
 	audio_settings.connect("closed", func() -> void: menu.show())
 
@@ -189,38 +177,126 @@ func _make_card(index: int) -> PanelContainer:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE # The strip handles the mouse.
 	var content: VBoxContainer = VBoxContainer.new()
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 6)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(content)
 	var number: Label = Label.new()
 	number.text = "연습 %d" % index if index > 0 else "시작하기"
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	number.add_theme_font_size_override("font_size", 16)
+	number.add_theme_font_size_override("font_size", 20)
+	number.add_theme_color_override("font_color", UI.TITLE)
 	content.add_child(number)
 	var name_label: Label = Label.new()
 	name_label.text = String(step["title"])
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_font_size_override("font_size", 28)
+	name_label.add_theme_font_size_override("font_size", 40)
 	content.add_child(name_label)
 	var form: Label = Label.new()
 	form.text = String(step["form"])
 	form.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	form.add_theme_font_size_override("font_size", 18)
+	form.add_theme_font_size_override("font_size", 24)
+	form.add_theme_color_override("font_color", UI.TEXT_SUB)
 	content.add_child(form)
+	var preview: Control = Control.new()
+	preview.name = "Preview"
+	preview.custom_minimum_size = Vector2(320, 172)
+	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.clip_contents = true
+	preview.draw.connect(_draw_preview.bind(preview, String(step["id"])))
+	content.add_child(preview)
+	var chip: PanelContainer = PanelContainer.new()
+	chip.name = "StateChip"
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(chip)
+	var chip_row: HBoxContainer = HBoxContainer.new()
+	chip_row.add_theme_constant_override("separation", 6)
+	chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(chip_row)
+	var check: TextureRect = UI.icon_rect("check", 24)
+	check.name = "CheckIcon"
+	chip_row.add_child(check)
 	var state: Label = Label.new()
 	state.name = "State"
-	state.text = ("클리어" if PROGRESS.cleared_steps().has(String(step["id"])) else "열림") if bool(step["ready"]) else "준비 중"
+	state.text = ("클리어" if PROGRESS.cleared_steps().has(String(step["id"])) else "시작 전") if bool(step["ready"]) else "준비 중"
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	state.add_theme_font_size_override("font_size", 15)
-	content.add_child(state)
+	state.add_theme_font_size_override("font_size", 20)
+	chip_row.add_child(state)
+	var cleared: bool = state.text == "클리어"
+	check.visible = cleared
+	var chip_fill: Color = UI.MINT if cleared else (UI.SURFACE_2 if bool(step["ready"]) else UI.DISABLED)
+	chip.add_theme_stylebox_override("panel", UI.padded(UI.flat(chip_fill, UI.NAVY, 3, 3, 16), 14, 2))
 	cards.append(card)
 	return card
+
+
+## Small picture of the step's family on each card (drawing only).
+func _draw_preview(preview: Control, id: String) -> void:
+	var rect: Rect2 = Rect2(Vector2.ZERO, preview.size)
+	preview.draw_rect(rect, UI.IVORY)
+	var cell: float = rect.size.x / 12.0
+	for column: int in range(1, 12):
+		preview.draw_line(Vector2(column * cell, 0), Vector2(column * cell, rect.size.y), UI.GRID, 1.0)
+	for row: int in range(1, int(rect.size.y / cell) + 1):
+		preview.draw_line(Vector2(0, row * cell), Vector2(rect.size.x, row * cell), UI.GRID, 1.0)
+	var origin: Vector2 = Vector2(cell * 2.0, rect.size.y * 0.62)
+	if id in ["sqrt", "log", "exp"]:
+		origin.y = rect.size.y - cell * 1.5
+	if id in ["quadratic", "abs", "sin", "cos", "tan", "domain"]:
+		origin.x = rect.size.x * 0.5
+	var axis: Color = Color("8c928f")
+	preview.draw_line(Vector2(origin.x, 0), Vector2(origin.x, rect.size.y), axis, 2.0)
+	preview.draw_line(Vector2(0, origin.y), Vector2(rect.size.x, origin.y), axis, 2.0)
+	var points: PackedVector2Array = PackedVector2Array()
+	for sample: int in range(121):
+		var px: float = rect.size.x * sample / 120.0
+		var y: float = _preview_value(id, (px - origin.x) / cell)
+		var py: float = origin.y - y * cell
+		if is_nan(y) or py < -cell or py > rect.size.y + cell:
+			if points.size() > 1:
+				preview.draw_polyline(points, UI.CORAL, 4.0, true)
+			points = PackedVector2Array()
+			continue
+		points.append(Vector2(px, py))
+	if points.size() > 1:
+		preview.draw_polyline(points, UI.CORAL, 4.0, true)
+	preview.draw_rect(rect, UI.GRID, false, 3.0)
+
+
+func _preview_value(id: String, x: float) -> float:
+	match id:
+		"free": return 0.25 * x + sin(x) * 0.8 - 0.4
+		"constant": return 1.0
+		"linear": return 0.5 * x
+		"quadratic": return 0.3 * x * x - 1.5
+		"abs": return absf(x) - 1.5
+		"sqrt": return 1.4 * sqrt(x) if x >= 0.0 else NAN
+		"exp": return 0.25 * exp(0.5 * x)
+		"log": return 1.4 * log(x) if x > 0.0 else NAN
+		"sin": return 1.5 * sin(x)
+		"cos": return 1.5 * cos(x)
+		"tan": return 0.6 * tan(x * 0.7) if absf(cos(x * 0.7)) > 0.08 else NAN
+		"shift": return 0.3 * (x - 5.0) * (x - 5.0) - 1.0
+		"domain": return 0.5 * x + 0.5 if absf(x) <= 3.0 else NAN
+	return 0.0
+
+
+## Position dots under the cards: the chosen step is the big mint one.
+func _draw_dots() -> void:
+	var gap: float = 26.0
+	var first: float = dots.size.x * 0.5 - gap * (cards.size() - 1) * 0.5
+	for index: int in range(cards.size()):
+		var at: Vector2 = Vector2(first + gap * index, dots.size.y * 0.5)
+		var radius: float = 9.0 if index == selected else 6.0
+		dots.draw_circle(at, radius, UI.MINT if index == selected else UI.SURFACE_2)
+		dots.draw_circle(at, radius, UI.NAVY, false, 2.5, true)
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(140, 48)
+	button.custom_minimum_size = Vector2(140, 56)
 	button.focus_mode = Control.FOCUS_NONE # Mouse or the listed keys.
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -230,14 +306,15 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 func _refresh() -> void:
 	var step: Dictionary = STEPS.STEPS[selected]
 	for index: int in range(cards.size()):
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("f8ead5") if bool(STEPS.STEPS[index]["ready"]) else Color("ece3d3")
-		style.border_color = Color("e2725b") if index == selected else Color("21384f")
-		style.set_border_width_all(4 if index == selected else 2)
-		style.set_corner_radius_all(10)
+		var chosen: bool = index == selected
+		var fill: Color = Color.WHITE if chosen else (UI.SURFACE if bool(STEPS.STEPS[index]["ready"]) else UI.DISABLED)
+		var style: StyleBoxFlat = UI.padded(UI.flat(fill, UI.YELLOW if chosen else UI.NAVY, 5 if chosen else 3, 10 if chosen else 7, 13), 24, 18)
 		cards[index].add_theme_stylebox_override("panel", style)
 	start_button.disabled = not bool(step["ready"])
-	notice.text = "카드를 고르고 시작을 누르세요." if bool(step["ready"]) else "이 단계는 준비 중입니다."
+	notice.text = "카드를 고르고 시작을 누르세요." if bool(step["ready"]) else "이 단계는 준비 중이에요."
+	notice.visible = not bool(step["ready"]) # Every step is open now; the line is kept for a step in progress.
+	if dots != null:
+		dots.queue_redraw()
 
 
 func _select(index: int) -> void:
@@ -393,6 +470,5 @@ func _layout_cards() -> void:
 	for index: int in range(cards.size()):
 		var x: float = middle + index * _step() - scroll
 		var distance: float = clampf(absf(x - middle) / _step(), 0.0, 1.0)
-		cards[index].position = Vector2(x - CARD_SIZE.x * 0.5, 10)
-		cards[index].scale = Vector2.ONE * lerpf(1.0, 0.86, distance)
-		cards[index].modulate.a = lerpf(1.0, 0.7, distance)
+		cards[index].position = Vector2(x - CARD_SIZE.x * 0.5, 12)
+		cards[index].scale = Vector2.ONE * lerpf(1.0, 0.74, distance)

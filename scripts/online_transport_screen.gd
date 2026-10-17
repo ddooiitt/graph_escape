@@ -7,6 +7,7 @@ const MODE_SELECT: GDScript = preload("res://scripts/online_mode_select.gd")
 const ADVENTURE_SELECT: GDScript = preload("res://scripts/adventure_stage_select.gd")
 const ADVENTURE_RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const ROLE_NAMES: Dictionary = {"host": "호스트", "client": "참가자", "connecting": "연결 중"}
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S12).
 var mode_screen: Control
 var adventure_select: Control
 var player_name: LineEdit
@@ -33,69 +34,100 @@ var mode_host: Button
 var mode_join: Button
 var connection_mode: String = "host"
 var title: Label
+var slots: Array[Dictionary] = [] # Lobby rows (S12): {"name", "chip", "chip_text", "check"}.
+var lobby_count: Label
 var _lines: PackedStringArray = PackedStringArray()
 
 
 func _ready() -> void:
+	theme = UI.theme()
+	($Background as ColorRect).color = UI.BG
+	lobby_panel = Control.new()
+	lobby_panel.name = "LobbyScreen"
+	lobby_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lobby_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lobby_panel)
+	back_button = UI.header(lobby_panel, "멀티플레이", "같은 공유기(LAN)에 있는 친구와 둘이서", _back) # Home: with the connection settings.
+	title = lobby_panel.find_child("Title", true, false) as Label
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	lobby_panel = center
+	center.offset_top = 40
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lobby_panel.add_child(center)
 	var layout: VBoxContainer = VBoxContainer.new()
-	layout.custom_minimum_size = Vector2(1080, 0)
 	center.add_child(layout)
-	title = Label.new()
-	title.text = "멀티플레이"
-	title.add_theme_font_size_override("font_size", 32)
-	layout.add_child(title)
-	status = Label.new()
-	layout.add_child(status)
 	var columns: HBoxContainer = HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 20)
+	columns.add_theme_constant_override("separation", 64)
 	layout.add_child(columns)
-	var connection: VBoxContainer = _column(columns, 440)
-	var tabs: HBoxContainer = HBoxContainer.new()
-	connection.add_child(tabs)
-	mode_host = _button(tabs, "호스트", func() -> void: _select_mode("host"))
-	mode_join = _button(tabs, "참가", func() -> void: _select_mode("join"))
-	_caption(connection, "표시 이름 · 1~12자")
+	var connection: VBoxContainer = _column(columns, 760)
+	_caption(connection, "내 이름").theme_type_variation = &"SectionLabel"
 	player_name = LineEdit.new()
 	player_name.placeholder_text = "이름 입력"
 	player_name.keep_editing_on_text_submit = true
 	# Arrow-key focus can focus a LineEdit without entering its native edit mode.
 	# Let LineEdit itself activate/position the Windows IME, including after Enter.
 	player_name.focus_entered.connect(player_name.edit.call_deferred)
-	player_name.custom_minimum_size.y = 44
+	player_name.custom_minimum_size.y = 56
 	connection.add_child(player_name)
-	_caption(connection, "IP 주소 · UDP 7777")
+	_caption(connection, "1~12자 · 대기실과 게임 속 이름표에 보여요").theme_type_variation = &"SubLabel"
+	var tabs: HBoxContainer = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 24)
+	connection.add_child(tabs)
+	mode_host = _mode_card(tabs, "plus", "방 만들기", "친구가 내 방에 들어와요", func() -> void: _select_mode("host"))
+	mode_join = _mode_card(tabs, "join", "참가하기", "친구(호스트)의 IP로 들어가요", func() -> void: _select_mode("join"))
+	_caption(connection, "친구(호스트)의 IP").theme_type_variation = &"SubLabel"
 	address = LineEdit.new()
 	address.text = "127.0.0.1"
 	address.placeholder_text = "호스트 IP"
-	address.custom_minimum_size.y = 44
+	address.custom_minimum_size.y = 56
 	connection.add_child(address)
-	host_button = _button(connection, "방 만들기", _host)
-	host_button.theme_type_variation = &"PrimaryButton"
-	join_button = _button(connection, "방 참가", _join)
+	var actions: HBoxContainer = HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 16)
+	connection.add_child(actions)
+	host_button = _button(actions, "방 만들기", _host)
+	host_button.theme_type_variation = &"CoralButton"
+	join_button = _button(actions, "방 참가", _join)
 	join_button.theme_type_variation = &"CoralButton"
-	_caption(connection, "호스트: 방 만들기 · 참가: 호스트 IP 입력")
-	var utility: HBoxContainer = HBoxContainer.new()
-	connection.add_child(utility)
-	ping_button = _button(utility, "연결 확인", _ping)
-	back_button = _button(utility, "뒤로", _back) # Home: with the connection settings.
-	lobby_box = _column(columns, 620)
-	_caption(lobby_box, "로비 · 2인")
-	host_label = _slot_label(lobby_box)
-	client_label = _slot_label(lobby_box)
-	_caption(lobby_box, "둘 다 준비 → 호스트가 모드 선택
-모험 모드 / 퍼즐 모드")
-	ready_button = _button(lobby_box, "준비", _ready_pressed)
+	for action: Button in [host_button, join_button]:
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ping_button = _button(actions, "연결 확인", _ping)
+	status = Label.new()
+	status.add_theme_font_size_override("font_size", 20)
+	status.add_theme_color_override("font_color", Color.WHITE)
+	status.add_theme_stylebox_override("normal", UI.chip_style())
+	status.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	connection.add_child(status)
+	lobby_box = _column(columns, 760)
+	var lobby_head: HBoxContainer = HBoxContainer.new()
+	lobby_head.add_theme_constant_override("separation", 12)
+	lobby_box.add_child(lobby_head)
+	lobby_head.add_child(UI.icon_rect("people", 32))
+	var lobby_title: Label = Label.new()
+	lobby_title.text = "대기실"
+	lobby_title.add_theme_font_size_override("font_size", 30)
+	lobby_head.add_child(lobby_title)
+	lobby_count = Label.new()
+	lobby_count.theme_type_variation = &"SubLabel"
+	lobby_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lobby_head.add_child(lobby_count)
+	host_label = _slot(lobby_box, UI.P1, "P1 · 호스트", UI.TITLE)
+	client_label = _slot(lobby_box, UI.P2, "P2 · 참가자", UI.CORAL)
+	_caption(lobby_box, "둘 다 준비하면 호스트가 모드를 골라요.\n모험 모드 / 퍼즐 모드").theme_type_variation = &"SubLabel"
+	var room: HBoxContainer = HBoxContainer.new()
+	room.add_theme_constant_override("separation", 16)
+	lobby_box.add_child(room)
+	ready_button = _button(room, "준비", _ready_pressed)
 	ready_button.theme_type_variation = &"PrimaryButton"
-	close_button = _button(lobby_box, "연결 종료", transport.close_session) # Room action, by the ready button.
+	close_button = _button(room, "연결 종료", transport.close_session) # Room action, by the ready button.
+	for button: Button in [ready_button, close_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 64
 	log_label = Label.new()
 	log_label.custom_minimum_size.y = 60
-	log_label.add_theme_font_size_override("font_size", 14)
+	log_label.theme_type_variation = &"SubLabel"
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby_box.add_child(log_label)
+	UI.bottom_hints(lobby_panel, [[["Tab"], "다음 칸"], [["Enter"], "입력 확인"], [["Esc"], "뒤로 (방이 없을 때)"]])
 	_select_mode("host")
 	# Lobby buttons are mouse only (user decision 2026-10-08); only the name and
 	# address fields take keyboard focus, for typing.
@@ -141,7 +173,7 @@ func _ready() -> void:
 
 func _column(parent: Node, width: float) -> VBoxContainer:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(width, 400)
+	panel.custom_minimum_size = Vector2(width, 600)
 	parent.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
@@ -149,35 +181,130 @@ func _column(parent: Node, width: float) -> VBoxContainer:
 	return box
 
 
-func _caption(parent: Node, text: String) -> void:
+func _caption(parent: Node, text: String) -> Label:
 	var label: Label = Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", 20)
 	parent.add_child(label)
+	return label
 
 
-func _slot_label(parent: Node) -> Label:
+## Connection choice as a card (S12): icon, name, one line. Toggles the mode only.
+func _mode_card(parent: Node, icon_name: String, heading: String, line: String, action: Callable) -> Button:
+	var card: Button = Button.new()
+	card.theme_type_variation = &"CardButton"
+	card.custom_minimum_size = Vector2(0, 170)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.tooltip_text = heading
+	card.pressed.connect(action)
+	parent.add_child(card)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 6)
+	card.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 26
+	box.offset_top = 22
+	box.offset_right = -20
+	box.offset_bottom = -20
+	var icon: TextureRect = UI.icon_rect(icon_name, 32)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(icon)
+	var name_label: Label = Label.new()
+	name_label.name = "Heading"
+	name_label.text = heading
+	name_label.add_theme_font_size_override("font_size", 30)
+	box.add_child(name_label)
+	var info: Label = Label.new()
+	info.text = line
+	info.theme_type_variation = &"SubLabel"
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(info)
+	return card
+
+
+## Lobby row: player-colour avatar, role line, name, ready chip. The old text
+## Label (kept for the record and the checks) stays hidden inside the row.
+func _slot(parent: Node, color: Color, role: String, role_color: Color) -> Label:
 	var panel: PanelContainer = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.padded(UI.flat(Color.WHITE, UI.NAVY, 3, 7, 11), 20, 16))
 	parent.add_child(panel)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	panel.add_child(row)
+	var avatar: PanelContainer = PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(60, 60)
+	avatar.add_theme_stylebox_override("panel", UI.flat(color, UI.NAVY, 3, 5, 8))
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(avatar)
+	var person: TextureRect = UI.icon_rect("person", 32)
+	person.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	person.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar.add_child(person)
+	var texts: VBoxContainer = VBoxContainer.new()
+	texts.add_theme_constant_override("separation", -2)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(texts)
+	var role_label: Label = Label.new()
+	role_label.text = role
+	role_label.add_theme_font_size_override("font_size", 20)
+	role_label.add_theme_color_override("font_color", role_color)
+	texts.add_child(role_label)
+	var name_label: Label = Label.new()
+	name_label.add_theme_font_size_override("font_size", 30)
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(name_label)
+	var chip: PanelContainer = UI.chip("", UI.NAVY, UI.SURFACE_2, "check")
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(chip)
 	var label: Label = Label.new()
-	label.custom_minimum_size.y = 44
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(label)
+	label.hide()
+	texts.add_child(label)
+	slots.append({"name": name_label, "chip": chip, "check": chip.find_child("Icon_check", true, false)})
 	return label
 
 
 func _select_mode(value: String) -> void:
 	connection_mode = value
-	mode_host.theme_type_variation = &"PrimaryButton" if value == "host" else &"Button"
-	mode_join.theme_type_variation = &"PrimaryButton" if value == "join" else &"Button"
+	for entry: Array in [[mode_host, value == "host"], [mode_join, value == "join"]]:
+		var card: Button = entry[0]
+		var chosen: bool = entry[1]
+		var style: StyleBoxFlat = UI.card_style(Color.WHITE if chosen else UI.SURFACE)
+		style.border_color = UI.YELLOW if chosen else UI.NAVY
+		if chosen:
+			style.set_border_width_all(5)
+			style.border_width_bottom = 9
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			card.add_theme_stylebox_override(state, style)
 	host_button.visible = value == "host"
 	join_button.visible = value == "join"
+
+
+## Lobby rows (S12) from the same data as the hidden text labels.
+func _refresh_slots(idle: bool) -> void:
+	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
+	var both: bool = transport.lobby.size() == 2
+	var rows: Array = [[1, true], [client_id, both]]
+	for index: int in range(2):
+		var slot: Dictionary = slots[index]
+		var id: int = rows[index][0]
+		var present: bool = not idle and bool(rows[index][1]) and transport.player_names.has(id)
+		var ready: bool = present and bool(transport.lobby.get(id, false))
+		(slot["name"] as Label).text = String(transport.player_names.get(id, "")) if present else ("연결 전" if idle else "비어 있음")
+		(slot["name"] as Label).add_theme_color_override("font_color", UI.NAVY if present else UI.DISABLED_TEXT)
+		var chip: PanelContainer = slot["chip"]
+		UI.set_chip_text(chip, "준비 완료" if ready else ("준비 전" if present else ("연결 전" if idle else "기다리는 중…")))
+		chip.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.MINT if ready else (UI.SURFACE_2 if present else UI.DISABLED), UI.NAVY if present else UI.DISABLED_TEXT, 3, 3, 20), 16, 4))
+		(chip.find_child("Text", true, false) as Label).add_theme_color_override("font_color", UI.NAVY if present else UI.DISABLED_TEXT)
+		(slot["check"] as Control).visible = ready
+	lobby_count.text = "%d / 2명" % (0 if idle else transport.lobby.size())
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(140, 48)
+	button.custom_minimum_size = Vector2(170, 64)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
@@ -207,9 +334,13 @@ func _refresh() -> void:
 	address.editable = idle
 	close_button.disabled = idle or locked
 	ping_button.disabled = transport.remote_id == 0 or locked
-	status.text = "UDP 7777 · %s · %s" % [ROLE_NAMES.get(transport.role, transport.role), "연결됨" if transport.remote_id != 0 else ("참가자 대기" if transport.role == "host" else "연결 대기")]
+	# Plain words (UI redesign): no port or protocol names on screen.
+	if transport.role == "host":
+		status.text = "방을 열었어요 · 친구가 들어왔어요" if transport.remote_id != 0 else "방을 열었어요 · 친구를 기다리는 중"
+	else:
+		status.text = "방에 들어왔어요" if transport.remote_id != 0 else "연결하는 중이에요…"
 	if idle:
-		status.text = "UDP 7777 · 연결 전"
+		status.text = "방을 만들거나 친구 방에 참가하세요"
 	mode_host.disabled = not idle
 	mode_join.disabled = not idle
 	title.text = "멀티플레이"
@@ -223,8 +354,7 @@ func _refresh() -> void:
 		client_label.text = "P2 · 연결 전"
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "준비 취소" if transport.lobby.get(_local_id(), false) else "준비"
-	host_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.get(1, false) else Color("21384f"))
-	client_label.add_theme_color_override("font_color", Color("247b72") if transport.lobby.size() == 2 and transport.lobby.get(transport.remote_id if transport.role == "host" else _local_id(), false) else Color("21384f"))
+	_refresh_slots(idle)
 	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error, RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked)
 	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
 	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))

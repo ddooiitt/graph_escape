@@ -7,6 +7,7 @@ const HOME_SCENE_PATH: String = "res://scenes/home.tscn"
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MAP_PREVIEW: GDScript = preload("res://scripts/stage_map_preview.gd")
+const UI: GDScript = preload("res://scripts/ui_style.gd")
 
 var selected_stage_index: int = 0
 var progress_data: Dictionary = {}
@@ -50,7 +51,65 @@ func _ready() -> void:
 	for button: Button in stage_buttons + [play_button, back_button]:
 		button.focus_mode = Control.FOCUS_NONE
 	play_button.text = "시작"
+	_style_screen()
 	_refresh_progress_ui()
+
+
+## UI redesign 2026-10-17 (S5): back button + title header, total stars chip,
+## key hints. Card and detail texts stay as before.
+func _style_screen() -> void:
+	theme = UI.theme()
+	($Background as ColorRect).color = UI.BG
+	var title: Label = $Title
+	title.text = "퍼즐 모드 · 스테이지 선택"
+	title.remove_theme_font_override("font")
+	title.add_theme_font_size_override("font_size", 40)
+	title.offset_left = 150
+	title.offset_top = 48
+	var header_back: Button = Button.new()
+	header_back.name = "HeaderBackButton"
+	header_back.focus_mode = Control.FOCUS_NONE
+	header_back.custom_minimum_size = Vector2(68, 60)
+	header_back.tooltip_text = "뒤로 (Esc)"
+	header_back.position = Vector2(64, 48)
+	header_back.pressed.connect(_on_back_button_pressed)
+	add_child(header_back)
+	var arrow: TextureRect = UI.icon_rect("back", 32)
+	header_back.add_child(arrow)
+	arrow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	arrow.offset_left = 18
+	arrow.offset_top = 12
+	arrow.offset_right = -18
+	arrow.offset_bottom = -16
+	back_button.hide() # The header button replaces the old bottom 뒤로.
+	var stars_chip: PanelContainer = UI.chip("", UI.YELLOW, UI.NAVY, "star")
+	stars_chip.name = "TotalStars"
+	add_child(stars_chip)
+	stars_chip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	stars_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	stars_chip.offset_right = -64
+	stars_chip.offset_top = 60
+	for button: Button in stage_buttons:
+		button.add_theme_font_size_override("font_size", 20)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size = Vector2(220, 116)
+	var content: VBoxContainer = $StageDetail/Content
+	(content.get_node("Number") as Label).remove_theme_font_override("font")
+	(content.get_node("Number") as Label).add_theme_color_override("font_color", UI.TITLE)
+	(content.get_node("Number") as Label).add_theme_font_size_override("font_size", 26)
+	(content.get_node("Name") as Label).add_theme_font_size_override("font_size", 34)
+	(content.get_node("State") as Label).add_theme_font_size_override("font_size", 20)
+	(content.get_node("Records") as Label).add_theme_font_size_override("font_size", 24)
+	play_button.theme_type_variation = &"CoralButton"
+	play_button.custom_minimum_size.y = 76
+	play_button.add_theme_font_size_override("font_size", 30)
+	UI.add_button_icon(play_button, "arrow_right", 32)
+	var hints: Control = UI.key_hints([[["Enter"], "시작"], [["Esc"], "뒤로"], [["마우스"], "스테이지 고르기"]])
+	add_child(hints)
+	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hints.offset_left = 64
+	hints.offset_bottom = -48
 
 
 func _on_stage_1_button_pressed() -> void:
@@ -187,6 +246,12 @@ func _apply_progress_ui(progress: Dictionary) -> void:
 			button.text = "%02d\n잠김" % (stage_index + 1)
 			# Locked stages remain selectable for their preview, but cannot be entered.
 			button.disabled = false
+	var star_sum: int = 0
+	for stage_index: int in range(stage_buttons.size()):
+		star_sum += STAGE_PROGRESS.best_stars(progress, stage_index, _coin_total(stage_index))
+	var stars_chip: Node = get_node_or_null("TotalStars")
+	if stars_chip != null:
+		(stars_chip.find_child("Text", true, false) as Label).text = "%d / %d" % [star_sum, stage_buttons.size() * 3]
 	# Back from a Stage: open on it (user request 2026-10-10); else the newest unlocked.
 	var last_played: int = int(STAGE_PROGRESS.last_played_stage)
 	var opening: int = last_played if last_played >= 0 and last_played <= highest_unlocked_stage else highest_unlocked_stage
@@ -230,18 +295,28 @@ func _coin_total(index: int) -> int:
 	return _coin_totals[index]
 
 
-## Adventure card look (B9c): cream card, Navy edge; the selection gets the Coral edge.
+## Card look (UI redesign 2026-10-17): surface card with a thick bottom edge;
+## the chosen card is white with the yellow ring, a locked one grey with a lock.
 func _style_card(card: Button, chosen: bool, locked: bool) -> void:
 	card.theme_type_variation = &"SelectedStage" if chosen else &"StageTile"
 	for state: StringName in [&"normal", &"hover", &"pressed"]:
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("e6dccb") if locked else (Color("fbe2c4") if state == &"hover" and not chosen else Color("f8ead5"))
-		style.border_color = Color("e2725b") if chosen else Color("21384f")
-		style.set_border_width_all(4 if chosen else 1)
-		style.set_corner_radius_all(10)
-		style.content_margin_left = 12.0
-		style.content_margin_right = 12.0
+		var fill: Color = UI.DISABLED if locked else (Color.WHITE if chosen else (UI.SURFACE_2 if state == &"hover" else UI.SURFACE))
+		var edge: Color = UI.DISABLED_TEXT if locked else (UI.YELLOW if chosen else UI.NAVY)
+		var style: StyleBoxFlat = UI.flat(fill, edge, 5 if chosen else 3, 3 if locked else (9 if chosen else 7), 11)
+		style.content_margin_left = 14.0
+		style.content_margin_right = 8.0
 		card.add_theme_stylebox_override(state, style)
+	card.add_theme_color_override("font_color", UI.DISABLED_TEXT if locked else UI.NAVY)
+	card.add_theme_color_override("font_hover_color", UI.DISABLED_TEXT if locked else UI.NAVY)
+	var lock: Node = card.get_node_or_null("LockIcon")
+	if locked and lock == null:
+		var icon: TextureRect = UI.icon_rect("lock", 32, UI.DISABLED_TEXT)
+		icon.name = "LockIcon"
+		card.add_child(icon)
+		icon.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		icon.position = Vector2(card.custom_minimum_size.x - 48, 14)
+	elif not locked and lock != null:
+		lock.queue_free()
 
 
 func _on_play_button_pressed() -> void:

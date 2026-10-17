@@ -25,6 +25,20 @@
   - 공 Host/Client 일치와 8-2 풀이.
 - **처리 후:** 이 절을 지우고 Batch Queue에 결과를 적음.
 
+## UI 전면 개편 Batch (2026-10-17 사용자 지시)
+
+- 목표: 홈·설정·싱글·멀티 화면을 "지금 풍은 유지, 완전히 새로"(PICO PARK처럼 단순·직관). 규칙은 프로젝트 스킬 [.claude/skills/graph-escape-ui/SKILL.md](.claude/skills/graph-escape-ui/SKILL.md), 시안은 Figma `Graph Escape UI 시안`(S1~S17). 디자인 판단은 사용자가 Claude에 맡김 — Claude가 만들어 적용하고, 사용자가 캡처를 보고 고칠 곳을 정함.
+- 범위: 그림·UI 노드만. 충돌·판정·위치·네트워크 스냅샷·Host/Client 로직은 건드리지 않음. 입력·화면 전환 규칙을 바꿔야 하는 UX 개선은 후보로만 보고. 멀티 코인(`coop_coin.gd`)은 그대로, 싱글 코인 = 멀티 코인 모양 노란색.
+- 검증: 바꾼 화면만 1280×720·1900×960 캡처(UI 회귀 안 함), 멀티는 localhost 두 인스턴스 캡처 1번.
+
+| Batch | 범위 | Status | Implementation Owner | Review |
+| --- | --- | --- | --- | --- |
+| UI-0 | 공용 스타일(`scripts/ui_style.gd`)·도트 아이콘 PNG(`tools/`, `assets/sprites/`) | 구현 완료 · Codex Review 전 (STATUS UI-0~UI-2 절) | Claude | Codex |
+| UI-1 | S1 홈 · S2 종료 확인·싱글 모드 창 · S3·S4 설정 | 구현 완료 · Codex Review 전 | Claude | Codex |
+| UI-2 | S5 퍼즐 스테이지 선택 · S6 퍼즐 편집·실행 · S7 힌트 · S8 클리어·일시정지 | 구현 완료 · Codex Review 전 | Claude | Codex |
+| UI-3 | S9 튜토리얼 · S10 싱글 모험 선택 · S11 싱글 모험 HUD·편집창 | 구현 완료 · Codex Review 전 (STATUS UI-3·UI-4 절) | Claude | Codex |
+| UI-4 | S12 접속·대기실 · S13 모드 창 · S14 멀티 모험 선택 · S15 멀티 퍼즐 선택 · S16 멀티 퍼즐 HUD · S17 멀티 모험 HUD | 구현 완료 · Codex Review 전 (STATUS UI-3·UI-4 절) | Claude | Codex |
+
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
 근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2·B3는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review PASS·commit/push 완료, B3 두 PC 사용자 확인 정상, 사실은 STATUS 2026-10-08 B2·B3 절)**이다. **B4는 2026-10-08 사용자 지시(사용자 부재 중 진행)로 ACTIVE 지정 후 IMPLEMENTED(Codex Review 후 commit/push e72a537, 두 PC 확인은 사용자 결정으로 보류, 사실은 STATUS 2026-10-08 B4 절)**이고, **B5도 2026-10-08 사용자 지시로 IMPLEMENTED(Codex Review 후 commit/push e3c6bc3·414461e, 두 PC 확인 보류, STATUS 2026-10-08 B5 절)**이다. **B6는 IMPLEMENTED(Codex Review PASS·commit/push 6acc0ad, 두 PC 확인은 사용자 결정으로 보류, STATUS 2026-10-09 B6a·B6b 절)**이고, **B7은 IMPLEMENTED(Codex Review PASS·commit/push ceedc7e)**, **B8은 IMPLEMENTED(Codex Review PASS·commit/push dda8e56)**, **B9는 IMPLEMENTED(B9a~B9g, Codex Review 수정 반영 후 마지막 commit/push a67595e, 2026-10-10 사용자 종료 확인)**이며 B10은 CANDIDATE다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.

@@ -1349,3 +1349,25 @@
 - Validation: 문법 검사, headless 확인.
 - Human Verification: 사용자 — 5cbbca5 기능 정상.
 - Notes: commit/push 없음. 에셋은 사용자가 다른 Claude 세션에서 진행.
+
+## 2026-10-17 — UI 전면 개편 UI-0~UI-2 (홈·설정·싱글 퍼즐)
+
+- Tool: Claude Code (desktop) / Figma MCP / Godot 4.7.2 CLI / Python(Pillow)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown. 서브에이전트 사용 없음.
+- Role: Implementation Owner(디자인 판단 위임받음). Review Codex.
+- Scope: Figma 시안(S1~S17), 프로젝트 스킬 .claude/skills/graph-escape-ui, tools/pixel_icons·tools/export_pixel_icons.gd·assets/sprites(도트 아이콘 34), scripts/ui_style.gd(신규), home.gd, home_graph_art.gd, audio_settings.gd, key_settings.gd, stage_select.gd, stage_13_ui.gd, stage_13_entity_visual.gd, graph_editor.gd(창 모양 부분), CURRENT_PLAN(UI Batch 표), UI_GUIDE(개편 절), STATUS.
+- Main Changes: 평면 + 남색 테두리 + 아래 두꺼운 테두리 모양, 노란 포커스 통일, 최소 글자 Godot 20, 도트 아이콘(흰색 단색 UI + 색 있는 월드 그림), 싱글 코인 = 멀티 코인 모양 노란색, 싱글 퍼즐 월드 그림 PNG 교체(셰이더 끔).
+- Validation: 바꾼 화면 1280×720·1900×960 캡처, git diff --check PASS. UI 회귀 미실행(사용자 결정).
+- Human Verification: 없음(캡처 전달).
+- Notes: commit/push 없음. UI-3·UI-4 남음. Figma Starter 플랜은 페이지 3개 제한.
+
+## 2026-10-17 — UI 전면 개편 UI-3·UI-4 (튜토리얼·싱글 모험·멀티)
+
+- Tool: Claude Code (desktop, 다른 Claude 세션이 시작한 하위 세션) / Figma MCP(시안 S9~S17 읽기만) / Godot 4.7.2 CLI / Python(Pillow, 캡처 묶기)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown. 서브에이전트 사용 없음.
+- Role: Implementation Owner(디자인 판단 위임받음). Review Codex.
+- Scope: scripts/ui_style.gd(도우미 추가), tutorial.gd, tutorial_free_graph.gd, single_adventure_select.gd, single_adventure_stage.gd(HUD·편집 UI·메뉴·Backspace 창·클리어·대포 창), adventure_edit_window.gd, online_transport_screen.gd, online_mode_select.gd, adventure_stage_select.gd, coop_stage_select.gd, coop_stage_preview.gd, coop_stage.gd(편집창·HUD·아이템·일시정지·확인 창), adventure_stage.gd(편집 UI·HUD·클리어·키 안내·메뉴·보스 HUD·대포 창), STATUS·CURRENT_PLAN·UI_GUIDE.
+- Main Changes: 머리줄·키 안내·카드·칩·창을 UI-0~UI-2 규칙으로 통일, 보스 바를 남색 바탕으로(밝은 맵에서 보스 이름 안 보이던 문제), 멀티 퍼즐 상단 바와 긴 힌트 줄 아래로 맵 이동, 대기실 상태 줄의 기술 용어 제거. 그림·UI 노드만 변경.
+- Validation: 바꾼 화면 1280×720·1900×960 캡처, 멀티는 localhost 두 인스턴스 캡처 1번, git diff --check PASS. UI 회귀·게임 테스트 미실행(사용자 결정).
+- Human Verification: 없음(캡처 전달).
+- Notes: commit/push 없음. UX 후보(내 IP, 구역별 키 안내, 월드 탭 등)는 STATUS UI-3·UI-4 절. 다음: UI-0~UI-4 묶음 Codex Review.

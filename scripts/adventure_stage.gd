@@ -8,7 +8,7 @@ extends Control
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
-const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S17).
 const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const EDIT_WINDOW: GDScript = preload("res://scripts/adventure_edit_window.gd")
 const GRAPH_COLOR: Color = Color("3b5b7a")
@@ -188,7 +188,7 @@ func _ready() -> void:
 	# Presentation reads the bodies' drawn offsets after they settle this frame
 	# (their own _process), so attached drawings match (W2-4).
 	process_priority = 1
-	theme = WARM_THEME
+	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin_fill = ColorRect.new() # Outside the zone when zoomed out.
 	margin_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -632,32 +632,35 @@ func _build_cannon_window() -> void:
 	cannon_window.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	cannon_window.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	cannon_window.offset_bottom = -16
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+	var margin: MarginContainer = MarginContainer.new() # The theme panel pads it (UI redesign 2026-10-17).
 	cannon_window.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 14)
 	margin.add_child(box)
+	var head: HBoxContainer = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	box.add_child(head)
+	head.add_child(UI.icon_rect("pencil", 32))
 	var title: Label = Label.new()
 	title.text = "대포 함수 · 누르면 바로 확정 (x ≥ 0, 포구에서 시작)"
-	title.add_theme_font_size_override("font_size", 20)
-	box.add_child(title)
+	title.add_theme_font_size_override("font_size", 24)
+	head.add_child(title)
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	box.add_child(row)
 	for entry: Array in RULES.CANNON_FUNCTIONS:
 		var button: Button = Button.new()
 		button.text = "y = " + String(entry[0])
-		button.custom_minimum_size = Vector2(110, 52)
+		button.custom_minimum_size = Vector2(120, 60)
 		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 20)
+		button.add_theme_font_size_override("font_size", 22)
 		var formula: String = entry[1]
 		button.pressed.connect(func() -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
 		row.add_child(button)
 	var cancel: Button = Button.new()
 	cancel.text = "취소"
-	cancel.custom_minimum_size = Vector2(130, 44)
+	cancel.custom_minimum_size = Vector2(150, 56)
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(func() -> void: transport.request_adventure_edit("cancel", transport.editing_point(owner_slot)))
 	box.add_child(cancel)
@@ -1218,20 +1221,16 @@ func _grid_number(grid: Node2D, text: String, at: Vector2) -> void:
 func _build_edit_ui() -> void:
 	edit_banner = Label.new()
 	edit_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	edit_banner.offset_top = 52
+	edit_banner.offset_top = 64
 	edit_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	edit_banner.add_theme_font_size_override("font_size", 20)
-	edit_banner.add_theme_color_override("font_color", Color("21384f"))
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
-	style.border_color = Color("e2725b")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 4
-	style.content_margin_bottom = 6
+	edit_banner.add_theme_color_override("font_color", UI.NAVY)
+	var style: StyleBoxFlat = UI.padded(UI.flat(UI.CORAL, UI.NAVY, 3, 3, 22), 20, 6)
+	style.content_margin_left = 58 # Room for the pencil (S11b look).
 	edit_banner.add_theme_stylebox_override("normal", style)
+	var pencil: TextureRect = UI.icon_rect("pencil", 32)
+	edit_banner.add_child(pencil)
+	pencil.position = Vector2(18, 6)
 	edit_banner.hide()
 	add_child(edit_banner)
 	edit_window = EDIT_WINDOW.new() as PanelContainer
@@ -1247,7 +1246,7 @@ func _build_edit_ui() -> void:
 		transport.request_adventure_edit("confirm", point, formula, edit_role if point_kinds.get(point, "normal") == "normal" and (edit_role != "wind" or _rides_here()) else "simple"))
 	role_chips = HBoxContainer.new()
 	role_chips.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	role_chips.offset_top = 96
+	role_chips.offset_top = 112
 	role_chips.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	role_chips.add_theme_constant_override("separation", 8)
 	role_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1276,40 +1275,33 @@ func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
 
 func _build_hud() -> void:
 	var names: VBoxContainer = VBoxContainer.new()
-	names.position = Vector2(20, 16)
-	names.add_theme_constant_override("separation", 6)
+	names.position = Vector2(21, 21)
+	names.add_theme_constant_override("separation", 8)
 	add_child(names)
 	for slot: int in [1, 2]:
+		# Name chips (S17): white, the player colour as a thick edge.
 		var label: Label = Label.new()
-		label.add_theme_font_size_override("font_size", 18)
-		label.add_theme_color_override("font_color", Color("21384f"))
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("fff3df")
-		style.border_color = PALETTE.owner_color(slot)
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(6)
-		style.content_margin_left = 10
-		style.content_margin_right = 10
-		style.content_margin_top = 2
-		style.content_margin_bottom = 4
-		label.add_theme_stylebox_override("normal", style)
+		label.add_theme_font_size_override("font_size", 20)
+		label.add_theme_color_override("font_color", UI.NAVY)
+		label.add_theme_stylebox_override("normal", UI.padded(UI.flat(Color.WHITE, PALETTE.owner_color(slot), 4, 4, 18), 16, 2))
 		names.add_child(label)
 		name_labels[slot] = label
 	zone_label = Label.new()
 	zone_label.text = zone_id
 	zone_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	zone_label.offset_top = 16
+	zone_label.offset_top = 21
 	zone_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	zone_label.add_theme_font_size_override("font_size", 22)
-	zone_label.add_theme_color_override("font_color", Color("21384f"))
+	zone_label.add_theme_color_override("font_color", Color.WHITE)
+	zone_label.add_theme_stylebox_override("normal", UI.padded(UI.flat(UI.NAVY, UI.NAVY, 0, 0, 20), 18, 4))
 	add_child(zone_label)
 	status_label = Label.new()
 	status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	status_label.offset_top = 96
+	status_label.offset_top = 112
 	status_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	status_label.add_theme_font_size_override("font_size", 18)
-	status_label.add_theme_color_override("font_color", Color("21384f"))
-	status_label.add_theme_stylebox_override("normal", _note_style(Color("247b72")))
+	status_label.add_theme_font_size_override("font_size", 20)
+	status_label.add_theme_color_override("font_color", UI.NAVY)
+	status_label.add_theme_stylebox_override("normal", _note_style(UI.TITLE))
 	status_label.hide()
 	add_child(status_label)
 	# U05: the zone title appears and fades out at the start (and on a restart).
@@ -1321,8 +1313,8 @@ func _build_hud() -> void:
 	title_label.offset_bottom = -120
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_font_size_override("font_size", 72)
-	title_label.add_theme_color_override("font_color", Color("21384f"))
-	title_label.add_theme_color_override("font_outline_color", Color("fff3df"))
+	title_label.add_theme_color_override("font_color", UI.NAVY)
+	title_label.add_theme_color_override("font_outline_color", UI.BG)
 	title_label.add_theme_constant_override("outline_size", 12)
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_label.modulate.a = 0.0
@@ -1331,11 +1323,11 @@ func _build_hud() -> void:
 	dev_badge = Label.new()
 	dev_badge.text = "개발자 모드 · 피격 무적"
 	dev_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	dev_badge.offset_right = -16
-	dev_badge.offset_top = 16
+	dev_badge.offset_right = -21
+	dev_badge.offset_top = 21
 	dev_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	dev_badge.add_theme_font_size_override("font_size", 16)
-	dev_badge.add_theme_color_override("font_color", Color("21384f"))
+	dev_badge.add_theme_font_size_override("font_size", 20)
+	dev_badge.add_theme_color_override("font_color", UI.NAVY)
 	dev_badge.add_theme_stylebox_override("normal", _note_style(Color("4cc46a")))
 	dev_badge.hide()
 	add_child(dev_badge)
@@ -1352,17 +1344,9 @@ func _refresh_dev() -> void:
 	menu_jump.visible = transport.dev_mode and transport.role == "host"
 
 
+## Notice chip (UI redesign 2026-10-17): surface fill, a coloured edge for the meaning.
 func _note_style(border: Color) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 4
-	style.content_margin_bottom = 6
-	return style
+	return UI.padded(UI.flat(UI.SURFACE, border, 3, 5, 12), 18, 6)
 
 
 ## Stage Clear notice; the Host returns both to Stage Select shortly after.
@@ -1372,27 +1356,23 @@ func _build_clear_panel() -> void:
 	clear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	clear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	clear_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _note_style(Color("e2725b"))
-	style.set_border_width_all(3)
-	style.content_margin_left = 40
-	style.content_margin_right = 40
-	style.content_margin_top = 20
-	style.content_margin_bottom = 24
-	clear_panel.add_theme_stylebox_override("panel", style)
+	clear_panel.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 48, 28))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 10)
 	clear_panel.add_child(box)
+	var mark: TextureRect = UI.icon_rect("flag", 64)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(mark)
 	var title: Label = Label.new()
 	title.text = "스테이지 %s 클리어" % zone_id.get_slice("-", 0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
-	title.add_theme_color_override("font_color", Color("21384f"))
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", UI.TITLE)
 	box.add_child(title)
 	var note: Label = Label.new()
-	note.text = "잠시 후 스테이지 선택으로 돌아갑니다"
+	note.text = "잠시 후 스테이지 선택으로 돌아가요"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 18)
-	note.add_theme_color_override("font_color", Color("21384f"))
+	note.theme_type_variation = &"SubLabel"
 	box.add_child(note)
 	clear_panel.hide()
 	add_child(clear_panel)
@@ -1413,20 +1393,11 @@ func _build_key_guide() -> void:
 	key_guide = PanelContainer.new()
 	# Top-left under the names: the zone start (bottom-left) stays visible.
 	key_guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	key_guide.offset_left = 16
-	key_guide.offset_top = 84
-	key_guide.modulate.a = 0.72
+	key_guide.offset_left = 21
+	key_guide.offset_top = 112
+	key_guide.modulate.a = 0.82
 	key_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(1, 0.97, 0.9, 0.85)
-	style.border_color = Color("21384f")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 6
-	style.content_margin_bottom = 8
-	key_guide.add_theme_stylebox_override("panel", style)
+	key_guide.add_theme_stylebox_override("panel", UI.padded(UI.flat(Color(UI.SURFACE, 0.92), UI.NAVY, 3, 5, 12), 16, 10))
 	var text: Label = Label.new()
 	text.text = "{left} {right}  이동\n↑ / {jump}  점프\n{edit}  편집점\nESC  메뉴"
 	if not levers.is_empty():
@@ -1442,8 +1413,8 @@ func _build_key_guide() -> void:
 	if not cannons.is_empty():
 		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
 	kb.bind_text(text, text.text)
-	text.add_theme_font_size_override("font_size", 15)
-	text.add_theme_color_override("font_color", Color("21384f"))
+	text.add_theme_font_size_override("font_size", 20)
+	text.add_theme_color_override("font_color", UI.NAVY)
 	key_guide.add_child(text)
 	add_child(key_guide)
 
@@ -1456,38 +1427,46 @@ func _build_menu() -> void:
 	menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(menu)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 16)
 	menu.add_child(box)
-	var title: Label = Label.new()
-	title.text = "메뉴"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
-	box.add_child(title)
+	box.add_child(UI.window_title("메뉴", "pause")) # Pause look (S8b); the World keeps running.
+	var note: Label = Label.new()
+	note.text = "게임은 멈추지 않아요"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.theme_type_variation = &"SubLabel"
+	box.add_child(note)
 	menu_resume = Button.new()
 	menu_resume.text = "계속하기"
-	menu_resume.custom_minimum_size = Vector2(280, 48)
+	menu_resume.theme_type_variation = &"MintButton"
+	menu_resume.custom_minimum_size = Vector2(420, 64)
 	menu_resume.pressed.connect(_close_menu)
 	box.add_child(menu_resume)
 	var settings: Button = Button.new()
 	settings.text = "설정"
-	settings.custom_minimum_size = Vector2(280, 48)
+	settings.custom_minimum_size = Vector2(420, 64)
 	settings.pressed.connect(func() -> void: settings_panel.call("open_panel", settings, true))
 	box.add_child(settings)
 	settings_panel = preload("res://scenes/audio_settings.tscn").instantiate() as Control
 	add_child(settings_panel)
 	menu_leave = Button.new()
 	menu_leave.text = "스테이지 선택으로"
-	menu_leave.custom_minimum_size = Vector2(280, 48)
+	menu_leave.custom_minimum_size = Vector2(420, 64)
 	menu_leave.pressed.connect(func() -> void:
 		_close_menu()
 		if transport != null:
 			transport.request_flow("stage_select")
 	)
 	box.add_child(menu_leave)
+	for button: Button in [menu_resume, settings, menu_leave]:
+		button.add_theme_font_size_override("font_size", 26)
+	UI.add_button_icon(settings, "gear", 28)
+	UI.add_button_icon(menu_leave, "back", 28)
 	# Host only; the Client sees the state (user decision 2026-10-09).
 	menu_dev = CheckButton.new()
 	menu_dev.text = "개발자 모드 (피격 무적)"
 	menu_dev.focus_mode = Control.FOCUS_NONE
+	menu_dev.add_theme_font_size_override("font_size", 20)
+	UI.flat_check(menu_dev)
 	menu_dev.toggled.connect(func(on: bool) -> void:
 		if transport != null and transport.role == "host":
 			transport.set_dev_mode(on))
@@ -1495,7 +1474,8 @@ func _build_menu() -> void:
 	menu_jump = VBoxContainer.new()
 	var jump_title: Label = Label.new()
 	jump_title.text = "개발자 · 구역 이동 (3-3은 3-2에서)"
-	jump_title.add_theme_font_size_override("font_size", 16)
+	jump_title.add_theme_font_size_override("font_size", 20)
+	jump_title.add_theme_color_override("font_color", UI.TITLE)
 	menu_jump.add_child(jump_title)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 4
@@ -1506,7 +1486,8 @@ func _build_menu() -> void:
 				continue # The boss needs the cannons set in 3-2.
 			var jump: Button = Button.new()
 			jump.text = "%d-%d" % [stage, zone]
-			jump.custom_minimum_size = Vector2(64, 36)
+			jump.custom_minimum_size = Vector2(80, 44)
+			jump.add_theme_font_size_override("font_size", 20)
 			jump.focus_mode = Control.FOCUS_NONE
 			jump.pressed.connect(func() -> void:
 				_close_menu()
@@ -1920,7 +1901,7 @@ func _physics_process(delta: float) -> void:
 	# W3-2a: F held = a box stays overhead; a menu or the editor never lets go.
 	var grab: bool = Input.is_action_pressed("adv_interact")
 	if menu.visible or transport.is_editing(owner_slot):
-		grab = int(players[owner_slot].get("carry")) >= 0
+		grab = int(players[owner_slot].get("carry")) >= 0 or int(players[owner_slot].get("hold_ball")) >= 0 # A held ball stays held too (Codex review).
 	if menu.visible or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
@@ -4878,15 +4859,11 @@ func _refresh_chips() -> void:
 func _chip(text: String, color: Color, selected: bool) -> Label:
 	var chip: Label = Label.new()
 	chip.text = text
-	chip.add_theme_font_size_override("font_size", 16)
-	chip.add_theme_color_override("font_color", Color("fff3df") if selected else Color("21384f"))
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color if selected else Color("fff3df")
-	style.border_color = color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
+	chip.add_theme_font_size_override("font_size", 20)
+	chip.add_theme_color_override("font_color", Color.WHITE if selected else UI.NAVY)
+	var style: StyleBoxFlat = UI.flat(color if selected else UI.SURFACE, UI.NAVY if selected else color, 3, 3, 16)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
 	style.content_margin_top = 2
 	style.content_margin_bottom = 3
 	chip.add_theme_stylebox_override("normal", style)
@@ -5574,21 +5551,31 @@ func _add_boss() -> void:
 ## Boss HUD under the zone title: HP cells and the 1·2·3 cannon keys whose
 ## dark sector shrinks while reloading (U34); the death choice panel.
 func _build_boss_hud() -> void:
+	# Navy bar (S17): the boss name reads on bright maps too (known issue fixed).
+	var bar: PanelContainer = PanelContainer.new()
+	bar.name = "BossBar"
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	bar.offset_top = 66
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.NAVY, UI.NAVY, 0, 0, 12), 22, 8))
+	add_child(bar)
 	boss_hud = HBoxContainer.new()
-	boss_hud.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	boss_hud.offset_top = 50
-	boss_hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	boss_hud.add_theme_constant_override("separation", 6)
+	boss_hud.add_theme_constant_override("separation", 8)
 	boss_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(boss_hud)
+	bar.add_child(boss_hud)
 	var name_label: Label = Label.new()
 	name_label.text = {"generator": "발전기", "gatekeeper": "문지기"}.get(boss_kind, "마왕")
-	name_label.add_theme_font_size_override("font_size", 18)
-	name_label.add_theme_color_override("font_color", Color("fff3df"))
+	name_label.add_theme_font_size_override("font_size", 26)
+	name_label.add_theme_color_override("font_color", Color.WHITE)
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	boss_hud.add_child(name_label)
+	var name_gap: Control = Control.new()
+	name_gap.custom_minimum_size = Vector2(8, 0)
+	boss_hud.add_child(name_gap)
 	for index: int in range(BOSS.HP):
 		var cell: ColorRect = ColorRect.new()
-		cell.custom_minimum_size = Vector2(34, 16)
+		cell.custom_minimum_size = Vector2(38, 20)
 		cell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		boss_hud.add_child(cell)
@@ -5603,31 +5590,25 @@ func _build_boss_hud() -> void:
 		key.draw.connect(_draw_boss_key.bind(id))
 		boss_hud.add_child(key)
 		boss_keys[id] = key
-	status_label.offset_top = 112 # Below the boss HUD.
+	status_label.offset_top = 150 # Below the boss HUD.
 	boss_choice = PanelContainer.new()
 	boss_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	boss_choice.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	boss_choice.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var style: StyleBoxFlat = _note_style(Color("e2725b"))
-	style.set_border_width_all(3)
-	style.content_margin_left = 32
-	style.content_margin_right = 32
-	style.content_margin_top = 18
-	style.content_margin_bottom = 20
-	boss_choice.add_theme_stylebox_override("panel", style)
+	boss_choice.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 40, 26))
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
 	boss_choice.add_child(box)
 	var title: Label = Label.new()
 	title.text = "보스전에서 둘 다 쓰러졌습니다"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", Color("21384f"))
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", UI.NAVY)
 	box.add_child(title)
 	boss_choice_note = Label.new()
 	boss_choice_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boss_choice_note.add_theme_font_size_override("font_size", 18)
-	boss_choice_note.add_theme_color_override("font_color", Color("21384f"))
+	boss_choice_note.add_theme_font_size_override("font_size", 20)
+	boss_choice_note.add_theme_color_override("font_color", UI.TEXT_SUB)
 	box.add_child(boss_choice_note)
 	boss_choice_buttons = HBoxContainer.new()
 	boss_choice_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -5637,9 +5618,9 @@ func _build_boss_hud() -> void:
 	for entry: Array in [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]:
 		var button: Button = Button.new()
 		button.text = entry[0]
-		button.custom_minimum_size = Vector2(220, 52)
+		button.custom_minimum_size = Vector2(260, 60)
 		button.focus_mode = Control.FOCUS_NONE # Mouse only (no PLAY key clash).
-		button.add_theme_font_size_override("font_size", 20)
+		button.add_theme_font_size_override("font_size", 22)
 		button.pressed.connect(entry[1])
 		boss_choice_buttons.add_child(button)
 	boss_choice.hide()
@@ -5719,7 +5700,7 @@ func _apply_boss() -> void:
 	var phase_name: String = str(state.get("state", ""))
 	var phase2: int = int(state.get("phase2", 0))
 	for index: int in range(boss_hp_cells.size()):
-		boss_hp_cells[index].color = (Color("c0392b") if phase2 > 0 else Color("e2725b")) if index < hp else Color(0.1, 0.08, 0.14, 0.6)
+		boss_hp_cells[index].color = (Color("c0392b") if phase2 > 0 else Color("e2725b")) if index < hp else Color("5f6b73") # Grey on the navy bar (UI redesign).
 	if hp < _boss_seen_hp and phase_name in ["fight", "defeated"]:
 		boss.modulate = Color(4, 4, 4)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.3)
@@ -5786,8 +5767,9 @@ func _step_shake(delta: float) -> void:
 
 
 func _shake_hud() -> void:
-	boss_hud.position.x += 6.0
-	boss_hud.create_tween().tween_property(boss_hud, "position:x", boss_hud.position.x - 6.0, 0.25).set_trans(Tween.TRANS_ELASTIC)
+	var bar: Control = boss_hud.get_parent() as Control # The navy bar shakes as one (UI redesign).
+	bar.position.x += 6.0
+	bar.create_tween().tween_property(bar, "position:x", bar.position.x - 6.0, 0.25).set_trans(Tween.TRANS_ELASTIC)
 
 
 ## A downed body: grey with a red X, solid like a block (user decision 2026-10-09).

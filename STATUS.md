@@ -3,6 +3,43 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-17 — Codex Review [A] UI-0~UI-4 · [B] 중단점 범위 지적 수정 (Claude)
+
+- [A]
+  - key_settings 한 열 최대 8행(멀티 모험 15키가 화면 안에 들어오게).
+  - single_adventure_select·tutorial의 전체 화면 CenterContainer를 MOUSE_FILTER_IGNORE(뒤로 버튼 클릭).
+- [B]
+  - 메뉴·편집 중 F 유지 판정에 든 공 포함(adventure_stage, 메뉴 열면 공이 떨어지던 것).
+  - 저장 시 입력 대기 표시 갱신.
+- facing 수정은 Codex 확인 완료.
+- 검증: 문법 검사만(남은 한도 부족). -Only w3는 Codex 실행에서 localhost 접속 시간 초과로 미도달, 재실행 필요.
+- CURRENT_PLAN 중단점 절은 Codex 재확인 후 삭제.
+
+## 2026-10-17 — UI 전면 개편 UI-3·UI-4 (Claude 구현, Codex Review 전)
+
+**튜토리얼·싱글 모험·멀티(접속·모드·선택·퍼즐·모험) 화면을 UI-0~UI-2와 같은 모양으로 바꿨다. 그림·UI 노드만 변경 — 충돌·판정·위치·네트워크 스냅샷·Host/Client 로직·Player Physics·Graph Collision 변경 없음. commit/push 없음.** 이로써 S1~S17 시안 적용 완료(UI-0~UI-4 모두 Codex Review 전).
+
+- 공용(`scripts/ui_style.gd` 추가): `header()`(왼쪽 위 뒤로 아이콘 버튼 + 제목 + 보조 줄), `bottom_hints()`, `window_title()`(아이콘 + 제목), `icon_button()`, `set_chip_text()`, `flat_check()`(CheckButton을 글자 + 도트 스위치만). `add_button_icon()`이 아직 트리 밖인 버튼에는 공용 Theme 값을 쓰도록 고침(트리 밖에서 기본 Theme 모양을 복사하던 문제).
+- UI-3: `tutorial.gd`(S9 머리줄, 큰 가운데 카드 + 양옆 축소 카드, 카드마다 함수 모양 미리보기 그림, 상태 칩 클리어/시작 전, 화살표 버튼, 위치 점, 코랄 시작, 키 안내, 메뉴 = 일시정지 창 모양), `tutorial_free_graph.gd`(글자 20 이상, 함수 표 줄바꿈), `single_adventure_select.gd`(S10 월드 카드 = 깃발/잠금 아이콘·진행 막대·"모두 클리어", 스테이지 카드 체크/잠금 아이콘, 개발자 모드 오른쪽 아래), `single_adventure_stage.gd`(S11a 왼쪽 위 남색 칩(스테이지·구역 / 깃발 아이콘 + 깃발 수), 오른쪽 위 일시정지 버튼(메뉴·Backspace 창·편집·클리어 중에는 무시), 키 안내 상자 글자 20, 편집 배너 = 코랄 칩 + 연필, 역할 칩, 메뉴·Backspace 창·클리어 창·대포 창 새 모양), `adventure_edit_window.gd`(S11b 흰 키 버튼, 확정 코랄 — 싱글·멀티 모험 공용).
+- UI-4: `online_transport_screen.gd`(S12 머리줄 뒤로, 왼쪽 "내 이름 / 방 만들기·참가하기 카드 / IP / 실행 버튼 / 상태 칩", 오른쪽 대기실 = 플레이어 색 아바타·이름·준비 칩 줄. 상태 줄에서 "UDP 7777" 같은 기술 용어를 뺌), `online_mode_select.gd`(S13 "무엇을 할까요?" + 모드 카드 2장 + "호스트가 골라요" 칩), `adventure_stage_select.gd`(S14 머리줄·"호스트만 고를 수 있어요" 칩·카드 새 모양·체크/잠금 아이콘, 제목 "멀티 모험 · 월드 N"), `coop_stage_select.gd`·`coop_stage_preview.gd`(S15 머리줄 뒤로 = 모드 선택으로, 흰 카드 + 노란 테두리, 화살표 아이콘 버튼, 코랄 편집 시작, 참가자 칩·키 안내 왼쪽 아래, 방 동작 오른쪽 아래), `coop_stage.gd`(S16 상단 바(Surface + 남색 아래 선, 규칙·힌트 줄이 길면 맵이 그만큼 아래로), 편집창 흰 키 버튼·민트 확정·코랄 시작, 그래프 탭 = 남색 선택, 플레이어 카드·실행 HUD·아이템 창·일시정지·확인 창 새 모양), `adventure_stage.gd`(S17 이름 칩·구역 칩·알림 칩, **보스 바 = 남색 바탕 + 흰 이름(밝은 맵에서 이름이 안 보이던 문제 해결)**, 키 안내·편집 배너·역할 칩·메뉴·클리어 창·보스 선택 창·대포 창 새 모양).
+- 유지: 테스트가 읽는 노드 이름·변수·버튼 글자(예: 스테이지 카드 "(월드1) 1 - 1 … 클리어", `host_label`의 "호스트 · 준비 완료", 메뉴 버튼 글자, 9-3 등)와 포커스 순서. 대기실의 옛 글자 줄(`host_label`·`client_label`)은 숨긴 채 유지하고 새 줄이 같은 데이터를 보여 줌. 월드 카드·모드 카드의 버튼 글자는 남기되 투명, 카드 안 Label이 보여 줌.
+- 검증: 바꾼 화면만 1280×720·1900×960 캡처(임시 스크립트, S9 단계·자유 그래프·메뉴 / S10 월드·스테이지 / S11 플레이·편집·메뉴·Backspace·클리어·대포), 멀티는 localhost 두 인스턴스 캡처 1번(S12 대기실·S13·S14 월드·스테이지·S15·S16 편집·확인·일시정지·S17 9-1·메뉴·9-3 보스·클리어). `git diff --check` PASS. **UI 회귀·게임 테스트는 돌리지 않음(사용자 결정).**
+- 미검증: 접속 전(idle) 대기실 화면, 참가자(Client) 화면, 멀티 퍼즐 실행 중 HUD·아이템 창·클리어 버튼, 싱글 모험 보스 없는 다른 장치 창, 실제 키보드·마우스 조작. 기존 테스트 중 영향 가능: `tutorial_validation`(카드 크기·간격 변경, 선택 로직은 그대로), `online_lobby_validation`(대기실 레이아웃), `single_adventure_validation`·`online_adventure_validation`의 캡처·위치 가정.
+- 남은 것 / UX 후보(입력·흐름 변경이라 미적용): 대기실 "내 IP" 표시, 대기실 기록 줄의 "호스트: UDP 7777"(online_transport.gd 메시지), 멀티 모험 화면의 일시정지 마우스 버튼(ESC 조건이 많아 미추가), 싱글·멀티 모험 키 안내를 그 구역 장치 키만·가로 한 줄로(S11a·S17 시안), 멀티 모험 선택의 월드 탭 + 스테이지 카드 한 화면(S14 시안, ↑↓ 월드 전환은 입력 변경), 멀티 퍼즐 선택의 양옆 미니 카드(S15), 튜토리얼 카드 "기본/응용" 분류 이름(지금은 "연습 N").
+
+## 2026-10-17 — UI 전면 개편 UI-0~UI-2 (Claude 구현, Codex Review 전)
+
+**홈·설정·싱글 퍼즐 화면을 "풍 유지, 모양 새로"(평면 + 남색 테두리 + 아래만 두꺼운 테두리, 노란 포커스 하나, 도트 아이콘)로 바꿨다. 그림·UI 노드만 변경 — 충돌·판정·위치·네트워크·Host/Client 로직 변경 없음. commit/push 없음.** 사용자 지시(디자인 판단은 Claude에 맡김, 만든 뒤 사용자가 캡처를 보고 수정 지시). Owner Claude, Review Codex. Batch 표는 CURRENT_PLAN "UI 전면 개편 Batch" 절.
+
+- 규칙: 프로젝트 스킬 `.claude/skills/graph-escape-ui/SKILL.md`(팔레트·글자 크기(Godot 20 미만 금지)·버튼/패널 StyleBoxFlat 값·포커스·배치·아이콘 규칙, Godot 값 = Figma 1280×720 값 × 4/3). 시안: Figma `Graph Escape UI 시안`(S1~S17 + 1900×960 확인 3장, Starter 플랜이라 페이지 3개 제한).
+- UI-0: `scripts/ui_style.gd`(공용 색·Theme·아이콘 TextureRect·키 안내 줄·칩). 도트 아이콘 34개 — 원본 `tools/pixel_icons/make_maps.py`(글자 지도) → `icons.json` → `tools/export_pixel_icons.gd`(Godot 헤드리스) → `assets/sprites/ui/`(흰색 단색, Godot에서 색 입힘)·`assets/sprites/world/`(색 있는 그림). 싱글 코인 = `coop_coin.gd`와 같은 모양·명암 계산을 Coin Yellow에 적용, 멀티 코인은 그대로.
+- UI-1(S1~S4): `home.gd`(로고 아래 문구, 아이콘 메뉴 버튼, 키 안내 줄, 튜토리얼 버튼 노란색·그래프 아이콘, 종료 확인 = 계속하기(민트) 먼저·게임 종료(빨강), 싱글 모드 창 = 설명 있는 카드 2장 + 뒤로), `home_graph_art.gd`(Ivory 맵 + 도트 플레이어·코인·문), `audio_settings.gd`(머리줄 톱니·Esc·닫기, 아이콘 분류 탭, 음량 %, 키 안내 — **모든 모드의 설정 창이 같이 바뀜**), `key_settings.gd`(키를 "플레이 중 / 편집 중 / 항상" 묶음으로, 겹친 키 = 빨간 칸, 입력 대기 = 노란 칸). 노드 이름·경로·포커스 순서는 유지(ButtonGroup `set_pressed_no_signal`이 다른 탭을 안 끄던 표시 문제는 함께 수정).
+- UI-2(S5~S8): `stage_select.gd`(머리줄 뒤로 아이콘 버튼·총 별 칩·카드 새 모양·잠금 아이콘·선택 카드 노란 테두리, 카드 글자 내용은 테스트 때문에 유지, 아래 "뒤로" 버튼은 숨김), `stage_13_ui.gd`(싱글 퍼즐 화면 테마·글자 크기·인벤토리 칸에 아이템 도트 배지), `graph_editor.gd`(창 틀·창 버튼 공통 모양, 힌트 창 전구 아이콘·노란 다음 힌트, 클리어 창 도트 별(별 글자 Label은 숨긴 채 유지), 일시정지 창 아이콘·민트 계속하기·Esc 안내, Item Workspace 아이콘은 도트 PNG 그대로 표시, 별 목표·키 안내 글자 키움), `stage_13_entity_visual.gd`(싱글 퍼즐 플레이어·코인·출구·가시·움직이는 위험물·아이템을 도트 PNG로, 팔레트 셰이더 끔·nearest. 바닥 타일은 Kenney 그대로).
+- 검증: 바꾼 화면만 1280×720·1900×960 캡처(S1·S2a·S2b·S3·S4·S5·S6 편집·S6 실행·S7·S8a·S8b, 임시 캡처 스크립트), `git diff --check` PASS. **UI 회귀는 사용자 결정으로 돌리지 않음.** 기존 테스트 중 영향 가능: `audio_validation`(포커스 위치), `ui_validation`(스테이지 선택 아래 뒤로 버튼이 숨겨짐), `home_validation`·`warm_ui_validation`(색·스타일 가정).
+- 미검증: 아이템 있는 스테이지의 인벤토리·Item Workspace·중력 창 실제 화면, 튜토리얼·싱글 모험·멀티 화면 안에서 열리는 새 설정 창, 1280×720에서 도트 아이콘이 0.75배로 보일 때의 픽셀 고르기.
+- 남은 것(다음 Batch 또는 후보): UI-3(튜토리얼·싱글 모험)·UI-4(멀티) 미적용. 싱글 퍼즐: 상단 코인 칩에 코인 아이콘 없음, 키 안내 상자가 맵 왼쪽 위 숫자를 가림(기존), 수식 도움말·도메인 오류 등 15px 이하 글자 일부 남음. UX 후보(입력·흐름 변경이라 미적용): 멀티 접속 화면 "내 IP" 표시, 싱글 모험 키 안내를 그 구역 장치 키만.
+- 기타: import 중 Godot가 빠져 있던 `scripts/key_bindings.gd.uid`·`key_settings.gd.uid`를 만듦(자동 생성).
+
 ## 2026-10-17 — 키 입력 계속 받기 · Codex Review 중단점 기록 (Claude 구현)
 
 - 사용자 확인: push(`5cbbca5`) 후 키 설정·8-2·흔들림 등 정상. 피드백으로 단축키 칸을 한 번 누르면 ESC·저장·다른 칸을 누를 때까지 누르는 키마다 바로 바뀌게 함(`key_settings.gd`, 칸에 "▶ 키 ◀", 아래에 안내). 확인: 문법 검사 + headless(연속 두 키 → 마지막 키, 다른 칸으로 전환).

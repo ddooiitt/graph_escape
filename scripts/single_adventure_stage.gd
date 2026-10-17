@@ -12,7 +12,7 @@ const PROGRESS: GDScript = preload("res://scripts/single_adventure_progress.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const EDIT_WINDOW: GDScript = preload("res://scripts/adventure_edit_window.gd")
-const WARM_THEME: Theme = preload("res://themes/coop_ui_theme.tres")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S11).
 const SELECT_SCENE_PATH: String = "res://scenes/single_adventure_select.tscn"
 const NAVY: Color = Color("21384f")
 const CORAL: Color = Color("e2725b")
@@ -260,7 +260,7 @@ var _title_tween: Tween
 
 func _ready() -> void:
 	kb.use_mode("single_adventure")
-	theme = WARM_THEME
+	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage_id = PROGRESS.last_stage if not PROGRESS.last_stage.is_empty() else RULES.world_stages(1)[0]
 	var outside: ColorRect = ColorRect.new()
@@ -1017,11 +1017,16 @@ func _build_edit_ui() -> void:
 	edit_banner = Label.new()
 	edit_banner.text = "편집 중 · Enter 확정 · ESC 취소 · 세상은 계속 움직입니다"
 	edit_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	edit_banner.offset_top = 52
+	edit_banner.offset_top = 21
 	edit_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	edit_banner.add_theme_font_size_override("font_size", 20)
-	edit_banner.add_theme_color_override("font_color", NAVY)
-	edit_banner.add_theme_stylebox_override("normal", _note_style(CORAL))
+	edit_banner.add_theme_color_override("font_color", UI.NAVY)
+	var banner_style: StyleBoxFlat = UI.padded(UI.flat(UI.CORAL, UI.NAVY, 3, 3, 22), 20, 6)
+	banner_style.content_margin_left = 58 # Room for the pencil.
+	edit_banner.add_theme_stylebox_override("normal", banner_style)
+	var pencil: TextureRect = UI.icon_rect("pencil", 32)
+	edit_banner.add_child(pencil)
+	pencil.position = Vector2(18, 6)
 	edit_banner.hide()
 	add_child(edit_banner)
 	edit_window = EDIT_WINDOW.new() as PanelContainer
@@ -1034,7 +1039,7 @@ func _build_edit_ui() -> void:
 	role_chips = PanelContainer.new()
 	role_chips.name = "RoleChips"
 	role_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	role_chips.add_theme_stylebox_override("panel", _note_style(NAVY))
+	role_chips.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 5, 12), 12, 8))
 	var chip_row: HBoxContainer = HBoxContainer.new()
 	chip_row.name = "Row"
 	chip_row.add_theme_constant_override("separation", 8)
@@ -1222,46 +1227,52 @@ func _input(event: InputEvent) -> void:
 # HUD, menu, Backspace window, Clear
 # ==========================================
 
+## Navy chip (UI redesign 2026-10-17, S11a): white text on navy, a coloured
+## edge for the meaning (flag green, developer purple).
 func _note_style(border: Color) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 4
-	style.content_margin_bottom = 6
-	return style
+	return UI.padded(UI.flat(UI.NAVY, border, 3, 3, 20), 16, 4)
 
 
 func _build_hud() -> void:
+	# Top-left chips (S11a): stage · zone, then flags, then the developer badge.
+	var chips: HBoxContainer = HBoxContainer.new()
+	chips.name = "HudChips"
+	chips.position = Vector2(21, 21)
+	chips.add_theme_constant_override("separation", 12)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(chips)
 	zone_label = Label.new()
-	zone_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	zone_label.offset_top = 16
-	zone_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	zone_label.add_theme_font_size_override("font_size", 22)
-	zone_label.add_theme_color_override("font_color", NAVY)
-	add_child(zone_label)
+	zone_label.add_theme_color_override("font_color", Color.WHITE)
+	zone_label.add_theme_stylebox_override("normal", _note_style(UI.NAVY))
+	chips.add_child(zone_label)
 	flag_label = Label.new()
-	flag_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	flag_label.offset_right = -16
-	flag_label.offset_top = 16
-	flag_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	flag_label.add_theme_font_size_override("font_size", 18)
-	flag_label.add_theme_color_override("font_color", NAVY)
-	flag_label.add_theme_stylebox_override("normal", _note_style(FLAG_ON))
-	add_child(flag_label)
+	flag_label.add_theme_font_size_override("font_size", 22)
+	flag_label.add_theme_color_override("font_color", Color.WHITE)
+	var flag_style: StyleBoxFlat = _note_style(UI.NAVY)
+	flag_style.content_margin_left = 54 # Room for the pixel flag.
+	flag_label.add_theme_stylebox_override("normal", flag_style)
+	var flag_icon: TextureRect = UI.icon_rect("flag", 32)
+	flag_label.add_child(flag_icon)
+	flag_icon.position = Vector2(14, 1)
+	chips.add_child(flag_label)
 	dev_badge = Label.new()
 	dev_badge.text = "개발자 모드"
-	dev_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	dev_badge.offset_right = -16
-	dev_badge.offset_top = 56
-	dev_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	dev_badge.add_theme_font_size_override("font_size", 16)
-	dev_badge.add_theme_color_override("font_color", NAVY)
-	dev_badge.add_theme_stylebox_override("normal", _note_style(Color("8e6bd6")))
-	add_child(dev_badge)
+	dev_badge.add_theme_font_size_override("font_size", 20)
+	dev_badge.add_theme_color_override("font_color", UI.NAVY)
+	dev_badge.add_theme_stylebox_override("normal", UI.padded(UI.flat(Color("e6dcf7"), Color("8e6bd6"), 3, 3, 20), 16, 4))
+	chips.add_child(dev_badge)
+	var pause: Button = UI.icon_button("pause", Vector2(64, 60))
+	pause.name = "PauseButton"
+	pause.tooltip_text = "메뉴 (Esc)"
+	pause.pressed.connect(func() -> void:
+		if not menu.visible and not back_dialog.visible and not cleared and editing_point.is_empty():
+			_open_menu())
+	add_child(pause)
+	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pause.offset_right = -21
+	pause.offset_top = 21
 	title_label = Label.new()
 	title_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	title_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -1270,32 +1281,23 @@ func _build_hud() -> void:
 	title_label.offset_bottom = -120
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_font_size_override("font_size", 64)
-	title_label.add_theme_color_override("font_color", NAVY)
-	title_label.add_theme_color_override("font_outline_color", Color("fff3df"))
+	title_label.add_theme_color_override("font_color", UI.NAVY)
+	title_label.add_theme_color_override("font_outline_color", UI.BG)
 	title_label.add_theme_constant_override("outline_size", 12)
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_label.modulate.a = 0.0
 	add_child(title_label)
 	key_guide = PanelContainer.new()
 	key_guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	key_guide.offset_left = 16
-	key_guide.offset_top = 16
-	key_guide.modulate.a = 0.72
+	key_guide.offset_left = 21
+	key_guide.offset_top = 92
+	key_guide.modulate.a = 0.82
 	key_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(1, 0.97, 0.9, 0.85)
-	style.border_color = NAVY
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 6
-	style.content_margin_bottom = 8
-	key_guide.add_theme_stylebox_override("panel", style)
+	key_guide.add_theme_stylebox_override("panel", UI.padded(UI.flat(Color(UI.SURFACE, 0.92), UI.NAVY, 3, 5, 12), 16, 10))
 	var text: Label = Label.new()
 	kb.bind_text(text, "{left} {right}  이동\n↑ / {jump}  점프\n{edit}  편집점\n{interact}  잡기 · 레버 (누르는 동안 들기)\n{interact} + {left} {right}  손잡이 · 다이얼 · 수리 (↑ ↓)\n{interact} + 방향키  중력\n{aim} + {left} {right}  대포 각도\n{clone}  분신과 몸 바꾸기\n{defend1} {defend2} {defend3} {defend4}  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴")
-	text.add_theme_font_size_override("font_size", 15)
-	text.add_theme_color_override("font_color", NAVY)
+	text.add_theme_font_size_override("font_size", 20)
+	text.add_theme_color_override("font_color", UI.NAVY)
 	key_guide.add_child(text)
 	add_child(key_guide)
 
@@ -1320,7 +1322,8 @@ func _show_title(text: String) -> void:
 func _menu_button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(280, 48)
+	button.custom_minimum_size = Vector2(420, 64)
+	button.add_theme_font_size_override("font_size", 26)
 	button.focus_mode = Control.FOCUS_NONE # Mouse or the listed keys.
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -1335,15 +1338,11 @@ func _build_menu() -> void:
 	menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(menu)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 16)
 	menu.add_child(box)
-	var title: Label = Label.new()
-	title.text = "메뉴"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
-	box.add_child(title)
+	box.add_child(UI.window_title("메뉴", "pause")) # Pause look (S8b): mint 계속하기 first.
 	menu_resume = _menu_button(box, "계속하기", _close_menu)
-	menu_resume.theme_type_variation = &"CoralButton"
+	menu_resume.theme_type_variation = &"MintButton"
 	var back: Button = _menu_button(box, "체크포인트로", func() -> void:
 		_close_menu()
 		open_back_dialog())
@@ -1352,10 +1351,15 @@ func _build_menu() -> void:
 	var leave: Button = _menu_button(box, "스테이지 선택으로", func() -> void:
 		_close_menu()
 		leave_to_select())
+	UI.add_button_icon(back, "flag", 28)
+	UI.add_button_icon(settings, "gear", 28)
+	UI.add_button_icon(leave, "back", 28)
 	settings_panel = preload("res://scenes/audio_settings.tscn").instantiate() as Control
 	add_child(settings_panel)
 	menu_dev = CheckButton.new()
 	menu_dev.text = "개발자 모드"
+	menu_dev.add_theme_font_size_override("font_size", 20)
+	UI.flat_check(menu_dev)
 	menu_dev.toggled.connect(func(on: bool) -> void:
 		PROGRESS.set_dev_mode(on)
 		_refresh_hud()
@@ -1398,7 +1402,8 @@ func _build_menu() -> void:
 func _jump_row(text: String) -> GridContainer:
 	var title: Label = Label.new()
 	title.text = text
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UI.TITLE)
 	menu_jump.add_child(title)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 4
@@ -1462,44 +1467,32 @@ func _build_back_dialog() -> void:
 	back_dialog = ColorRect.new()
 	back_dialog.name = "BackDialog"
 	back_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	back_dialog.color = Color(0.99, 0.95, 0.87, 0.6)
+	back_dialog.color = UI.DIM
 	back_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(back_dialog)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back_dialog.add_child(center)
-	var panel: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = _note_style(NAVY)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 18
-	style.content_margin_bottom = 22
-	panel.add_theme_stylebox_override("panel", style)
+	var panel: PanelContainer = PanelContainer.new() # Theme window look (S2a).
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
-	var title: Label = Label.new()
-	title.text = "마지막 깃발로 돌아갈까요?"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", NAVY)
-	box.add_child(title)
+	box.add_child(UI.window_title("마지막 깃발로 돌아갈까요?", "flag", UI.FONT_PANEL_TITLE + 4))
 	var note: Label = Label.new()
-	note.text = "그린 그래프는 그대로 남습니다."
+	note.text = "그린 그래프는 그대로 남아요."
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 17)
-	note.add_theme_color_override("font_color", NAVY)
+	note.theme_type_variation = &"SubLabel"
 	box.add_child(note)
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 16)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(row)
 	back_confirm = _menu_button(row, "돌아가기  Backspace", confirm_back)
-	back_confirm.custom_minimum_size = Vector2(220, 52)
+	back_confirm.custom_minimum_size = Vector2(300, 64)
 	back_confirm.theme_type_variation = &"CoralButton"
 	var cancel: Button = _menu_button(row, "취소  ESC", close_back_dialog)
-	cancel.custom_minimum_size = Vector2(160, 52)
+	cancel.custom_minimum_size = Vector2(220, 64)
 	back_dialog.hide()
 
 
@@ -1526,28 +1519,24 @@ func _build_clear_panel() -> void:
 	clear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	clear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	clear_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style: StyleBoxFlat = _note_style(CORAL)
-	style.set_border_width_all(3)
-	style.content_margin_left = 40
-	style.content_margin_right = 40
-	style.content_margin_top = 20
-	style.content_margin_bottom = 24
-	clear_panel.add_theme_stylebox_override("panel", style)
+	clear_panel.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 48, 28))
 	var box: VBoxContainer = VBoxContainer.new()
 	box.name = "Box"
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 10)
 	clear_panel.add_child(box)
+	var mark: TextureRect = UI.icon_rect("flag", 64)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(mark)
 	var title: Label = Label.new()
 	title.name = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
-	title.add_theme_color_override("font_color", NAVY)
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", UI.TITLE)
 	box.add_child(title)
 	var note: Label = Label.new()
-	note.text = "잠시 후 스테이지 선택으로 돌아갑니다"
+	note.text = "잠시 후 스테이지 선택으로 돌아가요"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 18)
-	note.add_theme_color_override("font_color", NAVY)
+	note.theme_type_variation = &"SubLabel"
 	box.add_child(note)
 	clear_panel.hide()
 	add_child(clear_panel)
@@ -2857,15 +2846,11 @@ func _refresh_chips() -> void:
 func _chip(text: String, color: Color, selected: bool) -> Label:
 	var chip: Label = Label.new()
 	chip.text = text
-	chip.add_theme_font_size_override("font_size", 16)
-	chip.add_theme_color_override("font_color", Color("fff3df") if selected else NAVY)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color if selected else Color("fff3df")
-	style.border_color = color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
+	chip.add_theme_font_size_override("font_size", 20)
+	chip.add_theme_color_override("font_color", Color.WHITE if selected else UI.NAVY)
+	var style: StyleBoxFlat = UI.flat(color if selected else UI.SURFACE, UI.NAVY if selected else color, 3, 3, 16)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
 	style.content_margin_top = 2
 	style.content_margin_bottom = 3
 	chip.add_theme_stylebox_override("normal", style)
@@ -4180,26 +4165,28 @@ func _build_cannon_window() -> void:
 	cannon_window.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	cannon_window.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	cannon_window.offset_bottom = -16
-	var margin: MarginContainer = MarginContainer.new()
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+	var margin: MarginContainer = MarginContainer.new() # The theme panel pads it (UI redesign 2026-10-17).
 	cannon_window.add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 14)
 	margin.add_child(box)
+	var head: HBoxContainer = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	box.add_child(head)
+	head.add_child(UI.icon_rect("pencil", 32))
 	var title: Label = Label.new()
 	title.text = "대포 함수 · 누르면 바로 확정 (← → Enter, ESC 취소)"
-	title.add_theme_font_size_override("font_size", 20)
-	box.add_child(title)
+	title.add_theme_font_size_override("font_size", 24)
+	head.add_child(title)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.name = "Row"
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	box.add_child(row)
 	for entry: Array in ADV_RULES.CANNON_FUNCTIONS:
 		var button: Button = Button.new()
 		button.text = "y = " + String(entry[0])
-		button.custom_minimum_size = Vector2(110, 52)
-		button.add_theme_font_size_override("font_size", 20)
+		button.custom_minimum_size = Vector2(120, 60)
+		button.add_theme_font_size_override("font_size", 22)
 		var formula: String = entry[1]
 		button.pressed.connect(func() -> void: choose_cannon_function(formula))
 		row.add_child(button)

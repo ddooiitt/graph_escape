@@ -4,6 +4,7 @@ signal start_requested
 
 const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
 const AUDIO_SETTINGS: PackedScene = preload("res://scenes/audio_settings.tscn")
+const UI: GDScript = preload("res://scripts/ui_style.gd")
 @onready var online_button: Button = $CenterContainer/Menu/OnlineButton
 var audio_settings: Control
 @onready var settings_button: Button = $CenterContainer/Menu/SettingsButton
@@ -21,6 +22,7 @@ var mode_back_button: Button
 
 func _ready() -> void:
 	get_node("/root/GameAudio").request_music(&"menu")
+	theme = UI.theme() # UI redesign 2026-10-17; home_theme.tres stays as the scene default.
 	audio_settings = AUDIO_SETTINGS.instantiate() as Control
 	add_child(audio_settings)
 	_build_mode_overlay() # Copy the quit dialog before its red Quit styling below.
@@ -43,13 +45,51 @@ func _ready() -> void:
 	start_requested.connect(_on_start_requested)
 	quit_button.pressed.connect(_on_quit_pressed)
 	continue_button.pressed.connect(_close_quit_dialog)
-	# Reuse Home's button shape and yellow focus outline with a red quit fill.
-	for state: String in ["normal", "hover", "pressed"]:
-		var style: StyleBoxFlat = quit_button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
-		style.bg_color = Color("8b3444") if state == "normal" else (Color("a34252") if state == "hover" else Color("6e2938"))
-		style.border_color = Color("e7848d")
-		quit_button.add_theme_stylebox_override(state, style)
+	_style_home()
 	start_button.grab_focus()
+
+
+## UI redesign 2026-10-17 (S1·S2): look only. Node names, paths and focus
+## order stay as they were.
+func _style_home() -> void:
+	($Background as ColorRect).color = UI.BG
+	($TopRule as CanvasItem).hide()
+	var menu: VBoxContainer = $CenterContainer/Menu
+	var brand: Label = $Brand
+	brand.reparent(menu, false) # The tagline sits under the logo.
+	menu.move_child(brand, 1)
+	brand.add_theme_color_override("font_color", UI.TITLE)
+	brand.add_theme_font_size_override("font_size", 24)
+	($CenterContainer/Menu/Title as Label).add_theme_color_override("font_color", UI.NAVY)
+	($CenterContainer/Menu/KeyHint as CanvasItem).hide()
+	for entry: Array in [[start_button, "person"], [online_button, "people"], [settings_button, "gear"]]:
+		var button: Button = entry[0]
+		button.custom_minimum_size.y = 76
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override("font_size", 30)
+		UI.add_button_icon(button, String(entry[1]), 32)
+	var hints: Control = UI.key_hints([[["↑", "↓"], "고르기"], [["Enter"], "선택"], [["Esc"], "종료"]])
+	add_child(hints)
+	move_child(hints, quit_overlay.get_index()) # Overlays draw over it.
+	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hints.offset_left = 64
+	hints.offset_bottom = -48
+	($GraphPanel/Content/Header/Formula as Label).add_theme_font_size_override("font_size", 26)
+	# Quit dialog (S2a): navy dim, mint 계속하기 first, red 게임 종료.
+	quit_overlay.color = UI.DIM
+	($QuitOverlay/Center/Panel/Content/Title as Label).text = "게임을 끝낼까요?"
+	($QuitOverlay/Center/Panel/Content/Title as Label).add_theme_font_size_override("font_size", 40)
+	var quit_hint: Label = $QuitOverlay/Center/Panel/Content/Hint
+	quit_hint.text = "저장된 진행도는 그대로 남아요."
+	quit_hint.theme_type_variation = &"SubLabel"
+	continue_button.text = "계속하기"
+	continue_button.theme_type_variation = &"MintButton"
+	quit_button.text = "게임 종료"
+	quit_button.theme_type_variation = &"DangerButton"
+	continue_button.get_parent().move_child(continue_button, 0)
+	for button: Button in [continue_button, quit_button]:
+		button.custom_minimum_size = Vector2(280, 68)
 
 
 func _input(event: InputEvent) -> void:
@@ -116,6 +156,7 @@ func _build_mode_overlay() -> void:
 	adventure_button.name = "AdventureButton"
 	adventure_button.text = "모험 모드"
 	puzzle_button.add_sibling(adventure_button)
+	_style_mode_overlay()
 	var order: Array[Button] = [puzzle_button, adventure_button, mode_back_button]
 	for index: int in range(order.size()):
 		var button: Button = order[index]
@@ -137,34 +178,82 @@ func _build_mode_overlay() -> void:
 	mode_back_button.pressed.connect(_close_mode_overlay)
 
 
+## S2b: the two modes are cards with a picture and one line on what you do;
+## 뒤로 and the key hints sit under them.
+func _style_mode_overlay() -> void:
+	mode_overlay.color = UI.DIM
+	var content: VBoxContainer = mode_overlay.get_node("Center/Panel/Content")
+	var title: Label = content.get_node("Title")
+	title.text = "싱글플레이"
+	title.add_theme_font_size_override("font_size", 40)
+	(content.get_node("Hint") as CanvasItem).hide()
+	(content.get_node("Actions") as HBoxContainer).add_theme_constant_override("separation", 32)
+	_mode_card(puzzle_button, "graph", "퍼즐 모드", "그래프를 그려 길을 만들고\n코인을 모아 탈출해요")
+	_mode_card(adventure_button, "flag", "모험 모드", "맵을 돌아다니며\n편집점에서 그래프를 바꿔요")
+	var footer: HBoxContainer = HBoxContainer.new()
+	footer.name = "Footer"
+	footer.add_theme_constant_override("separation", 24)
+	content.add_child(footer)
+	mode_back_button.reparent(footer, false)
+	mode_back_button.text = "뒤로"
+	mode_back_button.theme_type_variation = &""
+	mode_back_button.custom_minimum_size = Vector2(170, 60)
+	mode_back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	UI.add_button_icon(mode_back_button, "back", 28)
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	var hints: Control = UI.key_hints([[["←", "→"], "고르기"], [["Enter"], "시작"], [["Esc"], "뒤로"]])
+	hints.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	footer.add_child(hints)
+
+
+func _mode_card(button: Button, icon_name: String, heading: String, description: String) -> void:
+	button.theme_type_variation = &"CardButton"
+	button.text = ""
+	button.custom_minimum_size = Vector2(408, 250)
+	button.tooltip_text = heading
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = "CardContent"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 30
+	box.offset_top = 26
+	box.offset_right = -30
+	box.offset_bottom = -30
+	box.add_theme_constant_override("separation", 10)
+	button.add_child(box)
+	box.add_child(UI.icon_rect(icon_name, 64))
+	var name_label: Label = Label.new()
+	name_label.text = heading
+	name_label.add_theme_font_size_override("font_size", 32)
+	box.add_child(name_label)
+	var info: Label = Label.new()
+	info.text = description
+	info.theme_type_variation = &"SubLabel"
+	box.add_child(info)
+
+
 ## Tutorial (graph practice) entry (user decision 2026-10-11): a small corner
 ## button, not one of the three main menu buttons. Mouse only, so the menu's
 ## arrow-key navigation is unchanged; overlays drawn later cover it.
 func _build_tutorial_button() -> void:
 	var button: Button = Button.new()
 	button.name = "TutorialButton"
-	button.text = "튜토리얼"
+	button.text = "튜토리얼 · 그래프 연습"
 	button.tooltip_text = "그래프 연습: 함수 모양을 직접 그려 보며 익힙니다"
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(170, 52)
-	button.add_theme_font_size_override("font_size", 20)
+	button.custom_minimum_size = Vector2(0, 60)
 	# Coin yellow: a color none of the three menu buttons use (user request 2026-10-11).
-	for state: StringName in [&"normal", &"hover", &"pressed"]:
-		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = Color("edc76b") if state == &"normal" else (Color("f3d68a") if state == &"hover" else Color("d9ae4f"))
-		style.border_color = Color("21384f")
-		style.set_border_width_all(2)
-		style.border_width_bottom = 5
-		style.set_corner_radius_all(10)
-		button.add_theme_stylebox_override(state, style)
-	button.add_theme_color_override("font_color", Color("21384f"))
-	button.add_theme_color_override("font_hover_color", Color("21384f"))
-	button.add_theme_color_override("font_pressed_color", Color("21384f"))
+	button.theme_type_variation = &"YellowButton"
 	button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	button.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	button.offset_right = -28.0
-	button.offset_bottom = -24.0
+	button.offset_right = -64.0
+	button.offset_bottom = -40.0
+	add_child(button)
+	UI.add_button_icon(button, "graph", 28)
+	remove_child(button)
 	button.pressed.connect(func() -> void:
 		if quit_overlay.visible or audio_settings.visible or mode_overlay.visible:
 			return
@@ -212,12 +301,12 @@ func _audio_settings_closed() -> void:
 
 func _layout_home() -> void:
 	var menu: Control = $CenterContainer/Menu
-	var width: float = size.x * 0.38
+	var width: float = clampf(size.x * 0.31, 480, 620)
 	menu.custom_minimum_size.x = width
 	for button: Button in [start_button, settings_button, online_button]:
 		button.custom_minimum_size.x = width
 	var title_label: Label = $CenterContainer/Menu/Title
-	var title_size: int = int(clampf(size.x * 0.04, 48, 76))
+	var title_size: int = int(clampf(size.x * 0.045, 56, 84))
 	title_label.add_theme_font_size_override("font_size", title_size)
 	# A literal CRLF in the scene produces an extra blank line in Label.
 	title_label.text = "GRAPH\nESCAPE"

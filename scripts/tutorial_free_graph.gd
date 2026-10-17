@@ -6,6 +6,7 @@ extends Control
 const CANVAS: GDScript = preload("res://scripts/tutorial_graph_canvas.gd")
 const STEPS: GDScript = preload("res://scripts/tutorial_steps.gd")
 const MAX_FORMULAS: int = 6
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S9).
 const NAVY: Color = Color("21384f")
 const ERROR_RED: Color = Color("b8433a")
 # Same order as the puzzle Graph colors, darkened enough for the ivory canvas.
@@ -20,7 +21,7 @@ var rows: Array[Dictionary] = [] # {"input", "error", "swatch", "formula", "visi
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background: ColorRect = ColorRect.new()
-	background.color = Color("fff3df")
+	background.color = UI.BG
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
 	var split: HBoxContainer = HBoxContainer.new()
@@ -36,8 +37,8 @@ func _ready() -> void:
 	# No corner buttons (user request 2026-10-11): ESC opens the step menu.
 	var tip: Label = Label.new()
 	tip.text = "휠: 확대·축소   ·   드래그: 화면 이동   ·   마우스를 그래프에 올리면 좌표"
-	tip.add_theme_font_size_override("font_size", 15)
-	tip.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.75))
+	tip.add_theme_font_size_override("font_size", 20)
+	tip.add_theme_color_override("font_color", UI.TEXT_SUB)
 	tip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	tip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -51,38 +52,40 @@ func _ready() -> void:
 
 func _build_side_panel() -> Control:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size.x = 460.0
+	panel.custom_minimum_size.x = 540.0
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
+	style.bg_color = UI.SURFACE
 	style.border_color = NAVY
-	style.border_width_right = 2
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 16.0
-	style.content_margin_bottom = 16.0
+	style.border_width_right = 3
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
 	panel.add_theme_stylebox_override("panel", style)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	var title: Label = Label.new()
 	title.text = "자유 그래프"
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", NAVY)
 	box.add_child(title)
 	var note: Label = Label.new()
 	note.text = "함수를 마음껏 그려 보세요. 색 칸을 누르면 숨기기·보이기."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 15)
-	note.add_theme_color_override("font_color", Color(0.27, 0.36, 0.44))
+	note.add_theme_font_size_override("font_size", 20)
+	note.add_theme_color_override("font_color", UI.TEXT_SUB)
 	box.add_child(note)
 	rows_box = VBoxContainer.new()
 	rows_box.add_theme_constant_override("separation", 6)
 	box.add_child(rows_box)
-	add_button = _button(box, "+  수식 추가", func() -> void: _add_row("", true))
+	add_button = _button(box, "수식 추가", func() -> void: _add_row("", true))
+	add_button.theme_type_variation = &"PrimaryButton"
+	UI.add_button_icon(add_button, "plus", 28)
 	var help_title: Label = Label.new()
 	help_title.text = "쓸 수 있는 함수"
-	help_title.add_theme_font_size_override("font_size", 18)
-	help_title.add_theme_color_override("font_color", NAVY)
+	help_title.add_theme_font_size_override("font_size", 24)
+	help_title.add_theme_color_override("font_color", UI.TITLE)
 	box.add_child(help_title)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -90,6 +93,7 @@ func _build_side_panel() -> Control:
 	box.add_child(scroll)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 4)
 	scroll.add_child(grid)
@@ -97,8 +101,11 @@ func _build_side_panel() -> Control:
 		for index: int in range(2):
 			var cell: Label = Label.new()
 			cell.text = String(entry[index])
-			cell.add_theme_font_size_override("font_size", 14)
-			cell.add_theme_color_override("font_color", NAVY if index == 0 else Color(0.27, 0.36, 0.44))
+			cell.add_theme_font_size_override("font_size", 20)
+			cell.add_theme_color_override("font_color", NAVY if index == 0 else UI.TEXT_SUB)
+			if index == 1:
+				cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			grid.add_child(cell)
 	return panel
 
@@ -106,7 +113,7 @@ func _build_side_panel() -> Control:
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(120, 42)
+	button.custom_minimum_size = Vector2(120, 56)
 	button.focus_mode = Control.FOCUS_NONE # Mouse only; typing stays in the formula lines.
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -126,7 +133,7 @@ func _add_row(text: String, focus: bool = false) -> void:
 	top.add_theme_constant_override("separation", 6)
 	line.add_child(top)
 	var swatch: Button = Button.new()
-	swatch.custom_minimum_size = Vector2(34, 38)
+	swatch.custom_minimum_size = Vector2(44, 50)
 	swatch.focus_mode = Control.FOCUS_NONE
 	swatch.tooltip_text = "숨기기 / 보이기"
 	swatch.pressed.connect(func() -> void:
@@ -137,27 +144,32 @@ func _add_row(text: String, focus: bool = false) -> void:
 	row["swatch"] = swatch
 	var prefix: Label = Label.new()
 	prefix.text = "y ="
-	prefix.add_theme_font_size_override("font_size", 18)
+	prefix.add_theme_font_size_override("font_size", 24)
 	prefix.add_theme_color_override("font_color", NAVY)
 	top.add_child(prefix)
 	var input: LineEdit = LineEdit.new()
 	input.text = text
 	input.placeholder_text = "예: 2sin(x) + 1"
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.custom_minimum_size.y = 38.0
+	input.custom_minimum_size.y = 50.0
 	input.max_length = 256
 	input.text_changed.connect(func(_value: String) -> void: _compile(row))
 	top.add_child(input)
 	row["input"] = input
 	var remove: Button = Button.new()
 	remove.text = "×"
-	remove.custom_minimum_size = Vector2(34, 38)
+	remove.custom_minimum_size = Vector2(50, 50)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var compact: StyleBoxFlat = (UI.theme().get_stylebox(state, "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+		compact.content_margin_left = 4.0
+		compact.content_margin_right = 4.0
+		remove.add_theme_stylebox_override(state, compact)
 	remove.focus_mode = Control.FOCUS_NONE
 	remove.tooltip_text = "삭제"
 	remove.pressed.connect(func() -> void: _remove_row(row))
 	top.add_child(remove)
 	var error: Label = Label.new()
-	error.add_theme_font_size_override("font_size", 13)
+	error.add_theme_font_size_override("font_size", 20)
 	error.add_theme_color_override("font_color", ERROR_RED)
 	error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	error.hide()
@@ -190,9 +202,10 @@ func _style_swatch(row: Dictionary) -> void:
 	var swatch: Button = row["swatch"] as Button
 	for state: StringName in [&"normal", &"hover", &"pressed"]:
 		var style: StyleBoxFlat = StyleBoxFlat.new()
-		style.bg_color = row["color"] if bool(row["visible"]) else Color("fff3df")
-		style.border_color = row["color"]
+		style.bg_color = row["color"] if bool(row["visible"]) else UI.SURFACE
+		style.border_color = UI.NAVY
 		style.set_border_width_all(3)
+		style.border_width_bottom = 6
 		style.set_corner_radius_all(8)
 		swatch.add_theme_stylebox_override(state, style)
 

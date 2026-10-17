@@ -2,16 +2,17 @@ extends Node2D
 ## Presentation only. Lives below the original entity; never owns collision or input.
 
 const PALETTE: Shader = preload("res://scripts/world_entity_palette.gdshader")
-const PLAYER: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Players/Player Red/playerRed_stand.png")
-const COIN: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Items/discGreen.png")
-const DOOR: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Other/doorOpen.png")
-const DOOR_TOP: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Other/doorOpen_top.png")
-const SPIKES: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Other/spikesLow.png")
-const MOVING: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Enemies/enemySpikey_1.png")
+# Pixel art (UI redesign 2026-10-17, tools/pixel_icons): drawn as-is, nearest
+# filter, no palette shader. The ground tile stays Kenney + shader for now.
+const PLAYER: Texture2D = preload("res://assets/sprites/world/player_single.png")
+const COIN: Texture2D = preload("res://assets/sprites/world/coin_single.png")
+const DOOR: Texture2D = preload("res://assets/sprites/world/door_single.png")
+const SPIKES: Texture2D = preload("res://assets/sprites/world/spikes.png")
+const MOVING: Texture2D = preload("res://assets/sprites/world/moving_hazard.png")
 const TILE: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Tiles/Blue tiles/tileBlue_17.png")
-const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/icon_repeat_outline.png")
-const INTEGRATE_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Grey/Double/icon_outline_square.png")
-const GRAVITY_ICON: Texture2D = preload("res://assets/ui/kenney_ui/PNG/Extra/Double/icon_arrow_down_outline.png")
+const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/sprites/world/item_derivative.png")
+const INTEGRATE_ICON: Texture2D = preload("res://assets/sprites/world/item_integral.png")
+const GRAVITY_ICON: Texture2D = preload("res://assets/sprites/world/item_gravity.png")
 
 # Warm World palette on the Ivory coordinate space (shared with the SP map Preview).
 const TERRAIN: Color = Color("#c4895a")
@@ -42,12 +43,11 @@ func _ready() -> void:
 		extent = Vector2(extent.y, extent.x)
 	if kind == &"player":
 		# Cyan like the Co-op local Player; near-white vanished on the Ivory coordinate space.
-		_sprite(PLAYER, Vector2(0, -1), 32.0 / float(PLAYER.get_height()), Color("#37cfc8"))
+		_pixel(PLAYER, Vector2(0, -1), 32.0)
 	elif kind == &"coin":
-		_sprite(COIN, Vector2.ZERO, 20.0 / float(COIN.get_width()), COIN_COLOR, false, true)
+		_pixel(COIN, Vector2.ZERO, 24.0) # Same shape as the multiplayer coin, in Coin Yellow.
 	elif kind == &"exit":
-		_sprite(DOOR_TOP, Vector2(0, -15), 30.0 / float(DOOR_TOP.get_width()), Color("#73e0cc"), true)
-		_sprite(DOOR, Vector2(0, 15), 30.0 / float(DOOR.get_width()), Color("#73e0cc"), true)
+		_pixel(DOOR, Vector2.ZERO, 40.0) # 16x24 art over the 30x60 Exit area.
 	elif kind == &"hazard":
 		_find_hazard_support()
 		if not hazard_grounded:
@@ -59,20 +59,16 @@ func _ready() -> void:
 		var left: float = -extent.x * 0.5
 		while left < extent.x * 0.5 - 0.01:
 			var width: float = minf(tile_width, extent.x * 0.5 - left)
-			var sprite: Sprite2D = _sprite(SPIKES, Vector2(left, -extent.y * 0.5), factor, HAZARD, true)
+			var sprite: Sprite2D = _pixel(SPIKES, Vector2(left, -extent.y * 0.5), 0.0)
+			sprite.scale = Vector2.ONE * factor
 			sprite.centered = false
 			sprite.region_enabled = true
 			sprite.region_rect = Rect2(0, 0, width / factor, SPIKES.get_height())
 			left += width
 	elif kind == &"moving_hazard":
-		_sprite(MOVING, Vector2.ZERO, 40.0 / float(MOVING.get_width()), HAZARD)
+		_pixel(MOVING, Vector2.ZERO, 40.0)
 	elif kind in [&"differentiate", &"integrate", &"gravity"]:
-		var icon: Sprite2D = Sprite2D.new()
-		icon.texture = item_icon(kind)
-		icon.modulate = item_accent(kind)
-		icon.position = Vector2(0, -6)
-		icon.scale = Vector2.ONE * (18.0 / float(maxi(icon.texture.get_width(), icon.texture.get_height())))
-		add_child(icon)
+		_pixel(item_icon(kind), Vector2.ZERO, 32.0) # Same PNG as the inventory and Item Workspace.
 	elif kind == &"ground":
 		var factor: float = extent.y / float(TILE.get_height())
 		var tile_width: float = float(TILE.get_width()) * factor
@@ -134,14 +130,6 @@ func _draw() -> void:
 			_draw_spike_base()
 		else:
 			_draw_barrier()
-	elif kind == &"coin":
-		draw_arc(Vector2.ZERO, 9.2, 0.0, TAU, 24, COIN_COLOR.darkened(0.35), 1.4, true) # Edge readable on Ivory.
-	elif kind == &"exit":
-		# A quiet goal marker inside the door, not a new trigger or label panel.
-		draw_line(Vector2(-6, 5), Vector2(6, 5), Color("#e8f2f5"), 1.5, true)
-		draw_polyline(PackedVector2Array([Vector2(1, 0), Vector2(6, 5), Vector2(1, 10)]), Color("#e8f2f5"), 1.5, true)
-	elif kind == &"moving_hazard":
-		draw_arc(Vector2.ZERO, 13.0, PI * 1.1, PI * 1.6, 12, Color("#f5aaa0"), 1.0, true)
 	elif kind in [&"differentiate", &"integrate", &"gravity"]:
 		_draw_item()
 	elif kind == &"ground":
@@ -183,20 +171,7 @@ func _draw_barrier() -> void:
 
 
 func _draw_item() -> void:
-	var accent: Color = item_accent(kind)
-	var points: PackedVector2Array = PackedVector2Array([
-		Vector2(-8, -16), Vector2(8, -16), Vector2(16, -8), Vector2(16, 8),
-		Vector2(8, 16), Vector2(-8, 16), Vector2(-16, 8), Vector2(-16, -8),
-	])
-	draw_colored_polygon(points, Color("#111e2d"))
-	points.append(points[0])
-	draw_polyline(points, accent, 1.5, true)
-	draw_line(Vector2(-7, -12), Vector2(7, -12), accent.darkened(0.45), 1.0, true)
-	var text: String = "d/dx" if kind == &"differentiate" else ("∫" if kind == &"integrate" else "G")
-	var font_size: int = 10 if kind == &"differentiate" else 13
 	var font: Font = ThemeDB.fallback_font
-	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	draw_string(font, Vector2(-width * 0.5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#e8f2f5"))
 	# Korean name under the badge so the symbol is not the only clue (B9e).
 	var label: String = String(ITEM_LABELS.get(kind, ""))
 	var label_width: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
@@ -212,11 +187,12 @@ static func item_icon(item_id: StringName) -> Texture2D:
 	return null
 
 
+## Text color matching each item badge (derivative coral, integral mint, gravity yellow).
 static func item_accent(item_id: StringName) -> Color:
 	match item_id:
-		&"integrate": return Color("#73e0cc")
-		&"gravity": return Color("#eba672")
-	return Color("#ad8ae4")
+		&"integrate": return Color("#2f8f7e")
+		&"gravity": return Color("#a87b22")
+	return Color("#c9533d")
 
 
 func _sprite(texture: Texture2D, at: Vector2, factor: float, accent: Color, ramp: bool = false, green: bool = false) -> Sprite2D:
@@ -231,5 +207,18 @@ func _sprite(texture: Texture2D, at: Vector2, factor: float, accent: Color, ramp
 	material.set_shader_parameter("tonal_ramp", ramp)
 	material.set_shader_parameter("green_key", green)
 	sprite.material = material
+	add_child(sprite)
+	return sprite
+
+
+## Pixel sprite `width` px wide (0 keeps the scale for the caller), sharp and unshaded.
+func _pixel(texture: Texture2D, at: Vector2, width: float) -> Sprite2D:
+	var sprite: Sprite2D = Sprite2D.new()
+	sprite.texture = texture
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.show_behind_parent = true
+	sprite.position = at
+	if width > 0.0:
+		sprite.scale = Vector2.ONE * (width / float(texture.get_width()))
 	add_child(sprite)
 	return sprite

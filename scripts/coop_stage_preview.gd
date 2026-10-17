@@ -42,7 +42,6 @@ func _draw() -> void:
 	var factor: float = minf((size.x - 20) / bounds.size.x, (size.y - 20) / bounds.size.y)
 	var offset: Vector2 = (size - bounds.size * factor) * 0.5
 	var rect: Rect2 = Rect2(offset, bounds.size * factor)
-	draw_rect(rect, Color("21384f"), false, 1.0)
 	var origin: Vector2 = offset + (data.graph_origin - bounds.position) * factor
 	var lines: PackedVector2Array = _preview_grid_lines(rect, origin)
 	for index: int in range(0, lines.size(), 2):
@@ -50,3 +49,4 @@ func _draw() -> void:
 	for shape: Dictionary in shapes:
 		var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * factor
 		_draw_entity(shape["kind"], at, (shape["size"] as Vector2) * factor, shape["color"], shape["circle"])
+	draw_rect(rect, Color("ddd6c8"), false, 3.0) # Map frame (UI redesign 2026-10-17, S15).

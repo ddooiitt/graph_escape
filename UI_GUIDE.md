@@ -2,6 +2,16 @@
 
 2026-10-01의 Scene·Theme·공통 UI 코드를 기준으로 정리했다. 화면별 구현 상태는 [STATUS.md](STATUS.md), 작업 일정은 CURRENT 문서에서 관리한다.
 
+## 2026-10-17 UI 전면 개편 (최신 — 아래 절과 다르면 이 절을 따른다)
+
+- 상세 규칙은 프로젝트 스킬 [.claude/skills/graph-escape-ui/SKILL.md](.claude/skills/graph-escape-ui/SKILL.md)(팔레트·글자 크기·버튼/패널 값·배치·도트 아이콘), 공용 값은 [scripts/ui_style.gd](scripts/ui_style.gd).
+- 모양: 평면 채움 + 남색 3px 테두리 + 아래만 두꺼운 테두리. glow·흐린 그림자 없음. 대화창 뒤는 남색 45% 덮개.
+- 포커스: **모든 화면 노란 바깥 테두리 하나**로 통일(아래 "Clear/Pause는 민트 2px", "SP chrome gold 2px" 등 화면별 포커스 규칙을 대체).
+- 글자: Godot 기준 20 미만 금지(적용한 화면부터).
+- 아이콘: 도트 PNG(`assets/sprites/`), 단색은 흰색으로 만들고 색을 입힘, 도트 노드만 nearest 필터.
+- 적용 범위(2026-10-17): 홈·설정·싱글 퍼즐(UI-0~UI-2), 튜토리얼·싱글 모험·멀티 접속·모드·선택·퍼즐·모험 화면(UI-3·UI-4) — 시안 S1~S17 전부. 아래 기존 절의 Focus·색·글자 규칙 중 이 절과 다른 것은 이 절이 대체한다(월드 안 그림·좌표 공간 규칙은 그대로).
+- 공용 배치 도우미(`ui_style.gd`): `header()`(뒤로 아이콘 + 제목 + 보조 줄), `bottom_hints()`(왼쪽 아래 키 안내), `window_title()`(대화창 아이콘 제목), `icon_button()`, `flat_check()`. 새 화면은 이것부터 쓴다.
+
 ## 시각 체계
 
 - (2026-10-06 갱신) SP 메뉴·Gameplay chrome·Pause/Clear·Audio Settings는 Co-op과 같은 Warm Cream/Soft Beige 배경·패널, Navy 본문, Teal 제목, Coral 주요 행동, Mint 보조 강조를 쓴다. SP Gameplay 좌표 공간은 Co-op과 같은 Ivory `#F4EFE3`·Grid `#DDD6C8`·Axis `#8C928F`·좌표 글자 `#4D5654`를 쓴다. SP Player는 Ivory 대비를 위해 Cyan `#37CFC8`이다. 고정 지형은 Warm(`#C4895A`, 밟는 윗면 `#E9C290`), 위험물은 `#E0604F`, Coin은 Coin Yellow에 진한 테두리를 쓴다. PLAY에서는 좌표 격자·축·숫자를 숨기고 World를 지도 영역 중앙에 표시만 이동한다(Item Workspace가 열리면 그 위 영역 기준). EDIT는 격자와 원래 위치를 유지한다. Stage Select 미니 Preview도 같은 Ivory·격자·Warm 지형·Cyan Player 팔레트를 쓴다. Graph·Player·Coin이 배경보다 명확히 읽혀야 한다.

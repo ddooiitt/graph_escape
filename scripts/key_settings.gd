@@ -12,7 +12,7 @@ var mode: String = "puzzle"
 var capturing: String = ""
 var mode_buttons: Dictionary = {}
 var key_buttons: Dictionary = {}
-var grid: GridContainer
+var grid: HBoxContainer # One column per "when" group (UI redesign 2026-10-17).
 var fixed_label: Label
 var message: Label
 var save_button: Button
@@ -33,21 +33,21 @@ func _ready() -> void:
 		tab.text = kb.MODE_NAMES[each]
 		tab.toggle_mode = true
 		tab.button_group = group
-		tab.custom_minimum_size = Vector2(150, 40)
+		tab.theme_type_variation = &"TabButton"
+		tab.custom_minimum_size = Vector2(150, 52)
 		tab.pressed.connect(_show_mode.bind(each))
 		tabs.add_child(tab)
 		mode_buttons[each] = tab
-	grid = GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid = HBoxContainer.new()
+	grid.add_theme_constant_override("separation", 32)
 	add_child(grid)
 	fixed_label = Label.new()
 	fixed_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fixed_label.add_theme_font_size_override("font_size", 14)
-	fixed_label.modulate.a = 0.75
+	fixed_label.theme_type_variation = &"SubLabel"
 	add_child(fixed_label)
 	message = Label.new()
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.add_theme_font_size_override("font_size", 20)
 	add_child(message)
 	var spacer: Control = Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -58,12 +58,13 @@ func _ready() -> void:
 	add_child(row)
 	defaults_button = _bottom_button(row, "이 모드 기본값", _reset_mode)
 	save_button = _bottom_button(row, "저장", _save)
+	save_button.theme_type_variation = &"CoralButton"
 
 
 func _bottom_button(row: HBoxContainer, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(170, 46)
+	button.custom_minimum_size = Vector2(170, 60)
 	button.pressed.connect(action)
 	row.add_child(button)
 	return button
@@ -94,21 +95,45 @@ func cancel_capture() -> void:
 func _show_mode(which: String) -> void:
 	mode = which
 	capturing = ""
-	(mode_buttons[mode] as Button).set_pressed_no_signal(true)
+	for each: String in mode_buttons: # set_pressed_no_signal skips the ButtonGroup.
+		(mode_buttons[each] as Button).set_pressed_no_signal(each == mode)
 	for child: Node in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
 	key_buttons.clear()
+	# Grouped by when the key works, so "D 삭제 (편집 중)" and "D 아이템 (플레이 중)"
+	# read as two different moments instead of a clash.
+	var columns: Dictionary = {}
+	var counts: Dictionary = {}
 	for entry: Array in kb.ACTIONS[mode]:
+		var kind: String = String(entry[3]) if entry.size() > 3 else "all"
+		counts[kind] = int(counts.get(kind, 0)) + 1
+		# At most 8 rows a column: the 15 multi-adventure keys fit the screen (Codex review UI-4).
+		var when: String = kind if int(counts[kind]) <= 8 else kind + "2"
+		if not columns.has(when):
+			var column: VBoxContainer = VBoxContainer.new()
+			column.add_theme_constant_override("separation", 6)
+			column.custom_minimum_size.x = 290
+			var heading: Label = Label.new()
+			heading.text = {"play": "플레이 중", "edit": "편집 중", "all": "항상"}.get(when, " ")
+			heading.add_theme_color_override("font_color", Color("247b72"))
+			heading.add_theme_font_size_override("font_size", 20)
+			column.add_child(heading)
+			grid.add_child(column)
+			columns[when] = column
 		var id: String = entry[0]
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		(columns[when] as VBoxContainer).add_child(row)
 		var label: Label = Label.new()
 		label.text = String(entry[1])
-		label.custom_minimum_size.x = 150
-		grid.add_child(label)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
 		var button: Button = Button.new()
-		button.custom_minimum_size = Vector2(180, 36)
+		button.theme_type_variation = &"KeyButton"
+		button.custom_minimum_size = Vector2(110, 44)
 		button.pressed.connect(_start_capture.bind(id))
-		grid.add_child(button)
+		row.add_child(button)
 		key_buttons[id] = button
 	fixed_label.text = kb.FIXED_TEXT[mode]
 	_refresh()
@@ -119,11 +144,8 @@ func _refresh() -> void:
 	for id: String in key_buttons:
 		var button: Button = key_buttons[id]
 		button.text = "▶ %s ◀" % kb.key_name(int(draft[mode][id])) if id == capturing else kb.key_name(int(draft[mode][id]))
-		for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
-			if bad.has(id):
-				button.add_theme_color_override(state, RED)
-			else:
-				button.remove_theme_color_override(state)
+		# Red key = clash, yellow key = waiting for a new key.
+		button.theme_type_variation = &"KeyButtonCapture" if id == capturing else (&"KeyButtonBad" if bad.has(id) else &"KeyButton")
 	var bad_modes: Array[String] = []
 	for each: String in kb.MODES:
 		if not kb.clashes(each, draft[each]).is_empty():
@@ -154,6 +176,7 @@ func _reset_mode() -> void:
 
 func _save() -> void:
 	capturing = ""
+	_refresh() # The waiting mark goes with it (Codex review).
 	kb.save(draft)
 	get_node("/root/GameAudio").play_sound(&"ui")
 	message.remove_theme_color_override("font_color")

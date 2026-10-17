@@ -22,6 +22,7 @@ const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MATH_INTEGRATION: GDScript = preload("res://scripts/math_integration.gd")
 const UI_THEME: Theme = preload("res://ui_theme.tres")
 const PROTOTYPE_UI_THEME: Theme = preload("res://themes/prototype_ui_theme.tres")
+const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17.
 const STAGE_13_UI: GDScript = preload("res://scripts/stage_13_ui.gd")
 const ENTITY_VISUAL: GDScript = preload("res://scripts/stage_13_entity_visual.gd")
 const SELECTION_OUTLINE: GDScript = preload("res://scripts/graph_selection_outline.gd")
@@ -90,6 +91,7 @@ var help_mode: bool = false
 var clear_overlay: ColorRect
 var clear_title: Label
 var clear_stars: Label
+var clear_star_icons: HBoxContainer # Pixel stars (UI redesign 2026-10-17).
 var clear_goal: Label
 var hint_box: VBoxContainer
 var star_goal_label: Label
@@ -1087,7 +1089,7 @@ func create_key_guide() -> void:
 	style.content_margin_bottom = 8
 	key_guide.add_theme_stylebox_override("panel", style)
 	key_guide_label = Label.new()
-	key_guide_label.add_theme_font_size_override("font_size", 14)
+	key_guide_label.add_theme_font_size_override("font_size", 19)
 	key_guide_label.add_theme_color_override("font_color", Color("21384f"))
 	key_guide.add_child(key_guide_label)
 	add_child(key_guide)
@@ -1459,7 +1461,7 @@ func _update_hint_box() -> void:
 	hint_button.visible = not steps.is_empty()
 	hint_button.tooltip_text = "힌트 창 열기"
 	for label: Label in [star_goal_label, hint_label]:
-		label.add_theme_font_size_override("font_size", 15)
+		label.add_theme_font_size_override("font_size", 20) # 20 is the smallest text (UI redesign).
 		label.add_theme_color_override("font_color", WINDOW_TEXT)
 
 
@@ -1468,7 +1470,7 @@ func _update_hint_box() -> void:
 func create_hint_window() -> void:
 	hint_window = PanelContainer.new()
 	hint_window.name = "HintWindow"
-	hint_window.theme = PROTOTYPE_UI_THEME # Cream window + Coral buttons, like the Clear window.
+	hint_window.theme = window_theme() # Same window look as Clear / Pause.
 	hint_window.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 2))
 	hint_window.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	hint_window.custom_minimum_size = Vector2(860.0, 0.0)
@@ -1479,8 +1481,9 @@ func create_hint_window() -> void:
 	var header: HBoxContainer = HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	box.add_child(header)
+	header.add_child(UI.icon_rect("bulb", 40))
 	hint_window_title = Label.new()
-	hint_window_title.add_theme_font_size_override("font_size", 28)
+	hint_window_title.add_theme_font_size_override("font_size", 36)
 	hint_window_title.add_theme_color_override("font_color", WINDOW_TEXT)
 	hint_window_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(hint_window_title)
@@ -1496,6 +1499,7 @@ func create_hint_window() -> void:
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(actions)
 	hint_next_button = _window_button(actions, "다음 힌트", _open_next_hint_step, true)
+	hint_next_button.theme_type_variation = &"YellowButton"
 	hint_window.hide()
 
 
@@ -2498,18 +2502,26 @@ func style_primary_button(button: Button) -> void:
 	)
 
 
-## Adventure window frame (B9c): cream note with a Navy or Coral edge.
-func make_window_style(border: Color, width: int) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("fff3df")
-	style.border_color = border
-	style.set_border_width_all(width)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 28.0
-	style.content_margin_right = 28.0
-	style.content_margin_top = 18.0
-	style.content_margin_bottom = 22.0
+## Window frame (UI redesign 2026-10-17): surface panel, navy edge with the
+## thick bottom; thin `width` 1 frames stay flat (inner boxes).
+func make_window_style(_border: Color, width: int) -> StyleBoxFlat:
+	var style: StyleBoxFlat = UI.flat(UI.SURFACE if width > 1 else UI.SURFACE_2, UI.NAVY, 3 if width > 1 else 0, 8 if width > 1 else 0, 13 if width > 1 else 8)
+	style.content_margin_left = 32.0
+	style.content_margin_right = 32.0
+	style.content_margin_top = 24.0
+	style.content_margin_bottom = 26.0
 	return style
+
+
+static var _window_theme_cache: Theme
+
+
+## Prototype variations (StageTile etc.) with the redesign buttons on top.
+func window_theme() -> Theme:
+	if _window_theme_cache == null:
+		_window_theme_cache = PROTOTYPE_UI_THEME.duplicate(true) as Theme
+		_window_theme_cache.merge_with(UI.theme())
+	return _window_theme_cache
 
 
 ## Breaks each line at spaces so it fits `width` (a single over-long word stays whole).
@@ -2532,9 +2544,9 @@ func _wrap_at_spaces(text: String, font: Font, font_size: int, width: float) -> 
 func _window_button(parent: Node, text: String, action: Callable, primary: bool = false) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(140.0, 48.0)
+	button.custom_minimum_size = Vector2(150.0, 58.0)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 22)
 	if primary:
 		button.theme_type_variation = &"CoralButton"
 	button.pressed.connect(action)
@@ -2727,6 +2739,7 @@ func _finish_clear() -> void:
 		return
 	clear_title.text = "스테이지 %d 클리어" % (current_stage_index + 1)
 	clear_stars.text = STAGE_PROGRESS.star_text(_clear_stars())
+	_show_clear_star_icons(_clear_stars())
 	clear_goal.text = _star_goal_text()
 	if _hint_star_cap() < 3:
 		clear_goal.text += "\n힌트 %d(%s)을 열어 이번 스테이지는 최대 %s" % [
@@ -2747,6 +2760,7 @@ func _finish_clear() -> void:
 	if tutorial: # No coins, score or stars in practice.
 		clear_title.text = "%s 클리어" % current_stage.data.lesson_title
 		clear_stars.text = ""
+		_show_clear_star_icons(-1)
 		clear_goal.text = "통과 점 %d개를 모두 지나 탈출구에 도착했습니다." % current_stage.data.pass_points.size()
 		clear_details.text = "사용한 그래프  %d" % graphs.size()
 	next_button.disabled = current_stage_index + 1 >= stage_scenes.size()
@@ -3442,7 +3456,8 @@ func _set_item_title_icon(title: Label, item_id: StringName) -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title.add_child(icon)
 	icon.texture = ENTITY_VISUAL.item_icon(item_id)
-	icon.modulate = ENTITY_VISUAL.item_accent(item_id)
+	icon.modulate = Color.WHITE # The pixel badge carries its own colours (UI redesign 2026-10-17).
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _focus_calculus_graph(index: int) -> void:
@@ -3589,17 +3604,17 @@ func create_clear_ui() -> void:
 	clear_overlay = ColorRect.new()
 	clear_overlay.name = "StageClear"
 	clear_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	clear_overlay.color = Color(0.99, 0.95, 0.87, 0.86) # Warm dim over the Gameplay screen.
+	clear_overlay.color = UI.DIM # Navy dim over the Gameplay screen (UI redesign).
 	clear_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	clear_overlay.theme = PROTOTYPE_UI_THEME
+	clear_overlay.theme = window_theme()
 	add_child(clear_overlay)
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	clear_overlay.add_child(center)
 	# Adventure Clear look (B9c): cream note with the Coral edge, Navy text.
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(520.0, 0.0)
-	panel.add_theme_stylebox_override("panel", make_window_style(Color("e2725b"), 3))
+	panel.custom_minimum_size = Vector2(640.0, 0.0)
+	panel.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 3))
 	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -3608,18 +3623,24 @@ func create_clear_ui() -> void:
 	clear_title = Label.new()
 	clear_title.text = "스테이지 클리어"
 	clear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clear_title.add_theme_font_size_override("font_size", 40)
-	clear_title.add_theme_color_override("font_color", WINDOW_TEXT)
+	clear_title.add_theme_font_size_override("font_size", 44)
+	clear_title.add_theme_color_override("font_color", UI.TITLE)
 	box.add_child(clear_title)
 	clear_stars = Label.new()
 	clear_stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clear_stars.add_theme_font_size_override("font_size", 48)
 	clear_stars.add_theme_color_override("font_color", Color("e2725b"))
 	box.add_child(clear_stars)
+	clear_stars.hide() # Text kept for the record; the pixel stars below show it.
+	clear_star_icons = HBoxContainer.new()
+	clear_star_icons.name = "ClearStarIcons"
+	clear_star_icons.alignment = BoxContainer.ALIGNMENT_CENTER
+	clear_star_icons.add_theme_constant_override("separation", 14)
+	box.add_child(clear_star_icons)
 	clear_goal = Label.new()
 	clear_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clear_goal.add_theme_font_size_override("font_size", 15)
-	clear_goal.add_theme_color_override("font_color", Color(0.13, 0.22, 0.31, 0.75))
+	clear_goal.add_theme_font_size_override("font_size", 20)
+	clear_goal.add_theme_color_override("font_color", UI.TEXT_SUB)
 	box.add_child(clear_goal)
 	var stats_panel: PanelContainer = PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel", make_window_style(WINDOW_TEXT, 1))
@@ -3627,7 +3648,7 @@ func create_clear_ui() -> void:
 	clear_details = Label.new()
 	clear_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clear_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	clear_details.add_theme_font_size_override("font_size", 20)
+	clear_details.add_theme_font_size_override("font_size", 24)
 	clear_details.add_theme_color_override("font_color", WINDOW_TEXT)
 	clear_details.add_theme_constant_override("line_spacing", 6)
 	stats_panel.add_child(clear_details)
@@ -3639,6 +3660,16 @@ func create_clear_ui() -> void:
 	next_button = _window_button(row, "다음 스테이지", _on_next_pressed, true)
 	clear_stage_select_button = _window_button(row, "스테이지 선택", _on_stage_select_pressed)
 	clear_overlay.hide()
+
+
+## Pixel stars on the Clear window (-1 = none, tutorial practice).
+func _show_clear_star_icons(earned: int) -> void:
+	for child: Node in clear_star_icons.get_children():
+		clear_star_icons.remove_child(child)
+		child.queue_free()
+	clear_star_icons.visible = earned >= 0
+	for index: int in range(3 if earned >= 0 else 0):
+		clear_star_icons.add_child(UI.icon_rect("star" if index < earned else "star_empty", 80 if index == 1 else 64))
 
 
 ## Enter on the Clear window: the next Stage, or a retry after the last one.
@@ -3657,9 +3688,9 @@ func create_pause_ui() -> void:
 	pause_overlay = ColorRect.new()
 	pause_overlay.name = "PauseMenu"
 	pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause_overlay.color = Color(0.99, 0.95, 0.87, 0.86) # Warm dim over the Gameplay screen.
+	pause_overlay.color = UI.DIM # Navy dim over the Gameplay screen (UI redesign).
 	pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	pause_overlay.theme = PROTOTYPE_UI_THEME
+	pause_overlay.theme = window_theme()
 	pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_overlay)
 
@@ -3677,21 +3708,30 @@ func create_pause_ui() -> void:
 	box.add_theme_constant_override("separation", 12)
 	panel.add_child(box)
 
+	var title_row: HBoxContainer = HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 12)
+	box.add_child(title_row)
+	title_row.add_child(UI.icon_rect("pause", 36))
 	var title: Label = Label.new()
 	title.text = "일시정지"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 40)
 	title.add_theme_color_override("font_color", WINDOW_TEXT)
-	box.add_child(title)
+	title_row.add_child(title)
 
 	pause_resume_button = _window_button(box, "계속하기", _close_pause, true)
 	_window_button(box, "처음부터", _restart_current_stage_from_pause)
 	pause_audio_button = _window_button(box, "설정", _open_audio_settings)
 	pause_audio_button.name = "AudioSettingsButton"
 	pause_select_button = _window_button(box, "스테이지 선택", _leave_for_stage_select)
+	pause_resume_button.theme_type_variation = &"MintButton"
 	for button: Node in box.get_children():
 		if button is Button:
-			(button as Button).custom_minimum_size = Vector2(280.0, 48.0)
+			(button as Button).custom_minimum_size = Vector2(420.0, 64.0)
+			(button as Button).add_theme_font_size_override("font_size", 26)
+	box.add_child(UI.key_hints([[["Esc"], "계속하기"]]))
+	(box.get_child(box.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pause_overlay.hide()
 
 
