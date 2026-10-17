@@ -284,15 +284,19 @@ func _dev_stage() -> void:
 	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
 	_check(int(stage.get("zone_index")) == 1 and not (stage.get("menu") as Control).visible, "Jump to zone 2")
-	# Keyboard menu (Codex review SA0): ESC focuses 계속하기, ↓ ↓ Enter = 스테이지 선택으로.
+	# 5cbbca5 added 설정 before 스테이지 선택으로. Find the destination by
+	# text, but reach it with real ↓ input so keyboard navigation is still checked.
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(root.gui_get_focus_owner() == stage.get("menu_resume"), "ESC menu opens with 계속하기 focused")
-	_key(KEY_DOWN)
-	await process_frame
-	_key(KEY_DOWN)
-	await process_frame
-	_check(root.gui_get_focus_owner() is Button and (root.gui_get_focus_owner() as Button).text == "스테이지 선택으로", "↓ ↓ moves to 스테이지 선택으로")
+	var menu: Control = stage.get("menu") as Control
+	var select_button: Button = _menu_text_button(menu, "스테이지 선택으로")
+	for step: int in range(menu.find_children("*", "Button", true, false).size()):
+		if root.gui_get_focus_owner() == select_button:
+			break
+		_key(KEY_DOWN)
+		await process_frame
+	_check(select_button != null and root.gui_get_focus_owner() == select_button, "↓ navigation reaches 스테이지 선택으로")
 	_key(KEY_ENTER)
 	await process_frame
 	await process_frame
