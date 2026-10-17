@@ -1371,3 +1371,39 @@
 - Validation: 바꾼 화면 1280×720·1900×960 캡처, 멀티는 localhost 두 인스턴스 캡처 1번, git diff --check PASS. UI 회귀·게임 테스트 미실행(사용자 결정).
 - Human Verification: 없음(캡처 전달).
 - Notes: commit/push 없음. UX 후보(내 IP, 구역별 키 안내, 월드 탭 등)는 STATUS UI-3·UI-4 절. 다음: UI-0~UI-4 묶음 Codex Review.
+
+## 2026-10-17 — UI-5 모험 맵 그림 1차
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python(Pillow)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 사용 없음.
+- Role: Implementation Owner(사용자 지시). Review Codex.
+- Scope: tools/pixel_icons/make_maps.py, assets/sprites/world(PNG 12), scripts/adventure_art.gd(신규), single_adventure_stage.gd·adventure_stage.gd(바닥·벽·문·레버·상자·공·발사대 그림), STATUS·CURRENT_PLAN.
+- Main Changes: 도트 그림 추가와 일부 장치 교체. 옛 그림 노드는 숨긴 채 유지(상태 코드가 참조).
+- Validation: 싱글·멀티(localhost 두 인스턴스) 캡처, git diff --check. 게임 테스트 미실행.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 남은 장치 목록은 STATUS UI-5 절.
+
+## 2026-10-17 — UI-6 맵 요소 아이콘 전체 · 노드 연결
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python(Pillow)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 사용 없음.
+- Role: Implementation Owner(사용자 지시). Review Codex.
+- Scope: tools/pixel_icons/make_maps.py(D절), assets/sprites/world, scripts/adventure_art.gd(patch·tower·style_arc·rim), single_adventure_stage.gd, adventure_stage.gd, coop_stage_preview.gd, coop_exit.gd, coop_hazard.gd, coop_math_item.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 도트 그림 18개, 길이가 변하는 물체는 NinePatch·타일, 멀티 분신 장치 = 싱글 모양, 방패 선 디자인, 멀티 퍼즐 미리보기·출구·가시·아이템 도트화.
+- Validation: 싱글·멀티(두 인스턴스) 캡처, git diff --check. 게임 테스트 미실행.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 방패 켜진 화면 미확인.
+
+## 2026-10-17 — UI-7 애니메이션 (보스·캐릭터·장치)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python(Pillow)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 사용 없음.
+- Role: Implementation Owner(사용자 지시). Review Codex.
+- Scope: tools/pixel_icons/make_maps.py(E·F절), assets/sprites/world(프레임 19), scripts/pixel_body.gd(신규), adventure_art.gd(animated·탑 꼭대기·set_powered·set_lever), coop_player.gd, adventure_stage.gd, single_adventure_stage.gd, coop_math_item.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 보스 4프레임, 캐릭터 대기·걷기·공중, 탑·레버·분신 부스·폭탄·압력판·아이템 움직임. 그림만.
+- Validation: 싱글·멀티 캡처, headless 캐릭터 상태 확인, git diff --check. 게임 테스트 미실행.
+- Human Verification: 없음.
+- Notes: commit/push 없음.
+- 추가(UI-7, 같은 날): 멀티 모험 전선 지지직(_crackle_wires), 멀티 모드 창 퍼즐→모험 순서, 싱글 퍼즐 선택 미리보기 도트 그림(stage_map_preview.gd, coop_stage_preview.gd 정리). 검증: 캡처(싱글 선택 16·10·5, 멀티 4-3 두 인스턴스), git diff --check.
+- Codex Review 반영(UI-7): pixel_body.gd 물리 틱·속도 기준 판정 + 3틱 유지, _apply_role에서 Sparks 제거. 검증: headless 상태 전환, git diff --check.
+- Codex 재확인 P3 반영: pixel_body.gd 후보 동작(_pending_animation)이 바뀌면 카운터 초기화.

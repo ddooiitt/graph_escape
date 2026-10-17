@@ -1,0 +1,221 @@
+extends RefCounted
+## Adventure world pictures (UI-5, 2026-10-17): pixel PNGs from
+## tools/pixel_icons, shared by the single and multiplayer adventure stages.
+## Drawing only — collision shapes and sizes stay where the stages put them.
+
+const DIR: String = "res://assets/sprites/world/"
+const NAVY: Color = Color("21384f")
+
+
+## A sharp pixel picture `width` px wide, centred on `at` (height keeps the ratio).
+static func sprite(picture: String, width: float, at: Vector2 = Vector2.ZERO) -> Sprite2D:
+	var node: Sprite2D = Sprite2D.new()
+	node.name = "Art_" + picture
+	node.texture = load(DIR + picture + ".png") as Texture2D
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	node.position = at
+	if node.texture != null:
+		node.scale = Vector2.ONE * width / node.texture.get_width()
+	return node
+
+
+## Ground / wall look: a lighter top band and a navy edge over the plain fill.
+static func dress_solid(body: Node2D, size: Vector2, color: Color) -> void:
+	if size.x >= 24.0 and size.y >= 16.0:
+		var band: ColorRect = ColorRect.new()
+		band.position = -size * 0.5
+		band.size = Vector2(size.x, minf(8.0, size.y * 0.25))
+		band.color = color.lightened(0.28)
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(band)
+	var edge: ReferenceRect = ReferenceRect.new()
+	edge.position = -size * 0.5
+	edge.size = size
+	edge.border_color = Color(NAVY, 0.55)
+	edge.border_width = 2.0
+	edge.editor_only = false
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(edge)
+
+
+## Spike strip: a navy outline along the red teeth (child of the teeth, so a
+## flipped ceiling strip flips with them).
+static func outline_teeth(teeth: Polygon2D, closed: bool = false) -> void:
+	var line: Line2D = Line2D.new()
+	line.points = teeth.polygon
+	line.closed = closed
+	line.width = 2.0
+	line.default_color = NAVY
+	line.joint_mode = Line2D.LINE_JOINT_SHARP
+	teeth.add_child(line)
+
+
+## Pressure plate top: navy edge that moves with it; a grey base stays below.
+static func dress_plate(area: Node2D, top: ColorRect, width: float) -> void:
+	var base: ColorRect = ColorRect.new()
+	base.position = Vector2(-width * 0.5 - 4.0, -3.0)
+	base.size = Vector2(width + 8.0, 3.0)
+	base.color = Color("8c928f")
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	area.add_child(base)
+	var edge: ReferenceRect = ReferenceRect.new()
+	edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edge.border_color = NAVY
+	edge.border_width = 2.0
+	edge.editor_only = false
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(edge)
+
+
+## Gate block: white with red stripes and a navy edge, all children of the
+## gate visual so its fade (open) applies to the whole picture.
+static func dress_gate(visual: ColorRect) -> void:
+	var size: Vector2 = visual.size
+	var y: float = 0.0
+	while y < size.y:
+		var stripe: ColorRect = ColorRect.new()
+		stripe.position = Vector2(0, y)
+		stripe.size = Vector2(size.x, minf(12.0, size.y - y))
+		stripe.color = Color("e0604f")
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visual.add_child(stripe)
+		y += 24.0
+	var edge: ReferenceRect = ReferenceRect.new()
+	edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edge.border_color = NAVY
+	edge.border_width = 3.0
+	edge.editor_only = false
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visual.add_child(edge)
+
+
+const PIXEL: float = 3.0 # One art pixel on screen for stretched pieces.
+
+
+## A stretched piece (gate, plate): the 9-patch keeps its rim `margin` art
+## pixels thick and tiles the middle, at any size. `rect` is in parent space.
+static func patch(picture: String, rect: Rect2, margin: int) -> NinePatchRect:
+	var node: NinePatchRect = NinePatchRect.new()
+	node.name = "Art_" + picture
+	node.texture = load(DIR + picture + ".png") as Texture2D
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	node.patch_margin_left = margin
+	node.patch_margin_right = margin
+	node.patch_margin_top = margin
+	node.patch_margin_bottom = margin
+	node.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	node.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.scale = Vector2.ONE * PIXEL
+	node.position = rect.position
+	node.size = rect.size / PIXEL
+	return node
+
+
+## Electric tower of any height: feet at `ground`, cap at `top`, the lattice
+## tiled between (all pictures, 48 px wide).
+static func tower(parent: Node, ground: Vector2, top: Vector2) -> void:
+	var width: float = 16.0 * PIXEL
+	var cap: AnimatedSprite2D = _tower_cap(width, top + Vector2(0, 12))
+	var feet: Sprite2D = sprite("tower_base", width, ground + Vector2(0, -width * 0.5))
+	var from_y: float = top.y + 12.0 + width * 0.5
+	var to_y: float = ground.y - width
+	if to_y > from_y:
+		var lattice: TextureRect = TextureRect.new()
+		lattice.name = "Art_tower_mid"
+		lattice.texture = load(DIR + "tower_mid.png") as Texture2D
+		lattice.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		lattice.stretch_mode = TextureRect.STRETCH_TILE
+		lattice.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lattice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lattice.scale = Vector2.ONE * PIXEL
+		lattice.position = Vector2(ground.x - width * 0.5, from_y)
+		lattice.size = Vector2(16.0, (to_y - from_y) / PIXEL)
+		parent.add_child(lattice)
+	parent.add_child(feet)
+	parent.add_child(cap)
+
+
+## Shield arc as a pixel-style line: a navy rim behind a mint band, square ends.
+static func style_arc(arc: Line2D, color: Color = Color("73e0cc")) -> void:
+	arc.width = 6.0
+	arc.default_color = color
+	arc.begin_cap_mode = Line2D.LINE_CAP_NONE
+	arc.end_cap_mode = Line2D.LINE_CAP_NONE
+	var rim: Line2D = Line2D.new()
+	rim.name = "Rim"
+	rim.points = arc.points
+	rim.width = 11.0
+	rim.default_color = NAVY
+	rim.show_behind_parent = true
+	arc.add_child(rim)
+
+
+## Navy rim behind any line (bomb launcher barrel and the like); it follows
+## later point changes only if the caller copies them, so use it on fixed lines.
+static func rim(line: Line2D, extra: float = 6.0) -> void:
+	var back: Line2D = Line2D.new()
+	back.name = "Rim"
+	back.points = line.points
+	back.width = line.width + extra
+	back.default_color = NAVY
+	back.show_behind_parent = true
+	line.add_child(back)
+
+
+## Looping pixel animation from frames `<picture>_0`, `<picture>_1`, ... (UI-7).
+static func animated(picture: String, frames: int, width: float, fps: float = 6.0) -> AnimatedSprite2D:
+	var set: SpriteFrames = SpriteFrames.new()
+	set.set_animation_speed(&"default", fps)
+	set.set_animation_loop(&"default", true)
+	for index: int in range(frames):
+		set.add_frame(&"default", load(DIR + "%s_%d.png" % [picture, index]) as Texture2D)
+	var node: AnimatedSprite2D = AnimatedSprite2D.new()
+	node.name = "Art_" + picture
+	node.sprite_frames = set
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var first: Texture2D = set.get_frame_texture(&"default", 0)
+	if first != null:
+		node.scale = Vector2.ONE * width / first.get_width()
+	node.play(&"default")
+	return node
+
+
+
+## Tower cap: still while unpowered, sparking while powered (UI-7).
+static func _tower_cap(width: float, at: Vector2) -> AnimatedSprite2D:
+	var frames: SpriteFrames = SpriteFrames.new()
+	frames.add_animation(&"off")
+	frames.add_frame(&"off", load(DIR + "tower_top.png") as Texture2D)
+	frames.add_animation(&"on")
+	frames.set_animation_speed(&"on", 8.0)
+	frames.add_frame(&"on", load(DIR + "tower_on_0.png") as Texture2D)
+	frames.add_frame(&"on", load(DIR + "tower_on_1.png") as Texture2D)
+	frames.remove_animation(&"default")
+	var node: AnimatedSprite2D = AnimatedSprite2D.new()
+	node.name = "Art_tower_cap"
+	node.sprite_frames = frames
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	node.scale = Vector2.ONE * width / 16.0
+	node.position = at
+	node.play(&"off")
+	return node
+
+
+## Tower power shown on its cap (call where the tower ring is recoloured).
+static func set_powered(tower_node: Node, on: bool) -> void:
+	var cap: AnimatedSprite2D = tower_node.get_node_or_null("Art_tower_cap") as AnimatedSprite2D
+	if cap != null and cap.animation != (&"on" if on else &"off"):
+		cap.play(&"on" if on else &"off")
+
+
+## Lever picture swap with a small pop when it actually flips (UI-7).
+static func set_lever(art_on: Node2D, art_off: Node2D, on: bool) -> void:
+	if art_on.visible == on:
+		return
+	art_on.visible = on
+	art_off.visible = not on
+	var shown: Node2D = art_on if on else art_off
+	var rest: Vector2 = shown.scale
+	shown.scale = Vector2(rest.x * 1.2, rest.y * 0.8)
+	shown.create_tween().tween_property(shown, "scale", rest, 0.18).set_trans(Tween.TRANS_BACK)

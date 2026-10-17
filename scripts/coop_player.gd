@@ -1,6 +1,7 @@
 extends "res://scripts/player.gd"
 
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
+const PIXEL_BODY: GDScript = preload("res://scripts/pixel_body.gd") # UI-7.
 # Body is 30px wide; at 250px/s, 30px is ~120ms of travel. Corrections up
 # to one body width use a short visual offset; larger errors snap immediately.
 const LARGE_CORRECTION_PX: float = 30.0
@@ -95,6 +96,10 @@ func _ready() -> void:
 	remove_from_group("player")
 	add_to_group("coop_players")
 	visual.color = PALETTE.owner_color(slot)
+	# Animated pixel body (UI-7, drawing only) over the hidden square; tints on
+	# `visual` (clone, downed) still reach it.
+	visual.add_child(PIXEL_BODY.make(slot))
+	visual.self_modulate.a = 0.0
 	_label = Label.new()
 	_label.text = "P%d" % slot
 	_label.add_theme_font_size_override("font_size", 16)

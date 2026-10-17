@@ -22,3 +22,14 @@ func present_taken(taken: bool, host_monitoring: bool) -> void:
 	collected = taken
 	visible = not taken
 	set_deferred("monitoring", host_monitoring and not taken)
+
+## Pixel item (UI-6): the same picture as the single puzzle inventory badge.
+func _draw() -> void:
+	var picture: String = {&"differentiate": "item_derivative", &"integrate": "item_integral", &"gravity": "item_gravity"}.get(item_id, "item_derivative")
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var bob: float = roundf(sin(Time.get_ticks_msec() * 0.004) * 2.0) * 2.0 # Gentle pixel bob (UI-7).
+	draw_texture_rect(load("res://assets/sprites/world/%s.png" % picture) as Texture2D, Rect2(Vector2(-20, -20 + bob), Vector2(40, 40)), false)
+
+
+func _process(_delta: float) -> void:
+	queue_redraw() # Drawing only; the Area does not move.

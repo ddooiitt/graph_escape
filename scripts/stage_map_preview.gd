@@ -167,38 +167,66 @@ func _draw_barrier(at: Vector2, extent: Vector2) -> void:
 		draw_rect(Rect2(at + Vector2(side * half.x - (0.0 if side < 0.0 else post), -half.y), Vector2(post, size_now.y)), Color("#21384f"))
 
 
+const PREVIEW_ART_DIR: String = "res://assets/sprites/world/"
+var _preview_art: Dictionary = {}
+
+
+## Pixel pictures of the World (UI-6/7, 2026-10-17): the preview shows the
+## same coin, door, player, items and spikes as the Stage itself.
+func _art(picture: String) -> Texture2D:
+	if not _preview_art.has(picture):
+		_preview_art[picture] = load(PREVIEW_ART_DIR + picture + ".png")
+	return _preview_art[picture]
+
+
+func _draw_art(picture: String, at: Vector2, size: Vector2) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	draw_texture_rect(_art(picture), Rect2(at - size * 0.5, size), false)
+
+
 func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circle: bool) -> void:
 	match kind:
 		"coin":
-			draw_circle(at, maxf(4.0, extent.x * 0.5), color)
-			draw_circle(at, maxf(1.0, extent.x * 0.22), Color("#0b1420"))
+			var side: float = maxf(14.0, extent.x * 1.3)
+			_draw_art("coin_single", at, Vector2(side, side))
+			return
 		"player":
-			var player_size: Vector2 = extent.max(Vector2(12, 12))
-			draw_rect(Rect2(at-player_size*0.5, player_size), color)
-			draw_circle(at+Vector2(1, -1), 1.0, Color("#0b1420"))
+			var player_side: float = maxf(14.0, extent.x * 1.2)
+			_draw_art("player_single", at, Vector2(player_side, player_side))
+			return
 		"exit":
-			var door_size: Vector2 = extent.max(Vector2(10, 14))
-			draw_rect(Rect2(at-door_size*0.5, door_size), color, false, 2.0)
-			draw_circle(at+Vector2(door_size.x*0.2, 0), 1.0, color)
+			var door_width: float = maxf(12.0, extent.x * 1.1)
+			_draw_art("door_single", at, Vector2(door_width, door_width * 1.5))
+			return
+		"differentiate", "integrate", "gravity":
+			var item: String = {"differentiate": "item_derivative", "integrate": "item_integral", "gravity": "item_gravity"}[kind]
+			_draw_art(item, at, Vector2(20, 20))
+			return
+		"moving_hazard":
+			var hazard_side: float = maxf(16.0, extent.x)
+			_draw_art("moving_hazard", at, Vector2(hazard_side, hazard_side))
+			return
+	match kind:
 		"blink_point":
 			draw_arc(at, maxf(7.0, extent.x * 0.5), 0, TAU, 24, color, 1.5, true)
-		"hazard", "moving_hazard":
+		"hazard":
 			if circle:
-				draw_circle(at, maxf(7.0, extent.x*0.5), color)
-				draw_line(at-Vector2(2, 2), at+Vector2(2, 2), Color("#0b1420"), 1.0)
-				draw_line(at+Vector2(-2, 2), at+Vector2(2, -2), Color("#0b1420"), 1.0)
-			else:
-				var width: float = maxf(10.0, extent.x)
-				var height: float = maxf(8.0, extent.y)
-				if width > height * 3.0 or height > width * 3.0:
-					draw_rect(Rect2(at - Vector2(width, height) * 0.5, Vector2(width, height)), color) # A spike strip.
-				else:
-					draw_colored_polygon(PackedVector2Array([at+Vector2(-width/2, height/2), at+Vector2(0, -height/2), at+Vector2(width/2, height/2)]), color)
-		"differentiate", "integrate", "gravity":
-			draw_circle(at, 9.0, Color("#0b1420"))
-			draw_arc(at, 9.0, 0, TAU, 24, color, 1.0)
-			var symbol: String = "D" if kind == "differentiate" else ("∫" if kind == "integrate" else "↓")
-			draw_string(ThemeDB.fallback_font, at+Vector2(-4, 5), symbol, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
+				var round_side: float = maxf(16.0, extent.x)
+				_draw_art("moving_hazard", at, Vector2(round_side, round_side))
+				return
+			var rect: Rect2 = Rect2(at - extent.max(Vector2(10, 8)) * 0.5, extent.max(Vector2(10, 8)))
+			if rect.size.y > rect.size.x * 2.0: # An upright spike wall: red bar, navy edge.
+				draw_rect(rect, Color("e0604f"))
+				draw_rect(rect, Color("21384f"), false, 1.5)
+				return
+			# Spike tiles along the strip (the World's spike picture).
+			texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			var tile: float = clampf(minf(rect.size.x, rect.size.y), 8.0, 16.0)
+			var x: float = rect.position.x
+			while x < rect.end.x - 0.5:
+				var w: float = minf(tile, rect.end.x - x)
+				draw_texture_rect_region(_art("spikes"), Rect2(Vector2(x, rect.end.y - tile), Vector2(w, tile)), Rect2(0, 0, 16.0 * w / tile, 16))
+				x += tile
 		_:
 			extent = extent.max(Vector2(2, 2))
 			draw_rect(Rect2(at-extent*0.5, extent), color)

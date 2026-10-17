@@ -112,7 +112,7 @@ func _ready() -> void:
 	lobby_head.add_child(lobby_count)
 	host_label = _slot(lobby_box, UI.P1, "P1 · 호스트", UI.TITLE)
 	client_label = _slot(lobby_box, UI.P2, "P2 · 참가자", UI.CORAL)
-	_caption(lobby_box, "둘 다 준비하면 호스트가 모드를 골라요.\n모험 모드 / 퍼즐 모드").theme_type_variation = &"SubLabel"
+	_caption(lobby_box, "둘 다 준비하면 호스트가 모드를 골라요.\n퍼즐 모드 / 모험 모드").theme_type_variation = &"SubLabel"
 	var room: HBoxContainer = HBoxContainer.new()
 	room.add_theme_constant_override("separation", 16)
 	lobby_box.add_child(room)

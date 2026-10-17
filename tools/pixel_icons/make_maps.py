@@ -17,6 +17,11 @@ PALETTE = {
     "R": "E0604F", "r": "9E3527",
     "B": "C4895A", "b": "7A4A2C", "E": "E9C290",
     "G": "8C928F", "g": "D8CDB8",
+    "P": "8E6BD6", "p": "5E4799",  # Linked door purple (UI-5).
+    # Multi coin recipe (coop_coin.gd) in P1 / P2 colours: outline, shade, face, shine.
+    "a": "195D5A", "d": "2BA19C", "e": "5BD8D2", "f": "B9EEEC",
+    "h": "734330", "i": "C77353", "j": "FFA786", "k": "FFDACB",
+    "D": "17121F", "V": "6A3FC2", "v": "8A4DFF",  # Boss body (UI-7).
     # Single coin = coop_coin.gd recipe on Coin Yellow EDC76B.
     "1": "6B5A30", "2": "B99B53", "3": "F0D186", "4": "F9EBCB",
 }
@@ -608,6 +613,339 @@ add("flag", from_rows([
 ]))
 
 
+# ---------------- C. Adventure world pictures (UI-5, 2026-10-17): 16x16 coloured ----------------
+def _edge(g):
+    """Navy 1px outline around every filled pixel (drawn on the empty side)."""
+    marks = []
+    for y in range(g.h):
+        for x in range(g.w):
+            if g.c[y][x] != ".":
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < g.w and 0 <= ny < g.h and g.c[ny][nx] not in (".", "K"):
+                    marks.append((x, y))
+                    break
+    for x, y in marks:
+        g.put(x, y, "K")
+    return g
+
+
+def _disc(g, cx, cy, r, ch):
+    for y in range(g.h):
+        for x in range(g.w):
+            if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r:
+                g.put(x, y, ch)
+
+
+def lever(knob):
+    g = Grid(16, 16)
+    g.line(5, 11, 11, 4, "G", 2)
+    g.rect(11, 3, 13, 5, knob)
+    g.rect(3, 12, 12, 13, "B")
+    g.rect(3, 13, 12, 13, "b")
+    return _edge(g)
+
+
+add("lever_on", lever("M"))
+add("lever_off", Grid(16, 16))
+ICONS["lever_off"].stamp([r[::-1] for r in lever("C").rows()])
+
+g = Grid(16, 16)
+g.rect(3, 10, 12, 11, "Y")
+g.rect(3, 11, 12, 11, "y")
+g.rect(1, 13, 14, 13, "G")
+add("plate", _edge(g))
+
+g = Grid(16, 16)  # Crate: wood with a dark X.
+g.rect(1, 1, 14, 14, "B")
+g.rect(1, 1, 14, 1, "E")
+g.rect(1, 14, 14, 14, "b")
+for i in range(2, 14):
+    g.put(i, i, "b")
+    g.put(15 - i, i, "b")
+add("box", _edge(g))
+
+g = Grid(16, 16)  # Ball: coral with a shine.
+_disc(g, 8, 8, 6.2, "C")
+_disc(g, 9.5, 9.5, 4.2, "C")
+for x, y in ((4, 9), (5, 11), (6, 12), (8, 13), (10, 13), (12, 11)):
+    g.put(x, y, "c")
+g.rect(5, 4, 6, 5, "l")
+add("ball", _edge(g))
+
+g = Grid(16, 16)  # Bomb: navy body, fuse and spark.
+_disc(g, 7.5, 9.5, 5.6, "K")
+g.rect(5, 6, 6, 7, "G")
+g.line(10, 4, 12, 2, "b")
+g.put(13, 1, "Y")
+g.put(12, 1, "C")
+g.put(13, 2, "C")
+add("bomb", g)
+
+g = Grid(16, 16)  # Cannon: navy barrel on a wooden wheel.
+g.rect(3, 5, 13, 8, "K")
+g.rect(4, 6, 12, 7, "G")
+g.rect(13, 4, 14, 9, "K")
+_disc(g, 6.5, 11.5, 3.6, "B")
+_disc(g, 6.5, 11.5, 1.4, "b")
+add("cannon", _edge(g))
+
+g = Grid(16, 16)  # Arrow launcher: box with a slot and an arrow.
+g.rect(1, 4, 9, 12, "G")
+g.rect(1, 4, 9, 4, "g")
+g.rect(9, 7, 10, 9, "K")
+g.line(10, 8, 14, 8, "b")
+g.put(14, 7, "C"); g.put(15, 8, "C"); g.put(14, 9, "C")
+add("launcher", _edge(g))
+
+g = Grid(16, 16)  # Shield: teal with a mint rim.
+g.rect(3, 2, 12, 9, "T")
+for y in range(10, 14):
+    g.rect(3 + (y - 9), y, 12 - (y - 9), y, "T")
+g.rect(4, 3, 7, 3, "M")
+g.rect(4, 3, 4, 8, "M")
+g.rect(7, 4, 8, 12, "t")
+add("shield", _edge(g))
+
+g = Grid(16, 16)  # Electric tower: grey lattice with a yellow bolt.
+g.line(4, 14, 7, 2, "G", 1)
+g.line(11, 14, 8, 2, "G", 1)
+g.rect(5, 9, 10, 9, "G")
+g.rect(6, 5, 9, 5, "G")
+g.rect(6, 1, 9, 1, "Y")
+g.line(9, 4, 7, 7, "Y")
+g.line(7, 7, 9, 8, "Y")
+g.line(9, 8, 7, 11, "Y")
+add("tower", _edge(g))
+
+g = Grid(16, 16)  # Clone machine: frame with a pale player shape inside.
+g.rect(2, 2, 13, 14, "G")
+g.rect(4, 4, 11, 13, "n")
+g.rect(6, 7, 9, 11, "T")
+g.put(6, 8, "W"); g.put(9, 8, "W")
+g.rect(2, 2, 13, 2, "M")
+add("clone_device", _edge(g))
+
+g = Grid(16, 16)  # Gate bar: navy frame with red stripes.
+g.rect(5, 0, 10, 15, "W")
+for y in range(0, 16, 4):
+    g.rect(5, y, 10, y + 1, "R")
+add("gate", _edge(g))
+
+
+# Linked door: the single door in purple, no knob (the arrow shows the way out).
+_portal = Grid(ICONS["door_single"].w, ICONS["door_single"].h)
+_portal.stamp(ICONS["door_single"].rows())
+_portal.recolor({"M": "P", "m": "p", "Y": "P"})
+add("door_portal", _portal)
+
+
+# ---------------- D. Every world element (UI-6, 2026-10-17) ----------------
+# Pieces marked "tile" repeat or stretch in Godot (NinePatchRect / TILE), so
+# lengths that change per map (towers, gates, plates) still use pixel art.
+add("coin_p1", coin("T", "a", "d", "e", "f"))
+add("coin_p2", coin("O", "h", "i", "j", "k"))
+
+g = Grid(16, 16)  # Arrow flying right.
+g.line(1, 8, 11, 8, "b")
+g.put(1, 7, "W"); g.put(2, 7, "W"); g.put(1, 9, "W"); g.put(2, 9, "W")
+g.rect(11, 6, 12, 10, "G")
+g.rect(13, 7, 13, 9, "G")
+g.put(14, 8, "G")
+add("arrow", _edge(g))
+
+g = Grid(16, 16)  # Spear pointing up.
+g.rect(7, 6, 8, 15, "B")
+g.rect(6, 3, 9, 5, "G")
+g.rect(7, 1, 8, 2, "G")
+g.rect(6, 6, 9, 6, "b")
+add("spear", _edge(g))
+
+# Tower: top (terminal cap), middle (lattice, tile vertically), bottom (feet).
+g = Grid(16, 16)
+g.rect(5, 2, 10, 5, "Y")
+g.rect(5, 5, 10, 5, "y")
+g.rect(6, 6, 9, 7, "G")
+g.rect(4, 8, 11, 9, "G")
+g.rect(5, 10, 6, 15, "G"); g.rect(9, 10, 10, 15, "G")
+add("tower_top", _edge(g))
+g = Grid(16, 16)
+g.rect(5, 0, 6, 15, "G"); g.rect(9, 0, 10, 15, "G")
+g.line(6, 2, 9, 6, "g"); g.line(9, 8, 6, 12, "g")
+g.rect(5, 7, 10, 7, "G")
+add("tower_mid", g)  # Edges come from the navy columns in Godot (no top/bottom rim).
+for y in range(16):
+    for x in (4, 11):
+        ICONS["tower_mid"].put(x, y, "K")
+g = Grid(16, 16)
+g.rect(5, 0, 6, 9, "G"); g.rect(9, 0, 10, 9, "G")
+g.line(5, 9, 2, 13, "G", 2); g.line(10, 9, 13, 13, "G", 2)
+g.rect(1, 14, 14, 15, "b")
+add("tower_base", _edge(g))
+
+g = Grid(16, 16)  # Gate tile: white with red stripes, navy rim (9-patch 3 px, tiled).
+g.rect(0, 0, 15, 15, "K")
+g.rect(3, 3, 12, 12, "w")
+for y in (3, 4, 5, 6, 11, 12):
+    g.rect(3, y, 12, y, "R")
+g.rect(1, 1, 14, 2, "K"); g.rect(1, 13, 14, 14, "K")
+for y in range(1, 15):
+    g.put(1, y, "K"); g.put(2, y, "G"); g.put(13, y, "G"); g.put(14, y, "K")
+add("gate_tile", g)
+
+g = Grid(16, 8)  # Pressure plate tile (9-patch 4 px sides): yellow top on a grey base.
+g.rect(0, 0, 15, 7, "K")
+g.rect(1, 1, 14, 2, "Y")
+g.rect(1, 3, 14, 4, "y")
+g.rect(0, 5, 15, 7, "K")
+g.rect(1, 6, 14, 6, "G")
+add("plate_tile", g)
+
+g = Grid(16, 16)  # Cannon stand (the barrel turns on its own).
+g.rect(3, 9, 12, 13, "B")
+g.rect(5, 6, 10, 8, "B")
+g.rect(3, 13, 12, 13, "b")
+g.rect(6, 6, 9, 6, "E")
+_disc(g, 8, 7.5, 1.6, "G")
+add("cannon_stand", _edge(g))
+g = Grid(16, 8)  # Cannon barrel pointing right, pivot at the left.
+g.rect(0, 1, 13, 6, "K")
+g.rect(1, 2, 12, 5, "G")
+g.rect(1, 2, 12, 2, "g")
+g.rect(13, 0, 15, 7, "K")
+g.rect(14, 1, 14, 6, "G")
+add("cannon_barrel", g)
+
+g = Grid(16, 8)  # Bomb launcher pad.
+g.rect(1, 3, 14, 6, "G")
+g.rect(1, 3, 14, 3, "g")
+g.rect(4, 1, 11, 2, "C")
+add("launcher_pad", _edge(g))
+
+g = Grid(16, 16)  # Bomb target: bullseye on a post.
+_disc(g, 8, 6.5, 5.5, "W")
+_disc(g, 8, 6.5, 3.6, "R")
+_disc(g, 8, 6.5, 1.6, "W")
+g.rect(7, 12, 8, 15, "b")
+add("target", _edge(g))
+
+g = Grid(16, 16)  # Dial: gauge face with a needle, on a post.
+_disc(g, 8, 6.5, 5.6, "E")
+_disc(g, 8, 6.5, 4.0, "w")
+g.line(8, 7, 11, 4, "C")
+g.put(8, 7, "K")
+g.rect(7, 12, 8, 15, "K")
+add("dial", _edge(g))
+
+g = Grid(16, 16)  # Repair device: teal box with a wrench.
+g.rect(2, 3, 13, 11, "T")
+g.rect(2, 3, 13, 3, "M")
+g.line(5, 9, 9, 5, "W")
+g.rect(9, 4, 11, 4, "W"); g.put(11, 5, "W"); g.put(9, 6, "W")
+g.rect(7, 12, 8, 15, "K")
+add("repair", _edge(g))
+
+g = Grid(16, 24)  # Clone button: wall plate with a coral button on a post.
+g.rect(4, 2, 11, 11, "G")
+g.rect(4, 2, 11, 2, "g")
+_disc(g, 8, 7, 2.6, "C")
+g.put(7, 6, "l")
+g.rect(7, 12, 8, 23, "K")
+add("clone_button", _edge(g))
+
+g = Grid(16, 24)  # Clone booth: open navy frame with a mint glow.
+g.rect(1, 1, 14, 3, "K")
+g.rect(1, 1, 2, 23, "K"); g.rect(13, 1, 14, 23, "K")
+g.rect(3, 4, 12, 23, "n")
+g.rect(3, 4, 12, 4, "M")
+g.rect(3, 22, 12, 23, "M")
+add("clone_booth", g)
+
+
+# ---------------- E. Boss animation frames (UI-7, 2026-10-17) ----------------
+# 32x32, four frames: a dark core with a purple rim and eight aura sparks that
+# turn and swap mint / violet. The eye and pupil stay code-drawn on top.
+import math as _m
+for _f in range(4):
+    g = Grid(32, 32)
+    _disc(g, 16, 16, 11.4, "V")
+    _disc(g, 16, 16, 9.6, "D")
+    for _x, _y in ((10, 9), (11, 8), (9, 10), (12, 8)):
+        g.put(_x, _y, "v")
+    for _i in range(8):
+        _a = _m.radians(_f * 11.25 + _i * 45.0)
+        _cx = 15.5 + _m.cos(_a) * 14.2
+        _cy = 15.5 + _m.sin(_a) * 14.2
+        _ch = "M" if (_i + _f) % 2 == 0 else "v"
+        g.put(int(_cx), int(_cy), _ch)
+        g.put(int(_cx) + 1, int(_cy), _ch)
+        g.put(int(_cx), int(_cy) + 1, _ch)
+        g.put(int(_cx) + 1, int(_cy) + 1, _ch)
+    add("boss_%d" % _f, _edge(g))
+
+
+# ---------------- F. Animation frames: characters and devices (UI-7) ----------------
+def _shift_up(rows, n=1):
+    return rows[n:] + ["." * len(rows[0])] * n
+
+
+def _player_frames(base, prefix):
+    rows = base.rows()
+    blink = list(rows)
+    blink[6] = blink[6].replace("W", base_ch(rows))
+    blink[7] = blink[7].replace("W", "K")
+    blink[8] = blink[8].replace("W", base_ch(rows)).replace("K", base_ch(rows), 2)
+    blink[8] = rows[8][:2] + blink[8][2:14].replace("K", base_ch(rows)) + rows[8][14:]
+    add(prefix + "_blink", from_rows(blink))
+    walk0 = rows[:14] + ["..KK.......KK...", "................"]
+    walk1 = rows[:14] + ["....KK....KK....", "................"]
+    add(prefix + "_walk_0", from_rows(walk0))
+    add(prefix + "_walk_1", from_rows(walk1))
+    air = _shift_up(rows[:14]) + ["................", "................"]
+    air[13] = "...KKKKKKKKKK..."
+    add(prefix + "_air", from_rows(air))
+
+
+def base_ch(rows):
+    return "T" if any("T" in r for r in rows) else "O"
+
+
+_player_frames(ICONS["player_single"], "p1")
+_player_frames(ICONS["player_p2"], "p2")
+
+# Tower cap while powered: yellow sparks jump around the terminal (2 frames).
+for _f, _spots in enumerate((((3, 2), (12, 4), (4, 6)), ((12, 1), (3, 5), (11, 7)))):
+    g = Grid(16, 16)
+    g.stamp(ICONS["tower_top"].rows())
+    g.rect(5, 2, 10, 5, "L")
+    for _x, _y in _spots:
+        g.put(_x, _y, "Y")
+        g.put(_x + 1, _y, "W")
+    add("tower_on_%d" % _f, g)
+
+# Clone booth shimmer: a bright band moving up inside (3 frames).
+for _f in range(3):
+    g = Grid(16, 24)
+    g.stamp(ICONS["clone_booth"].rows())
+    _y = 20 - _f * 6
+    g.rect(3, _y, 12, _y + 1, "M")
+    g.rect(4, _y - 3, 11, _y - 3, "W")
+    add("clone_booth_%d" % _f, g)
+
+# Bomb fuse spark (2 frames).
+for _f in range(2):
+    g = Grid(16, 16)
+    g.stamp(ICONS["bomb"].rows())
+    g.rect(12, 0, 14, 3, ".")
+    g.line(10, 4, 12, 2, "b")
+    if _f == 0:
+        g.put(13, 1, "Y"); g.put(12, 1, "C"); g.put(13, 2, "C")
+    else:
+        g.put(13, 1, "W"); g.put(14, 0, "Y"); g.put(12, 0, "Y"); g.put(14, 2, "C")
+    add("bomb_%d" % _f, g)
+
+
 def main(out_dir):
     data = {"palette": PALETTE, "icons": {}}
     for name, g in ICONS.items():
@@ -616,7 +954,7 @@ def main(out_dir):
         json.dump(data, f, ensure_ascii=False, indent=1)
     # Preview sheet: each icon at x8 on cream, 6 per row.
     scale, pad, cols = 8, 16, 6
-    cell = 24 * scale + pad
+    cell = max(max(g.w, g.h) for g in ICONS.values()) * scale + pad
     rows_n = math.ceil(len(ICONS) / cols)
     sheet = Image.new("RGB", (cols * cell + pad, rows_n * cell + pad), (0xFD, 0xF1, 0xDE))
     for i, (name, g) in enumerate(ICONS.items()):

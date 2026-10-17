@@ -9,6 +9,7 @@ const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
 const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S17).
+const ART: GDScript = preload("res://scripts/adventure_art.gd") # World pictures (UI-5).
 const GRAPH: PackedScene = preload("res://scenes/graph_platform.tscn")
 const EDIT_WINDOW: GDScript = preload("res://scripts/adventure_edit_window.gd")
 const GRAPH_COLOR: Color = Color("3b5b7a")
@@ -343,13 +344,14 @@ func _add_spears(group: Dictionary) -> void:
 		var node: Node2D = Node2D.new()
 		node.position = Vector2(x, 680.0) # Pit strip center line (spike bases).
 		var shaft: ColorRect = ColorRect.new()
-		shaft.color = Color("7a2f27")
+		shaft.color = Color("c4895a") # Wooden shaft (UI-6).
 		shaft.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		shaft.name = "Shaft"
 		node.add_child(shaft)
 		var head: Polygon2D = Polygon2D.new()
 		head.polygon = PackedVector2Array([Vector2(-SPEAR_WIDTH * 0.5, 0), Vector2(0, -20), Vector2(SPEAR_WIDTH * 0.5, 0)])
 		head.color = Color("b8473a") # Same as the pit spikes.
+		ART.outline_teeth(head, true) # Navy rim (UI-6).
 		head.name = "Head"
 		node.add_child(head)
 		world.add_child(node)
@@ -477,7 +479,9 @@ func _add_cannon(data: Dictionary) -> void:
 	barrel.position = pivot
 	var tube: Polygon2D = Polygon2D.new()
 	tube.polygon = PackedVector2Array([Vector2(-4, -10), Vector2(42, -7), Vector2(42, 7), Vector2(-4, 10)])
-	tube.color = Color("2e3a4a")
+	tube.self_modulate.a = 0.0 # Pixel barrel below (UI-6), turning with the barrel node.
+	tube.add_child(ART.sprite("cannon_barrel", 48, Vector2(20, 0)))
+	tube.color = Color("21384f")
 	barrel.add_child(tube)
 	for band_x: float in [10.0, 26.0]:
 		var band: Polygon2D = Polygon2D.new()
@@ -682,7 +686,9 @@ func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
 	var box: Polygon2D = Polygon2D.new()
 	box.polygon = PackedVector2Array([Vector2(-14, -12), Vector2(10, -12), Vector2(18, 0), Vector2(10, 12), Vector2(-14, 12)])
 	box.color = Color("21384f")
+	box.hide() # Pixel launcher below (UI-5).
 	node.add_child(box)
+	node.add_child(ART.sprite("launcher", 40, Vector2(2, 0)))
 	world.add_child(node)
 	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node, "aimed": data.has("aim")})
 
@@ -775,6 +781,9 @@ func _spawn_arrow(id: int, launcher: Dictionary, fired: int) -> void:
 	head.polygon = PackedVector2Array([Vector2(6, 0), Vector2(-4, -6), Vector2(-4, 6)])
 	head.color = Color("b8473a")
 	node.add_child(head)
+	shaft.hide() # Pixel arrow (UI-6), tip at the node origin.
+	head.hide()
+	node.add_child(ART.sprite("arrow", ARROW_LENGTH + 12.0, Vector2(-ARROW_LENGTH * 0.5 + 2.0, 0)))
 	world.add_child(node)
 	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node, "aimed": launcher.get("aimed", false)}
 
@@ -873,7 +882,7 @@ func _new_shield(slot: int) -> Node2D:
 			var angle: float = deg_to_rad(center - DEFENSE.SECTOR_WIDTH * 0.5 + step * DEFENSE.SECTOR_WIDTH / 8.0)
 			arc.add_point(Vector2(cos(angle), -sin(angle)) * DEFENSE.SHIELD_RADIUS)
 		arc.width = 6.0
-		arc.default_color = Color(PALETTE.owner_color(slot), 0.85)
+		ART.style_arc(arc, PALETTE.owner_color(slot)) # Navy-rimmed band in the owner colour (UI-6).
 		arc.visible = false
 		arc.name = "Arc%d" % index
 		node.add_child(arc)
@@ -959,9 +968,11 @@ func make_boss(radius: float) -> Node2D:
 			ring.add_point(Vector2.from_angle(angle) * wave)
 		ring.width = maxf(radius * 0.07, 1.5)
 		ring.default_color = Color("8a4dff") if ring_index == 0 else Color("4cc9a8")
+		ring.hide() # The pixel aura below turns instead (UI-7); kept for _animate_boss.
 		boss.add_child(ring)
-	boss.add_child(_disc(Vector2.ZERO, radius * 1.06, Color("6a3fc2")))
-	boss.add_child(_disc(Vector2.ZERO, radius, Color("17121f")))
+	# Pixel body: four frames, aura sparks turning (UI-7). Flash, fade and the
+	# perspective scale act on `boss`, so they reach the animation too.
+	boss.add_child(ART.animated("boss", 4, radius * 2.9, 6.0))
 	var eye: Polygon2D = _disc(Vector2(0, -radius * 0.05), radius * 0.48, Color("f3eee2"))
 	eye.name = "Eye" # Glows red before an arrow (3-3).
 	boss.add_child(eye)
@@ -1037,6 +1048,7 @@ func _add_trap(rect: Rect2) -> void:
 		spikes.position.y = -rect.size.y * 0.5
 		spikes.scale.y = -2.0 # Tips point down from the ceiling edge.
 	spikes.color = Color("b8473a")
+	ART.outline_teeth(spikes)
 	area.add_child(spikes)
 	world.add_child(area)
 	trap_areas.append(area)
@@ -1056,18 +1068,8 @@ func _add_door(door: Dictionary) -> void:
 	box.size = Vector2(60, 90)
 	shape.shape = box
 	door_area.add_child(shape)
-	var frame: ColorRect = ColorRect.new()
-	frame.position = Vector2(-34, -49)
-	frame.size = Vector2(68, 94)
-	frame.color = Color("21384f")
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	door_area.add_child(frame)
-	var panel: ColorRect = ColorRect.new()
-	panel.position = Vector2(-28, -43)
-	panel.size = Vector2(56, 88)
-	panel.color = Color("247b72") if door_final else Color("a8774f")
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	door_area.add_child(panel)
+	# Pixel door (UI-5): both players go through, so the shared door.
+	door_area.add_child(ART.sprite("door_shared" if door_final else "door_single", 64, Vector2(0, -2)))
 	var label: Label = Label.new()
 	label.text = "탈출구" if door_final else "문"
 	label.position = Vector2(-60, -84)
@@ -1270,6 +1272,8 @@ func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
 	visual.color = color
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(visual)
+	if color.a > 0.0 and not color.is_equal_approx(OUTSIDE_COLOR):
+		ART.dress_solid(body, rect.size, color) # Not on the hidden boundary walls.
 	world.add_child(body)
 
 
@@ -2129,6 +2133,10 @@ func _process(_delta: float) -> void:
 		if jumped:
 			camera.reset_smoothing()
 	_step_shake(_delta)
+	_spark_clock += _delta
+	if _spark_clock >= SPARK_SECONDS:
+		_spark_clock = 0.0
+		_crackle_wires()
 	if window_boss != null:
 		var t: float = Time.get_ticks_msec() / 1000.0
 		window_boss.position = _window_center + Vector2(sin(t * 0.5) * _window_swing.x, sin(t * 1.1) * _window_swing.y)
@@ -2370,8 +2378,16 @@ func _add_lever(data: Dictionary) -> void:
 	handle.rotation = -0.5
 	handle.default_color = LEVER_OFF
 	area.add_child(handle)
+	# Pixel lever (UI-5); the old base and handle stay hidden for the state code.
+	base.hide()
+	handle.hide()
+	var art_on: Sprite2D = ART.sprite("lever_on", 48, Vector2(0, -24))
+	var art_off: Sprite2D = ART.sprite("lever_off", 48, Vector2(0, -24))
+	art_on.hide()
+	area.add_child(art_on)
+	area.add_child(art_off)
 	world.add_child(area)
-	levers[String(data["id"])] = {"area": area, "handle": handle}
+	levers[String(data["id"])] = {"area": area, "handle": handle, "art_on": art_on, "art_off": art_off}
 
 
 ## On while a body stands on it (Host-judged).
@@ -2394,6 +2410,8 @@ func _add_plate(data: Dictionary) -> void:
 	top.color = PLATE_OFF
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(top)
+	top.self_modulate.a = 0.0 # Pixel plate tile (UI-6), tinted while pressed.
+	top.add_child(ART.patch("plate_tile", Rect2(Vector2(0, -4), Vector2(width, 16)), 4))
 	world.add_child(area)
 	plates[String(data["id"])] = {"area": area, "top": top}
 
@@ -2416,9 +2434,12 @@ func _add_gate(data: Dictionary) -> void:
 	var visual: ColorRect = ColorRect.new()
 	visual.position = -rect.size * 0.5
 	visual.size = rect.size
-	visual.color = Color("6b7480")
+	visual.color = Color("fff8ec") # Striped barrier (UI-5).
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(visual)
+	# Striped barrier tile at any size (UI-6); the fade on `visual` reaches it.
+	visual.self_modulate.a = 0.0
+	visual.add_child(ART.patch("gate_tile", Rect2(Vector2.ZERO, rect.size), 3))
 	world.add_child(body)
 	gates.append({"rect": rect, "shape": shape, "visual": visual, "needs": PackedStringArray(data.get("needs", [])), "any": PackedStringArray(data.get("any", []))})
 
@@ -2458,6 +2479,9 @@ func _add_portal(data: Dictionary) -> void:
 	panel.color = Color("8e6bd6")
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.add_child(panel)
+	frame.hide() # Pixel linked door (UI-5); the arrow stays on top.
+	panel.hide()
+	node.add_child(ART.sprite("door_portal", 64, Vector2(0, -2)))
 	var arrow: Polygon2D = Polygon2D.new() # Which way one comes out of this door.
 	arrow.polygon = PackedVector2Array([dir * 18.0, dir.orthogonal() * 9.0 - dir * 6.0, -dir.orthogonal() * 9.0 - dir * 6.0])
 	arrow.color = Color("fff3df")
@@ -2868,12 +2892,9 @@ func _add_box(at: Vector2, bomb: bool = false) -> void:
 		crate.size = Vector2(BOX_SIZE, BOX_SIZE)
 		crate.color = Color("c4965f")
 		crate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crate.hide() # Pixel crate below (UI-5).
 		picture.add_child(crate)
-		var cross: Line2D = Line2D.new()
-		cross.points = PackedVector2Array([Vector2(-16, -16), Vector2(16, 16)])
-		cross.width = 3.0
-		cross.default_color = Color("8a6238")
-		picture.add_child(cross)
+		picture.add_child(ART.sprite("box", BOX_SIZE))
 	world.add_child(picture)
 	var top: AnimatableBody2D = AnimatableBody2D.new()
 	top.name = picture.name + "Solid"
@@ -3409,12 +3430,9 @@ func _add_ball(at: Vector2) -> void:
 		points.append(Vector2.from_angle(TAU * step / 24.0) * BALL_RADIUS)
 	disc.polygon = points
 	disc.color = Color("f0963c")
+	disc.hide() # Pixel ball below (UI-5); its shine shows the roll.
 	picture.add_child(disc)
-	var stripe: Line2D = Line2D.new()
-	stripe.points = PackedVector2Array([Vector2(-BALL_RADIUS + 4, 0), Vector2(BALL_RADIUS - 4, 0)])
-	stripe.width = 3.0
-	stripe.default_color = Color("21384f")
-	picture.add_child(stripe) # Shows the roll.
+	picture.add_child(ART.sprite("ball", BALL_RADIUS * 2.0 + 4.0))
 	world.add_child(picture)
 	balls.append({"home": at, "rigid": rigid, "node": picture, "holder": 0, "door_wait": 0, "wind": false})
 
@@ -3663,18 +3681,12 @@ func _add_clone_device(data: Dictionary) -> void:
 	post.size = Vector2(8, 56)
 	post.color = Color("21384f")
 	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post.hide() # Pixel button and booth below (UI-6, same look as the single adventure).
 	area.add_child(post)
-	var knob: ColorRect = ColorRect.new()
-	knob.position = Vector2(-12, -70)
-	knob.size = Vector2(24, 16)
-	knob.color = Color("8fc3e8")
-	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	area.add_child(knob)
+	area.add_child(ART.sprite("clone_button", 48, Vector2(0, -36)))
 	world.add_child(area)
-	var booth: Line2D = Line2D.new() # The clone machine: an open booth.
-	booth.points = PackedVector2Array([machine_at + Vector2(-26, 0), machine_at + Vector2(-26, -64), machine_at + Vector2(26, -64), machine_at + Vector2(26, 0)])
-	booth.width = 5.0
-	booth.default_color = Color("8fc3e8")
+	var booth: AnimatedSprite2D = ART.animated("clone_booth", 3, 56, 5.0) # Shimmering booth (UI-7).
+	booth.position = machine_at + Vector2(0, -42)
 	world.add_child(booth)
 	clone_devices.append({"button": button_at, "machine": machine_at, "area": area})
 
@@ -3941,12 +3953,11 @@ func _draw_bomb(picture: Node2D) -> void:
 		points.append(Vector2.from_angle(TAU * step / 20.0) * (BOX_SIZE * 0.5))
 	shell.polygon = points
 	shell.color = Color("2b2d3a")
+	shell.hide() # Pixel bomb below (UI-5).
 	picture.add_child(shell)
-	var fuse: Line2D = Line2D.new()
-	fuse.points = PackedVector2Array([Vector2(6, -18), Vector2(12, -26), Vector2(18, -24)])
-	fuse.width = 3.0
-	fuse.default_color = Color("e2725b")
-	picture.add_child(fuse)
+	var bomb: AnimatedSprite2D = ART.animated("bomb", 2, BOX_SIZE + 8.0, 6.0) # Fuse spark (UI-7).
+	bomb.position = Vector2(0, -3)
+	picture.add_child(bomb)
 
 
 func _add_launcher_pad(data: Dictionary) -> void:
@@ -3961,12 +3972,15 @@ func _add_launcher_pad(data: Dictionary) -> void:
 	base.size = Vector2(64, 14)
 	base.color = Color("21384f")
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	base.hide() # Pixel pad (UI-6).
 	node.add_child(base)
+	node.add_child(ART.sprite("launcher_pad", 64, Vector2(0, -16)))
 	var barrel: Line2D = Line2D.new() # Points the way it fires.
 	barrel.points = PackedVector2Array([Vector2(0, -30), Vector2(0, -30) + dir * 46.0])
 	barrel.width = 12.0
 	barrel.default_color = Color("6b7480")
 	node.add_child(barrel)
+	ART.rim(barrel) # Navy rim (UI-6); turned with the barrel below.
 	var label: Label = Label.new()
 	label.text = str(id)
 	label.position = Vector2(-60, -120)
@@ -3990,6 +4004,7 @@ func _add_bomb_target(data: Dictionary) -> void:
 		points.append(Vector2.from_angle(TAU * step / 24.0) * radius)
 	ring.polygon = points
 	ring.color = Color("e2725b")
+	ART.outline_teeth(ring, true) # Navy rim (UI-6).
 	node.add_child(ring)
 	var eye: Polygon2D = Polygon2D.new()
 	var inner: PackedVector2Array = PackedVector2Array()
@@ -4094,6 +4109,8 @@ func _turn_launchers(delta: float, turns: Dictionary) -> void:
 func _aim_barrel(id: int) -> void:
 	var barrel: Line2D = bomb_launchers[id]["barrel"]
 	barrel.points = PackedVector2Array([Vector2(0, -30), Vector2(0, -30) + (bomb_launchers[id]["dir"] as Vector2) * 46.0])
+	if barrel.has_node("Rim"):
+		(barrel.get_node("Rim") as Line2D).points = barrel.points
 
 
 func _bomb_loaded_in(index: int) -> int:
@@ -4502,10 +4519,13 @@ func _apply_devices() -> void:
 		var handle: Line2D = levers[id]["handle"]
 		handle.rotation = 0.5 if on else -0.5
 		handle.default_color = LEVER_ON if on else LEVER_OFF
+		ART.set_lever(levers[id]["art_on"], levers[id]["art_off"], on)
 	for id: String in plates:
 		var pressed: bool = bool(state["plates"].get(id, false))
 		var top: ColorRect = plates[id]["top"]
 		top.color = PLATE_ON if pressed else PLATE_OFF
+		(top.get_child(0) as CanvasItem).modulate = Color("ffc98a") if pressed else Color.WHITE
+		(top.get_child(0) as Control).position.y = -1.0 if pressed else -4.0 # Sinks while pressed (UI-7).
 		top.position.y = -PLATE_HEIGHT * (0.5 if pressed else 1.0)
 	_refresh_power()
 	_refresh_devices()
@@ -4514,7 +4534,7 @@ func _apply_devices() -> void:
 	for index: int in range(gates.size()):
 		var open: bool = index < state["gates"].size() and bool(state["gates"][index])
 		(gates[index]["shape"] as CollisionShape2D).set_deferred("disabled", open)
-		(gates[index]["visual"] as ColorRect).color = Color("6b7480", 0.18 if open else 1.0)
+		(gates[index]["visual"] as ColorRect).modulate.a = 0.18 if open else 1.0 # The stripes fade too (UI-5).
 
 
 ## "F  레버" over the lever our player stands at.
@@ -4561,8 +4581,7 @@ func _add_tower(data: Dictionary) -> void:
 	var source: bool = bool(data.get("source", false))
 	var node: Node2D = Node2D.new()
 	node.name = "Tower_" + String(data["id"])
-	_tower_line(node, [at, terminal + Vector2(0, 12)], 6.0)
-	_tower_line(node, [at + Vector2(-18, 0), terminal + Vector2(0, 30), at + Vector2(18, 0)], 3.0)
+	ART.tower(node, at, terminal) # Pixel tower of this height (UI-6).
 	var ring: Line2D = Line2D.new()
 	for step: int in range(17):
 		ring.add_point(terminal + Vector2.from_angle(TAU * step / 16.0) * TERMINAL_REACH * RULES.PIXELS_PER_UNIT)
@@ -4609,6 +4628,10 @@ func _wire_graph(id: String) -> GraphPlatform:
 func _apply_role(id: String, edit_role: String) -> void:
 	var graph: GraphPlatform = edit_graphs[id]
 	wires.erase(id)
+	var sparks: Node = graph.get_node_or_null("Sparks") # No crackle left on a non-wire Graph (Codex review UI-7).
+	if sparks != null:
+		graph.remove_child(sparks)
+		sparks.queue_free()
 	_clear_wind(id)
 	if edit_role == "electric" and point_kinds.get(id, "normal") == "normal":
 		_make_wire(id, graph)
@@ -4746,6 +4769,54 @@ func _refresh_power() -> void:
 	for tower: String in towers:
 		towers[tower]["powered"] = powered.has(tower)
 		(towers[tower]["ring"] as Line2D).default_color = ROLE_COLORS["electric"] if powered.has(tower) else WIRE_OFF
+		ART.set_powered((towers[tower]["ring"] as Node).get_parent(), powered.has(tower)) # Sparking cap (UI-7).
+
+
+const SPARK_SECONDS: float = 0.06 # Live wires crackle: new sparks this often (as the single adventure).
+var _spark_clock: float = 0.0
+
+
+## Live wires crackle (user request 2026-10-17): short zigzag sparks jump to
+## new spots along the lit pieces only. Drawing only, on both peers.
+func _crackle_wires() -> void:
+	for id: String in wires:
+		var graph: GraphPlatform = _wire_graph(id)
+		if graph == null:
+			continue
+		var holder: Node2D = graph.get_node_or_null("Sparks") as Node2D
+		if holder == null:
+			holder = Node2D.new()
+			holder.name = "Sparks"
+			holder.z_index = 2
+			graph.add_child(holder)
+		for child: Node in holder.get_children():
+			child.queue_free()
+		var live: Array[bool] = wires[id]["live"]
+		var lines: Array[Line2D] = [graph.graph_line]
+		lines.append_array(graph.extra_lines)
+		var lit: Array[Line2D] = []
+		for index: int in range(lines.size()):
+			if index < live.size() and live[index] and lines[index].points.size() >= 2:
+				lit.append(lines[index])
+		holder.visible = graph.visible and not lit.is_empty()
+		if not holder.visible:
+			continue
+		for spark: int in range(4):
+			var line: Line2D = lit.pick_random()
+			var k: int = randi() % (line.points.size() - 1)
+			var a: Vector2 = graph.to_local(line.to_global(line.points[k]))
+			var b: Vector2 = graph.to_local(line.to_global(line.points[k + 1]))
+			if a.distance_to(b) < 0.5:
+				continue
+			var along: Vector2 = (b - a).normalized()
+			var up: Vector2 = _up_of(along)
+			var at: Vector2 = a.lerp(b, randf())
+			var zigzag: Line2D = Line2D.new()
+			for step: int in range(5):
+				zigzag.add_point(at + along * (step * 5.0 - 10.0) + up * randf_range(-7.0, 7.0))
+			zigzag.width = 2.0
+			zigzag.default_color = Color("fff6b0")
+			holder.add_child(zigzag)
 
 
 ## Lit pieces glow, dead ones are dull (line i = piece i).
@@ -4932,7 +5003,12 @@ func _device_area(node_name: String, at: Vector2, color: Color) -> Area2D:
 		ring.append(Vector2(0, -42) + Vector2.from_angle(TAU * step / 16.0) * 13.0)
 	face.polygon = ring
 	face.color = color
+	ART.outline_teeth(face, true) # Navy rim (UI-5).
 	area.add_child(face)
+	var picture: String = "dial" if area.name.contains("Dial") else ("repair" if area.name.contains("Repair") else "")
+	if not picture.is_empty(): # Pixel device (UI-6) over the face.
+		face.hide()
+		area.add_child(ART.sprite(picture, 48, Vector2(0, -37.5)))
 	var label: RichTextLabel = _rich_label(16)
 	label.name = "Value"
 	label.position = Vector2(-150, -108)

@@ -46,10 +46,11 @@ func _ready() -> void:
 	var cards: HBoxContainer = HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 32)
 	box.add_child(cards)
-	adventure_button = _button(cards, "모험 모드", func() -> void: mode_requested.emit("adventure"))
-	_mode_card(adventure_button, "flag", "맵을 함께 다니며\n서로를 지켜 줘요")
+	# Puzzle first, then Adventure (user request 2026-10-17).
 	puzzle_button = _button(cards, "퍼즐 모드", func() -> void: mode_requested.emit("puzzle"))
 	_mode_card(puzzle_button, "graph", "각자 색 그래프로\n함께 탈출해요")
+	adventure_button = _button(cards, "모험 모드", func() -> void: mode_requested.emit("adventure"))
+	_mode_card(adventure_button, "flag", "맵을 함께 다니며\n서로를 지켜 줘요")
 	notice = Label.new()
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.theme_type_variation = &"SubLabel"

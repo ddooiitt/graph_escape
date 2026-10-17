@@ -50,3 +50,36 @@ func _draw() -> void:
 		var at: Vector2 = offset + ((shape["position"] as Vector2) - bounds.position) * factor
 		_draw_entity(shape["kind"], at, (shape["size"] as Vector2) * factor, shape["color"], shape["circle"])
 	draw_rect(rect, Color("ddd6c8"), false, 3.0) # Map frame (UI redesign 2026-10-17, S15).
+
+
+## Pixel pictures (UI-6): the same coins, doors, spikes and items as the World.
+const ART_DIR: String = "res://assets/sprites/world/"
+var _owner_art: Dictionary = {}
+
+
+func _texture(picture: String) -> Texture2D:
+	if not _owner_art.has(picture):
+		_owner_art[picture] = load(ART_DIR + picture + ".png")
+	return _owner_art[picture]
+
+
+func _owner_of(color: Color) -> int:
+	var p1: Color = PALETTE.owner_color(1)
+	var p2: Color = PALETTE.owner_color(2)
+	var d1: float = Vector3(color.r - p1.r, color.g - p1.g, color.b - p1.b).length()
+	var d2: float = Vector3(color.r - p2.r, color.g - p2.g, color.b - p2.b).length()
+	return 1 if d1 <= d2 else 2
+
+
+func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circle: bool) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	match kind:
+		"coin":
+			var side: float = maxf(16.0, extent.x * 1.3)
+			draw_texture_rect(_texture("coin_p%d" % _owner_of(color)), Rect2(at - Vector2(side, side) * 0.5, Vector2(side, side)), false)
+		"exit":
+			var width: float = maxf(14.0, extent.x * 1.1)
+			var size: Vector2 = Vector2(width, width * 1.5)
+			draw_texture_rect(_texture("door_p%d" % _owner_of(color)), Rect2(at - size * 0.5, size), false)
+		_:
+			super._draw_entity(kind, at, extent, color, circle)

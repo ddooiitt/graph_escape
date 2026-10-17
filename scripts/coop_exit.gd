@@ -14,15 +14,11 @@ func _ready() -> void:
 
 func _draw() -> void:
 	# A Warm door in its owner's color over the same 30x60 Area; shape unchanged.
-	var door: Rect2 = Rect2(Vector2(-15, -30), Vector2(30, 60))
+	# Pixel door in the owner's colour (UI-6) over the same 30x60 Area.
 	var color: Color = PALETTE.owner_color(owner_slot)
-	draw_rect(door, Color("fff6e4"))
-	draw_rect(door.grow(-5), Color(color, 0.45))
-	draw_rect(door, color.darkened(0.3), false, 3.0)
-	draw_string(ThemeDB.fallback_font, Vector2(-11, -36), "P%d" % owner_slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color.darkened(0.35))
-	draw_line(Vector2(-6, 0), Vector2(6, 0), Color("21384f"), 2.0)
-	draw_line(Vector2(1, -5), Vector2(6, 0), Color("21384f"), 2.0)
-	draw_line(Vector2(1, 5), Vector2(6, 0), Color("21384f"), 2.0)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	draw_texture_rect(load("res://assets/sprites/world/door_p%d.png" % owner_slot) as Texture2D, Rect2(Vector2(-20, -30), Vector2(40, 60)), false)
+	draw_string(ThemeDB.fallback_font, Vector2(-11, -36), "P%d" % owner_slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color.darkened(0.35))
 
 func _on_body_entered(body: Node2D) -> void:
 	if stage != null:
