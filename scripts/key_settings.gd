@@ -5,6 +5,7 @@ extends VBoxContainer
 ## in a mode, or a fixed key, show red, and red keys cannot be saved.
 
 const RED: Color = Color("d83a3a")
+const CAPTURE_HINT: String = "키를 누르면 바로 바뀝니다 · 계속 눌러 바꿀 수 있음 · ESC 끝 (다른 칸을 누르면 그 키로)"
 
 var draft: Dictionary = {} # mode -> {id: Key}, saved only by the save button
 var mode: String = "puzzle"
@@ -117,7 +118,7 @@ func _refresh() -> void:
 	var bad: Dictionary = kb.clashes(mode, draft[mode])
 	for id: String in key_buttons:
 		var button: Button = key_buttons[id]
-		button.text = "키를 누르세요 (ESC 취소)" if id == capturing else kb.key_name(int(draft[mode][id]))
+		button.text = "▶ %s ◀" % kb.key_name(int(draft[mode][id])) if id == capturing else kb.key_name(int(draft[mode][id]))
 		for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 			if bad.has(id):
 				button.add_theme_color_override(state, RED)
@@ -132,17 +133,19 @@ func _refresh() -> void:
 		message.text = "겹치는 키(빨간색)가 있어 저장할 수 없습니다 · %s" % " · ".join(bad_modes)
 		message.add_theme_color_override("font_color", RED)
 	elif message.text.begins_with("겹치는"):
-		message.text = ""
+		message.remove_theme_color_override("font_color")
+		message.text = CAPTURE_HINT if not capturing.is_empty() else ""
 
 
 func _start_capture(id: String) -> void:
 	capturing = id
 	message.remove_theme_color_override("font_color")
-	message.text = ""
+	message.text = CAPTURE_HINT
 	_refresh()
 
 
 func _reset_mode() -> void:
+	capturing = ""
 	draft[mode] = (kb.defaults()[mode] as Dictionary).duplicate()
 	message.remove_theme_color_override("font_color")
 	message.text = "%s 키를 기본값으로 되돌렸습니다 (저장해야 적용)" % kb.MODE_NAMES[mode]
@@ -150,19 +153,24 @@ func _reset_mode() -> void:
 
 
 func _save() -> void:
+	capturing = ""
 	kb.save(draft)
 	get_node("/root/GameAudio").play_sound(&"ui")
 	message.remove_theme_color_override("font_color")
 	message.text = "저장했습니다"
 
 
-## The key being set takes the next press (ESC cancels it).
+## The key being set takes every press until ESC (or 저장 / another key).
 func capture_input(key: InputEventKey) -> void:
 	if key.echo:
 		return
-	if key.keycode != KEY_ESCAPE:
-		draft[mode][capturing] = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
 	var button: Button = key_buttons[capturing]
-	capturing = ""
+	if key.keycode == KEY_ESCAPE:
+		capturing = ""
+		message.text = ""
+	else:
+		# User feedback 2026-10-17: the key keeps listening, every press replaces
+		# it, until ESC, 저장 or another key's button.
+		draft[mode][capturing] = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
 	_refresh()
 	button.grab_focus()

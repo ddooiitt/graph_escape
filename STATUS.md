@@ -3,6 +3,11 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-17 — 키 입력 계속 받기 · Codex Review 중단점 기록 (Claude 구현)
+
+- 사용자 확인: push(`5cbbca5`) 후 키 설정·8-2·흔들림 등 정상. 피드백으로 단축키 칸을 한 번 누르면 ESC·저장·다른 칸을 누를 때까지 누르는 키마다 바로 바뀌게 함(`key_settings.gd`, 칸에 "▶ 키 ◀", 아래에 안내). 확인: 문법 검사 + headless(연속 두 키 → 마지막 키, 다른 칸으로 전환).
+- Codex Review 중단점: CURRENT_PLAN "Codex Review 중단점" 절(마지막 Codex Review `b95371c`, 그 뒤 범위는 Claude 서브에이전트 리뷰로 대신).
+
 ## 2026-10-17 — 공·S1~S3 리뷰(Claude 서브에이전트, Codex 대신 — 사용자 지시) 수정
 
 - 리뷰: 사용자 지시로 Codex 대신 Claude 서브에이전트 2개(읽기 전용): A 키 설정·설정 창(opus, high), B 공·흔들림·연필 색(opus, medium). 지적은 Claude가 코드로 다시 확인 후 수정.

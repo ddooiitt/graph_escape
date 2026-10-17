@@ -1339,3 +1339,13 @@
 - Validation: 문법 검사, -Only w3 PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 남은 P3는 STATUS에 기록.
+
+## 2026-10-17 — 키 입력 계속 받기 · Codex Review 중단점
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. 서브에이전트 사용 없음.
+- Scope: scripts/key_settings.gd(입력 대기 유지), CURRENT_PLAN(Codex Review 중단점 절), STATUS·AI_WORKLOG.
+- Validation: 문법 검사, headless 확인.
+- Human Verification: 사용자 — 5cbbca5 기능 정상.
+- Notes: commit/push 없음. 에셋은 사용자가 다른 Claude 세션에서 진행.

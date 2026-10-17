@@ -8,6 +8,23 @@
 
 한글 IME/한글 이름 입력 실패는 사용자 결정으로 당분간 보류하여 현행 우선순위와 직접 확인 목록에서 제외한다. 미해결 이력은 STATUS/AI_WORKLOG에 보존하며 해결·PASS로 취급하지 않는다. 한국어 UI 문구·Unicode 이름 허용 규칙·이름 표시 가독성 확인은 유지한다.
 
+## Codex Review 중단점 (2026-10-17 사용자 지시 — Codex 토큰 부족으로 Claude 서브에이전트 리뷰로 대신함)
+
+- **마지막 Codex Review:** `b95371c`(W3-4b)까지. 그 리뷰의 지적 [P2] facing 기본값 수정(`scripts/coop_player.gd` `_restore_physics`)은 Codex 확인 전.
+- **Codex Review 안 받은 범위:** `5cbbca5` 전체 + 그 뒤 미커밋 변경.
+  - 공 물리(들기·던지기·차기, 8-2 계단 40px).
+  - S1 모드별 키 설정(`key_bindings.gd`·`key_settings.gd`·분류형 설정 창·플레이 메뉴 설정).
+  - S2 화면 흔들림.
+  - S3 연필 색.
+  - 서브에이전트 리뷰 수정.
+  - 키 입력 계속 받기(미커밋).
+  - 이 범위는 Claude 서브에이전트 2개(opus high / medium)가 리뷰했고 수정 반영, `-Only w3` PASS(STATUS "공·S1~S3 리뷰" 절).
+- **다시 돌릴 때:** `git diff b95371c..HEAD`(+ 미커밋)를 대상으로 Codex Review 1회. 중점은 아래 세 가지(서브에이전트가 남긴 P3는 STATUS에 있음).
+  - KeyBindings가 InputMap을 덮어쓰는 것이 모든 모드 입력 경로에 맞는지.
+  - 설정 창이 열린 동안 게임 입력이 새지 않는지.
+  - 공 Host/Client 일치와 8-2 풀이.
+- **처리 후:** 이 절을 지우고 Batch Queue에 결과를 적음.
+
 ## 멀티 모험 모드 Batch 후보 (2026-10-07 합의)
 
 근거: [CLAUDE_RESEARCH_SYNTHESIS.md](CLAUDE_RESEARCH_SYNTHESIS.md) §2(확정 U01~U43)·§7. **B0는 2026-10-07 사용자 지시로 진행해 IMPLEMENTED(두 PC LAN 사용자 확인 정상, Codex Review PASS, 완료 판정은 사용자 결정, 사실은 STATUS 2026-10-07 B0 절)이다. **B1도 IMPLEMENTED(Codex Review PASS·commit/push 85a8eb0, 두 PC 확인은 사용자 결정으로 생략, 사실은 STATUS 2026-10-07 B1 절)**이다. **B2·B3는 2026-10-08 사용자 지시로 진행해 IMPLEMENTED(Codex Review PASS·commit/push 완료, B3 두 PC 사용자 확인 정상, 사실은 STATUS 2026-10-08 B2·B3 절)**이다. **B4는 2026-10-08 사용자 지시(사용자 부재 중 진행)로 ACTIVE 지정 후 IMPLEMENTED(Codex Review 후 commit/push e72a537, 두 PC 확인은 사용자 결정으로 보류, 사실은 STATUS 2026-10-08 B4 절)**이고, **B5도 2026-10-08 사용자 지시로 IMPLEMENTED(Codex Review 후 commit/push e3c6bc3·414461e, 두 PC 확인 보류, STATUS 2026-10-08 B5 절)**이다. **B6는 IMPLEMENTED(Codex Review PASS·commit/push 6acc0ad, 두 PC 확인은 사용자 결정으로 보류, STATUS 2026-10-09 B6a·B6b 절)**이고, **B7은 IMPLEMENTED(Codex Review PASS·commit/push ceedc7e)**, **B8은 IMPLEMENTED(Codex Review PASS·commit/push dda8e56)**, **B9는 IMPLEMENTED(B9a~B9g, Codex Review 수정 반영 후 마지막 commit/push a67595e, 2026-10-10 사용자 종료 확인)**이며 B10은 CANDIDATE다.** Batch를 Active로 바꾸는 것은 사용자의 명시 지시로만 한다. Implementation Owner는 **Claude**, Review는 **Codex**로 사용자가 결정했다(물리·네트워크 Batch는 AGENTS의 High Risk 기본 추천과 다르지만 사용자 최신 결정이 우선이다). 일수는 가정이다.
