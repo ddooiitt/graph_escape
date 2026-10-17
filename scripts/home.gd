@@ -210,7 +210,11 @@ func _style_mode_overlay() -> void:
 
 func _mode_card(button: Button, icon_name: String, heading: String, description: String) -> void:
 	button.theme_type_variation = &"CardButton"
-	button.text = ""
+	# The button keeps its name (checks and screen readers read it); the card
+	# labels draw it, so the button's own text is transparent.
+	button.text = heading
+	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color", "font_disabled_color"]:
+		button.add_theme_color_override(state, Color(0, 0, 0, 0))
 	button.custom_minimum_size = Vector2(408, 250)
 	button.tooltip_text = heading
 	var box: VBoxContainer = VBoxContainer.new()

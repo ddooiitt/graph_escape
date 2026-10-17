@@ -1327,7 +1327,7 @@ func _build_hud() -> void:
 	dev_badge = Label.new()
 	dev_badge.text = "개발자 모드 · 피격 무적"
 	dev_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	dev_badge.offset_right = -21
+	dev_badge.offset_right = -100 # Left of the pause button.
 	dev_badge.offset_top = 21
 	dev_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	dev_badge.add_theme_font_size_override("font_size", 20)
@@ -1336,6 +1336,23 @@ func _build_hud() -> void:
 	dev_badge.hide()
 	add_child(dev_badge)
 	_build_key_guide()
+	# Pause button (UX 2026-10-17, as the single adventure): opens the local menu
+	# under the same conditions as ESC (playing, not editing, not downed).
+	var pause: Button = UI.icon_button("pause", Vector2(64, 60))
+	pause.name = "PauseButton"
+	pause.tooltip_text = "메뉴 (Esc)"
+	pause.pressed.connect(func() -> void:
+		if transport == null or transport.phase != "play" or menu.visible or edit_window.visible or cannon_window.visible or _downed(owner_slot):
+			return
+		if settings_panel != null and settings_panel.visible:
+			return
+		menu.show()
+		menu_resume.grab_focus())
+	add_child(pause)
+	pause.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pause.offset_right = -21
+	pause.offset_top = 21
 	set_participants("", "")
 
 

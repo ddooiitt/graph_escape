@@ -1407,3 +1407,24 @@
 - 추가(UI-7, 같은 날): 멀티 모험 전선 지지직(_crackle_wires), 멀티 모드 창 퍼즐→모험 순서, 싱글 퍼즐 선택 미리보기 도트 그림(stage_map_preview.gd, coop_stage_preview.gd 정리). 검증: 캡처(싱글 선택 16·10·5, 멀티 4-3 두 인스턴스), git diff --check.
 - Codex Review 반영(UI-7): pixel_body.gd 물리 틱·속도 기준 판정 + 3틱 유지, _apply_role에서 Sparks 제거. 검증: headless 상태 전환, git diff --check.
 - Codex 재확인 P3 반영: pixel_body.gd 후보 동작(_pending_animation)이 바뀌면 카운터 초기화.
+
+## 2026-10-17 — UX-1 불편한 곳 조정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI. Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 없음.
+- Role: Implementation Owner(사용자 위임 — 무엇을 고칠지 Claude 판단). Review Codex.
+- Scope: single_adventure_stage.gd(_refresh_key_guide), online_transport_screen.gd(_plain·_local_ip), adventure_stage.gd(일시정지 버튼), stage_13_ui.gd(키 안내 위치·코인 아이콘), STATUS·CURRENT_PLAN.
+- Validation: 캡처(싱글 퍼즐·싱글 모험·멀티 두 인스턴스), git diff --check, single_adventure_validation 실행(결과는 STATUS 참고).
+- Notes: commit/push 없음.
+- 테스트 비교(현재·HEAD·d28976d): 개편 전부터 32건 실패, 개편이 더한 1건(홈 모드 카드 글자)은 home.gd에서 고침.
+
+## 2026-10-17 — 싱글 모험 검증 32건 연쇄 실패 수정 (Codex)
+
+- Tool: Codex / Godot 4.7.2 CLI. 서브에이전트 없음.
+- Scope: `tests/single_adventure_validation.gd`의 메뉴 키보드 이동 검사만 수정. 이 기록은 파일 끝에 추가했으며 다른 문서는 수정하지 않음.
+- 원인 / 낡은 테스트 근거: `5cbbca5`에서 메뉴에 "설정"을 추가했으나 테스트는 계속하기에서 ↓ 두 번이면 "스테이지 선택으로"에 도착한다고 가정했다. 현재 구현 근거는 `scripts/single_adventure_stage.gd:1383`(설정 버튼), `:1424`(포커스 순서)다. 게임 코드 문제로 수정하지 않음.
+- Main Changes: 기존 `_menu_text_button()`으로 목적지 버튼을 찾고, 버튼 수로 제한한 실제 ↓ 입력으로 도착한 포커스를 검사한다. Enter의 선택 화면 전환 검사도 유지한다. 검사 삭제·임계값 완화·직접 포커스 이동 없음.
+- Validation: 자동 보완 1회(최대 2회 중) 후 `--headless --path . -s res://tests/single_adventure_validation.gd` 전체 PASS, exit 0, 18/18 단계 완료. 사용자 제공 32건 실패와 SCRIPT ERROR는 모두 재발하지 않아 메뉴 이동 실패에 따른 연쇄 실패로 확인. 테스트 문법 검사와 `git diff --check` PASS. 로그: `.godot/single-validation-repair-1.out`.
+- 남은 실패 / 분류: 없음. 낡은 테스트 1곳 수정으로 해결했으며 게임 문제 의심 항목은 남지 않음. Godot 종료 시 ObjectDB/resource 경고는 별도 종료 경고로 구분한다.
+- Human Verification: 없음. 화면·조작감 검증으로 확대하지 않음.
+- Notes: UX-1 보호 파일 7개의 SHA256이 작업 전후 동일함을 확인. 기존 AI_WORKLOG 변경도 보존. 두 번째 자동 보완은 사용하지 않음. commit/push 없음.
+- Codex Review 반영(UX-1): 대포 F 발사·G 함수, 분신 F 만들기, 연결 문 F 안내 추가, 내 IP 여러 개면 후보 모두 표시, STATUS 32건 해결 기록. 검증: single_adventure_validation PASS, 대기실 함수 headless 확인, git diff --check.

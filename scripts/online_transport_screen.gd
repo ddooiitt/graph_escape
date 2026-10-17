@@ -73,7 +73,9 @@ func _ready() -> void:
 	var tabs: HBoxContainer = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 24)
 	connection.add_child(tabs)
-	mode_host = _mode_card(tabs, "plus", "방 만들기", "친구가 내 방에 들어와요", func() -> void: _select_mode("host"))
+	var my_ip: String = _local_ip()
+	var ip_count: int = _local_ips().size()
+	mode_host = _mode_card(tabs, "plus", "방 만들기", "친구가 내 IP로 들어와요" + ("\n내 IP  " + my_ip if ip_count == 1 else ("\n내 IP 후보  " + my_ip if ip_count > 1 else "")), func() -> void: _select_mode("host"))
 	mode_join = _mode_card(tabs, "join", "참가하기", "친구(호스트)의 IP로 들어가요", func() -> void: _select_mode("join"))
 	_caption(connection, "친구(호스트)의 IP").theme_type_variation = &"SubLabel"
 	address = LineEdit.new()
@@ -193,7 +195,7 @@ func _caption(parent: Node, text: String) -> Label:
 func _mode_card(parent: Node, icon_name: String, heading: String, line: String, action: Callable) -> Button:
 	var card: Button = Button.new()
 	card.theme_type_variation = &"CardButton"
-	card.custom_minimum_size = Vector2(0, 170)
+	card.custom_minimum_size = Vector2(0, 200)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.tooltip_text = heading
 	card.pressed.connect(action)
@@ -336,7 +338,9 @@ func _refresh() -> void:
 	ping_button.disabled = transport.remote_id == 0 or locked
 	# Plain words (UI redesign): no port or protocol names on screen.
 	if transport.role == "host":
-		status.text = "방을 열었어요 · 친구가 들어왔어요" if transport.remote_id != 0 else "방을 열었어요 · 친구를 기다리는 중"
+		var ip: String = _local_ip()
+		var single_ip: bool = _local_ips().size() == 1
+		status.text = "방을 열었어요 · 친구가 들어왔어요" if transport.remote_id != 0 else ("방을 열었어요 · 친구는 %s 로 참가해요" % ip if single_ip else ("방을 열었어요 · 같은 공유기의 내 IP로 참가해요 (후보 %s)" % ip if not ip.is_empty() else "방을 열었어요 · 친구를 기다리는 중"))
 	else:
 		status.text = "방에 들어왔어요" if transport.remote_id != 0 else "연결하는 중이에요…"
 	if idle:
@@ -385,10 +389,57 @@ func _ready_pressed() -> void:
 
 
 func _message(text: String) -> void:
-	_lines.append(text)
+	_lines.append(_plain(text))
 	if _lines.size() > 3:
 		_lines.remove_at(0)
 	log_label.text = "\n".join(_lines)
+
+
+## Lobby log in plain words (UX 2026-10-17): the Transport's messages keep
+## their technical form for the logs; only what the screen shows changes.
+func _plain(text: String) -> String:
+	if text.begins_with("호스트: UDP"):
+		return "방을 열었어요. 친구를 기다리는 중이에요."
+	if text.begins_with("참가: "):
+		return "%s 방에 연결하는 중이에요." % text.trim_prefix("참가: ").get_slice(":", 0)
+	if text.begins_with("참가자 연결 성공"):
+		return "친구가 들어왔어요."
+	if text == "호스트 연결 성공":
+		return "방에 들어왔어요."
+	if text.begins_with("참가자 연결 해제"):
+		return "친구가 나갔어요. 다시 기다리는 중이에요."
+	if text.begins_with("생성 실패"):
+		return "방을 만들지 못했어요. 이 PC에 이미 열린 방이 있는지 확인해 주세요."
+	if text.begins_with("연결 확인 →"):
+		return "연결 확인을 보냈어요."
+	if text.begins_with("연결 확인 ←"):
+		return "친구가 연결 확인을 보냈어요."
+	if text.begins_with("응답 ←"):
+		var found: RegExMatch = RegEx.create_from_string("(\\d+) ms").search(text)
+		return "연결 좋아요 · 응답 %s ms" % found.get_string(1) if found != null else "연결 좋아요."
+	if text == "연결 확인 시간 초과":
+		return "친구의 응답이 없어요. 연결을 확인해 주세요."
+	return text
+
+
+## This PC's addresses on private networks (shown so a friend can join; UX
+## 2026-10-17). Several (VPN, virtual adapters) are all listed, none is
+## singled out as "the" address (Codex review UX-1).
+func _local_ips() -> PackedStringArray:
+	var found: PackedStringArray = PackedStringArray()
+	for address: String in IP.get_local_addresses():
+		var private: bool = address.begins_with("192.168.") or address.begins_with("10.")
+		if address.begins_with("172."):
+			var second: int = int(address.get_slice(".", 1))
+			private = second >= 16 and second <= 31
+		if private and not found.has(address):
+			found.append(address)
+	return found
+
+
+func _local_ip() -> String:
+	var found: PackedStringArray = _local_ips()
+	return " / ".join(found)
 
 
 func _input(event: InputEvent) -> void:

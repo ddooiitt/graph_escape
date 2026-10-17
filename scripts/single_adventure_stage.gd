@@ -1297,14 +1297,49 @@ func _build_hud() -> void:
 	key_guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	key_guide.add_theme_stylebox_override("panel", UI.padded(UI.flat(Color(UI.SURFACE, 0.92), UI.NAVY, 3, 5, 12), 16, 10))
 	var text: Label = Label.new()
-	kb.bind_text(text, "{left} {right}  이동\n↑ / {jump}  점프\n{edit}  편집점\n{interact}  잡기 · 레버 (누르는 동안 들기)\n{interact} + {left} {right}  손잡이 · 다이얼 · 수리 (↑ ↓)\n{interact} + 방향키  중력\n{aim} + {left} {right}  대포 각도\n{clone}  분신과 몸 바꾸기\n{defend1} {defend2} {defend3} {defend4}  방어\nCtrl + Q W E R  그래프 역할\nBackspace  깃발로\n휠  확대\nESC  메뉴")
+	text.name = "Text" # Lines for this zone only: _refresh_key_guide (UX 2026-10-17).
 	text.add_theme_font_size_override("font_size", 20)
 	text.add_theme_color_override("font_color", UI.NAVY)
 	key_guide.add_child(text)
 	add_child(key_guide)
 
 
+## Key guide with only the keys this zone uses (UX 2026-10-17): moving,
+## jumping and the menu always; every device line only where that device is.
+func _refresh_key_guide() -> void:
+	if key_guide == null:
+		return
+	var has_normal_point: bool = false
+	for id: String in edit_points:
+		has_normal_point = has_normal_point or point_kinds.get(id, "normal") == "normal"
+	var lines: PackedStringArray = PackedStringArray(["{left} {right}  이동", "↑ / {jump}  점프"])
+	if not edit_points.is_empty():
+		lines.append("{edit}  편집점")
+	if has_normal_point:
+		lines.append("Ctrl + Q W E R  그래프 역할")
+	if not levers.is_empty() or not boxes.is_empty() or not balls.is_empty():
+		lines.append("{interact}  잡기 · 레버 (누르는 동안 들기)")
+	if not dials.is_empty() or not repairs.is_empty() or not range_handles.is_empty() or not calculus.is_empty():
+		lines.append("{interact} + {left} {right}  손잡이 · 다이얼 · 수리 (↑ ↓)")
+	if not gravity_devices.is_empty():
+		lines.append("{interact} + 방향키  중력")
+	if not cannons.is_empty(): # F fires on the lever, G at its pencil picks the function (Codex review UX-1).
+		lines.append("{interact}  대포 발사 · {aim} + {left} {right}  각도")
+		lines.append("{edit}  대포 함수 (연필 앞)")
+	if not clone_devices.is_empty():
+		lines.append("{interact}  분신 만들기 · {clone}  몸 바꾸기")
+	if not portals.is_empty():
+		lines.append("{interact}  연결 문 들어가기")
+	if not launchers.is_empty():
+		lines.append("{defend1} {defend2} {defend3} {defend4}  방어")
+	if not flags.is_empty():
+		lines.append("Backspace  깃발로")
+	lines.append("ESC  메뉴 · 휠  확대")
+	kb.bind_text(key_guide.get_child(0) as Label, "\n".join(lines))
+
+
 func _refresh_hud() -> void:
+	_refresh_key_guide()
 	zone_label.text = "%s · 구역 %d / %d" % [RULES.stage_title(stage_id), zone_index + 1, RULES.zone_count(stage_id)]
 	flag_label.text = "깃발 %d / %d" % [active_flag + 1, flags.size()]
 	flag_label.visible = not flags.is_empty()

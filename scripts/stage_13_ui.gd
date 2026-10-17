@@ -279,6 +279,21 @@ func update(editor: Node) -> void:
 	coin_label.add_theme_font_size_override("font_size", 22)
 	coin_label.add_theme_color_override("font_color", Color("#edc76b"))
 	_chip(coin_label, true) # Keep Coin Yellow readable on the cream top bar.
+	# Pixel coin in front of the count (UX 2026-10-17), as on the World.
+	var chip_style: StyleBox = coin_label.get_theme_stylebox("normal")
+	if chip_style != null and chip_style.content_margin_left < 48.0:
+		var roomy: StyleBox = chip_style.duplicate() as StyleBox
+		roomy.content_margin_left = 50.0
+		coin_label.add_theme_stylebox_override("normal", roomy)
+	if coin_label.get_node_or_null("CoinIcon") == null:
+		var coin_icon: TextureRect = UI.icon_rect("coin_single", 28)
+		coin_icon.name = "CoinIcon"
+		coin_label.add_child(coin_icon)
+		coin_icon.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		coin_icon.offset_left = 14.0
+		coin_icon.offset_right = 42.0
+		coin_icon.offset_top = -14.0
+		coin_icon.offset_bottom = 14.0
 	coin_label.visible = not data.is_tutorial() # Tutorial practice has no coins (T2).
 	var mode: Label = editor.get("context_mode_label") as Label
 	mode.add_theme_font_size_override("font_size", 20)
@@ -540,6 +555,18 @@ func _layout(editor: Node, playing: bool) -> void:
 	hud.offset_top = 88.0
 	var content: Control = editor.get("help_panel") if (editor.get("help_panel") as Control).visible else editor.get("context_normal_box")
 	hud.offset_bottom = 88.0 + content.get_combined_minimum_size().y + 40.0
+	# Key guide in the right column under this panel (UX 2026-10-17): it no
+	# longer covers the map's axis numbers at the top-left.
+	var guide: Control = editor.get("key_guide") as Control
+	if guide != null:
+		guide.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		guide.offset_left = hud.offset_left
+		guide.offset_right = hud.offset_right
+		guide.offset_top = hud.offset_bottom + 12.0
+		guide.offset_bottom = guide.offset_top
+		var guide_label: Label = editor.get("key_guide_label") as Label
+		if guide_label != null and guide_label.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	(editor.get("formula_error") as Label).visible = not bool(editor.get("formula_valid"))
 	(editor.get("domain_error") as Label).visible = not bool(editor.get("domain_valid"))
 
