@@ -231,9 +231,9 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	if inventory_order != [&"differentiate", &"integrate", &"gravity"]:
 		failures.append("Inventory did not preserve pickup order")
 	var number_event: InputEventKey = InputEventKey.new()
-	number_event.keycode = KEY_S
+	number_event.keycode = KEY_2 # Item keys 1 2 3 4 (2026-10-18).
 	if int(editor.call("_inventory_slot_for_key", number_event)) != 1:
-		failures.append("Inventory A S D F shortcut mapping failed")
+		failures.append("Inventory 1 2 3 4 shortcut mapping failed")
 	editor.call("_consume_inventory_item", &"integrate")
 	inventory_order = editor.get("inventory_order") as Array[StringName]
 	if inventory_order != [&"differentiate", &"gravity"]:

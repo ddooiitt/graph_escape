@@ -415,8 +415,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"solids": [Rect2(0, 640, 2800, 60)], "traps": [],
 				"door": {"position": Vector2(2700, 640), "final": true},
 				"edit_points": [],
-				"clone_devices": [{"button": Vector2(300, 640), "machine": Vector2(420, 640)},
-					{"button": Vector2(600, 640), "machine": Vector2(720, 640)}],
+				"clone_devices": [{"button": Vector2(300, 640), "machine": Vector2(420, 640)}], # One machine for both (user note 2026-10-17).
 				"plates": [{"id": "p1", "position": Vector2(1100, 640)}, {"id": "p2", "position": Vector2(1350, 640)}],
 				"gates": [{"rect": Rect2(1800, 0, 40, 640), "needs": ["p1", "p2"]}]}
 		# Stage 9 (W3-4a): two zones going over World 3 before the boss.
@@ -426,8 +425,8 @@ static func zone_layout(zone_id: String) -> Dictionary:
 		# takes a clone through A onto a plate, comes back (C) and goes through A.
 		"9-1":
 			return {"spawn": Vector2(200, 625), "wall": 40.0,
-				"solids": [Rect2(0, 640, 1100, 60), Rect2(1100, 0, 60, 640), Rect2(1160, 640, 1640, 60)],
-				"traps": [Rect2(860, 625, 60, 15)],
+				"solids": [Rect2(0, 640, 2800, 60), Rect2(1100, 0, 60, 640)], # One floor under the wall too (user report 2026-10-18).
+				"traps": [Rect2(860, 625, 60, 15)], # Spikes standing on the floor.
 				"door": {"position": Vector2(2700, 640), "final": false},
 				"edit_points": [],
 				"clone_devices": [{"button": Vector2(300, 640), "machine": Vector2(450, 640)}],
@@ -437,7 +436,7 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["p1", "p2"]}]}
 		# W3-4a bombs: "bombs" [home] (carried like a box), "bomb_launchers" [{id
 		# 1..3, position (floor), dir}] (a bomb put down inside loads it; key =
-		# id fires it straight that way, one shared reload), "bomb_targets" [{id,
+		# id fires it straight that way, each launcher its own reload), "bomb_targets" [{id,
 		# position, radius}] (a bomb hit breaks it; gates can need target ids).
 		# 9-2 "폭탄 연습": carry the bomb into launcher 2 and fire (key 2) at the
 		# target: the gate opens. Launchers 1 and 3 point elsewhere.

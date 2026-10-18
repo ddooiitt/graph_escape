@@ -47,7 +47,7 @@ func _ready() -> void:
 	lobby_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	lobby_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lobby_panel)
-	back_button = UI.header(lobby_panel, "멀티플레이", "같은 공유기(LAN)에 있는 친구와 둘이서", _back) # Home: with the connection settings.
+	back_button = UI.header(lobby_panel, "멀티플레이", "같은 공유기 또는 인터넷의 친구와 둘이서", _back) # Home: with the connection settings.
 	title = lobby_panel.find_child("Title", true, false) as Label
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -99,6 +99,7 @@ func _ready() -> void:
 	status.add_theme_stylebox_override("normal", UI.chip_style())
 	status.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	connection.add_child(status)
+	_build_address_box(connection)
 	lobby_box = _column(columns, 760)
 	var lobby_head: HBoxContainer = HBoxContainer.new()
 	lobby_head.add_theme_constant_override("separation", 12)
@@ -314,6 +315,137 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 func _host() -> void:
 	transport.host_session(player_name.text)
+	if transport.role == "host":
+		_public = {"state": "checking", "ip": "", "text": "공유기에 공인 IP를 묻는 중이에요…"}
+		upnp.start(transport.PORT) # Background; the lobby stays responsive.
+		_refresh_addresses()
+
+
+# ---------- Room addresses (user request 2026-10-18) ----------
+# The host sees two addresses with copy buttons: the local one (same router)
+# and the public one from UPnP (another network), with what to do when UPnP
+# is off, the router gives no address, the IP is carrier-shared or the port
+# could not be opened.
+
+const UPNP_HELPER: GDScript = preload("res://scripts/upnp_helper.gd")
+var upnp: Node
+var _public: Dictionary = {}
+var address_box: VBoxContainer
+var local_value: Label
+var local_copy: Button
+var public_value: Label
+var public_copy: Button
+var public_note: Label
+var retry_upnp: Button
+var reveal_public: Button
+var _public_shown: bool = false # Hidden by default (streams, screenshots; user 2026-10-18).
+
+
+func _build_address_box(parent: Control) -> void:
+	upnp = UPNP_HELPER.new()
+	upnp.name = "Upnp"
+	add_child(upnp)
+	upnp.finished.connect(func(result: Dictionary) -> void:
+		if transport.role == "host":
+			_public = result
+			_refresh_addresses()
+		else:
+			upnp.release()) # The room closed meanwhile.
+	address_box = VBoxContainer.new()
+	address_box.add_theme_constant_override("separation", 6)
+	parent.add_child(address_box)
+	var local_row: HBoxContainer = _address_row("같은 공유기 (로컬)")
+	local_value = local_row.get_child(1) as Label
+	local_copy = local_row.get_child(2) as Button
+	local_copy.pressed.connect(func() -> void: _copy(_local_ips()[0] if _local_ips().size() == 1 else _local_ip(), local_copy))
+	var public_row: HBoxContainer = _address_row("다른 곳 (인터넷)")
+	public_value = public_row.get_child(1) as Label
+	public_copy = public_row.get_child(2) as Button
+	public_copy.pressed.connect(func() -> void: _copy(String(_public.get("ip", "")), public_copy))
+	reveal_public = Button.new()
+	reveal_public.text = "보기"
+	reveal_public.custom_minimum_size = Vector2(80, 44)
+	reveal_public.pressed.connect(func() -> void:
+		_public_shown = not _public_shown
+		_refresh_addresses())
+	public_row.add_child(reveal_public)
+	public_row.move_child(reveal_public, 2) # Value · 보기 · 복사.
+	retry_upnp = Button.new()
+	retry_upnp.text = "다시 확인"
+	retry_upnp.pressed.connect(func() -> void:
+		_public = {"state": "checking", "ip": "", "text": "공유기에 공인 IP를 묻는 중이에요…"}
+		upnp.start(transport.PORT)
+		_refresh_addresses())
+	public_row.add_child(retry_upnp)
+	public_note = Label.new()
+	public_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	public_note.theme_type_variation = &"SubLabel"
+	public_note.size_flags_horizontal = Control.SIZE_FILL # Wraps inside the column, never widens it.
+	public_note.custom_minimum_size.x = 1
+	address_box.add_child(public_note)
+	address_box.hide()
+
+
+func _address_row(caption: String) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	address_box.add_child(row)
+	var label: Label = Label.new()
+	label.text = caption
+	label.custom_minimum_size.x = 160
+	label.theme_type_variation = &"SubLabel"
+	row.add_child(label)
+	var value: Label = Label.new()
+	value.custom_minimum_size.x = 200
+	value.add_theme_font_size_override("font_size", 22)
+	row.add_child(value)
+	var copy: Button = Button.new()
+	copy.text = "복사"
+	copy.custom_minimum_size = Vector2(96, 44)
+	row.add_child(copy)
+	return row
+
+
+## "121.175.***.***": who sees the screen cannot read the public address.
+static func _masked(ip: String) -> String:
+	var parts: PackedStringArray = ip.split(".")
+	return "%s.%s.***.***" % [parts[0], parts[1]] if parts.size() == 4 else "***"
+
+
+func _copy(text: String, button: Button) -> void:
+	if text.is_empty():
+		return
+	DisplayServer.clipboard_set(text)
+	get_node("/root/GameAudio").play_sound(&"ui")
+	button.text = "복사됨"
+	get_tree().create_timer(1.2).timeout.connect(func() -> void:
+		if is_instance_valid(button):
+			button.text = "복사")
+
+
+func _refresh_addresses() -> void:
+	if address_box == null:
+		return
+	var hosting: bool = transport.role == "host"
+	address_box.visible = hosting
+	if not hosting:
+		if not _public.is_empty():
+			upnp.release() # Room closed: give the port back.
+			_public = {}
+			_public_shown = false # The next room starts hidden again.
+		return
+	var local: String = _local_ip()
+	local_value.text = local if not local.is_empty() else "찾지 못함"
+	local_copy.disabled = local.is_empty()
+	var state: String = String(_public.get("state", "checking"))
+	var ip: String = String(_public.get("ip", ""))
+	public_value.text = (ip if _public_shown else _masked(ip)) if not ip.is_empty() else ("확인 중…" if state == "checking" else "없음")
+	reveal_public.visible = not ip.is_empty()
+	reveal_public.text = "숨기기" if _public_shown else "보기"
+	public_copy.disabled = ip.is_empty() or state == "shared"
+	retry_upnp.visible = state not in ["checking", "ok", "manual"]
+	public_note.text = String(_public.get("text", ""))
+	public_note.add_theme_color_override("font_color", Color("2f8f5b") if state == "ok" else (UI.TEXT_SUB if state in ["checking", "manual"] else Color("c0603a")))
 
 
 func _join() -> void:
@@ -345,6 +477,7 @@ func _refresh() -> void:
 		status.text = "방에 들어왔어요" if transport.remote_id != 0 else "연결하는 중이에요…"
 	if idle:
 		status.text = "방을 만들거나 친구 방에 참가하세요"
+	_refresh_addresses()
 	mode_host.disabled = not idle
 	mode_join.disabled = not idle
 	title.text = "멀티플레이"

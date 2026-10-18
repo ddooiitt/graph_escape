@@ -533,12 +533,12 @@ func _pause_navigation() -> void:
 	var player: CharacterBody2D = main.get_node("Player") as CharacterBody2D
 	var player_position: Vector2 = player.global_position
 	# B9a (user decision 2026-10-09): pause buttons are mouse-only.
-	_check(buttons.all(func(button: Node) -> bool: return (button as Button).focus_mode == Control.FOCUS_NONE), "Pause buttons are mouse-only")
+	_check(buttons.all(func(button: Node) -> bool: return (button as Button).focus_mode == Control.FOCUS_ALL), "Pause buttons take ↑ ↓ Enter (user request 2026-10-18)")
 	_check(overlay.theme.resource_path == "res://themes/prototype_ui_theme.tres", "Pause uses Stage 13 palette")
 	var graph_count: int = (editor.get("graphs") as Array).size()
 	await _send_ui_key(KEY_G)
 	await _send_ui_key(KEY_P)
-	await _send_ui_key(KEY_A)
+	await _send_ui_key(KEY_1)
 	await _send_ui_key(KEY_H)
 	await _send_ui_key(KEY_D)
 	_check(paused and graph_count == (editor.get("graphs") as Array).size() and not (editor.get("editor_panel") as Control).visible, "Pause blocks Gameplay shortcuts")
@@ -610,7 +610,7 @@ func _clear_navigation() -> void:
 	var next: Button = editor.get("next_button") as Button
 	var select: Button = editor.get("clear_stage_select_button") as Button
 	var details: String = (editor.get("clear_details") as Label).text
-	_check(overlay.visible and retry.focus_mode == Control.FOCUS_NONE and next.focus_mode == Control.FOCUS_NONE and select.focus_mode == Control.FOCUS_NONE, "Clear buttons are mouse-only (B9a)")
+	_check(overlay.visible and retry.focus_mode == Control.FOCUS_ALL and next.focus_mode == Control.FOCUS_ALL and select.focus_mode == Control.FOCUS_ALL, "Clear buttons take ← → Enter (user request 2026-10-18)")
 	_check(next.visible and not next.disabled and overlay.find_children("*", "Button", true, false).size() == 3, "Clear keeps exactly the existing three actions")
 	await _capture("clear-retry-focus")
 	for code: Key in [KEY_H, KEY_G, KEY_E, KEY_P, KEY_ESCAPE, KEY_A]:
@@ -826,7 +826,7 @@ func _help() -> void:
 	editor.call("_on_start_pressed")
 	await process_frame
 	map_rect = map.get_global_rect()
-	_check(guide.text.contains("A S D F  아이템") and guide.text.contains("R  편집으로") and not formula_help.visible, "PLAY key guide lists the PLAY keys")
+	_check(guide.text.contains("1 2 3 4  아이템") and guide.text.contains("R  편집으로") and not formula_help.visible, "PLAY key guide lists the PLAY keys")
 	var status: String = (editor.get("stage_rules_label") as Label).text + (editor.get("context_status_label") as Label).text + (editor.get("stage_hint_label") as Label).text
 	_check(status.contains("코인") and status.contains("점수") and status.contains("중력") and not status.contains("R  편집") and not status.contains("목표"), "PLAY status: Coins, Graphs, Score, Gravity only")
 	editor.call("_unhandled_input", _key(KEY_H))
@@ -1092,13 +1092,13 @@ func _integrated() -> void:
 		player.global_position = (stage.get_node(path) as Node2D).global_position
 		for tick: int in range(4): await physics_frame
 		_check(bool(stage.get_node(path).get("collected")), "Integrated actual item pickup: " + path)
-	await _send(KEY_A) # First item slot (B9a: A S D F).
+	await _send(KEY_1) # First item slot (1 2 3 4 since 2026-10-18).
 	await _capture("derivative-preview")
 	await _send(KEY_ENTER)
 	await process_frame
 	var graph: GraphPlatform = (editor.get("graphs") as Array)[0] as GraphPlatform
 	_check(graph.formula.contains("cos") and not paused, "Integrated derivative applied")
-	await _send(KEY_A) # First item slot (B9a: A S D F).
+	await _send(KEY_1) # First item slot (1 2 3 4 since 2026-10-18).
 	await _send(KEY_ENTER)
 	var constant: LineEdit = editor.get("integration_constant_input") as LineEdit
 	constant.text = "2"
@@ -1106,7 +1106,7 @@ func _integrated() -> void:
 	await _capture("integral-constant")
 	await _send(KEY_ENTER)
 	_check(graph.formula.contains("sin") and not paused, "Integrated integral + C applied")
-	await _send(KEY_A) # First item slot (B9a: A S D F).
+	await _send(KEY_1) # First item slot (1 2 3 4 since 2026-10-18).
 	await _send(KEY_UP)
 	_check((player.call("get_gravity_direction") as Vector2) == Vector2.UP and not paused, "Integrated gravity applied")
 	# Gravity UP lands under sin(2x)'s peak, the inverted valley of the same graph.

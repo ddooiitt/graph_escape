@@ -32,3 +32,35 @@ func _draw() -> void:
 		var w: float = minf(tile, half.x - x)
 		draw_texture_rect_region(spikes, Rect2(Vector2(x, -half.y), Vector2(w, tile)), Rect2(0, 0, 16.0 * w / tile, 16))
 		x += tile
+
+
+# Shared clock (user request 2026-10-18, Codex audit A01): the position comes
+# from the seconds since the attempt started. The Host sends its clock in the
+# snapshot and the Client eases toward it, so both screens agree.
+var clock: float = 0.0
+
+
+func _physics_process(delta: float) -> void:
+	if not gameplay_enabled:
+		return
+	clock += delta
+	_apply_clock()
+
+
+func _apply_clock() -> void:
+	elapsed = clock
+	if is_zero_approx(travel_distance):
+		return
+	var distance: float = pingpong(clock * move_speed, absf(travel_distance)) * signf(travel_distance)
+	position = start_position + (Vector2.RIGHT if movement_axis == 0 else Vector2.DOWN) * distance
+
+
+## Client: the Host's clock (a big gap jumps, a small one eases in).
+func sync_time(host_clock: float) -> void:
+	clock = host_clock if absf(host_clock - clock) > 0.25 else lerpf(clock, host_clock, 0.2)
+	_apply_clock()
+
+
+func reset_for_attempt() -> void:
+	clock = 0.0
+	super.reset_for_attempt()

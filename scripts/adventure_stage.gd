@@ -5,6 +5,7 @@ extends Control
 ## Movement reuses the Co-op Host-authority / prediction / interpolation loop.
 ## The Host alone decides deaths (fall / trap Area) and door entries.
 
+const OBJECT_RULES: GDScript = preload("res://scripts/object_rules.gd") # Shared numbers (2026-10-18).
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
@@ -30,7 +31,7 @@ var lever_hint: Label
 # floor point given in the layout; judged by position (not an Area), so the
 # Host, the prediction and its replay see the same.
 const PORTAL_SIZE: Vector2 = Vector2(60, 90)
-const PORTAL_MIN_SPEED: float = 250.0 # Out at least at walking speed (single player rule).
+const PORTAL_MIN_SPEED: float = OBJECT_RULES.PORTAL_MIN_SPEED
 const BODY_HALF: float = 15.0
 var portals: Dictionary[String, Dictionary] = {}
 var _door_request: bool = false # Our F inside a door, sent with the next input.
@@ -304,6 +305,9 @@ func _build_zone() -> void:
 		lever_hint.add_theme_font_size_override("font_size", 18)
 		lever_hint.add_theme_color_override("font_color", Color("21384f"))
 		lever_hint.modulate.a = 0.75
+		lever_hint.z_index = 20 # In front of the players and objects (user report 2026-10-18).
+		lever_hint.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+		lever_hint.add_theme_constant_override("outline_size", 6)
 		lever_hint.hide()
 		world.add_child(lever_hint)
 	for launcher: Dictionary in layout.get("launchers", []):
@@ -425,6 +429,9 @@ func _add_cannon(data: Dictionary) -> void:
 	cap.rotation = 0.5
 	edit_area.add_child(cap)
 	var hint: Label = Label.new()
+	hint.z_index = 20 # Edit-point hint in front of the players (2026-10-18).
+	hint.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+	hint.add_theme_constant_override("outline_size", 6)
 	hint.position = Vector2(-90, -78)
 	hint.size = Vector2(180, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -743,6 +750,14 @@ func _step_arrows(tick: int) -> void:
 		if not bounds.has_point(next) or (age > 0 and not space.intersect_ray(query).is_empty()):
 			_remove_arrow(id)
 			continue
+		if transport.role == "host" and age > 0 and (not boxes.is_empty() or not balls.is_empty()):
+			# Single-player rule (user decision 2026-10-18): boxes and balls, a held
+			# box too, stop arrows. Host-judged; the Client drops it on the block message.
+			var shield_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, OBJECT_LAYER | TOP_LAYER)
+			if not space.intersect_ray(shield_query).is_empty():
+				_remove_arrow(id)
+				transport.publish_arrow_block(id)
+				continue
 		arrow["previous"] = previous
 		arrow["position"] = next
 		(arrow["node"] as Node2D).position = next
@@ -836,6 +851,16 @@ func _judge_arrow(id: int) -> void:
 			if not _death_pending:
 				_death_pending = true
 				_death_reason = "arrow"
+			return
+	for clone: CharacterBody2D in clones.values():
+		if not clone.call("collision_pending") and DEFENSE.hits_body(clone.position, arrow["position"]):
+			# Single-player rule (user decision 2026-10-18): a clone hit by an arrow
+			# is a joint death like any body.
+			_remove_arrow(id)
+			transport.publish_arrow_block(id) # The Client drops the arrow too.
+			if not transport.dev_mode and not _death_pending:
+				_death_pending = true
+				_death_reason = "clone"
 			return
 
 
@@ -1023,7 +1048,7 @@ func _add_trap(rect: Rect2) -> void:
 	# A strip hanging under a ceiling points down and needs no pit base.
 	var hanging: bool = rect.end.y < 600.0 # Pit strips sit at the bottom (660+).
 	var base: ColorRect = ColorRect.new()
-	base.visible = not hanging
+	base.visible = not hanging and rect.position.y >= 650.0 # Only a pit strip gets a pit; spikes on a floor stand on it (user report 2026-10-18).
 	base.position = Vector2(-rect.size.x * 0.5, 0)
 	base.size = Vector2(rect.size.x, RULES.VIEW_BOTTOM - rect.get_center().y) # Ends at the shown bottom.
 	base.color = Color("5a3a35")
@@ -1107,6 +1132,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	tip.rotation = 0.5
 	area.add_child(tip)
 	var hint: Label = Label.new()
+	hint.z_index = 20 # Edit-point hint in front of the players (2026-10-18).
+	hint.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+	hint.add_theme_constant_override("outline_size", 6)
 	hint.position = Vector2(-90, -90)
 	hint.size = Vector2(180, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1494,7 +1522,7 @@ func _build_menu() -> void:
 	box.add_child(menu_dev)
 	menu_jump = VBoxContainer.new()
 	var jump_title: Label = Label.new()
-	jump_title.text = "개발자 · 구역 이동 (3-3은 3-2에서)"
+	jump_title.text = "개발자 · 구역 이동 (3-3·6-3은 앞 구역에서)"
 	jump_title.add_theme_font_size_override("font_size", 20)
 	jump_title.add_theme_color_override("font_color", UI.TITLE)
 	menu_jump.add_child(jump_title)
@@ -1503,7 +1531,7 @@ func _build_menu() -> void:
 	menu_jump.add_child(grid)
 	for stage: int in RULES.CONTENT_STAGES:
 		for zone: int in range(1, RULES.zone_count(stage) + 1):
-			if zone == RULES.ZONES_PER_STAGE and RULES.is_boss_stage(stage):
+			if zone == RULES.ZONES_PER_STAGE and RULES.is_boss_stage(stage) and stage != 9: # 9-3 opens directly (2026-10-18).
 				continue # The boss needs the cannons set in 3-2.
 			var jump: Button = Button.new()
 			jump.text = "%d-%d" % [stage, zone]
@@ -2505,6 +2533,7 @@ func _add_portal(data: Dictionary) -> void:
 	arrow.color = Color("fff3df")
 	node.add_child(arrow)
 	var label: Label = Label.new()
+	label.name = "DoorLabel" # Found by name (9-3 shows the current pair on it).
 	label.text = "연결 문 " + id
 	label.position = Vector2(-60, -82)
 	label.size = Vector2(120, 26)
@@ -2589,16 +2618,16 @@ func _portal_warp(body: CharacterBody2D) -> bool:
 # prediction and in its replay alike; the ride is snapshot state. A rider stops
 # behind the other player instead of passing it (user decision 2026-10-16).
 
-const RIDE_SPEED: float = 400.0 # The same speed along the Graph on any slope (walk 250).
-const RIDE_HOP: Vector2 = Vector2(200, -230) # Leaving at an end: a small hop forward.
-const RIDE_JUMP_SPEED: float = 450.0
-const RIDE_JUMP_MAX_UP: float = 720.0 # Momentum adds height, up to 1.6× a normal jump.
-const RIDE_REBOARD_TICKS: int = 12
+const RIDE_SPEED: float = OBJECT_RULES.RIDE_SPEED
+const RIDE_HOP: Vector2 = OBJECT_RULES.RIDE_HOP
+const RIDE_JUMP_SPEED: float = OBJECT_RULES.RIDE_JUMP_SPEED
+const RIDE_JUMP_MAX_UP: float = OBJECT_RULES.RIDE_JUMP_MAX_UP
+const RIDE_REBOARD_TICKS: int = OBJECT_RULES.RIDE_REBOARD_TICKS
 const AUTO_COLOR: Color = Color("247b72")
-const WIND_SPEED: float = 300.0
-const WIND_REACH: float = 22.0 # The body center this close to its float spot is caught.
-const WIND_LIFT: Vector2 = Vector2(0, -18) # Floats just above the path.
-const WIND_LEAVE_UP: float = 300.0
+const WIND_SPEED: float = OBJECT_RULES.WIND_SPEED
+const WIND_REACH: float = OBJECT_RULES.WIND_REACH
+const WIND_LIFT: Vector2 = OBJECT_RULES.WIND_LIFT
+const WIND_LEAVE_UP: float = OBJECT_RULES.WIND_LEAVE_UP
 var wind_marks: Dictionary[String, Array] = {} # Wind Graph id -> flowing chevrons.
 
 
@@ -2645,7 +2674,10 @@ func _support_colliders(center: Vector2) -> Array[Object]:
 
 
 ## The other player at this spot: the rider waits behind it.
-func _ride_blocked(body: CharacterBody2D, spot: Vector2) -> bool:
+## The next ride spot is taken by the other player, or by a wall / gate / other
+## Graph (user report 2026-10-18: riders went through walls): the rider waits
+## there until it jumps off. Same rule as the single player (docs/rules).
+func _ride_blocked(body: CharacterBody2D, spot: Vector2, graph: GraphPlatform = null) -> bool:
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	var square: RectangleShape2D = RectangleShape2D.new()
 	square.size = Vector2.ONE * (BODY_HALF * 2.0 - 2.0)
@@ -2653,6 +2685,13 @@ func _ride_blocked(body: CharacterBody2D, spot: Vector2) -> bool:
 	query.transform = Transform2D(0.0, spot)
 	query.collision_mask = 2
 	query.exclude = [body.get_rid()]
+	if not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+		return true
+	if graph == null:
+		return false
+	square.size = Vector2.ONE * 8.0 # Walls: the body's center, so grazing a corner is fine (as single).
+	query.collision_mask = 1
+	query.exclude = [body.get_rid(), graph.collision_body.get_rid()]
 	return not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
@@ -2753,8 +2792,8 @@ func step_ride(body: CharacterBody2D, delta: float, jump: bool) -> void:
 	var up: Vector2 = _up_of(along)
 	# Auto-move: the 30×30 body rests on the line (its support distance along the normal).
 	var spot: Vector2 = graph.position + at + (WIND_LIFT if wind else up * (BODY_HALF * (absf(up.x) + absf(up.y)) + 0.5))
-	if _ride_blocked(body, spot):
-		body.velocity = Vector2.ZERO # The other player is in the way: wait behind it.
+	if _ride_blocked(body, spot, graph):
+		body.velocity = Vector2.ZERO # The other player or a wall is in the way: wait behind it.
 		return
 	body.position = spot
 	body.velocity = along * speed * direction
@@ -2860,15 +2899,15 @@ func _flow_wind() -> void:
 
 const OBJECT_LAYER: int = 16
 const TOP_LAYER: int = 8
-const BOX_SIZE: float = 40.0
-const CARRY_LIFT: float = 39.0 # Box center above the player center while held.
-const REACH_X: float = 55.0
-const REACH_Y: float = 40.0
-const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
-const THROW_SPEED: Vector2 = Vector2(380, -260) # Let go in the air with ← or → held.
-const THROW_TICKS: int = 90 # A thrown box flies free of the push speed limit this long.
-const CARRY_EASY_SLOPE: float = 0.1 # Carrying or pushing uphill: slower from this slope ...
-const CARRY_STEEP_FACTOR: float = 0.15 # ... down to 15 % at slope 1.0.
+const BOX_SIZE: float = OBJECT_RULES.BOX_SIZE
+const CARRY_LIFT: float = OBJECT_RULES.CARRY_LIFT
+const REACH_X: float = OBJECT_RULES.REACH_X
+const REACH_Y: float = OBJECT_RULES.REACH_Y
+const BOX_PUSH_SPEED: float = OBJECT_RULES.BOX_PUSH_SPEED
+const THROW_SPEED: Vector2 = OBJECT_RULES.THROW_SPEED
+const THROW_TICKS: int = OBJECT_RULES.THROW_TICKS
+const CARRY_EASY_SLOPE: float = OBJECT_RULES.CARRY_EASY_SLOPE
+const CARRY_STEEP_FACTOR: float = OBJECT_RULES.CARRY_STEEP_FACTOR
 const OBJECT_PORTAL_TICKS: int = 20
 # {home, rigid (Host), node (picture), top, carrier, thrown, door_wait, wind}
 var boxes: Array[Dictionary] = []
@@ -3403,14 +3442,14 @@ func _draw_client_boxes(delta: float) -> void:
 # it and rides overhead while F is held, like a box (user request 2026-10-17).
 # The Client draws the Host's positions (and our own held ball over us).
 
-const BALL_RADIUS: float = 18.0
+const BALL_RADIUS: float = OBJECT_RULES.BALL_RADIUS
 # User request 2026-10-17: a lighter, bouncier ball, kicked ahead by walking.
-const BALL_DAMP: float = 0.35
-const BALL_MASS: float = 0.6
-const BALL_BOUNCE: float = 0.45
-const BALL_PUSH_FACTOR: float = 0.9 # Walking into a ball: 90 % speed.
-const BALL_KICK_SPEED: float = 320.0 # A ball walked into rolls ahead at least this fast.
-const BALL_THROW_SPEED: Vector2 = Vector2(460, -300) # F up with ← or → held.
+const BALL_DAMP: float = OBJECT_RULES.BALL_DAMP
+const BALL_MASS: float = OBJECT_RULES.BALL_MASS
+const BALL_BOUNCE: float = OBJECT_RULES.BALL_BOUNCE
+const BALL_PUSH_FACTOR: float = OBJECT_RULES.BALL_PUSH_FACTOR
+const BALL_KICK_SPEED: float = OBJECT_RULES.BALL_KICK_SPEED
+const BALL_THROW_SPEED: Vector2 = OBJECT_RULES.BALL_THROW_SPEED
 # {home, rigid (Host), node (picture), holder, door_wait, wind}
 var balls: Array[Dictionary] = []
 var _ball_homes: Array[Vector2] = []
@@ -3531,6 +3570,8 @@ func _step_balls(axes: Dictionary) -> void:
 			continue
 		if bool(body.get("grab_prev")):
 			continue # F held: reaching for the ball, not kicking it (review 2026-10-17).
+		if _ball_push_factor(body, axis) < BALL_PUSH_FACTOR:
+			continue # A box right ahead of the ball: pushed at box speed, no kick (as single).
 		for index: int in range(balls.size()):
 			if int(balls[index]["holder"]) != 0:
 				continue
@@ -3663,8 +3704,8 @@ func _cut_pieces() -> Dictionary:
 # bodies' physical states: in the shared step, predicted on the Client from
 # the clone state in the same Host snapshot, so a replay gives the same.
 
-const CLONE_TINT: Color = Color(0.7, 0.85, 1.0, 0.8)
-const CLONE_POP_UP: float = 320.0 # Out of the machine with a small hop.
+const CLONE_TINT: Color = OBJECT_RULES.CLONE_TINT
+const CLONE_POP_UP: float = OBJECT_RULES.CLONE_POP_UP
 var clone_devices: Array[Dictionary] = [] # {button (floor point), machine (floor point), area}
 var clones: Dictionary[int, CharacterBody2D] = {} # Slot -> its resting body.
 var _clone_passing: Dictionary[int, bool] = {} # Just made inside its maker: no collision until apart.
@@ -3954,7 +3995,7 @@ const BOMB_HOME_TICKS: int = 90 # Back home 1.5 s after going off.
 const BOMB_REACH: float = 34.0 # Bomb center this close to a target's edge hits it (user feedback 2026-10-17: was 26, too hard).
 const LAUNCH_TURN_SPEED: float = 150.0 # Degrees a second with Shift + ← →.
 const LAUNCH_LOWEST: float = 20.0 # The barrel turns down to 20° below level, no further.
-const LAUNCH_RELOAD: int = 240 # 4 s, keys 1·2·3 together.
+const LAUNCH_RELOAD: int = 240 # 4 s, each launcher its own (user feedback 2026-10-17).
 var _bomb_homes: Array[Vector2] = []
 var bomb_launchers: Dictionary[int, Dictionary] = {} # id -> {position, dir, loaded (box index), label}
 var bomb_targets: Dictionary[String, Dictionary] = {} # id -> {position, radius, broken, node}
@@ -4321,11 +4362,24 @@ func _gate_pairs(tick: int, start: int, phase2: int) -> void:
 	var step: int = floori(float(maxi(tick - from, 0)) / period) + (1000 if phase2 > 0 else 0)
 	var target: String = GATE_DOORS[posmod(step * 2 + start, 3)]
 	portals["S"]["pair"] = target
-	var label: Label = (world.get_node_or_null("Portal_S") as Node2D).get_child(3) as Label if world.get_node_or_null("Portal_S") != null else null
+	# User report 2026-10-18: show where S leads now. The label is found by name
+	# (the door picture's children moved in UI-5); the linked door lights up.
+	var left: int = period - posmod(tick - from, period)
+	var blink: float = 0.35 if left < 60 and posmod(left, 12) < 6 else 1.0 # About to change.
+	var label: Label = world.get_node_or_null("Portal_S/DoorLabel") as Label
 	if label != null:
-		var left: int = period - posmod(tick - from, period)
-		label.text = "연결 문 S → %s" % target.substr(1)
-		label.modulate.a = 0.35 if left < 60 and posmod(left, 12) < 6 else 1.0 # About to change.
+		label.text = "연결 문 S → %s  (%d초)" % [target, ceili(left / 60.0)]
+		label.modulate.a = blink
+	for door: String in GATE_DOORS:
+		var node: Node2D = world.get_node_or_null("Portal_" + door) as Node2D
+		if node == null:
+			continue
+		var linked: bool = door == target
+		node.modulate = Color(1.15, 1.15, 0.9) if linked else Color(1, 1, 1, 0.45)
+		var door_label: Label = node.get_node_or_null("DoorLabel") as Label
+		if door_label != null:
+			door_label.text = ("연결 문 %s ← S" % door) if linked else ("연결 문 " + door)
+			door_label.modulate.a = blink if linked else 1.0
 
 
 ## Host: an arrow (phase 2: one at each standing player) that homes in.
@@ -4523,8 +4577,32 @@ func _step_devices() -> void:
 			for slot: int in [1, 2]:
 				if _active(slot) and (gate["rect"] as Rect2).intersects(Rect2(players[slot].position - Vector2(15, 15), Vector2(30, 30))):
 					open = true # Wait until the body is out.
+			if not open:
+				_push_out_of_gate(gate["rect"])
 		gate_state.append(open)
 	transport.set_device_inputs(plate_state, gate_state, _phase_states())
+
+
+## Host, a gate closing (user decision 2026-10-18, same in single): clones,
+## boxes and balls inside are pushed out to the nearer side; players still
+## keep it open until they are out.
+func _push_out_of_gate(rect: Rect2) -> void:
+	for clone: CharacterBody2D in clones.values():
+		if rect.intersects(Rect2(clone.position - Vector2(15, 15), Vector2(30, 30))):
+			clone.position.x = _gate_side(rect, clone.position.x, 15.0)
+	for index: int in range(boxes.size()):
+		var rigid: RigidBody2D = boxes[index]["rigid"]
+		if int(boxes[index]["carrier"]) == 0 and rect.intersects(Rect2(rigid.position - Vector2.ONE * BOX_SIZE * 0.5, Vector2.ONE * BOX_SIZE)):
+			_place_box(index, Vector2(_gate_side(rect, rigid.position.x, BOX_SIZE * 0.5), rigid.position.y), Vector2.ZERO)
+	for index: int in range(balls.size()):
+		var rigid: RigidBody2D = balls[index]["rigid"]
+		if int(balls[index]["holder"]) == 0 and rect.intersects(Rect2(rigid.position - Vector2.ONE * BALL_RADIUS, Vector2.ONE * BALL_RADIUS * 2.0)):
+			_place_ball(index, Vector2(_gate_side(rect, rigid.position.x, BALL_RADIUS), rigid.position.y), Vector2.ZERO)
+
+
+## x just outside a gate on the side nearer to `x`.
+static func _gate_side(rect: Rect2, x: float, half: float) -> float:
+	return rect.position.x - half - 1.0 if x < rect.get_center().x else rect.end.x + half + 1.0
 
 
 ## Both peers: the Host-confirmed device state on screen and in collision.

@@ -254,7 +254,7 @@ func _play_host(stage: Control) -> void:
 	await _stage4_host()
 	await _stage5_host()
 	await _stage6_host()
-	_check(int(transport.adventure_unlocked) == 6 and not (_puzzle_stage().get("clear_next") as Button).visible, "All six cleared: no next Stage")
+	_check(int(transport.adventure_unlocked) == 7 and not (_puzzle_stage().get("clear_next") as Button).visible, "All six cleared (saved as 7 = the last cleared too): no next Stage")
 	_check(transport.request_flow("goto", 2) == ERR_UNAUTHORIZED, "No Stage jump without developer mode")
 	transport.set_dev_mode(true)
 	_check(transport.request_flow("goto", 2) == OK, "Developer mode: jump to Stage 2")

@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+[sub_resource type="RectangleShape2D" id="MoverShape"]
+size = Vector2(30, 30)
 
 [sub_resource type="Resource" id="GridData"]
 script = ExtResource("3")
@@ -162,3 +164,14 @@ item_key = "puzzle4/item/gravity"
 
 [node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemGravity"]
 shape = SubResource("ItemShape")
+
+[node name="SpikeMover" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(160, 300)
+monitoring = false
+script = ExtResource("9")
+travel_distance = 220.0
+move_speed = 90.0
+hazard_size = Vector2(30, 30)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/SpikeMover"]
+shape = SubResource("MoverShape")

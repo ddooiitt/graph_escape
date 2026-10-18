@@ -84,6 +84,9 @@ var hazards: Array[Area2D] = []
 var preview_graphs: Dictionary[int, GraphPlatform] = {}
 var spawn_markers: Dictionary[int, Node2D] = {}
 var inventory_labels: Dictionary[int, Label] = {}
+var item_bar: PanelContainer # Our own items as buttons, like the single puzzle (user 2026-10-18).
+var item_bar_row: HBoxContainer
+var _item_bar_shown: String = ""
 var _death_pending: bool = false
 var _death_reason: String = ""
 # Local Item use. The World keeps running; only this player's Camera zooms out.
@@ -412,7 +415,7 @@ func bind_transport(value: Node) -> void:
 			items[key] = child as Area2D
 			item_ids[key] = String(child.get("item_id"))
 			child.set("stage", self)
-		elif child is Area2D and child.get_script() == COOP_HAZARD:
+		elif child is Area2D and child.has_method("sync_time"): # Moving, orbit and blink hazards (2026-10-18).
 			hazards.append(child as Area2D)
 			child.set("stage", self)
 	assert(exits.size() == 2, "Each puzzle Stage has one exit per player")
@@ -840,6 +843,11 @@ func _apply_players() -> void:
 		for slot: int in players:
 			if transport.player_states.has(slot):
 				players[slot].call("queue_snapshot", transport.player_states[slot], transport.player_tick)
+		var host_clock: Variant = (transport.player_states.get(1, {}) as Dictionary).get("hazard_time")
+		if (host_clock is float or host_clock is int) and is_finite(float(host_clock)):
+			for hazard: Area2D in hazards:
+				if bool(hazard.get("gameplay_enabled")):
+					hazard.call("sync_time", float(host_clock))
 
 
 func _physics_process(delta: float) -> void:
@@ -893,7 +901,10 @@ func _physics_process(delta: float) -> void:
 		if not transport.exited[slot] and not (players[slot].call("_expanded_play_bounds") as Rect2).has_point(players[slot].position):
 			_death_pending = true # Joint reset on the next tick (outside this step).
 			_death_reason = "fall"
-	transport.publish_players([players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)])
+	var states: Array = [players[1].call("physical_state", transport.player_tick + 1), players[2].call("physical_state", transport.last_input_sequence)]
+	if not hazards.is_empty():
+		states[0]["hazard_time"] = snappedf(float(hazards[0].get("clock")), 0.001) # Shared hazard clock (Codex audit A01).
+	transport.publish_players(states)
 
 
 func _respawn_slot(slot: int) -> void:
@@ -1283,6 +1294,7 @@ func _local_item_kinds() -> Array[String]:
 
 
 func _refresh_inventory_hud() -> void:
+	_refresh_item_bar()
 	for slot: int in inventory_labels:
 		var inventory: Dictionary = transport.inventories.get(slot, {}) if transport.phase == "play" else {}
 		var parts: PackedStringArray = PackedStringArray()
@@ -1294,10 +1306,62 @@ func _refresh_inventory_hud() -> void:
 			parts.append(("[%d] %s×%d" % [key, ITEM_LABELS[kind], count]) if slot == owner_slot else ("%s×%d" % [ITEM_LABELS[kind], count]))
 			key += 1
 		inventory_labels[slot].text = "아이템  " + "  ".join(parts)
-		inventory_labels[slot].visible = not parts.is_empty()
+		inventory_labels[slot].visible = false # Shown only to its picker, in the item bar (user 2026-10-18).
 
 
 # ---------- local Item UI ----------
+
+const ITEM_PICTURES: Dictionary = {"differentiate": "item_derivative", "integrate": "item_integral", "gravity": "item_gravity"}
+const ITEM_NAMES_KO: Dictionary = {"differentiate": "미분", "integrate": "적분", "gravity": "중력"}
+
+
+## Bottom bar with our own items only (the partner never sees it): number key,
+## picture, name and count, clickable like the single puzzle's item buttons.
+func _refresh_item_bar() -> void:
+	if item_bar == null:
+		item_bar = PanelContainer.new()
+		item_bar.name = "ItemBar"
+		item_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		item_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		item_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		item_bar.offset_bottom = -18
+		item_bar.add_theme_stylebox_override("panel", UI.chip_style())
+		item_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(item_bar)
+		item_bar_row = HBoxContainer.new()
+		item_bar_row.add_theme_constant_override("separation", 10)
+		item_bar.add_child(item_bar_row)
+	var inventory: Dictionary = transport.inventories.get(owner_slot, {}) if transport.phase == "play" else {}
+	var kinds: Array[String] = []
+	if transport.phase == "play":
+		kinds = _local_item_kinds() # Typed array: a plain [] cannot be assigned (Codex review QA-1).
+	var shown: String = ""
+	for kind: String in kinds:
+		shown += "%s%d," % [kind, int(inventory.get(kind, 0))]
+	item_bar.visible = not kinds.is_empty()
+	if shown == _item_bar_shown:
+		return
+	_item_bar_shown = shown
+	for child: Node in item_bar_row.get_children():
+		child.queue_free()
+	var title: Label = Label.new()
+	title.text = "내 아이템"
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", Color("ffd84a"))
+	item_bar_row.add_child(title)
+	for index: int in range(kinds.size()):
+		var kind: String = kinds[index]
+		var button: Button = Button.new()
+		var count: int = int(inventory.get(kind, 0))
+		button.text = "%d · %s%s" % [index + 1, ITEM_NAMES_KO.get(kind, kind), (" ×%d" % count) if count > 1 else ""]
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(150, 52)
+		button.add_theme_font_size_override("font_size", 20)
+		button.icon = load("res://assets/sprites/world/%s.png" % ITEM_PICTURES.get(kind, "item_derivative")) as Texture2D
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		button.expand_icon = true # The 16 px pixel item drawn at the button height.
+		button.pressed.connect(_open_item.bind(index))
+		item_bar_row.add_child(button)
 
 func _hud_button(parent: Node, text: String, action: Callable) -> Button:
 	var button: Button = Button.new()
@@ -1458,7 +1522,7 @@ func _open_item(index: int) -> void:
 		gravity_ui.show()
 		_set_overview(true) # Only the user's view zooms out to the whole Stage (user feedback 2026-10-16).
 		return
-	item_title.text = "%s · 대상 그래프 ←/→ · Enter 적용 · ESC 취소 · 게임은 계속 진행" % ("미분 d/dx" if _item_kind == "differentiate" else "적분 ∫ + C (Tab: C 입력)")
+	item_title.text = "미분 d/dx · 대상 그래프 ←/→ · Enter 적용 · ESC 취소 · 게임은 계속 진행" if _item_kind == "differentiate" else "적분 ∫ + C · C를 바로 입력 · 대상 그래프 ↑/↓ · Enter 적용 · ESC 취소"
 	item_constant_row.visible = _item_kind == "integrate"
 	item_constant.text = "0"
 	for child: Node in item_targets_box.get_children():
@@ -1476,6 +1540,9 @@ func _open_item(index: int) -> void:
 		item_targets[id] = button
 	item_ui.show()
 	_set_overview(true)
+	if _item_kind == "integrate":
+		item_constant.grab_focus() # C is typed at once, the caret after "0" (user report 2026-10-18); ↑ ↓ still pick the Graph.
+		item_constant.caret_column = item_constant.text.length()
 	var own: Array[String] = _target_ids().filter(func(id: String) -> bool: return RULES.graph_owner(id) == owner_slot)
 	_select_target(own[0] if not own.is_empty() else _target_ids()[0])
 

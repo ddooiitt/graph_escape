@@ -1437,3 +1437,43 @@
 - Validation: 멀티 두 인스턴스 1번, 튜토리얼 캡처, git diff --check. 멀티 전체 테스트 미실행.
 - Notes: 사용자 지시로 이 세션은 UI/UX만. 게임 쪽 변경 목록은 STATUS 해당 절. commit/push 없음.
 - UX-4(2026-10-18): 전체 화면 두 크기 점검, 모험 키 안내 근처 흐려짐(fade_guide). 확인: 싱글 1-1 headless, 스크립트 로드, git diff --check.
+
+## 2026-10-18 — 전체 점검 수정 QA-1 · 규칙 문서 · 싱글·멀티 동기화
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시). Codex는 별도 전체 조사 문서 작성(docs/codex_full_game_audit_2026-10-18.md). 서브에이전트 사용 없음.
+- Scope: scripts/adventure_progress.gd, puzzle_progress.gd, online_transport.gd(unlocked 범위·개발자 9-3), adventure_rules.gd(9-1·8-3), adventure_stage.gd(가시 바탕·탈것 벽·화살 물체/분신·차단막 밀어내기·안내 z·공 차기 조건), single_adventure_stage.gd(공 멀티 방식·탈것 벽·차단막·안내 z), object_rules.gd(새), key_bindings.gd(아이템 1234·설정 버전·커서), coop_stage.gd(C 바로 입력·장애물 시계), coop_hazard.gd, coop_orbit_hazard.gd(새), coop_blink_hazard.gd(새), coop_stage_4~6.tscn, graph_editor.gd, tests(온라인 모험·싱글 모험·퍼즐·fix 계열), docs/rules/(새), STATUS·AI_WORKLOG·CURRENT_PLAN.
+- Validation: -Only w3, single_adventure_validation, run_online_puzzle, fix_validation, current_fix_validation PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 두 PC 확인 대상 있음(STATUS 절).
+
+## 2026-10-18 — QA-1 사용자 확인 피드백
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. 서브에이전트 사용 없음.
+- Scope: scripts/key_settings.gd, key_bindings.gd, graph_editor.gd, tutorial.gd, adventure_stage.gd(9-3 문 표시), coop_stage.gd(내 아이템 칸), tests(post_play·tutorial 기대 갱신), CURRENT_PLAN(UI 수정 목록), STATUS·AI_WORKLOG.
+- Validation: -Only w3, run_online_puzzle PASS; post_play·tutorial 이번 변경 부분 PASS.
+- Human Verification: 사용자 직접 플레이 피드백 반영.
+- Notes: commit/push 없음.
+
+## 2026-10-18 — 대기실 로컬·공인 IP와 UPnP
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 요청). 서브에이전트 사용 없음.
+- Scope: scripts/upnp_helper.gd(새), online_transport_screen.gd(주소 칸·복사·예외 안내), STATUS·AI_WORKLOG·CURRENT_PLAN.
+- Validation: 문법 검사, UPnP 탐색·공인 IP 조회(포트 열기 없이), 대기실 캡처 3상태.
+- Human Verification: 없음(포트 열기·다른 네트워크 접속은 사용자 확인 필요).
+- Notes: commit/push 없음.
+
+## 2026-10-18 — QA-1 Codex Review 지적 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/upnp_helper.gd, coop_stage.gd, key_bindings.gd, graph_editor.gd(주석), single_adventure_stage.gd(옛 공 코드 제거·주석), STATUS·AI_WORKLOG.
+- Validation: 문법 검사, run_online_puzzle PASS(오류 0), single_adventure_validation PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음.

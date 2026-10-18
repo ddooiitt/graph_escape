@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/orbit_hazard.tscn" id="10"]
+[ext_resource type="Script" path="res://scripts/coop_orbit_hazard.gd" id="11"]
 
 [sub_resource type="Resource" id="GridData"]
 script = ExtResource("3")
@@ -161,3 +163,11 @@ item_key = "puzzle5/item/differentiate"
 
 [node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemDerivative"]
 shape = SubResource("ItemShape")
+
+[node name="OrbitHazard" parent="WorldView/Viewport/World" instance=ExtResource("10")]
+position = Vector2(620, 420)
+monitoring = false
+script = ExtResource("11")
+orbit_center = Vector2(620, 360)
+orbit_radius = 60.0
+orbit_period = 5.0

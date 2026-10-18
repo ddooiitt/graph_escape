@@ -115,6 +115,7 @@ var pass_warning_armed: bool = false
 var hint_path_markers: Node2D # Puzzle hint 3: path circles on the Stage (EDIT only).
 var hint_path_math: PackedVector2Array = PackedVector2Array()
 var pause_resume_button: Button
+var pause_buttons: Array[Button] = []
 var pause_audio_button: Button
 var audio_settings: Control
 
@@ -136,7 +137,7 @@ var key_guide: PanelContainer
 var key_guide_label: Label
 const WINDOW_TEXT: Color = Color("21384f") # Adventure Navy for window text and edges.
 const GRAPH_PREFIX: String = "그래프 " # Puzzle-mode graph names (shared GraphPlatform keeps its default).
-const SLOT_KEYS: Array[String] = ["A", "S", "D", "F"] # Item keys, same as Adventure (user decision 2026-10-09).
+const SLOT_KEYS: Array[String] = ["1", "2", "3", "4"] # Item slots; keys from KeyBindings (1 2 3 4 since 2026-10-18).
 const ITEM_NAMES: Dictionary = {
 	&"differentiate": "미분 d/dx",
 	&"integrate": "적분 ∫",
@@ -377,8 +378,12 @@ func _input(event: InputEvent) -> void:
 	if audio_settings != null and audio_settings.visible:
 		audio_settings.call("handle_modal_input", event)
 		return
-	# Clear window: Enter is the only key (next Stage, or retry after the last).
+	# Clear window: ← → pick a button and Enter presses it (2026-10-18); with no
+	# button focused, Enter takes next Stage (or retry after the last).
 	if clear_overlay != null and clear_overlay.visible:
+		var clear_focus: Control = get_viewport().gui_get_focus_owner()
+		if clear_focus != null and clear_overlay.is_ancestor_of(clear_focus):
+			return # A focused button takes Enter itself; ← → move between them.
 		if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode in [KEY_ENTER, KEY_KP_ENTER]:
 			get_viewport().set_input_as_handled()
 			_accept_clear()
@@ -394,7 +399,7 @@ func _input(event: InputEvent) -> void:
 			if not direction.is_zero_approx(): _apply_gravity_selection(direction)
 		get_viewport().set_input_as_handled()
 		return
-	if editor_panel != null and editor_panel.visible and kb.matches(key, "help") and not get_viewport().gui_get_focus_owner() is LineEdit: # A rebound help key may be a formula letter (review 2026-10-17).
+	if editor_panel != null and editor_panel.visible and kb.matches(key, "help") and not (get_viewport().gui_get_focus_owner() is LineEdit and kb.types_formula(key)): # A help key set to a formula letter types it (review 2026-10-17); H still toggles.
 		toggle_help()
 		get_viewport().set_input_as_handled()
 		return
@@ -2768,6 +2773,8 @@ func _finish_clear() -> void:
 	# After the last Stage, retry is the main action (Enter).
 	clear_retry_button.theme_type_variation = &"" if next_button.visible else &"CoralButton"
 	clear_overlay.show()
+	_keyboard_menu([clear_retry_button, next_button, clear_stage_select_button], true)
+	(next_button if next_button.visible else clear_retry_button).grab_focus() # ← → Enter (2026-10-18).
 	_update_stage_hud()
 
 
@@ -3732,6 +3739,7 @@ func create_pause_ui() -> void:
 			(button as Button).add_theme_font_size_override("font_size", 26)
 	box.add_child(UI.key_hints([[["Esc"], "계속하기"]]))
 	(box.get_child(box.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_buttons.assign(box.get_children().filter(func(node: Node) -> bool: return node is Button))
 	pause_overlay.hide()
 
 
@@ -3751,6 +3759,7 @@ func _toggle_pause() -> void:
 		_close_pause()
 	else:
 		pause_overlay.show()
+		_keyboard_menu(pause_buttons).grab_focus() # ↑ ↓ Enter (2026-10-18).
 		get_node("/root/GameAudio").stop_world_sounds()
 		get_tree().paused = true
 
@@ -3790,3 +3799,23 @@ func _exit_tree() -> void:
 	# The PLAY World offset lives on the shared root viewport; never leak it to other scenes.
 	if get_viewport() != null:
 		get_viewport().canvas_transform = Transform2D.IDENTITY
+
+
+## Menu buttons answer ↑ ↓ (← → in a row) and Enter (user request 2026-10-18:
+## every menu works from the keyboard). Only the shown buttons are linked.
+static func _keyboard_menu(buttons: Array, row: bool = false) -> Button:
+	var shown: Array = buttons.filter(func(button: Button) -> bool: return button != null and button.visible and not button.disabled)
+	for index: int in range(shown.size()):
+		var button: Button = shown[index]
+		button.focus_mode = Control.FOCUS_ALL
+		var before: NodePath = button.get_path_to(shown[posmod(index - 1, shown.size())])
+		var after: NodePath = button.get_path_to(shown[(index + 1) % shown.size()])
+		if row:
+			button.focus_neighbor_left = before
+			button.focus_neighbor_right = after
+		else:
+			button.focus_neighbor_top = before
+			button.focus_neighbor_bottom = after
+		button.focus_previous = before
+		button.focus_next = after
+	return shown[0] if not shown.is_empty() else null

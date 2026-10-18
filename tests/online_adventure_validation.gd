@@ -2357,21 +2357,21 @@ func _w33_host() -> void:
 	var stage: Control = _stage()
 	var clones: Dictionary = stage.get("clones")
 	await _sync("w33-83")
-	await _sync("w33-p2-made") # The Client walked to its button first and made its clone.
-	_check(clones.has(2) and clones[2].position.x > 680.0, "Host: the Client's clone stands in machine 2")
+	await _sync("w33-p2-made") # The Client walked to the one button first and made its clone.
+	_check(clones.has(2) and absf(clones[2].position.x - 420.0) < 10.0, "Host: the Client's clone stands in the one machine (2026-10-18)")
 	_hold(KEY_SHIFT, true) # User report 2026-10-16: Shift stopped walking (only a cannon lever may).
-	await _walk_to(300.0)
+	await _walk_to(250.0)
 	_hold(KEY_SHIFT, false)
-	_check(absf(_body(1).position.x - 300.0) < 8.0, "Walking with Shift held away from any cannon lever works")
+	_check(absf(_body(1).position.x - 250.0) < 8.0, "Walking with Shift held away from any cannon lever works")
+	await _sync("w33-p2-placed") # The Client's clone rests on plate 2 and the Client left the button.
+	await _walk_to(300.0)
 	await _tap(KEY_F)
 	await _wait(func() -> bool: return clones.has(1), "F at button 1 makes P1's clone")
 	await _wait(func() -> bool: return clones[1].is_on_floor() and absf(clones[1].position.x - 420.0) < 10.0, "P1's clone lands in machine 1")
-	await _sync("w33-p1-made")
-	await _sync("w33-p2-placed") # The Client's clone rests on plate 2.
 	await _wait(func() -> bool: return bool(transport.device_state["plates"].get("p2", false)) and not bool(transport.device_state["gates"][0]), "Host: the Client's clone presses plate 2; one plate keeps the gate shut")
 	await _tap(KEY_C)
 	await _wait(func() -> bool: return absf(_body(1).position.x - 420.0) < 10.0 and absf(clones[1].position.x - 300.0) < 10.0, "C: P1 now controls the body in machine 1")
-	await _hop_to(1100.0) # Over P2 waiting at its button.
+	await _hop_to(1100.0) # Over P2 waiting by the machine.
 	await _tap(KEY_C)
 	await _wait(func() -> bool: return absf(_body(1).position.x - 300.0) < 10.0 and absf(clones[1].position.x - 1100.0) < 12.0, "C again: back at button 1, the clone stays on plate 1")
 	await _wait(func() -> bool: return bool(transport.device_state["gates"][0]), "Both clones on the plates: the gate opens")
@@ -2385,11 +2385,11 @@ func _w33_client() -> void:
 	var stage: Control = _stage()
 	var clones: Dictionary = stage.get("clones")
 	await _sync("w33-83")
-	await _walk_to(600.0)
-	await _wait(func() -> bool: return (stage.get("lever_hint") as Label).visible and (stage.get("lever_hint") as Label).text == "F  분신 만들기", "Client: hint F 분신 만들기 at button 2")
+	await _walk_to(300.0) # 8-3 has one machine for both (user 2026-10-18).
+	await _wait(func() -> bool: return (stage.get("lever_hint") as Label).visible and (stage.get("lever_hint") as Label).text == "F  분신 만들기", "Client: hint F 분신 만들기 at the button")
 	await _tap(KEY_F)
-	await _wait(func() -> bool: return clones.has(2), "Client: F at button 2 makes our clone (shown from the Host)")
-	await _wait(func() -> bool: return absf(clones[2].position.x - 720.0) < 10.0 and absf(clones[2].position.y - 625.0) < 3.0, "Client: our clone rests in machine 2")
+	await _wait(func() -> bool: return clones.has(2), "Client: F at the button makes our clone (shown from the Host)")
+	await _wait(func() -> bool: return absf(clones[2].position.x - 420.0) < 10.0 and absf(clones[2].position.y - 625.0) < 3.0, "Client: our clone rests in the machine")
 	await _sync("w33-p2-made")
 	# Codex review W3-3: two C presses before the Host confirms the first one
 	# end where they began (each from the clone the one before left).
@@ -2405,20 +2405,20 @@ func _w33_client() -> void:
 		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
 			twice_snaps += 1
 		await _ticks(1)
-	_check(twice_snaps == 0 and absf(_body(2).position.x - 600.0) < 10.0 and absf(clones[2].position.x - 720.0) < 10.0 and absf(float(transport.clone_states[2]["position"][0]) - 720.0) < 10.0, "Client: C twice quickly → back where it began, as the Host (snaps %d, body %.0f, clone %.0f)" % [twice_snaps, _body(2).position.x, clones[2].position.x])
+	_check(twice_snaps == 0 and absf(_body(2).position.x - 300.0) < 10.0 and absf(clones[2].position.x - 420.0) < 10.0 and absf(float(transport.clone_states[2]["position"][0]) - 420.0) < 10.0, "Client: C twice quickly → back where it began, as the Host (snaps %d, body %.0f, clone %.0f)" % [twice_snaps, _body(2).position.x, clones[2].position.x])
 	await _tap(KEY_C)
-	_check(absf(_body(2).position.x - 720.0) < 10.0, "Client: C trades places at once (predicted, at %.0f)" % _body(2).position.x)
+	_check(absf(_body(2).position.x - 420.0) < 10.0, "Client: C trades places at once (predicted, at %.0f)" % _body(2).position.x)
 	var snaps: int = 0
 	for step: int in range(40):
 		if str((_body(2).get("last_reconcile") as Dictionary).get("correction_mode", "")) == "snap":
 			snaps += 1
 		await _ticks(1)
-	_check(snaps == 0 and absf(_body(2).position.x - 720.0) < 10.0 and absf(clones[2].position.x - 600.0) < 10.0, "Client: the Host agrees (no snap %d); the clone shows at our old spot (clone %s, Host clone %s, body %s)" % [snaps, str(clones[2].position), str(transport.clone_states.get(2, {}).get("position")), str(_body(2).position)])
+	_check(snaps == 0 and absf(_body(2).position.x - 420.0) < 10.0 and absf(clones[2].position.x - 300.0) < 10.0, "Client: the Host agrees (no snap %d); the clone shows at our old spot (clone %s, Host clone %s, body %s)" % [snaps, str(clones[2].position), str(transport.clone_states.get(2, {}).get("position")), str(_body(2).position)])
 	await _walk_to(1350.0)
 	await _tap(KEY_C)
-	await _wait(func() -> bool: return absf(_body(2).position.x - 600.0) < 10.0, "Client: C again, back at button 2")
+	await _wait(func() -> bool: return absf(_body(2).position.x - 300.0) < 10.0, "Client: C again, back at the button")
 	await _wait(func() -> bool: return absf(clones[2].position.x - 1350.0) < 12.0, "Client: our clone stays on plate 2")
-	await _sync("w33-p1-made")
+	await _walk_to(600.0) # Off the button for P1.
 	await _sync("w33-p2-placed")
 	await _sync("w33-open")
 	await _capture("w33-clones")

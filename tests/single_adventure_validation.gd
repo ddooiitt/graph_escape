@@ -373,23 +373,22 @@ func _interaction_flow() -> void:
 	await _frames(8)
 	Input.action_press("adv_interact")
 	await _frames(2)
-	_check(stage.get("grabbed") == ball, "F held beside the ball grabs it")
-	await _walk_until(func() -> bool: return ball.position.x >= 1640.0, 400)
+	_check(stage.get("carried") == ball, "F held lifts the ball overhead (multi rule, 2026-10-18)")
+	await _walk_until(func() -> bool: return player.position.x >= 1610.0, 400)
 	await _frames(10)
 	Input.action_release("adv_interact")
 	await _frames(40)
-	_check(stage.get("grabbed") == null and bool(plates["p2"]["on"]) and bool(gates[1]["open"]), "Ball pushed onto plate 2 opens the second gate")
+	_check(stage.get("carried") == null and bool(plates["p2"]["on"]) and bool(gates[1]["open"]), "Ball set down on plate 2 opens the second gate")
 	await _capture("sa1-ball")
-	# A jump lets the ball go.
+	# F up lets the ball go (overhead like a box since 2026-10-18).
 	player.position = ball.position + Vector2(-37, -10)
 	await _frames(8)
 	Input.action_press("adv_interact")
 	await _frames(2)
-	Input.action_press("adv_jump")
-	await _frames(2)
-	Input.action_release("adv_jump")
+	_check(stage.get("carried") == ball, "F lifts the ball again")
 	Input.action_release("adv_interact")
-	_check(stage.get("grabbed") == null, "Jumping lets go of the ball")
+	await _frames(2)
+	_check(stage.get("carried") == null, "F up lets go of the ball")
 	# Arrows from the right wall: R blocks them; unblocked they kill.
 	player.position = Vector2(2300, 610)
 	await _frames(4)
@@ -463,7 +462,7 @@ func _interaction_flow() -> void:
 	_check(ball.position.x > 2340.0, "Walking into the ball rolls it")
 	# User feedback 2026-10-13: a box pushes (slower than walking), a ball
 	# slows down a little, being stuck inside terrain or a gate is a death.
-	_check(is_equal_approx(ball.linear_damp, 1.2) and is_equal_approx(box.linear_damp, 0.0), "Ball has damping, the box none")
+	_check(is_equal_approx(ball.linear_damp, 0.35) and is_equal_approx(box.linear_damp, 0.0), "Ball has damping, the box none")
 	stage.call("_place_body", box, Vector2(2200, 615), Vector2.ZERO)
 	player.position = Vector2(2150, 610)
 	await _frames(10)
@@ -490,11 +489,14 @@ func _interaction_flow() -> void:
 	player.position = Vector2(1255, 610)
 	await _frames(10)
 	var walk_start: float = player.position.x
+	var kick_start: float = ball.position.x
 	Input.action_press("adv_right")
 	await _frames(60)
 	Input.action_release("adv_right")
 	var walked: float = player.position.x - walk_start
-	_check(walked > 120.0 and walked < 225.0, "Pushing a ball slows the player (%.0f px in 1 s, walk 250)" % walked)
+	var kicked: float = ball.position.x - kick_start
+	_check(kicked > 150.0 and walked > 180.0 and ball.position.x > player.position.x, "Walking into a ball kicks it ahead, the walk barely slowed (ball %.0f px, player %.0f px in 1 s; multi rule 2026-10-18)" % [kicked, walked])
+	stage.call("_place_body", ball, Vector2(2300, 622), Vector2.ZERO) # Off plate 2 again.
 	await _frames(20)
 	var before_wedge: int = int(stage.get("deaths"))
 	# The user's screenshot: plate 2 empty, its gate closed, the body pressed
@@ -590,8 +592,8 @@ func _interaction_flow() -> void:
 	await _capture("sa1-outlines")
 	debug_collisions_hint = false
 	PROGRESS.set_dev_mode(false)
-	# Downhill on a Graph (y = -0.3x from the pillar): a ball held in front
-	# slips away; a ball held behind is pulled down along.
+	# Downhill on a Graph (y = -0.3x from the pillar): a ball held overhead
+	# stays held (2026-10-18: no more slipping, the ball is carried like a box).
 	stage.call("load_zone", 0)
 	await _frames(3)
 	player = stage.get("player")
@@ -605,24 +607,11 @@ func _interaction_flow() -> void:
 	await _frames(10)
 	Input.action_press("adv_interact")
 	await _frames(2)
-	var held_front: bool = stage.get("grabbed") == slope_ball
+	var held_slope: bool = stage.get("carried") == slope_ball
 	Input.action_press("adv_right")
 	await _frames(20)
 	Input.action_release("adv_right")
-	_check(held_front and stage.get("grabbed") == null, "Downhill with the ball in front: it slips away")
-	Input.action_release("adv_interact")
-	await _frames(60)
-	player = stage.get("player")
-	stage.call("_place_body", slope_ball, Vector2(1500, 445), Vector2.ZERO)
-	player.position = Vector2(1545, 450)
-	await _frames(6)
-	Input.action_press("adv_interact")
-	await _frames(2)
-	var held_behind: bool = stage.get("grabbed") == slope_ball
-	Input.action_press("adv_right")
-	await _frames(40)
-	Input.action_release("adv_right")
-	_check(held_behind and stage.get("grabbed") == slope_ball and slope_ball.position.x > 1560.0, "Downhill with the ball behind: pulled along")
+	_check(held_slope and stage.get("carried") == slope_ball, "Downhill: a ball held overhead stays held (multi rule 2026-10-18)")
 	Input.action_release("adv_interact")
 	await _frames(2)
 	finished_steps += 1

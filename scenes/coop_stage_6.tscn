@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/coop_stage.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/coop_coordinate_grid.gd" id="2"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/coop_exit.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/coop_math_item.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/coop_hazard.gd" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/blink_hazard.tscn" id="10"]
+[ext_resource type="Script" path="res://scripts/coop_blink_hazard.gd" id="11"]
 
 [sub_resource type="Resource" id="GridData"]
 script = ExtResource("3")
@@ -202,3 +204,9 @@ item_key = "puzzle6/item/gravity"
 
 [node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemGravity"]
 shape = SubResource("ItemShape")
+
+[node name="BlinkHazard" parent="WorldView/Viewport/World" instance=ExtResource("10")]
+position = Vector2(600, 100)
+monitoring = false
+script = ExtResource("11")
+spawn_points = PackedVector2Array(600, 100, 800, 100, 1000, 100)

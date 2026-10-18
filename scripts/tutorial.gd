@@ -147,7 +147,9 @@ func _build_menu() -> void:
 	menu.hide()
 	audio_settings = AUDIO_SETTINGS.instantiate() as Control
 	add_child(audio_settings)
-	audio_settings.connect("closed", func() -> void: menu.show())
+	audio_settings.connect("closed", func() -> void:
+		menu.show()
+		menu_audio_button.grab_focus())
 
 
 func _open_audio_settings() -> void:
@@ -162,6 +164,8 @@ func _open_menu() -> void:
 	get_viewport().gui_release_focus() # No typing behind the menu.
 	move_child(menu, get_child_count() - 1)
 	menu.show()
+	var buttons: Array = menu.find_children("*", "Button", true, false)
+	_keyboard_menu(buttons).grab_focus() # ↑ ↓ Enter (user request 2026-10-18).
 
 
 func _close_menu() -> void:
@@ -473,3 +477,23 @@ func _layout_cards() -> void:
 		var distance: float = clampf(absf(x - middle) / _step(), 0.0, 1.0)
 		cards[index].position = Vector2(x - CARD_SIZE.x * 0.5, 12)
 		cards[index].scale = Vector2.ONE * lerpf(1.0, 0.74, distance)
+
+
+## Menu buttons answer ↑ ↓ (← → in a row) and Enter (user request 2026-10-18:
+## every menu works from the keyboard). Only the shown buttons are linked.
+static func _keyboard_menu(buttons: Array, row: bool = false) -> Button:
+	var shown: Array = buttons.filter(func(button: Button) -> bool: return button != null and button.visible and not button.disabled)
+	for index: int in range(shown.size()):
+		var button: Button = shown[index]
+		button.focus_mode = Control.FOCUS_ALL
+		var before: NodePath = button.get_path_to(shown[posmod(index - 1, shown.size())])
+		var after: NodePath = button.get_path_to(shown[(index + 1) % shown.size()])
+		if row:
+			button.focus_neighbor_left = before
+			button.focus_neighbor_right = after
+		else:
+			button.focus_neighbor_top = before
+			button.focus_neighbor_bottom = after
+		button.focus_previous = before
+		button.focus_next = after
+	return shown[0] if not shown.is_empty() else null

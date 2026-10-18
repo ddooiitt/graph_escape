@@ -194,6 +194,13 @@ func capture_input(key: InputEventKey) -> void:
 	else:
 		# User feedback 2026-10-17: the key keeps listening, every press replaces
 		# it, until ESC, 저장 or another key's button.
-		draft[mode][capturing] = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+		var code: int = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+		if code in kb.FIXED[mode] or code in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB]:
+			# User feedback 2026-10-18: fixed keys (Enter too) are never taken.
+			message.remove_theme_color_override("font_color")
+			message.text = "%s 키는 고정이라 쓸 수 없습니다 · 다른 키를 누르세요 (ESC 끝)" % kb.key_name(code)
+			return
+		draft[mode][capturing] = code
+		message.text = CAPTURE_HINT
 	_refresh()
 	button.grab_focus()

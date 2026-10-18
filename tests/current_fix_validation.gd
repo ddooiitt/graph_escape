@@ -410,7 +410,7 @@ func _validate_integrated_stage_13() -> void:
 	await process_frame
 	var graphs: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
 	_check(graphs[1].formula.contains("cos"), "Keyboard Differentiation Apply")
-	editor.call("_unhandled_input", _key(KEY_A))
+	editor.call("_unhandled_input", _key(KEY_1)) # Item keys 1 2 3 4 (2026-10-18).
 	(item_target(editor, 1) as Button).mouse_entered.emit()
 	_check(int(editor.get("calculus_graph_index")) == 1, "Mouse Hover uses same preview selection")
 	editor.call("_apply_calculus_workspace")
@@ -418,7 +418,7 @@ func _validate_integrated_stage_13() -> void:
 	editor.call("_update_integration_preview", "-3")
 	editor.call("_input", _key(KEY_ENTER))
 	_check(graphs[1].formula.contains("sin") and graphs[1].formula.contains("-3"), "Integration and C Apply")
-	editor.call("_unhandled_input", _key(KEY_A))
+	editor.call("_unhandled_input", _key(KEY_1)) # Item keys 1 2 3 4 (2026-10-18).
 	_check(paused, "Reindexed Gravity shortcut opens Overlay")
 	player.call("reset_to_start_position")
 	player.set_physics_process(true)

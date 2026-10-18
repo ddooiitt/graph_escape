@@ -197,7 +197,7 @@ func _tutorial_flow() -> void:
 	var menu: Control = tutorial.get("menu") as Control
 	_key(KEY_ESCAPE)
 	await process_frame
-	_check(menu.visible and tutorial.get("step_view") != null and root.gui_get_focus_owner() == null, "ESC (even from a formula line) opens the menu")
+	_check(menu.visible and tutorial.get("step_view") != null and root.gui_get_focus_owner() == menu.find_child("ResumeButton", true, false), "ESC (even from a formula line) opens the menu, focus on 계속하기 (↑ ↓ Enter, 2026-10-18)")
 	await _capture("menu")
 	var menu_texts: Array[String] = []
 	for button: Node in menu.find_children("*", "Button", true, false):

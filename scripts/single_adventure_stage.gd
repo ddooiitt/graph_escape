@@ -7,6 +7,7 @@ extends Control
 ## Flags are checkpoints inside a zone; a death or Backspace (confirmed in a
 ## window) returns to the last flag and keeps every confirmed Graph.
 
+const OBJECT_RULES: GDScript = preload("res://scripts/object_rules.gd") # Shared numbers (2026-10-18).
 const RULES: GDScript = preload("res://scripts/single_adventure_rules.gd")
 const PROGRESS: GDScript = preload("res://scripts/single_adventure_progress.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
@@ -27,7 +28,7 @@ const STEP_HEIGHT: float = 5.0 # Walk-up ledge, same as the multiplayer Adventur
 const SPAWN_LIFT: float = 40.0 # A flag respawn drops the body from just above the floor.
 const CLEAR_SECONDS: float = 1.6
 # SA1 interaction (2026-10-13 user decisions): F, levers, plates, gates, boxes
-# (held overhead), balls (held beside), arrows stopped by terrain, Graphs and
+# and balls (held overhead, balls since 2026-10-18), arrows stopped by terrain, Graphs and
 # objects, defense Q W E R whenever the edit window is closed.
 const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
 # Boxes and balls are rigid bodies on OBJECT_LAYER: they hit terrain, Graphs,
@@ -46,20 +47,25 @@ const ARROW_MASK: int = 1 | OBJECT_LAYER
 const WIRE_LAYER: int = 32
 const OBJECT_MASK: int = 1 | OBJECT_LAYER | 2
 const ARROW_LENGTH: float = 30.0
-const BOX_SIZE: float = 40.0
-const BALL_RADIUS: float = 18.0
-const CARRY_LIFT: float = 39.0 # Box center above the player center while held.
-const BALL_GAP: float = 37.0 # Ball center beside the player center while held.
-const REACH_X: float = 55.0
-const REACH_Y: float = 40.0
+const BOX_SIZE: float = OBJECT_RULES.BOX_SIZE
+const BALL_RADIUS: float = OBJECT_RULES.BALL_RADIUS
+const CARRY_LIFT: float = OBJECT_RULES.CARRY_LIFT
+const REACH_X: float = OBJECT_RULES.REACH_X
+const REACH_Y: float = OBJECT_RULES.REACH_Y
 const PLATE_HEIGHT: float = 8.0
-const BOX_PUSH_SPEED: float = 120.0 # Walking into a box on the floor (walk = 250).
-const BALL_DAMP: float = 1.2 # A rolled ball slows down (user feedback 2026-10-13).
-const THROW_SPEED: Vector2 = Vector2(380, -260) # A box let go in the air with ← or → held.
-const THROW_TICKS: int = 90 # A thrown box flies free of the push speed limit this long.
-const BALL_PUSH_FACTOR: float = 0.75 # Walking into a ball: the player slows to 75 % (heavier ball).
-const CARRY_EASY_SLOPE: float = 0.1 # Carrying or pushing a box uphill: slower from this slope ...
-const CARRY_STEEP_FACTOR: float = 0.15 # ... step by step down to 15 % at slope 1.0 (user feedback: worth using the wind).
+const BOX_PUSH_SPEED: float = OBJECT_RULES.BOX_PUSH_SPEED
+# Ball = the multi-adventure ball (docs/rules/physics.md, 2026-10-18): light,
+# bouncy, held overhead like a box, thrown, kicked ahead by a walk.
+const BALL_DAMP: float = OBJECT_RULES.BALL_DAMP
+const BALL_MASS: float = OBJECT_RULES.BALL_MASS
+const BALL_BOUNCE: float = OBJECT_RULES.BALL_BOUNCE
+const BALL_KICK_SPEED: float = OBJECT_RULES.BALL_KICK_SPEED
+const BALL_THROW_SPEED: Vector2 = OBJECT_RULES.BALL_THROW_SPEED
+const THROW_SPEED: Vector2 = OBJECT_RULES.THROW_SPEED
+const THROW_TICKS: int = OBJECT_RULES.THROW_TICKS
+const BALL_PUSH_FACTOR: float = OBJECT_RULES.BALL_PUSH_FACTOR
+const CARRY_EASY_SLOPE: float = OBJECT_RULES.CARRY_EASY_SLOPE
+const CARRY_STEEP_FACTOR: float = OBJECT_RULES.CARRY_STEEP_FACTOR
 const WEDGE_TICKS: int = 3 # Body stuck inside terrain / a Graph / a gate this long = death.
 const LEVER_COLOR_ON: Color = Color("2f9e5b")
 const LEVER_COLOR_OFF: Color = Color("b8473a")
@@ -69,11 +75,11 @@ const KIND_NAMES: Dictionary[String, String] = {"normal": "일반", "crumble": "
 const KIND_COLORS: Dictionary[String, Color] = {"normal": Color("3b5b7a"), "crumble": Color("a8774f"), "auto": Color("247b72"), "spike": Color("b8473a"), "range": Color("8e6bd6")}
 const CRUMBLE_SHAKE_TICKS: int = 60 # A stepped-on cell shakes 1 s, then falls.
 const CRUMBLE_GONE_DROP: float = 600.0 # A falling cell hides after dropping this far.
-const RIDE_SPEED: float = 400.0 # Auto-move: the same speed along the Graph on any slope (walk 250).
-const RIDE_HOP: Vector2 = Vector2(200, -230) # Leaving at an end: a small hop forward, not a launch.
-const RIDE_JUMP_SPEED: float = 450.0 # Same as the player's jump.
-const RIDE_JUMP_MAX_UP: float = 720.0 # Momentum adds height, up to 1.6× a normal jump (user feedback).
-const RIDE_REBOARD_TICKS: int = 12 # After a jump or a launch, no boarding for 0.2 s.
+const RIDE_SPEED: float = OBJECT_RULES.RIDE_SPEED
+const RIDE_HOP: Vector2 = OBJECT_RULES.RIDE_HOP
+const RIDE_JUMP_SPEED: float = OBJECT_RULES.RIDE_JUMP_SPEED
+const RIDE_JUMP_MAX_UP: float = OBJECT_RULES.RIDE_JUMP_MAX_UP
+const RIDE_REBOARD_TICKS: int = OBJECT_RULES.RIDE_REBOARD_TICKS
 const WALK_SPEED: float = 250.0 # The player's MOVE_SPEED: axis 1 = this many px/s.
 const FLIGHT_CONTROL: float = 0.4 # ← → share while flying off an auto-move Graph.
 const SPIKE_HALF_FOOT: float = 10.0 # Feet span (px each side of the center) that counts on spikes.
@@ -90,10 +96,10 @@ const ROLE_NAMES: Dictionary[String, String] = {"simple": "단순", "electric": 
 const ROLE_COLORS: Dictionary[String, Color] = {"simple": Color("3b5b7a"), "electric": Color("e0a81c"), "fuse": Color("8a5a2b"), "wind": Color("6fb7d8")}
 const WIRE_OFF: Color = Color("a89c74")
 const TERMINAL_REACH: float = 0.25 # A wire passing this close (Graph units) to a terminal connects it.
-const WIND_SPEED: float = 300.0
-const WIND_REACH: float = 22.0 # The body center this close to its float spot is caught.
-const WIND_LIFT: Vector2 = Vector2(0, -18) # The body floats just above the path (a path from the floor never buries it).
-const WIND_LEAVE_UP: float = 300.0 # A jump out of the wind.
+const WIND_SPEED: float = OBJECT_RULES.WIND_SPEED
+const WIND_REACH: float = OBJECT_RULES.WIND_REACH
+const WIND_LIFT: Vector2 = OBJECT_RULES.WIND_LIFT
+const WIND_LEAVE_UP: float = OBJECT_RULES.WIND_LEAVE_UP
 const SPARK_SECONDS: float = 0.06 # Live wires crackle: new sparks this often.
 const EDIT_MAX_ZOOM: float = 4.0 # Wheel zoom over the whole-zone edit view.
 # SA4a devices (2026-10-14 user decisions): a coefficient dial and a function
@@ -120,7 +126,7 @@ const ADV_RULES: GDScript = preload("res://scripts/adventure_rules.gd") # Read-o
 const CANNON_BLUE: Color = Color("5aa0ff")
 const SHOT_SPEED: float = 700.0
 const TARGET_RADIUS: float = 22.0
-const PORTAL_MIN_SPEED: float = 250.0
+const PORTAL_MIN_SPEED: float = OBJECT_RULES.PORTAL_MIN_SPEED
 const PORTAL_COOLDOWN_TICKS: int = 20
 # SA5 clone (2026-10-14 user decisions): F at a wall button makes one clone,
 # popping out of its clone machine (you keep your body); C switches which body you control (a held
@@ -128,8 +134,8 @@ const PORTAL_COOLDOWN_TICKS: int = 20
 # its head) and presses plates; any body dying sends you to the flag and the
 # clone is gone (press the button again). Flags and doors react to the body you
 # control only.
-const CLONE_TINT: Color = Color(0.7, 0.85, 1.0, 0.8)
-const CLONE_POP_UP: float = 320.0 # Out of the machine with a small hop.
+const CLONE_TINT: Color = OBJECT_RULES.CLONE_TINT
+const CLONE_POP_UP: float = OBJECT_RULES.CLONE_POP_UP
 
 var stage_id: String = ""
 var zone_index: int = 0
@@ -168,8 +174,6 @@ var object_tops: Dictionary[RigidBody2D, AnimatableBody2D] = {}
 var object_info: Dictionary[RigidBody2D, Dictionary] = {}
 var carried: RigidBody2D # Box held overhead while F is held.
 var thrown: Dictionary[RigidBody2D, int] = {} # Box -> ticks left free of the push speed limit.
-var grabbed: RigidBody2D # Ball held beside while F is held.
-var grab_side: float = 1.0
 var facing: float = 1.0
 var tick: int = 0
 var arrow_blocks: int = 0
@@ -328,7 +332,6 @@ func load_zone(index: int) -> void:
 	object_tops.clear()
 	object_info.clear()
 	carried = null
-	grabbed = null
 	thrown.clear()
 	point_kinds.clear()
 	crumble_cells.clear()
@@ -621,6 +624,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	area.add_child(shape)
 	area.add_child(_kind_icon(kind))
 	var hint: Label = Label.new()
+	hint.z_index = 20 # Edit-point hint in front of the players (2026-10-18).
+	hint.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+	hint.add_theme_constant_override("outline_size", 6)
 	kb.bind_text(hint, "{edit}  편집") # Written like the F hints (user decision 2026-10-14).
 	hint.position = Vector2(-160, -90)
 	hint.size = Vector2(320, 28)
@@ -1729,7 +1735,7 @@ func _add_launcher(data: Dictionary) -> void:
 		"speed": float(data["speed"]), "node": node, "off_when": PackedStringArray(data.get("off_when", []))})
 
 
-## Box (held overhead) or ball (held beside): real rigid bodies on their own
+## Box or ball (both held overhead): real rigid bodies on their own
 ## layer, solid to the player, terrain, Graphs and each other.
 func _add_object(at: Vector2, ball: bool) -> RigidBody2D:
 	var body: RigidBody2D = RigidBody2D.new()
@@ -1743,8 +1749,10 @@ func _add_object(at: Vector2, ball: bool) -> RigidBody2D:
 	body.can_sleep = false
 	body.freeze_mode = RigidBody2D.FREEZE_MODE_KINEMATIC
 	var material: PhysicsMaterial = PhysicsMaterial.new()
-	material.friction = 0.8 if ball else 1.0
-	material.bounce = 0.05
+	material.friction = 0.5 if ball else 1.0
+	material.bounce = BALL_BOUNCE if ball else 0.05
+	if ball:
+		body.mass = BALL_MASS
 	body.physics_material_override = material
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	if ball:
@@ -1827,6 +1835,9 @@ func _world_hint() -> Label:
 	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", NAVY)
 	label.modulate.a = 0.75
+	label.z_index = 20 # In front of the players and objects (user report 2026-10-18).
+	label.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+	label.add_theme_constant_override("outline_size", 6)
 	label.hide()
 	world.add_child(label)
 	return label
@@ -1834,10 +1845,9 @@ func _world_hint() -> Label:
 
 # ------------------------------------------ F interaction
 
-## F tap: a lever at hand toggles. F held: a box goes overhead, a ball is held
-## beside (decision #14/S4). Releasing F puts the box down in front / lets the
-## ball go; a jump also lets the ball go; a ball held in front while walking
-## downhill slips away (pull it from behind instead).
+## F tap: a lever at hand toggles. F held: a box or a ball goes overhead.
+## Releasing F puts it down in front, or throws it with ← → held (a box in the
+## air only, a ball anywhere; multi rule since 2026-10-18).
 func _step_interaction(axis: float, jump: bool) -> void:
 	var busy: bool = menu.visible or back_dialog.visible or not editing_point.is_empty()
 	var held: bool = Input.is_action_pressed("adv_interact") and not busy
@@ -1864,25 +1874,15 @@ func _step_interaction(axis: float, jump: bool) -> void:
 	if carried != null:
 		if held or busy: # A menu or window never counts as letting go (Codex review SA4c).
 			_place_body(carried, player.position - gravity_dir * CARRY_LIFT, player.velocity)
+		elif carried in balls:
+			_let_go_ball(Input.get_axis("adv_left", "adv_right"))
 		else:
 			var aim: float = Input.get_axis("adv_left", "adv_right")
 			if not player.is_on_floor() and aim != 0.0:
 				_throw_box(signf(aim)) # Jump with the box, let go of F with ← or → (user feedback 2026-10-14).
 			else:
 				_drop_box()
-	if grabbed != null:
-		# Floor sloping down toward the ball (normal leaning that way, about 9° and more).
-		var downhill_ahead: bool = axis != 0.0 and signf(axis) == grab_side and player.is_on_floor() and player.get_floor_normal().x * grab_side > 0.15
-		var target: Vector2 = player.position + Vector2(grab_side * BALL_GAP, -3.0)
-		# Off the floor (a jump, a held-jump repeat, a ledge) also lets go, so a
-		# held ball is never dragged up into the air (user video 2026-10-13).
-		if not held or jump or not player.is_on_floor() or downhill_ahead or grabbed.position.distance_to(target) > 60.0:
-			_release_ball()
-		else:
-			var pull: Vector2 = ((target - grabbed.position) * 12.0).limit_length(600.0)
-			grabbed.linear_velocity = pull
-			grabbed.angular_velocity = pull.x / BALL_RADIUS
-	if pressed and carried == null and grabbed == null:
+	if pressed and carried == null:
 		for device: Dictionary in clone_devices:
 			if (device["button"] as Area2D).overlaps_body(player):
 				_make_clone(device)
@@ -1936,9 +1936,10 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			return
 		var ball: RigidBody2D = _reachable(balls)
 		if ball != null:
-			grabbed = ball
-			ball.collision_mask = OBJECT_MASK & ~2 # Held: no shoving against the holder.
-			grab_side = signf(ball.position.x - player.position.x) if ball.position.x != player.position.x else facing
+			carried = ball # Overhead like a box (multi rule, 2026-10-18).
+			ball.freeze = true
+			ball.collision_layer = 0
+			ball.collision_mask = 0
 
 
 ## Walking into a box on the floor pushes it at BOX_PUSH_SPEED (the box's solid
@@ -1950,6 +1951,14 @@ func _push_boxes(axis: float) -> void:
 	var box: RigidBody2D = _box_ahead(axis)
 	if box != null:
 		box.linear_velocity.x = signf(axis) * BOX_PUSH_SPEED * _uphill_push_factor(axis)
+	if carried != null or Input.is_action_pressed("adv_interact") or _push_factor(axis) < BALL_PUSH_FACTOR:
+		return # Holding something, reaching for the ball with F, or a box right ahead of it: no kick.
+	for ball: RigidBody2D in balls:
+		if _is_parked(ball):
+			continue
+		var offset: Vector2 = ball.position - player.position
+		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BALL_RADIUS + 3.0 and absf(offset.y + 3.0) < 14.0 and ball.linear_velocity.x * signf(axis) < BALL_KICK_SPEED:
+			ball.linear_velocity.x = signf(axis) * BALL_KICK_SPEED # Kicked ahead (multi rule, 2026-10-18).
 
 
 ## The box right in front of the walking player (higher up when on a slope).
@@ -1983,7 +1992,7 @@ func _push_factor(axis: float) -> float:
 	if not player.is_on_floor():
 		return 1.0
 	for ball: RigidBody2D in balls:
-		if ball == grabbed or _is_parked(ball):
+		if ball == carried or _is_parked(ball):
 			continue
 		var offset: Vector2 = ball.position - player.position
 		if signf(offset.x) == signf(axis) and absf(offset.x) <= 15.0 + BALL_RADIUS + 3.0 and absf(offset.y + 3.0) < 14.0:
@@ -1999,7 +2008,7 @@ func _push_factor(axis: float) -> float:
 ## CARRY_STEEP_FACTOR at slope 1.0 (still climbable, just hard).
 ## In the air the take-off slope still counts (only toward its uphill side).
 func _carry_slope_factor(axis: float) -> float:
-	if carried == null or _flight_vx != 0.0:
+	if carried == null or carried in balls or _flight_vx != 0.0: # A light ball never slows a climb.
 		_air_carry_factor = 1.0
 		_air_uphill = 0.0
 		return 1.0
@@ -2062,8 +2071,6 @@ func _step_lost_objects() -> void:
 			lost = lost or trap.overlaps_body(body)
 		if not lost:
 			continue
-		if body == grabbed:
-			_release_ball()
 		var until: int = int(info["until"])
 		if until >= 0 and active_flag >= until:
 			_park(body, true)
@@ -2095,13 +2102,6 @@ func _park(body: RigidBody2D, parked: bool) -> void:
 		(object_tops[body].get_child(0) as CollisionShape2D).disabled = parked
 
 
-## Physics takes over; the ball keeps its velocity and meets the player again.
-func _release_ball() -> void:
-	if grabbed != null:
-		grabbed.collision_mask = OBJECT_MASK
-	grabbed = null
-
-
 func _reachable(bodies: Array[RigidBody2D]) -> RigidBody2D:
 	var best: RigidBody2D = null
 	var best_distance: float = INF
@@ -2116,6 +2116,35 @@ func _reachable(bodies: Array[RigidBody2D]) -> RigidBody2D:
 
 
 ## In front at floor height when there is room, otherwise straight down from overhead.
+## A held ball: F up puts it down in front (else behind, else where it is), or
+## throws it the arrow's way, on the floor too (multi rule, 2026-10-18).
+func _let_go_ball(aim: float) -> void:
+	var ball: RigidBody2D = carried
+	carried = null
+	ball.collision_layer = OBJECT_LAYER
+	ball.collision_mask = OBJECT_MASK
+	if aim != 0.0:
+		_place_body(ball, ball.position, Vector2(signf(aim) * BALL_THROW_SPEED.x, BALL_THROW_SPEED.y) + player.velocity * 0.5)
+		ball.freeze = false
+		get_node("/root/GameAudio").play_sound(&"jump")
+		return
+	var spot: Vector2 = ball.position
+	for side: float in [facing, -facing]:
+		var at: Vector2 = player.position + Vector2(side * (15.0 + BALL_RADIUS + 4.0), 15.0 - BALL_RADIUS - 1.0)
+		var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = BALL_RADIUS - 1.0
+		query.shape = circle
+		query.transform = Transform2D(0.0, at)
+		query.collision_mask = 1 | OBJECT_LAYER | 2
+		query.exclude = [ball.get_rid()]
+		if world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty():
+			spot = at
+			break
+	_place_body(ball, spot, Vector2(player.velocity.x * 0.5, 0.0))
+	ball.freeze = false
+
+
 func _drop_box() -> void:
 	var box: RigidBody2D = carried
 	carried = null
@@ -2176,8 +2205,29 @@ func _step_switches() -> void:
 		var open: bool = _all_on(gate["needs"])
 		if open != bool(gate["open"]):
 			gate["open"] = open
+			if not open:
+				_push_out_of_gate(gate)
 			(gate["shape"] as CollisionShape2D).set_deferred("disabled", open)
 			(gate["visual"] as ColorRect).modulate.a = 0.18 if open else 1.0
+
+
+## A gate closing pushes a clone, box or ball inside out to the nearer side
+## (user decision 2026-10-18, same in multi). The player keeps its wedge rule.
+func _push_out_of_gate(gate: Dictionary) -> void:
+	var shape: CollisionShape2D = gate["shape"]
+	var size: Vector2 = (shape.shape as RectangleShape2D).size
+	var rect: Rect2 = Rect2((shape.get_parent() as Node2D).position - size * 0.5, size) # World space, like the bodies.
+	if clone != null and rect.intersects(Rect2(clone.position - Vector2(15, 15), Vector2(30, 30))):
+		clone.position.x = _gate_side(rect, clone.position.x, 15.0)
+	for body: RigidBody2D in boxes + balls:
+		var half: float = BALL_RADIUS if body in balls else BOX_SIZE * 0.5
+		if body != carried and not _is_parked(body) and rect.intersects(Rect2(body.position - Vector2.ONE * half, Vector2.ONE * half * 2.0)):
+			_place_body(body, Vector2(_gate_side(rect, body.position.x, half), body.position.y), Vector2.ZERO)
+			_sync_top(body)
+
+
+static func _gate_side(rect: Rect2, x: float, half: float) -> float:
+	return rect.position.x - half - 1.0 if x < rect.get_center().x else rect.end.x + half + 1.0
 
 
 func _all_on(ids: PackedStringArray) -> bool:
@@ -2304,7 +2354,7 @@ func _update_world_ui() -> void:
 	if interact_hint == null:
 		return
 	var target: Node2D = null
-	if carried == null and grabbed == null and editing_point.is_empty():
+	if carried == null and editing_point.is_empty():
 		var text: String = ""
 		for handle: Dictionary in range_handles:
 			if (handle["area"] as Area2D).overlaps_body(player):
@@ -2350,7 +2400,7 @@ func _update_world_ui() -> void:
 			text = "{interact}  들기"
 		if target == null:
 			target = _reachable(balls)
-			text = "{interact}  잡기"
+			text = "{interact}  들기"
 		interact_hint.text = kb.fmt(text)
 	interact_hint.visible = target != null
 	if target != null:
@@ -2399,7 +2449,6 @@ func _restore_snapshot() -> void:
 		carried.collision_mask = OBJECT_MASK
 		carried.freeze = false
 		carried = null
-	_release_ball()
 	_clear_arrows()
 	wind_bodies.clear()
 	set_gravity(_snapshot.get("gravity", Vector2.DOWN), true) # Also resets every object's gravity.
@@ -2689,11 +2738,27 @@ func _step_ride(delta: float, jump: bool) -> void:
 		along = slope.normalized()
 	var up: Vector2 = _up_of(along)
 	# The 30×30 body rests on the line: its support distance along the normal.
-	player.position = graph.position + at + up * (15.0 * (absf(up.x) + absf(up.y)) + 0.5)
+	var spot: Vector2 = graph.position + at + up * (15.0 * (absf(up.x) + absf(up.y)) + 0.5)
+	if _ride_wall(spot, graph):
+		player.velocity = Vector2.ZERO # A wall ahead: wait until a jump (user report 2026-10-18).
+		return
+	player.position = spot
 	player.velocity = along * RIDE_SPEED * direction
 	ride["u"] = next
 	if (direction > 0.0 and next >= high) or (direction < 0.0 and next <= low):
 		_hop_off(direction)
+
+
+## A ride's next spot inside a wall, gate or another Graph (never the ridden one).
+func _ride_wall(spot: Vector2, graph: GraphPlatform) -> bool:
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	var square: RectangleShape2D = RectangleShape2D.new()
+	square.size = Vector2.ONE * 8.0 # The body's center: grazing a corner (a wind path over a cliff edge) is fine, going through is not.
+	query.shape = square
+	query.transform = Transform2D(0.0, spot)
+	query.collision_mask = 1
+	query.exclude = [player.get_rid(), graph.collision_body.get_rid()]
+	return not world.get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func _release_left_graph() -> void:
@@ -3218,7 +3283,7 @@ func _wind_spot(center: Vector2, lift: Vector2) -> Dictionary:
 ## wind path floats along it without gravity; past the far end it falls again.
 func _step_wind_objects() -> void:
 	for body: RigidBody2D in boxes + balls:
-		if body != carried and body != grabbed and not _is_parked(body) and not wind_marks.is_empty():
+		if body != carried and not _is_parked(body) and not wind_marks.is_empty():
 			var lift: float = (BALL_RADIUS if body in balls else BOX_SIZE * 0.5) + 3.0
 			var hit: Dictionary = _wind_spot(body.position, Vector2(0, -lift))
 			if not hit.is_empty():
@@ -3250,6 +3315,9 @@ func _step_wind(delta: float, jump: bool) -> void:
 	var at: Vector2 = _graph_local(graph, next)
 	if not at.is_finite() or next >= high:
 		_end_ride(along * WIND_SPEED)
+		return
+	if _ride_wall(graph.position + at + WIND_LIFT, graph):
+		player.velocity = Vector2.ZERO # A wall ahead: wait until a jump (user report 2026-10-18).
 		return
 	player.position = graph.position + at + WIND_LIFT
 	player.velocity = along * WIND_SPEED
@@ -4365,15 +4433,12 @@ func _enter_portal(id: String, body: Node2D) -> bool:
 	portal_cooldown[body] = PORTAL_COOLDOWN_TICKS
 	if body == player:
 		ride.clear()
-		_release_ball()
 		player.position = spot
 		player.velocity = dir * speed
 		_flight_vx = player.velocity.x # Kept until landing (the walk would overwrite it).
 		player.set("snapshot_grounded", false)
 		player.set("_restored_contact", true)
 	else:
-		if body == grabbed:
-			_release_ball()
 		_place_body(body as RigidBody2D, spot, dir * speed)
 		_sync_top(body as RigidBody2D)
 	get_node("/root/GameAudio").play_sound(&"ui")
@@ -4544,9 +4609,10 @@ func _tint(body: CharacterBody2D, resting: bool) -> void:
 func swap_bodies() -> void:
 	if clone == null or not editing_point.is_empty() or menu.visible or back_dialog.visible or cleared:
 		return
-	if carried != null:
+	if carried in balls:
+		_let_go_ball(0.0) # A held ball is set down like a box (2026-10-18).
+	elif carried != null:
 		_drop_box()
-	_release_ball()
 	_cancel_device()
 	adjusting.clear()
 	ride.clear()

@@ -876,7 +876,7 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 			message.emit("호스트와 게임 버전이 다릅니다. 두 PC를 같은 버전으로 맞춰 주세요.")
 		return
 	var incoming_mode: Variant = data.get("mode")
-	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or not ADVENTURE_RULES.valid_stage(int(data["unlocked"])):
+	if not incoming_mode is String or incoming_mode not in GAME_MODES or not _whole_number(data.get("unlocked")) or int(data["unlocked"]) < 1 or int(data["unlocked"]) > ADVENTURE_RULES.STAGE_COUNT + 1:
 		return
 	var adventure: bool = incoming_mode == "adventure"
 	var incoming_zone: Variant = data.get("zone", 1)
@@ -2191,7 +2191,7 @@ func set_dev_mode(value: bool) -> Error:
 ## any zone with content as a fresh Stage entry. A boss zone needs the cannons
 ## set in the zone before it, so it cannot be a jump target.
 func can_dev_jump(stage: int, zone: int) -> bool:
-	return role == "host" and dev_mode and not _closing and game_mode == "adventure" and phase in ["play", "stage_select"] and ADVENTURE_RULES.has_content(stage) and zone >= 1 and zone <= ADVENTURE_RULES.zone_count(stage) and not (zone == ADVENTURE_RULES.ZONES_PER_STAGE and ADVENTURE_RULES.is_boss_stage(stage))
+	return role == "host" and dev_mode and not _closing and game_mode == "adventure" and phase in ["play", "stage_select"] and ADVENTURE_RULES.has_content(stage) and zone >= 1 and zone <= ADVENTURE_RULES.zone_count(stage) and not (zone == ADVENTURE_RULES.ZONES_PER_STAGE and ADVENTURE_RULES.is_boss_stage(stage) and stage != 9) # 9-3 needs nothing from 9-2 (user request 2026-10-18).
 
 
 func dev_jump(stage: int, zone: int) -> Error:

@@ -6,6 +6,8 @@ extends Node
 ## code()/matches() answer for it. ↑ ↓, ESC, Enter and the like stay fixed.
 
 const SETTINGS_PATH: String = "user://key_settings.cfg"
+const SETTINGS_VERSION: int = 2 # 2: single puzzle items moved from A S D F to 1 2 3 4 (2026-10-18).
+const OLD_ITEM_KEYS: Array[Key] = [KEY_A, KEY_S, KEY_D, KEY_F]
 const MODES: Array[String] = ["puzzle", "single_adventure", "multi_puzzle", "multi_adventure"] # Tab order (user 2026-10-17).
 const MODE_NAMES: Dictionary = {"puzzle": "싱글 퍼즐", "multi_puzzle": "멀티 퍼즐", "single_adventure": "싱글 모험", "multi_adventure": "멀티 모험"}
 # [id, label, default key, when]: two keys clash only when they work at the same
@@ -14,8 +16,8 @@ const ACTIONS: Dictionary = {
 	"puzzle": [
 		["left", "왼쪽 이동", KEY_LEFT, "play"], ["right", "오른쪽 이동", KEY_RIGHT, "play"],
 		["jump", "점프", KEY_SPACE, "all"], ["restart", "편집으로", KEY_R, "all"], # player.gd reads both while editing too.
-		["item1", "아이템 1", KEY_A, "play"], ["item2", "아이템 2", KEY_S, "play"],
-		["item3", "아이템 3", KEY_D, "play"], ["item4", "아이템 4", KEY_F, "play"],
+		["item1", "아이템 1", KEY_1, "play"], ["item2", "아이템 2", KEY_2, "play"], # 1 2 3 4 like the multi puzzle (user 2026-10-18).
+		["item3", "아이템 3", KEY_3, "play"], ["item4", "아이템 4", KEY_4, "play"],
 		["start", "실행", KEY_P, "edit"], ["add", "그래프 추가", KEY_G, "edit"],
 		["edit", "그래프 수정", KEY_E, "edit"], ["delete", "그래프 삭제", KEY_D, "edit"],
 		["help", "키 설명", KEY_H, "all"]],
@@ -64,10 +66,12 @@ var _bound: Array = [] # [WeakRef to a Label/Button, template]: shown keys follo
 
 
 func _ready() -> void:
+	get_tree().node_added.connect(_watch_text_box)
 	keys = defaults()
 	var config: ConfigFile = ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		screen_shake = bool(config.get_value("screen", "shake", true))
+		var version: int = int(config.get_value("meta", "version", 1))
 		for mode: String in MODES:
 			for id: String in keys[mode]:
 				var value: Variant = config.get_value(mode, id, keys[mode][id])
@@ -75,6 +79,18 @@ func _ready() -> void:
 					keys[mode][id] = int(value)
 			if not clashes(mode, keys[mode]).is_empty():
 				keys[mode] = (defaults()[mode] as Dictionary).duplicate() # A hand-edited file never locks the window.
+		if version < 2:
+			# Old saves kept A S D F only as the then-defaults: move each to 1 2 3 4
+			# unless that would clash with the player's own keys (it then stays;
+			# Codex review QA-1: custom keys are never reset).
+			for index: int in range(4):
+				var id: String = "item%d" % (index + 1)
+				if int(keys["puzzle"][id]) != OLD_ITEM_KEYS[index]:
+					continue
+				var moved: Dictionary = (keys["puzzle"] as Dictionary).duplicate()
+				moved[id] = KEY_1 + index
+				if not clashes("puzzle", moved).has(id):
+					keys["puzzle"] = moved
 
 
 func defaults() -> Dictionary:
@@ -107,6 +123,7 @@ func set_screen_shake(on: bool) -> void:
 
 func _write() -> void:
 	var config: ConfigFile = ConfigFile.new()
+	config.set_value("meta", "version", SETTINGS_VERSION)
 	config.set_value("screen", "shake", screen_shake)
 	for mode: String in MODES:
 		for id: String in keys[mode]:
@@ -232,3 +249,28 @@ func _set_action(action: String, codes: Array) -> void:
 		var event: InputEventKey = InputEventKey.new()
 		event.physical_keycode = value as Key
 		InputMap.action_add_event(action, event)
+
+
+## Every text box puts its caret after the text when it gets focus (user
+## report 2026-10-18: the caret sat before "0", e.g. the integration C).
+func _watch_text_box(node: Node) -> void:
+	if node is LineEdit and not node.focus_entered.is_connected(_caret_to_end.bind(node)):
+		node.focus_entered.connect(_caret_to_end.bind(node))
+
+
+func _caret_to_end(box: LineEdit) -> void:
+	_caret_after_focus.call_deferred(box.get_instance_id())
+
+
+## Only a caret left at the start moves (a function button's caret inside "sin()"
+## stays where it was put; Codex audit 2026-10-18 U09). By id: the box may be gone.
+func _caret_after_focus(box_id: int) -> void:
+	var box: LineEdit = instance_from_id(box_id) as LineEdit
+	if box != null and box.caret_column == 0:
+		box.caret_column = box.text.length()
+
+
+## A key that types a formula character (x, sin, digits, operators): a help key
+## set to one of these never steals typing from a formula box.
+static func types_formula(key: InputEventKey) -> bool:
+	return key.unicode > 0 and "sincotaqrbexplg0123456789+-*/^().,% ".contains(char(key.unicode).to_lower())
