@@ -76,7 +76,340 @@ static func has_content(stage: int) -> bool:
 ##        (y=0 = pillar top), pillar → far floor at y=-4 (e.g. y=-0.3x).
 ##   1-3: 36-unit spikes, a ceiling 6 units up over x=16~20, a ledge 6 units
 ##        up (e.g. y=x/6, y=x/4); steep lines such as y=x/3 hit the ceiling.
+## D2 (2026-10-18): World 1 zones run twice as long. The part from x 2800 on
+## (section B, `_section_b`) joins the original zone (section A) behind a flag
+## both players must touch. Tests that only cover section A set this.
+static var section_a_only: bool = false
+
+
+static func set_section_a_only(on: bool) -> void:
+	section_a_only = on
+const SECTION_B_SIZE: Vector2 = Vector2(5600, 700)
+
+
 static func zone_layout(zone_id: String) -> Dictionary:
+	var base: Dictionary = _zone_base(zone_id)
+	var extra: Dictionary = {} if section_a_only else _section_b(zone_id)
+	if base.is_empty() or extra.is_empty():
+		return base
+	var joined: Dictionary = base.duplicate(true)
+	joined["size"] = SECTION_B_SIZE
+	joined["door"] = extra["door"]
+	joined["flags"] = extra["flags"]
+	if extra.has("bomb_launchers"):
+		# D4 (user 2026-10-18): keys 1·2·3 name the launchers, so section B takes
+		# over the ids it uses (9-2: 1 and 3 move there, section A keeps 2).
+		var taken: Array = []
+		for pad: Dictionary in extra["bomb_launchers"]:
+			taken.append(int(pad["id"]))
+		var kept: Array = []
+		for pad: Dictionary in joined.get("bomb_launchers", []):
+			if int(pad["id"]) not in taken:
+				kept.append(pad)
+		joined["bomb_launchers"] = kept
+	for key: String in ["solids", "traps", "voids", "edit_points", "launchers", "spears", "towers", "plates", "levers", "gates", "fixed_wires", "dials", "repairs", "phase_graphs",
+			"portals", "boxes", "balls", "bombs", "bomb_launchers", "bomb_targets", "clone_devices"]:
+		if extra.has(key):
+			var list: Array = (joined.get(key, []) as Array).duplicate(true)
+			list.append_array(extra[key])
+			joined[key] = list
+	return joined
+
+
+## Section B of a World 1 zone (difficulty pass D2, docs/adventure_difficulty_plan.md):
+## stage 1 → 4, stage 2 → 6, 3-1 → 7 (user decision 2026-10-18). Same units as
+## the zones: 50 px, each Graph's y = 0 at its pencil's region origin.
+static func _section_b(zone_id: String) -> Dictionary:
+	match zone_id:
+		# Two spike pits split by a pillar, one pencil each (both draw); a step
+		# 120 px up: one climbs on the other's head and draws the ramp down.
+		"1-1":
+			return {"flags": [Vector2(2650, 490)], "door": {"position": Vector2(5500, 370), "final": false},
+				"solids": [Rect2(2800, 490, 150, 210), Rect2(3250, 440, 100, 260), Rect2(3750, 490, 750, 210), Rect2(4500, 370, 1100, 330)],
+				"voids": [Rect2(2950, 490, 300, 210), Rect2(3350, 490, 400, 210)],
+				"traps": [Rect2(2950, 660, 300, 40), Rect2(3350, 660, 400, 40)],
+				"edit_points": [{"id": "1-1/edit/1", "position": Vector2(2900, 490), "origin": Vector2(2950, 490), "x_max": 6.0},
+					{"id": "1-1/edit/2", "position": Vector2(3290, 440), "origin": Vector2(3350, 440), "x_max": 8.0},
+					{"id": "1-1/edit/3", "position": Vector2(4560, 370), "origin": Vector2(4200, 490), "x_max": 6.0}]}
+		# A slope under a ceiling slab (too steep hits it), a long way down, then
+		# a narrow landing and a jump onto the door step.
+		"1-2":
+			return {"flags": [Vector2(2600, 640)], "door": {"position": Vector2(5500, 600), "final": false},
+				"solids": [Rect2(2800, 640, 100, 60), Rect2(2900, 470, 500, 30), Rect2(3400, 540, 300, 160), Rect2(4300, 640, 80, 60), Rect2(4540, 600, 1060, 100)],
+				"voids": [Rect2(2900, 640, 500, 60), Rect2(3700, 540, 600, 160), Rect2(4380, 640, 160, 60)],
+				"traps": [Rect2(2900, 660, 500, 40), Rect2(3700, 660, 600, 40), Rect2(4380, 660, 160, 40)],
+				"edit_points": [{"id": "1-2/edit/2", "position": Vector2(2850, 640), "origin": Vector2(2900, 640), "x_max": 10.0},
+					{"id": "1-2/edit/3", "position": Vector2(3650, 540), "origin": Vector2(3700, 540), "x_max": 12.0}]}
+		# Two-step bridge: the second pencil stands on a small floating ledge
+		# the first bridge reaches; spikes hang over the second bridge.
+		"1-3":
+			return {"flags": [Vector2(2650, 340)], "door": {"position": Vector2(5500, 390), "final": true},
+				"solids": [Rect2(2800, 340, 100, 360), Rect2(3400, 290, 100, 20), Rect2(4000, 390, 1600, 310)],
+				"voids": [Rect2(2900, 340, 1100, 360)],
+				"traps": [Rect2(2900, 660, 1100, 40), Rect2(3500, 180, 500, 20)],
+				"edit_points": [{"id": "1-3/edit/1", "position": Vector2(2850, 340), "origin": Vector2(2900, 340), "x_max": 10.0},
+					{"id": "1-3/edit/2", "position": Vector2(3450, 290), "origin": Vector2(3500, 290), "x_max": 10.0}]}
+		# A 19-unit bridge under falling arrows and a shot at the editor, then
+		# a second bridge under another column (block from above).
+		"2-1":
+			return {"flags": [Vector2(2650, 540)], "door": {"position": Vector2(5500, 540), "final": false},
+				"solids": [Rect2(2800, 540, 150, 160), Rect2(3900, 540, 700, 160), Rect2(4900, 540, 700, 160)],
+				"voids": [Rect2(2950, 540, 950, 160), Rect2(4600, 540, 300, 160)],
+				"traps": [Rect2(2950, 660, 950, 40), Rect2(4600, 660, 300, 40)],
+				"edit_points": [{"id": "2-1/edit/1", "position": Vector2(2900, 540), "origin": Vector2(2950, 540), "x_max": 19.0},
+					{"id": "2-1/edit/2", "position": Vector2(4550, 540), "origin": Vector2(4600, 540), "x_max": 6.0}],
+				"launchers": [{"position": Vector2(3500, 8), "aim": "2-1/edit/1", "period": 180, "offset": 120, "speed": 360.0},
+					{"position": Vector2(3300, 8), "angle": -90.0, "period": 150, "offset": 40, "speed": 360.0},
+					{"position": Vector2(3650, 8), "angle": -90.0, "period": 150, "offset": 115, "speed": 360.0},
+					{"position": Vector2(4750, 8), "angle": -90.0, "period": 140, "offset": 70, "speed": 380.0}]}
+		# Three pencils up two pillars (4 then 6 units) and down to the far floor;
+		# the editor on pillar 1 is shot at, arrows sweep the top of pillar 2.
+		"2-2":
+			return {"flags": [Vector2(2600, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 100, 60), Rect2(3400, 440, 100, 260), Rect2(4000, 340, 100, 360), Rect2(4700, 640, 900, 60)],
+				"traps": [Rect2(2900, 660, 500, 40), Rect2(3500, 660, 500, 40), Rect2(4100, 660, 600, 40)],
+				"edit_points": [{"id": "2-2/edit/2", "position": Vector2(2850, 640), "origin": Vector2(2900, 640), "x_max": 10.0},
+					{"id": "2-2/edit/3", "position": Vector2(3460, 440), "origin": Vector2(3500, 440), "x_max": 10.0},
+					{"id": "2-2/edit/4", "position": Vector2(4060, 340), "origin": Vector2(4100, 340), "x_max": 12.0}],
+				"launchers": [{"position": Vector2(3800, 8), "aim": "2-2/edit/3", "period": 170, "offset": 150, "speed": 400.0},
+					{"position": Vector2(5592, 315), "angle": 180.0, "period": 190, "offset": 90, "speed": 400.0}]}
+		# A long climb to a high ledge, then two jumps over a narrow platform,
+		# arrows from the right at ledge height and from above.
+		"2-3":
+			return {"flags": [Vector2(2650, 340)], "door": {"position": Vector2(5500, 240), "final": true},
+				"solids": [Rect2(2800, 340, 100, 360), Rect2(3700, 240, 500, 460), Rect2(4360, 240, 80, 460), Rect2(4600, 240, 1000, 460)],
+				"voids": [Rect2(2900, 340, 800, 360), Rect2(4200, 240, 160, 460), Rect2(4440, 240, 160, 460)],
+				"traps": [Rect2(2900, 660, 800, 40), Rect2(4200, 660, 160, 40), Rect2(4440, 660, 160, 40)],
+				"edit_points": [{"id": "2-3/edit/1", "position": Vector2(2850, 340), "origin": Vector2(2900, 340), "x_max": 16.0}],
+				"launchers": [{"position": Vector2(5592, 215), "angle": 180.0, "period": 160, "offset": 60, "speed": 400.0},
+					{"position": Vector2(4400, 8), "angle": -90.0, "period": 130, "offset": 30, "speed": 380.0}]}
+		# A second spear field under a lower spiked ceiling, a pillar in the
+		# middle for the second pencil, arrows from the right above head height.
+		"3-1":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 100, 60), Rect2(2900, 0, 1800, 450), Rect2(3700, 590, 100, 110), Rect2(4700, 640, 900, 60)],
+				"traps": [Rect2(2900, 660, 800, 40), Rect2(3800, 660, 900, 40), Rect2(2900, 450, 1800, 20)],
+				"edit_points": [{"id": "3-1/edit/1", "position": Vector2(2850, 640), "origin": Vector2(2900, 640), "x_max": 16.0, "y_max": 3.0},
+					{"id": "3-1/edit/2", "position": Vector2(3760, 590), "origin": Vector2(3800, 590), "x_max": 18.0, "y_max": 2.0}],
+				"spears": [{"x": 3110.0, "count": 3, "height": 2.0, "phase": 0},
+					{"x": 3450.0, "count": 3, "height": 2.4, "phase": 120},
+					{"x": 4110.0, "count": 3, "height": 1.6, "phase": 60},
+					{"x": 4450.0, "count": 3, "height": 2.2, "phase": 180}],
+				"launchers": [{"position": Vector2(5592, 595), "angle": 180.0, "period": 200, "offset": 100, "speed": 360.0}]}
+		# --- World 2 (stage 4 → 4, 5 → 7, 6-1 → 8; 6-2, 6-3 as they are) ---
+		# A wire through terminals at two heights (y = 0.3x + 2), a plate pair
+		# gate (hold it for each other), a spike pit bridge (simple role again).
+		"4-1":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 1700, 60), Rect2(4800, 640, 800, 60)],
+				"voids": [Rect2(4500, 640, 300, 60)], "traps": [Rect2(4500, 660, 300, 40)],
+				"edit_points": [{"id": "4-1/edit/2", "position": Vector2(2900, 640), "origin": Vector2(2950, 640), "x_max": 12.0},
+					{"id": "4-1/edit/3", "position": Vector2(4450, 640), "origin": Vector2(4500, 640), "x_max": 6.0}],
+				"towers": [{"id": "s2", "position": Vector2(2950, 640), "terminal": Vector2(2950, 540), "source": true},
+					{"id": "r2", "position": Vector2(3450, 640), "terminal": Vector2(3450, 390)}],
+				"plates": [{"id": "qa", "position": Vector2(3900, 640)}, {"id": "qb", "position": Vector2(4300, 640)}],
+				"gates": [{"rect": Rect2(3700, 0, 40, 640), "needs": ["r2"]}, {"rect": Rect2(4100, 0, 40, 640), "any": ["qa", "qb"]}]}
+		# Four towers in a chain, three wires (y = x/3 + 2, y = -x/4 + 4,
+		# y = 3x/8 + 2); the middle wire's editor is shot at (the partner shields).
+		"4-2":
+			return {"flags": [Vector2(2600, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 2800, 60)],
+				"edit_points": [{"id": "4-2/edit/2", "position": Vector2(2900, 640), "origin": Vector2(2950, 640), "x_max": 6.0},
+					{"id": "4-2/edit/3", "position": Vector2(3200, 640), "origin": Vector2(3250, 640), "x_max": 8.0},
+					{"id": "4-2/edit/4", "position": Vector2(3600, 640), "origin": Vector2(3650, 640), "x_max": 8.0}],
+				"towers": [{"id": "u1", "position": Vector2(2950, 640), "terminal": Vector2(2950, 540), "source": true},
+					{"id": "u2", "position": Vector2(3250, 640), "terminal": Vector2(3250, 440)},
+					{"id": "u3", "position": Vector2(3650, 640), "terminal": Vector2(3650, 540)},
+					{"id": "u4", "position": Vector2(4050, 640), "terminal": Vector2(4050, 390)}],
+				"gates": [{"rect": Rect2(4300, 0, 40, 640), "needs": ["u4"]}],
+				"launchers": [{"position": Vector2(3400, 8), "aim": "4-2/edit/3", "period": 180, "offset": 100, "speed": 380.0}]}
+		# A longer live floor wire under a low ceiling (a plate at each end cuts
+		# it while pressed), then a lever-fed source and a last wire (0.3x + 2).
+		"4-3":
+			return {"flags": [Vector2(2780, 640)], "door": {"position": Vector2(5500, 640), "final": true},
+				"solids": [Rect2(2800, 640, 2800, 60), Rect2(3000, 0, 900, 580)],
+				"edit_points": [{"id": "4-3/edit/1", "position": Vector2(4340, 640), "origin": Vector2(4400, 640), "x_max": 12.0}],
+				"plates": [{"id": "pc", "position": Vector2(2900, 640)}, {"id": "pd", "position": Vector2(4000, 640)}],
+				"levers": [{"id": "l6", "position": Vector2(4250, 640)}],
+				"towers": [{"id": "ts2", "position": Vector2(3100, 640), "terminal": Vector2(3100, 625), "source": true, "off_when": ["pc", "pd"]},
+					{"id": "t7", "position": Vector2(4400, 640), "terminal": Vector2(4400, 540), "source": true, "on_when": ["l6"]},
+					{"id": "t8", "position": Vector2(4900, 640), "terminal": Vector2(4900, 390)}],
+				"fixed_wires": [{"id": "4-3/wire2", "origin": Vector2(3100, 640), "x_max": 16.0, "formula": "0.3"}],
+				"gates": [{"rect": Rect2(5150, 0, 40, 640), "needs": ["t8"]}]}
+		# Three plate gates in a row, a spike pit between each (the one not on
+		# a plate draws the bridge), arrows from above over the pits.
+		"5-1":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 600, 60), Rect2(3700, 640, 550, 60), Rect2(4550, 640, 1050, 60)],
+				"voids": [Rect2(3400, 640, 300, 60), Rect2(4250, 640, 300, 60)],
+				"traps": [Rect2(3400, 660, 300, 40), Rect2(4250, 660, 300, 40)],
+				"edit_points": [{"id": "5-1/edit/0", "position": Vector2(3350, 640), "origin": Vector2(3400, 640), "x_max": 6.0},
+					{"id": "5-1/edit/1", "position": Vector2(4200, 640), "origin": Vector2(4250, 640), "x_max": 6.0}],
+				"plates": [{"id": "p3a", "position": Vector2(2950, 640)}, {"id": "p3b", "position": Vector2(3250, 640)},
+					{"id": "p4a", "position": Vector2(3800, 640)}, {"id": "p4b", "position": Vector2(4100, 640)},
+					{"id": "p5a", "position": Vector2(4650, 640)}, {"id": "p5b", "position": Vector2(4950, 640)}],
+				"gates": [{"rect": Rect2(3100, 0, 40, 640), "any": ["p3a", "p3b"]}, {"rect": Rect2(3950, 0, 40, 640), "any": ["p4a", "p4b"]},
+					{"rect": Rect2(4800, 0, 40, 640), "any": ["p5a", "p5b"]}],
+				"launchers": [{"position": Vector2(3550, 8), "angle": -90.0, "period": 150, "offset": 50, "speed": 380.0},
+					{"position": Vector2(4400, 8), "angle": -90.0, "period": 150, "offset": 125, "speed": 380.0}]}
+		# A dial ramp set to an exact value (a = 0.5: 0.125x, one unit up)
+		# under a ceiling slab, a repair (tan → sin, a → 0), arrows at both.
+		"5-2":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 590), "final": false},
+				"solids": [Rect2(2800, 640, 200, 60), Rect2(3000, 470, 400, 30), Rect2(3400, 590, 400, 110), Rect2(4200, 590, 1400, 110)],
+				"voids": [Rect2(3000, 640, 400, 60), Rect2(3800, 590, 400, 110)],
+				"traps": [Rect2(3000, 660, 400, 40), Rect2(3800, 660, 400, 40)],
+				"edit_points": [],
+				"dials": [{"id": "d2", "position": Vector2(2900, 640), "origin": Vector2(3000, 640), "x_max": 8.0,
+					"template": "{a}*x/4", "value": 2.0, "min": -2.0, "max": 2.0}],
+				"repairs": [{"id": "r2", "position": Vector2(3700, 590), "origin": Vector2(3800, 590), "x_max": 8.0,
+					"a": 1.0, "h": 0.0, "k": 0.0, "f": "tan", "broken": "a"}],
+				"launchers": [{"position": Vector2(5592, 565), "angle": 180.0, "period": 170, "offset": 80, "speed": 380.0},
+					{"position": Vector2(3200, 8), "angle": -120.0, "period": 170, "offset": 160, "speed": 380.0}]}
+		# Two A/B pairs: one climbs ramp A1 to the ledge lever before the other
+		# switches to bridge B1; the ledge lever then turns pair 2 into a bridge.
+		"5-3":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": true},
+				"solids": [Rect2(2800, 640, 150, 60), Rect2(3250, 490, 200, 20), Rect2(4950, 640, 650, 60)],
+				"voids": [Rect2(2950, 640, 2000, 60)], "traps": [Rect2(2950, 660, 2000, 40)],
+				"edit_points": [],
+				"levers": [{"id": "ab2", "position": Vector2(2900, 640)}, {"id": "ab3", "position": Vector2(3350, 490)}],
+				"phase_graphs": [{"origin": Vector2(2950, 640), "x_max": 6.0, "formula": "x/2", "group": "A", "lever": "ab2"},
+					{"origin": Vector2(2950, 640), "x_max": 20.0, "formula": "0", "group": "B", "lever": "ab2"},
+					{"origin": Vector2(3950, 640), "x_max": 20.0, "formula": "-x", "group": "A", "lever": "ab3"},
+					{"origin": Vector2(3950, 640), "x_max": 20.0, "formula": "0", "group": "B", "lever": "ab3"}]}
+		# Everything: a wire whose editor is shot at, a dial bridge under
+		# arrows, a plate pair gate and a spike Graph, in the dark.
+		"6-1":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 1150, 60), Rect2(4350, 640, 600, 60), Rect2(5350, 640, 250, 60)],
+				"voids": [Rect2(3950, 640, 400, 60), Rect2(4950, 640, 400, 60)],
+				"traps": [Rect2(3950, 660, 400, 40), Rect2(4950, 660, 400, 40)],
+				"edit_points": [{"id": "6-1/edit/2", "position": Vector2(2900, 640), "origin": Vector2(2950, 640), "x_max": 12.0},
+					{"id": "6-1/edit/3", "kind": "spike", "position": Vector2(4900, 640), "origin": Vector2(4950, 640), "x_max": 8.0, "spikes": [Vector2(2, 3), Vector2(6, 7)]}],
+				"towers": [{"id": "s3", "position": Vector2(2950, 640), "terminal": Vector2(2950, 540), "source": true},
+					{"id": "r3", "position": Vector2(3450, 640), "terminal": Vector2(3450, 390)}],
+				"dials": [{"id": "d3", "position": Vector2(3850, 640), "origin": Vector2(3950, 640), "x_max": 8.0,
+					"template": "{a}*sin(x)", "value": 2.0, "min": -3.0, "max": 3.0}],
+				"plates": [{"id": "qc", "position": Vector2(4500, 640)}, {"id": "qd", "position": Vector2(4800, 640)}],
+				"gates": [{"rect": Rect2(3700, 0, 40, 640), "needs": ["r3"]}, {"rect": Rect2(4650, 0, 40, 640), "any": ["qc", "qd"]}],
+				"launchers": [{"position": Vector2(3200, 8), "aim": "6-1/edit/2", "period": 190, "offset": 120, "speed": 360.0},
+					{"position": Vector2(4150, 8), "angle": -90.0, "period": 140, "offset": 60, "speed": 380.0}]}
+		# --- World 3 (D4, user decision 2026-10-18: stage 7 → 4, 8 → 8, 9 → 9;
+		# 9-3 as it is). World 3 elements plus those of Worlds 1 and 2.
+		# Door D leads up to a floating ledge over a spike pit: only from there
+		# can the pit be bridged (its pencil is up there), then a plate gate
+		# held for each other and a lever behind it. A spiked wall right of the
+		# ledge (user 2026-10-18): no jumping from it past the pit, only the bridge.
+		"7-1":
+			return {"flags": [Vector2(2650, 540)], "door": {"position": Vector2(5500, 540), "final": false},
+				"solids": [Rect2(2800, 540, 500, 160), Rect2(3780, 330, 240, 20), Rect2(4020, 0, 40, 350), Rect2(4100, 540, 1500, 160)],
+				"voids": [Rect2(3300, 540, 800, 160)], "traps": [Rect2(3300, 660, 800, 40), Rect2(4005, 0, 15, 290)],
+				"edit_points": [{"id": "7-1/edit/1", "position": Vector2(3970, 330), "origin": Vector2(3300, 540), "x_max": 16.0}],
+				"portals": [{"id": "D", "position": Vector2(3100, 540), "pair": "D2", "dir": Vector2.RIGHT},
+					{"id": "D2", "position": Vector2(3830, 330), "pair": "D", "dir": Vector2.RIGHT}],
+				"plates": [{"id": "p2", "position": Vector2(4400, 540)}],
+				"levers": [{"id": "l2", "position": Vector2(4950, 540)}],
+				"gates": [{"rect": Rect2(4700, 0, 40, 540), "any": ["p2", "l2"]}]}
+		# Two winds: the first under a spiked ceiling (too steep a path hits it)
+		# up onto a pillar, whose lever opens the gate before the second wind's
+		# pencil; arrows fall over the second pit.
+		"7-2":
+			return {"flags": [Vector2(2650, 300)], "door": {"position": Vector2(5500, 150), "final": false},
+				"solids": [Rect2(2800, 300, 300, 400), Rect2(3200, 0, 400, 100), Rect2(3700, 200, 350, 500), Rect2(4800, 150, 800, 550)],
+				"voids": [Rect2(3100, 300, 600, 400), Rect2(4050, 200, 750, 500)],
+				"traps": [Rect2(3100, 660, 600, 40), Rect2(4050, 660, 750, 40), Rect2(3200, 100, 400, 20)],
+				"edit_points": [{"id": "7-2/edit/1", "position": Vector2(3050, 300), "origin": Vector2(3100, 300), "x_max": 14.0},
+					{"id": "7-2/edit/2", "position": Vector2(4010, 200), "origin": Vector2(4050, 200), "x_max": 16.0}],
+				"levers": [{"id": "l2", "position": Vector2(3780, 200)}],
+				"gates": [{"rect": Rect2(3920, 0, 30, 200), "needs": ["l2"]}],
+				"launchers": [{"position": Vector2(4400, 8), "angle": -90.0, "period": 150, "offset": 60, "speed": 380.0}]}
+		# An auto-move slope up a ledge 7.6 units high, a wire on top through two
+		# terminals (y = 0.2x + 2) opens the gate below, then a wall with a door.
+		"7-3":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": true},
+				"solids": [Rect2(2800, 640, 300, 60), Rect2(3350, 260, 650, 440), Rect2(4000, 640, 1600, 60), Rect2(4700, 0, 100, 640)],
+				"voids": [Rect2(3100, 640, 250, 60)], "traps": [Rect2(3100, 660, 250, 40)],
+				"edit_points": [{"id": "7-3/edit/1", "kind": "auto", "position": Vector2(3040, 640), "origin": Vector2(3100, 640), "x_max": 5.0},
+					{"id": "7-3/edit/2", "position": Vector2(3460, 260), "origin": Vector2(3400, 260), "x_max": 10.0}],
+				"towers": [{"id": "s7", "position": Vector2(3400, 260), "terminal": Vector2(3400, 160), "source": true},
+					{"id": "r7", "position": Vector2(3900, 260), "terminal": Vector2(3900, 60)}],
+				"gates": [{"rect": Rect2(4300, 0, 40, 640), "needs": ["r7"]}],
+				"portals": [{"id": "E", "position": Vector2(4600, 640), "pair": "E2", "dir": Vector2.RIGHT},
+					{"id": "E2", "position": Vector2(4900, 640), "pair": "E", "dir": Vector2.RIGHT}]}
+		# Two boxes: one stays on the plate (gate), the other held overhead is
+		# the step onto the ledge (the one up draws the ramp, 0.64x); then a
+		# wind over a spike pit carries the box across onto the far plate.
+		"8-1":
+			return {"flags": [Vector2(2650, 480)], "door": {"position": Vector2(5500, 190), "final": false},
+				"solids": [Rect2(2800, 480, 800, 220), Rect2(3600, 320, 800, 380), Rect2(5000, 190, 600, 510)],
+				"voids": [Rect2(4400, 320, 600, 380)], "traps": [Rect2(4400, 660, 600, 40)],
+				"edit_points": [{"id": "8-1/edit/1", "position": Vector2(3660, 320), "origin": Vector2(3350, 480), "x_max": 5.0},
+					{"id": "8-1/edit/2", "position": Vector2(4350, 320), "origin": Vector2(4400, 320), "x_max": 14.0}],
+				"boxes": [Vector2(2900, 460), Vector2(3050, 460)],
+				"plates": [{"id": "p2", "position": Vector2(3000, 480)}, {"id": "p3", "position": Vector2(5150, 190)}],
+				"gates": [{"rect": Rect2(3200, 0, 40, 480), "any": ["p2"]}, {"rect": Rect2(5300, 0, 40, 190), "any": ["p3"]}],
+				"launchers": [{"position": Vector2(4700, 8), "angle": -90.0, "period": 160, "offset": 40, "speed": 380.0}]}
+		# One ball, two live floor wires under low roofs: set it on the first,
+		# both cross, pick it up from past the end of that wire, kick or carry
+		# it onto the second. Arrows from the right at body height.
+		"8-2":
+			return {"flags": [Vector2(2650, 600)], "door": {"position": Vector2(5500, 600), "final": false},
+				"solids": [Rect2(2800, 600, 2800, 100), Rect2(3050, 0, 700, 520), Rect2(4050, 0, 700, 520)],
+				"balls": [Vector2(2900, 582)],
+				"towers": [{"id": "ts2", "position": Vector2(3100, 600), "terminal": Vector2(3100, 585), "source": true},
+					{"id": "ts3", "position": Vector2(4100, 600), "terminal": Vector2(4100, 585), "source": true}],
+				"fixed_wires": [{"id": "8-2/wire2", "origin": Vector2(3080, 600), "x_max": 12.0, "formula": "0.3"},
+					{"id": "8-2/wire3", "origin": Vector2(4080, 600), "x_max": 12.0, "formula": "0.3"}],
+				"launchers": [{"position": Vector2(5592, 585), "angle": 180.0, "period": 200, "offset": 100, "speed": 360.0}]}
+		# Its own clone machine (your clone moves here): clones on two plates
+		# under falling arrows open the gate, a wall with a door, a lever.
+		"8-3":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": true},
+				"solids": [Rect2(2800, 640, 2800, 60), Rect2(4400, 0, 80, 640)],
+				"traps": [Rect2(4000, 625, 60, 15)],
+				"clone_devices": [{"button": Vector2(2900, 640), "machine": Vector2(3020, 640)}],
+				"plates": [{"id": "p3", "position": Vector2(3350, 640)}, {"id": "p4", "position": Vector2(3600, 640)}],
+				"levers": [{"id": "l3", "position": Vector2(4700, 640)}],
+				"portals": [{"id": "F", "position": Vector2(4300, 640), "pair": "F2", "dir": Vector2.RIGHT},
+					{"id": "F2", "position": Vector2(4560, 640), "pair": "F", "dir": Vector2.RIGHT}],
+				"gates": [{"rect": Rect2(3850, 0, 40, 640), "needs": ["p3", "p4"]}, {"rect": Rect2(4900, 0, 40, 640), "needs": ["l3"]}],
+				"launchers": [{"position": Vector2(3475, 8), "angle": -90.0, "period": 150, "offset": 30, "speed": 380.0}]}
+		# Three plates: two clones and a box. Arrows fall on the middle plate
+		# (a clone hit is a joint death; the box stops them), then a bridge
+		# over a spike pit under more arrows.
+		"9-1":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 1150, 60), Rect2(4550, 640, 1050, 60)],
+				"voids": [Rect2(3950, 640, 600, 60)], "traps": [Rect2(3950, 660, 600, 40)],
+				"edit_points": [{"id": "9-1/edit/1", "position": Vector2(3920, 640), "origin": Vector2(3950, 640), "x_max": 12.0}],
+				"clone_devices": [{"button": Vector2(2900, 640), "machine": Vector2(3020, 640)}],
+				"boxes": [Vector2(3150, 620)],
+				"plates": [{"id": "p3", "position": Vector2(3350, 640)}, {"id": "p4", "position": Vector2(3550, 640)}, {"id": "p5", "position": Vector2(3750, 640)}],
+				"gates": [{"rect": Rect2(3850, 0, 40, 640), "needs": ["p3", "p4", "p5"]}],
+				"launchers": [{"position": Vector2(3550, 8), "angle": -90.0, "period": 140, "offset": 20, "speed": 380.0},
+					{"position": Vector2(4250, 8), "angle": -90.0, "period": 150, "offset": 90, "speed": 380.0}]}
+		# Bombs through door H and up an auto-move slope to launchers 1 and 3
+		# (moved here; section A keeps 2). Target t2 is open, t3 sits behind a
+		# shield the lever below lifts; both open the last gate.
+		"9-2":
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
+				"solids": [Rect2(2800, 640, 1200, 60), Rect2(3400, 0, 80, 640), Rect2(4200, 340, 600, 360), Rect2(4800, 640, 800, 60)],
+				"voids": [Rect2(4000, 640, 200, 60)], "traps": [Rect2(4000, 660, 200, 40)],
+				"edit_points": [{"id": "9-2/edit/1", "kind": "auto", "position": Vector2(3940, 640), "origin": Vector2(4000, 640), "x_max": 4.0}],
+				"bombs": [Vector2(2900, 620), Vector2(2960, 620)],
+				"portals": [{"id": "H", "position": Vector2(3300, 640), "pair": "H2", "dir": Vector2.RIGHT},
+					{"id": "H2", "position": Vector2(3550, 640), "pair": "H", "dir": Vector2.RIGHT}],
+				"bomb_launchers": [{"id": 1, "position": Vector2(4350, 340), "dir": Vector2(1, -1)},
+					{"id": 3, "position": Vector2(4700, 340), "dir": Vector2(1, -0.3)}],
+				"bomb_targets": [{"id": "t2", "position": Vector2(4560, 110), "radius": 40.0}, {"id": "t3", "position": Vector2(5200, 160), "radius": 40.0}],
+				"levers": [{"id": "l5", "position": Vector2(3800, 640)}],
+				"gates": [{"rect": Rect2(5000, 0, 30, 300), "needs": ["l5"]}, {"rect": Rect2(5300, 0, 40, 640), "needs": ["t2", "t3"]}],
+				"launchers": [{"position": Vector2(4500, 8), "angle": -90.0, "period": 160, "offset": 80, "speed": 380.0}]}
+	return {}
+
+
+static func _zone_base(zone_id: String) -> Dictionary:
 	match zone_id:
 		"1-1":
 			return {"spawn": Vector2(200, 560), "wall": 40.0,
@@ -296,7 +629,10 @@ static func zone_layout(zone_id: String) -> Dictionary:
 				"solids": [Rect2(0, 640, 1240, 60)], "traps": [],
 				"door": {"position": Vector2(1190, 640), "final": false},
 				"door_needs": ["a1", "a2", "a3"], "door_note": "공격 탑 3개에 모두 전기가 들어가야 열립니다", "circuit": true,
-				"edit_points": [{"id": "6-2/edit/0", "position": Vector2(220, 640), "origin": Vector2(50, 640), "x_max": 8.0},
+				# User 2026-10-18: the power tower is faulty: the first wire breaks
+				# once it is drawn, mended with F ×8 under the power tower (the
+				# 6-3 repair, learned before the boss).
+				"edit_points": [{"id": "6-2/edit/0", "position": Vector2(220, 640), "origin": Vector2(50, 640), "x_max": 8.0, "restore_at": Vector2(100, 640), "practice_break": true},
 					{"id": "6-2/edit/1", "position": Vector2(520, 640), "origin": Vector2(350, 640), "x_max": 8.0},
 					{"id": "6-2/edit/2", "position": Vector2(820, 640), "origin": Vector2(650, 640), "x_max": 8.0}],
 				"towers": [{"id": "ts", "position": Vector2(100, 640), "terminal": Vector2(100, 540), "source": true},
@@ -451,31 +787,30 @@ static func zone_layout(zone_id: String) -> Dictionary:
 					{"id": 3, "position": Vector2(1300, 640), "dir": Vector2(-1, -1)}],
 				"bomb_targets": [{"id": "t1", "position": Vector2(1190, 230), "radius": 40.0}],
 				"gates": [{"rect": Rect2(2200, 0, 40, 640), "needs": ["t1"]}]}
-		# 9-3 the gatekeeper (W3-4b, one fixed screen like 3-3): bombs and door S
-		# on the floor; S leads to one of three launcher ledges (doors L1·L2·L3,
-		# always back to S) and the boss keeps changing which. Carry a bomb
-		# through S, put it down (it lands in that ledge's launcher), fire with
-		# the key when the boss crosses the barrel's line. Its homing arrows stop
-		# on terrain: the three roofs over the floor are cover. The exit opens
-		# when it falls.
+		# 9-3 the gatekeeper (W3-4b, one fixed screen like 3-3). Rework (user
+		# 2026-10-18): three launchers fixed on the walls at y = 5 (left), 8
+		# (right), 11 (left) units above the floor fire level and fall under
+		# gravity; their dotted arcs light up while the boss is on them. Bombs
+		# reach a launcher only through its numbered door on the floor (bombs
+		# only: players walk past); thrown bombs still hit. A drawn Graph is a
+		# reflector: a bomb bounces off it once by its slope (players can stand
+		# on it). Steps and roofs to climb on and hide under (the homing arrows
+		# stop on terrain). Three bombs, each back home after it goes off.
 		"9-3":
 			return {"size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(300, 625), "wall": 40.0,
-				"solids": [Rect2(0, 640, 1240, 60), Rect2(40, 300, 200, 20), Rect2(520, 220, 200, 20), Rect2(1000, 300, 200, 20),
-					Rect2(250, 560, 110, 14), Rect2(640, 560, 110, 14), Rect2(900, 560, 110, 14)],
+				"solids": [Rect2(0, 640, 1240, 60),
+					Rect2(40, 390, 70, 14), Rect2(1130, 240, 70, 14), Rect2(40, 90, 70, 14), # Launcher brackets.
+					Rect2(250, 550, 110, 14), Rect2(640, 550, 110, 14), Rect2(900, 550, 110, 14), # Low roofs (cover; a bomb held overhead fits under).
+					Rect2(420, 470, 110, 14), Rect2(760, 470, 110, 14), Rect2(560, 375, 120, 14)], # Steps up.
 				"traps": [],
 				"door": {"position": Vector2(1190, 640), "final": true},
-				"edit_points": [], "boss": "gatekeeper",
-				"bombs": [Vector2(120, 620), Vector2(180, 620)],
-				"portals": [{"id": "S", "position": Vector2(450, 640), "pair": "L1", "dir": Vector2.RIGHT},
-					{"id": "L1", "position": Vector2(110, 300), "pair": "S", "dir": Vector2.RIGHT},
-					{"id": "L2", "position": Vector2(550, 220), "pair": "S", "dir": Vector2.RIGHT},
-					{"id": "L3", "position": Vector2(1030, 300), "pair": "S", "dir": Vector2.RIGHT}],
-				# Launchers 1 and 3 sit at the arena edge of their ledges, first aimed
-				# across at the boss's height; any of them turns almost all the way
-				# round (Shift + ← →, user feedback 2026-10-17).
-				"bomb_launchers": [{"id": 1, "position": Vector2(205, 300), "dir": Vector2(1, -0.35)},
-					{"id": 2, "position": Vector2(650, 220), "dir": Vector2(0, -1)},
-					{"id": 3, "position": Vector2(1120, 300), "dir": Vector2(-1, -0.35)}]}
+				"edit_points": [{"id": "9-3/edit/0", "position": Vector2(330, 640), "origin": Vector2(380, 640), "x_max": 12.0}],
+				"boss": "gatekeeper",
+				"bombs": [Vector2(430, 620), Vector2(480, 620), Vector2(530, 620)],
+				"bomb_doors": [{"id": 1, "position": Vector2(150, 640)}, {"id": 2, "position": Vector2(1090, 640)}, {"id": 3, "position": Vector2(830, 640)}],
+				"bomb_launchers": [{"id": 1, "position": Vector2(80, 390), "dir": Vector2(1, 0), "fixed": true, "arc": true},
+					{"id": 2, "position": Vector2(1160, 240), "dir": Vector2(-1, 0), "fixed": true, "arc": true},
+					{"id": 3, "position": Vector2(80, 90), "dir": Vector2(1, 0), "fixed": true, "arc": true}]}
 	return {}
 
 

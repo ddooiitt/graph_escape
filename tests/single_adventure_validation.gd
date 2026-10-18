@@ -252,7 +252,9 @@ func _stage_flow() -> void:
 		_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	await process_frame
 	_check(is_equal_approx(float(stage.get("zoom_factor")), 1.0), "Wheel down stops at the base view")
-	# Door → zone 2.
+	# Door → zone 2 (over the spike gap onto the higher step, difficulty pass 2026-10-18).
+	await _walk_to(stage, 1700.0)
+	await _jump_right(stage)
 	await _walk_until(func() -> bool: return int(stage.get("zone_index")) == 1, 600)
 	await _frames(3)
 	_check(int(stage.get("zone_index")) == 1 and (stage.get("zone_label") as Label).text.contains("구역 2 / 3") and int(stage.get("active_flag")) == -1, "The door leads to zone 2")
@@ -1013,6 +1015,16 @@ func _roles_flow() -> void:
 	await _walk_to(stage, 1755.0)
 	await _wait_until(floating, 30)
 	_check(floating.call(), "Standing still at the start of the path: caught again")
+	# User 2026-10-18: a jump in the wind lets go with no jump, no catch before the floor.
+	Input.action_press("adv_jump")
+	await _frames(2)
+	Input.action_release("adv_jump")
+	_check(not floating.call() and player.velocity.y >= -1.0, "A jump while floating lets go, with no jump (vy %.0f)" % player.velocity.y)
+	await _frames(8)
+	_check(not floating.call(), "Not caught again before landing")
+	await _wait_until(func() -> bool: return bool(player.is_on_floor()), 90)
+	await _wait_until(floating, 30)
+	_check(floating.call(), "Landed: the wind takes it again")
 	var low_y: float = player.position.y
 	await _frames(40)
 	_check(floating.call() and player.position.y < low_y - 60.0, "It floats up along the path")
@@ -1742,7 +1754,15 @@ func _jump_right(stage: Control) -> void:
 	await _frames(4)
 	Input.action_release("adv_jump")
 	var player: CharacterBody2D = stage.get("player")
-	await _wait_until(func() -> bool: return bool(player.is_on_floor()), 90)
+	# Codex review: the jump may carry into the next zone (a new Player): that
+	# ends the wait too, never a call on the freed body.
+	var id: int = player.get_instance_id() # An id, not the body: the lambda never holds a freed one.
+	var zone: int = int(stage.get("zone_index"))
+	var landed_or_moved: Callable = func() -> bool:
+		var now: Object = instance_from_id(id)
+		return now == null or int(stage.get("zone_index")) != zone or bool(stage.get("cleared")) or stage.get("player") == null or (stage.get("player") as Object).get_instance_id() != id or bool((now as CharacterBody2D).is_on_floor())
+	await _wait_until(landed_or_moved, 90)
+	_check(landed_or_moved.call(), "Jump right: landed, into the next zone or out of the exit (zone %d, %s)" % [int(stage.get("zone_index")), (stage.get("player") as Node2D).position if stage.get("player") != null else "-"])
 	Input.action_release("adv_right")
 	await _frames(2)
 
@@ -1806,6 +1826,8 @@ func _world1_flow(number: int) -> void:
 			await _walk_to(stage, 830.0)
 			await _capture("w1-1-z1")
 			await _draw(stage, "1-1/a", "0")
+			await _walk_to(stage, 1700.0) # Difficulty pass 2026-10-18: a spike gap onto a higher step.
+			await _jump_right(stage)
 			await _next_zone(stage, 1, 2700.0)
 			await _w1_1_rest(stage)
 		2:
@@ -1828,6 +1850,8 @@ func _w1_1_rest(stage: Control) -> void:
 	await _walk_to(stage, 930.0)
 	await _draw(stage, "1-1/b", "x/4")
 	await _capture("w1-1-z2")
+	await _walk_to(stage, 1930.0) # Under the ceiling, then the second bridge.
+	await _draw(stage, "1-1/b2", "0")
 	await _next_zone(stage, 2, 2700.0)
 	await _walk_to(stage, 530.0)
 	await _draw(stage, "1-1/c", "-x/3")
@@ -1842,6 +1866,8 @@ func _w1_1_rest(stage: Control) -> void:
 	await _walk_to(stage, 1230.0)
 	await _draw(stage, "1-1/d", "x/2")
 	await _capture("w1-1-z3")
+	await _walk_to(stage, 2030.0) # A gentle third slope up to the door ledge.
+	await _draw(stage, "1-1/e", "x/8")
 	await _exit(stage)
 
 
@@ -1851,11 +1877,13 @@ func _w1_2(stage: Control) -> void:
 	await _tap_f()
 	var gates: Array = stage.get("gates")
 	_check(bool(gates[0]["open"]), "1-2: the lever opens the first gate")
+	await _walk_to(stage, 850.0) # Difficulty pass 2026-10-18: a bridge over the spike pit first.
+	await _draw(stage, "1-2/z", "0")
 	await _walk_to(stage, 962.0)
 	Input.action_press("adv_interact")
 	await _frames(3)
 	_check(stage.get("carried") != null, "1-2: the box overhead")
-	await _walk_to(stage, 1358.0)
+	await _walk_to(stage, 1408.0)
 	Input.action_release("adv_interact")
 	await _frames(30)
 	_check(bool((stage.get("plates") as Dictionary)["p1"]["on"]) and bool(gates[1]["open"]), "1-2: the box on the plate holds the second gate open")
@@ -1883,6 +1911,8 @@ func _w1_2(stage: Control) -> void:
 	await _capture("w1-2-z2")
 	await _walk_to(stage, 1700.0)
 	await _hop_until(stage, true, func() -> bool: return (stage.get("player") as CharacterBody2D).position.x > 1900.0, 120)
+	await _walk_to(stage, 2250.0) # A second bridge over the spikes past the gate.
+	await _draw(stage, "1-2/c", "0")
 	await _next_zone(stage, 2, 2700.0)
 	# Zone 3: draw behind the low wall, R held over the bridge to the lever.
 	await _walk_to(stage, 700.0)
@@ -1896,7 +1926,9 @@ func _w1_2(stage: Control) -> void:
 	await _wait_until(func() -> bool: return (stage.get("arrows") as Array).is_empty(), 300) # Arrows already flying still come.
 	_physical(KEY_R, false)
 	_check(bool((stage.get("levers") as Dictionary)["l3"]["on"]) and int(stage.get("arrow_blocks")) > blocks, "1-2: R blocked arrows on the bridge (%d), the lever stops the launcher" % (int(stage.get("arrow_blocks")) - blocks))
+	_physical(KEY_R, true) # The second launcher never stops: R to the door.
 	await _exit(stage)
+	_physical(KEY_R, false)
 
 
 func _w1_3(stage: Control) -> void:
@@ -1908,20 +1940,30 @@ func _w1_3(stage: Control) -> void:
 	await _walk_to(stage, 1140.0)
 	await _draw(stage, "1-3/b", "0")
 	await _capture("w1-3-z1")
+	_physical(KEY_R, true) # Difficulty pass 2026-10-18: arrows from the right while hopping.
 	await _walk_to(stage, 1284.0)
 	await _jump_right(stage)
 	await _walk_to(stage, 1534.0)
 	await _jump_right(stage)
 	_check((stage.get("player") as CharacterBody2D).position.x > 1600.0, "1-3: two hops over the spike stretches")
 	await _next_zone(stage, 1, 2700.0)
-	# Zone 2: the auto-move Graph climbs the 6-unit cliff.
+	_physical(KEY_R, false)
+	# Zone 2: the box carried up the 6-unit cliff on the auto-move Graph, onto the plate.
+	await _grab_box(stage, (stage.get("boxes") as Array)[0])
+	await _frames(3)
+	_check(stage.get("carried") != null, "1-3: the box overhead")
 	await _walk_to(stage, 630.0)
 	await _draw(stage, "1-3/c", "1.5x")
 	await _walk_until(func() -> bool: return not (stage.get("ride") as Dictionary).is_empty(), 60)
 	await _wait_until(func() -> bool: return (stage.get("ride") as Dictionary).is_empty(), 200)
 	await _capture("w1-3-z2")
 	await _wait_until(func() -> bool: return bool((stage.get("player") as CharacterBody2D).is_on_floor()), 90)
-	_check((stage.get("player") as CharacterBody2D).position.y < 340.0, "1-3: the ride ends on the cliff top")
+	_check((stage.get("player") as CharacterBody2D).position.y < 340.0 and stage.get("carried") != null, "1-3: the ride ends on the cliff top, the box still overhead")
+	await _walk_to(stage, 1460.0)
+	Input.action_release("adv_interact")
+	await _frames(30)
+	_check(bool((stage.get("plates") as Dictionary)["pa"]["on"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-3: the box on the cliff-top plate opens the gate")
+	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
 	# Zone 3: widen the range Graph to 6.5, then a crumbling gap.
 	var ranges: Dictionary = stage.get("ranges")
@@ -1940,6 +1982,8 @@ func _w1_3(stage: Control) -> void:
 	_check(int(stage.get("active_flag")) == 0, "1-3: across the range Graph to the flag")
 	await _walk_to(stage, 1240.0)
 	await _draw(stage, "1-3/e", "0")
+	await _walk_to(stage, 2030.0) # A second crumbling bridge to the raised exit.
+	await _draw(stage, "1-3/f", "x/6")
 	await _exit(stage)
 
 
@@ -1949,6 +1993,10 @@ func _w1_4(stage: Control) -> void:
 	await _draw(stage, "1-4/a", "x/4+1.75", KEY_W)
 	_check(bool((stage.get("towers") as Dictionary)["t2"]["powered"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-4: the wire lights the receiving tower, the gate opens")
 	await _capture("w1-4-z1")
+	await _walk_to(stage, 1730.0) # Difficulty pass 2026-10-18: a crumbling bridge, a spike gap up a step.
+	await _draw(stage, "1-4/g", "0")
+	await _walk_to(stage, 2250.0)
+	await _jump_right(stage)
 	await _next_zone(stage, 1, 2700.0)
 	# Zone 2: two wires chain three towers.
 	await _walk_to(stage, 380.0)
@@ -1958,6 +2006,18 @@ func _w1_4(stage: Control) -> void:
 	var towers: Dictionary = stage.get("towers")
 	_check(bool(towers["t2"]["powered"]) and bool(towers["t3"]["powered"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-4: power runs through the middle tower to the last one")
 	await _capture("w1-4-z2")
+	await _walk_to(stage, 1700.0) # Lever gate, a bridge, the box onto the plate.
+	await _tap_f()
+	_check(bool((stage.get("gates") as Array)[1]["open"]), "1-4: the lever opens the second gate")
+	await _walk_to(stage, 2080.0)
+	await _draw(stage, "1-4/h", "0", KEY_Q) # Back to a simple Graph after the wires (the role is kept).
+	await _grab_box(stage, (stage.get("boxes") as Array)[0])
+	await _frames(3)
+	await _walk_to(stage, 2461.0)
+	Input.action_release("adv_interact")
+	await _frames(30)
+	_check(bool((stage.get("plates") as Dictionary)["pb"]["on"]) and bool((stage.get("gates") as Array)[2]["open"]), "1-4: the box on the plate opens the third gate")
+	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
 	# Zone 3: wind up the cliff carrying the box, the box onto the high plate.
 	await _walk_to(stage, 1180.0)
@@ -1976,6 +2036,19 @@ func _w1_4(stage: Control) -> void:
 	await _frames(30)
 	_check(bool((stage.get("plates") as Dictionary)["pw"]["on"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-4: the box on the high plate opens the gate")
 	await _jump_right(stage) # Over the box left on the plate.
+	# The ball set down on the live floor wire cuts it.
+	var ball: RigidBody2D = (stage.get("balls") as Array)[0]
+	await _walk_to(stage, ball.position.x - 48.0) # In reach, short of kicking it.
+	Input.action_press("adv_interact")
+	await _frames(3)
+	_check(stage.get("carried") == ball, "1-4: the ball overhead")
+	await _walk_to(stage, 2260.0)
+	Input.action_release("adv_interact")
+	await _frames(20)
+	_check(not bool((stage.get("towers") as Dictionary)["tw"].get("powered", true)) or not bool((stage.get("wires") as Dictionary)["1-4/wire"]["powered"]), "1-4: the ball on the floor wire cuts it")
+	await _jump_right(stage)
+	await _walk_to(stage, 2580.0)
+	await _jump_right(stage) # Up the step to the door.
 	await _exit(stage)
 
 
@@ -2008,6 +2081,8 @@ func _w1_5(stage: Control) -> void:
 	Input.action_release("adv_interact")
 	await _frames(2)
 	_check(int(stage.get("active_flag")) == 0, "1-5: over the flat dial bridge to the flag")
+	await _walk_to(stage, 2150.0) # Difficulty pass 2026-10-18: a spike gap up a step.
+	await _jump_right(stage)
 	await _next_zone(stage, 1, 2700.0)
 	# Zone 2: gravity up over the wall, down at the ceiling device, A/B lever.
 	await _walk_to(stage, 600.0)
@@ -2024,6 +2099,8 @@ func _w1_5(stage: Control) -> void:
 	await _tap_f()
 	await _frames(3)
 	_check(bool(((stage.get("phases") as Array)[1] as Dictionary)["solid"]), "1-5: the lever makes B the bridge")
+	await _walk_to(stage, 2250.0)
+	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
 	# Zone 3: derivative twice, integral twice.
 	await _walk_to(stage, 500.0)
@@ -2036,6 +2113,13 @@ func _w1_5(stage: Control) -> void:
 	await _capture("w1-5-z3")
 	var iv: GraphPlatform = (stage.get("calculus") as Dictionary)["iv"]["graph"]
 	_check(is_equal_approx(iv.calculate_y(6.0), 2.5), "1-5: 0.1 integrated twice reaches the 2.5-unit ledge (%s)" % iv.formula)
+	await _walk_to(stage, 1730.0) # The wind up to the exit ledge.
+	await _draw(stage, "1-5/w", "x/4", KEY_R)
+	await _walk_to(stage, 1790.0) # To the ledge's edge, then hands off the arrows (the wind takes over).
+	await _wait_until(func() -> bool: return bool((stage.get("ride") as Dictionary).get("wind", false)), 60)
+	await _wait_until(func() -> bool: return (stage.get("ride") as Dictionary).is_empty(), 200)
+	await _wait_until(func() -> bool: return bool((stage.get("player") as CharacterBody2D).is_on_floor()), 90)
+	_check((stage.get("player") as CharacterBody2D).position.y < 415.0, "1-5: the wind lifts the player onto the exit ledge")
 	await _exit(stage)
 
 
@@ -2070,6 +2154,30 @@ func _w1_6(stage: Control) -> void:
 	await _wait_until(func() -> bool: return bool(targets["tc"]["on"]), 90)
 	await _frames(2)
 	_check(bool(targets["tc"]["on"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-6: the shot (%.1f°) lights the target, the gate opens" % float(cannons["c1"]["angle"]))
+	# Difficulty pass 2026-10-18: a second target at another angle.
+	var second_angle: float = 0.0
+	var second_gap: float = INF
+	var keep: float = float(cannons["c1"]["angle"])
+	for step: int in range(0, 61):
+		cannons["c1"]["angle"] = step * 1.5
+		stage.call("_show_cannon", "c1")
+		for point: Vector2 in (cannons["c1"]["path"] as Line2D).points:
+			if point.distance_to(Vector2(545, 200)) < second_gap:
+				second_gap = point.distance_to(Vector2(545, 200))
+				second_angle = step * 1.5
+	cannons["c1"]["angle"] = keep
+	stage.call("_show_cannon", "c1")
+	_physical(KEY_SHIFT, true)
+	await _frames(1)
+	var turn: String = "adv_right" if second_angle < keep else "adv_left"
+	Input.action_press(turn)
+	await _wait_until(func() -> bool: return absf(float(cannons["c1"]["angle"]) - second_angle) < 0.8, 200)
+	Input.action_release(turn)
+	_physical(KEY_SHIFT, false)
+	await _tap_f()
+	await _wait_until(func() -> bool: return bool(targets["tc2"]["on"]), 90)
+	await _frames(2)
+	_check(bool(targets["tc2"]["on"]) and bool((stage.get("gates") as Array)[1]["open"]), "1-6: the second shot (%.1f°, gap %.0f) opens the second gate" % [float(cannons["c1"]["angle"]), second_gap])
 	await _capture("w1-6-z1")
 	await _walk_to(stage, 1530.0)
 	await _draw(stage, "1-6/a", "0")
@@ -2084,6 +2192,7 @@ func _w1_6(stage: Control) -> void:
 	await _frames(30)
 	var player: CharacterBody2D = stage.get("player")
 	_check(player.position.y < 340.0, "1-6: F at door A takes the player up too")
+	_physical(KEY_R, true) # Arrows along the ledge now.
 	var right: bool = box.position.x > player.position.x
 	await _walk_to(stage, box.position.x + (-36.0 if right else 36.0))
 	Input.action_press("adv_interact")
@@ -2097,6 +2206,7 @@ func _w1_6(stage: Control) -> void:
 	if (stage.get("player") as CharacterBody2D).position.x < box.position.x:
 		await _jump_right(stage) # Over the box left on the plate.
 	await _next_zone(stage, 2, 2730.0)
+	_physical(KEY_R, false)
 	# Zone 3: a clone by the step, up on its head; the clone onto the plate.
 	await _walk_to(stage, 250.0)
 	await _tap_f()

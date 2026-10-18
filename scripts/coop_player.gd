@@ -90,6 +90,7 @@ var grab_prev: bool = false # F was down on the last step (a press = pick up).
 var carry_air: Array = [1.0, 0.0, 1.0] # Take-off slope factor, its uphill side, its cos.
 # W3-2b: the ball held beside (index, -1 none) and the side it is on.
 var hold_ball: int = -1
+var wind_lock: bool = false # Left a wind by input: no wind catches it again before the floor (user 2026-10-18).
 
 func _ready() -> void:
 	super._ready()
@@ -158,10 +159,15 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 		if steering:
 			facing = signf(axis)
 		if ride_rules != null and not ride.is_empty():
-			if bool(ride.get("wind", false)) and steering:
+			# User 2026-10-18: in a wind, an arrow or a jump lets go at once and the
+			# body just falls (no jump), holding a box or ball too (F is not a move).
+			# No wind catches it again before it lands.
+			var wind: bool = bool(ride.get("wind", false))
+			if wind and (steering or jump_requested):
 				ride_rules.call("end_ride", self, Vector2.ZERO) # Walking and falling as usual.
+				wind_lock = true
 			else:
-				ride_rules.call("step_ride", self, delta, jump_requested)
+				ride_rules.call("step_ride", self, delta, jump_requested and not wind)
 				ride_rules.call("carry_step", self, grab, axis, jump_requested)
 				_tick_reboard()
 				# No real contact during a ride: the "not grounded" set when it
@@ -195,6 +201,8 @@ func simulate(delta: float, axis: float, jump_requested: bool, jump_held: bool =
 		_try_step_up(delta, axis)
 		if flight_vx != 0.0 and (is_on_floor() or is_on_wall()):
 			flight_vx = 0.0 # Landed or hit a wall: walking again.
+		if wind_lock and is_on_floor():
+			wind_lock = false # Landed: a wind may take it again.
 		if ride_rules != null:
 			ride_rules.call("try_board", self, before, steering)
 			ride_rules.call("carry_step", self, grab, aim, jump_requested)
@@ -286,6 +294,8 @@ func physical_state(sequence: int) -> Dictionary:
 		state["carry_air"] = carry_air.duplicate()
 	if hold_ball != -1:
 		state["ball"] = hold_ball
+	if wind_lock:
+		state["wind_lock"] = true
 	return state
 
 func queue_snapshot(state: Dictionary, tick: int) -> void:
@@ -364,6 +374,7 @@ func _restore_physics(state: Dictionary) -> void:
 	sp_jump_buffer_left = float(state.get("buffer", 0.0))
 	flight_vx = float(state.get("flight", 0.0))
 	facing = float(state.get("facing", 1.0)) # Omitted = right, as physical_state leaves it out (Codex review W3-4b).
+	wind_lock = bool(state.get("wind_lock", false))
 	if ride_rules != null:
 		ride_rules.call("restore_ride", self, state) # Ride, reboard wait, the Graph just left.
 	_restored_contact = true
@@ -438,6 +449,7 @@ func reset_prediction() -> void:
 	grab_prev = false
 	carry_air = [1.0, 0.0, 1.0]
 	hold_ball = -1
+	wind_lock = false
 	_reset_movement_state()
 	_display_visual()
 

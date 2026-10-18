@@ -93,6 +93,14 @@ var camera: Camera2D
 var view: SubViewportContainer
 var players: Dictionary[int, CharacterBody2D] = {}
 var spawn_position: Vector2 = Vector2.ZERO
+# D2 (2026-10-18): mid-zone flags. Both bodies must touch one; a joint death
+# then restarts both there, the drawn Graphs kept and boxes, balls and levers
+# put back as they were when it was reached.
+var flag_points: Array[Vector2] = []
+var flag_arts: Array[Sprite2D] = []
+var _flag_touched: Dictionary = {} # flag index -> {slot: true}
+var _flag_snapshot: Dictionary = {} # Host: objects and levers when the last flag lit.
+var _shown_flag: int = -2
 var display_names: Dictionary[int, String] = {}
 var name_labels: Dictionary[int, Label] = {}
 var zone_label: Label
@@ -237,6 +245,13 @@ func _build_zone() -> void:
 	camera.limit_right = roundi(zone_size.x)
 	var wall: float = layout["wall"]
 	spawn_position = layout["spawn"]
+	flag_points.clear()
+	flag_arts.clear()
+	_flag_touched.clear()
+	_flag_snapshot.clear()
+	_shown_flag = -2
+	for at: Vector2 in layout.get("flags", []):
+		flag_points.append(at)
 	var background: ColorRect = ColorRect.new()
 	background.size = Vector2(zone_size.x, RULES.VIEW_BOTTOM)
 	background.color = world_color
@@ -268,6 +283,7 @@ func _build_zone() -> void:
 	for rect: Rect2 in layout.get("traps", []):
 		_add_trap(rect)
 	_add_door(layout["door"])
+	_build_flags()
 	for point: Dictionary in layout.get("edit_points", []):
 		_add_edit_point(point)
 	for data: Dictionary in layout.get("towers", []):
@@ -284,6 +300,8 @@ func _build_zone() -> void:
 		_add_launcher_pad(data)
 	for data: Dictionary in layout.get("bomb_targets", []):
 		_add_bomb_target(data)
+	for data: Dictionary in layout.get("bomb_doors", []):
+		_add_bomb_door(data)
 	_ball_homes.assign(layout.get("balls", []))
 	for data: Dictionary in layout.get("clone_devices", []):
 		_add_clone_device(data)
@@ -1148,7 +1166,7 @@ func _add_edit_point(point: Dictionary) -> void:
 	edit_hints[id] = hint
 	point_kinds[id] = String(point.get("kind", "normal"))
 	if point.has("restore_at"):
-		area.visible = false # 6-3: no pencil; the repair spot is under the tower.
+		area.visible = bool(point.get("practice_break", false)) # 6-3: no pencil; 6-2 keeps it (the wire is drawn there).
 		restore_spots[id] = point["restore_at"]
 		var restore: Label = Label.new()
 		restore.position = (point["restore_at"] as Vector2) + Vector2(-160, -124)
@@ -1458,7 +1476,7 @@ func _build_key_guide() -> void:
 	if not launchers.is_empty() or boss != null:
 		text.text += "\n{defend1} {defend2} {defend3} {defend4}  방어(한 방향씩)\n{show_keys}  방어 키 표시"
 	if boss != null:
-		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(보호막이 꺼졌을 때, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\n{aim} + {left} {right}  발사대 방향(발사대 앞에서)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
+		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(그 탑에 전기가 오면, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)\n{interact}  절연 덮개(그 탑 밑, 3초 · 재충전 4초)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\n폭탄을 번호 문에 놓거나 던지기  그 번호 발사대에 장전\n그래프  폭탄이 한 번 튕기는 반사판(밟고 설 수도 있음)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
 		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
 	kb.bind_text(text, text.text)
@@ -1652,6 +1670,8 @@ func bind_transport(value: Node) -> void:
 		transport.adventure_boss_changed.connect(_apply_boss)
 		transport.boss_fire_requested.connect(_try_fire)
 		_apply_boss_paths()
+	elif not restore_spots.is_empty():
+		transport.adventure_boss_changed.connect(_apply_boss) # 6-2: the practice break on both screens.
 		_apply_boss()
 	transport.register_edit_points(ids)
 	transport.edit_contact = _edit_contact
@@ -1842,7 +1862,73 @@ func _play_entry() -> void:
 
 
 func _spawn_of(slot: int) -> Vector2:
-	return spawn_position + Vector2(SPAWN_GAP * (-0.5 if slot == 1 else 0.5), 0)
+	var start: Vector2 = spawn_position
+	if transport != null and transport.adventure_flag >= 0 and transport.adventure_flag < flag_points.size():
+		start = flag_points[transport.adventure_flag] + Vector2(0, -15) # Standing at the flag (a floor point).
+	return start + Vector2(SPAWN_GAP * (-0.5 if slot == 1 else 0.5), 0)
+
+
+## Draws the zone's flags once the world is built (both peers).
+func _build_flags() -> void:
+	for at: Vector2 in flag_points:
+		var art: Sprite2D = ART.sprite("flag", 64, at + Vector2(6, -32))
+		art.modulate = Color(0.6, 0.62, 0.66)
+		art.z_index = 1
+		world.add_child(art)
+		flag_arts.append(art)
+	_show_flags()
+
+
+## Lit flags (up to the Host's last one) in color, the rest grey.
+func _show_flags() -> void:
+	var lit: int = transport.adventure_flag if transport != null else -1
+	if lit == _shown_flag:
+		return
+	_shown_flag = lit
+	for index: int in range(flag_arts.size()):
+		flag_arts[index].modulate = Color.WHITE if index <= lit else Color(0.6, 0.62, 0.66)
+
+
+## Host, each step: a flag lights once both bodies have touched it.
+func _step_flags() -> void:
+	if flag_points.is_empty() or transport.role != "host":
+		return
+	for index: int in range(transport.adventure_flag + 1, flag_points.size()):
+		var at: Vector2 = flag_points[index]
+		for slot: int in [1, 2]:
+			if _alive(slot) and absf(players[slot].position.x - at.x) < 40.0 and absf(players[slot].position.y - (at.y - 30.0)) < 60.0:
+				if not _flag_touched.has(index):
+					_flag_touched[index] = {}
+				_flag_touched[index][slot] = true
+		if (_flag_touched.get(index, {}) as Dictionary).size() == 2 and transport.set_adventure_flag(index):
+			_flag_snapshot = _object_snapshot()
+			get_node("/root/GameAudio").play_sound(&"respawn")
+
+
+## Boxes and balls where they rest now, the levers as set (a flag's restore point).
+func _object_snapshot() -> Dictionary:
+	var box_spots: Array = []
+	for index: int in range(boxes.size()):
+		var box: Dictionary = boxes[index]
+		var resting: bool = box["rigid"] != null and int(box["carrier"]) == 0 and int(box["flying"]) <= 0 and _bomb_loaded_in(index) < 0
+		box_spots.append((box["rigid"] as RigidBody2D).position if resting else box["home"]) # D4: bombs too (a flying or loaded one goes home).
+	var ball_spots: Array = []
+	for ball: Dictionary in balls:
+		ball_spots.append((ball["rigid"] as RigidBody2D).position if ball["rigid"] != null and int(ball["holder"]) == 0 else ball["home"])
+	return {"boxes": box_spots, "balls": ball_spots, "levers": (transport.device_state.get("levers", {}) as Dictionary).duplicate(true)}
+
+
+## Host, after a joint death at a lit flag: objects and levers as at the flag.
+func _restore_flag_snapshot() -> void:
+	if _flag_snapshot.is_empty() or transport.adventure_flag < 0:
+		return
+	var box_spots: Array = _flag_snapshot.get("boxes", [])
+	for index: int in range(mini(boxes.size(), box_spots.size())):
+		_place_box(index, box_spots[index], Vector2.ZERO)
+	var ball_spots: Array = _flag_snapshot.get("balls", [])
+	for index: int in range(mini(balls.size(), ball_spots.size())):
+		_place_ball(index, ball_spots[index], Vector2.ZERO)
+	transport.restore_levers(_flag_snapshot.get("levers", {}))
 
 
 ## Host-confirmed door/death/Clear state: a body in the door waits hidden;
@@ -1855,6 +1941,7 @@ func _apply_zone() -> void:
 		if transport.exited.get(slot, false) and body.get("stage_active"):
 			body.call("finish_exit")
 			body.hide()
+	_show_flags()
 	if transport.adventure_deaths > _seen_deaths:
 		_seen_deaths = transport.adventure_deaths
 		_clear_arrows()
@@ -1949,6 +2036,7 @@ func _physics_process(delta: float) -> void:
 	_swap_request = false
 	# W3-2a: F held = a box stays overhead; a menu or the editor never lets go.
 	var grab: bool = Input.is_action_pressed("adv_interact")
+	_grab_now[1] = grab and not menu.visible
 	if menu.visible or transport.is_editing(owner_slot):
 		grab = int(players[owner_slot].get("carry")) >= 0 or int(players[owner_slot].get("hold_ball")) >= 0 # A held ball stays held too (Codex review).
 	if menu.visible or transport.is_editing(owner_slot):
@@ -2023,6 +2111,7 @@ func _physics_process(delta: float) -> void:
 			_reset_boxes() # W3-2a: every box back to its start.
 			_reset_launchers()
 			_reset_balls()
+			_restore_flag_snapshot() # D2: as they were at the last flag.
 			_remove_clones() # W3-3: the clones are gone (make them again).
 			if boss != null and transport.boss_state.get("state") == "fight":
 				# U34: the fight stops; the Host picks 3-2 or here (HP resets).
@@ -2043,6 +2132,7 @@ func _physics_process(delta: float) -> void:
 		players[1].call("simulate", delta, axis, jump, held, door, grab, swap)
 	if _active(2):
 		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)), bool(intent.get("swap", false)))
+		_grab_now[2] = bool(intent.get("grab", false))
 		if not extra.is_empty():
 			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)), bool(extra.get("grab", false)), bool(extra.get("swap", false)))
 	if not clones.is_empty():
@@ -2097,6 +2187,7 @@ func _physics_process(delta: float) -> void:
 			_death_reason = "spike"
 		if door_area.overlaps_body(body) and _door_open():
 			entered.append(slot) # 3-3: when the boss falls; 3-2: with all three paths.
+	_step_flags()
 	if not clones.is_empty() and not _death_pending and _clone_died():
 		_death_pending = true # W3-3: any body dying is a joint death (single-player rule).
 		_death_reason = "clone"
@@ -2263,13 +2354,33 @@ func _update_edit_hints() -> void:
 	if transport == null:
 		return
 	var standing: String = _standing_point()
+	if boss_kind != "generator":
+		var practice: Dictionary = transport.boss_state.get("broken", {}) # 6-2 repair practice.
+		for id: String in restore_hints:
+			restore_hints[id].visible = practice.has(id)
+			if practice.has(id):
+				restore_hints[id].text = kb.fmt("탑 고장 · 전선 끊김 · {interact} 연타 복구 %d/%d") % [int(practice[id]), transport.RESTORE_PRESSES]
 	if boss_kind == "generator":
 		var broken: Dictionary = transport.boss_state.get("broken", {})
+		var covers: Dictionary = transport.boss_state.get("cover", {})
+		var ready: Dictionary = transport.boss_state.get("cover_ready", {})
+		var near: String = _standing_restore()
 		for id: String in restore_hints:
-			restore_hints[id].visible = broken.has(id)
+			var label: Label = restore_hints[id]
+			label.visible = broken.has(id) or covers.has(id) or id == near
 			if broken.has(id):
-				restore_hints[id].text = kb.fmt("끊김 · {interact} 연타 복구 %d/%d") % [int(broken[id]), transport.RESTORE_PRESSES]
-		return # 6-3: no editing; repairs under the towers only (user feedback 2026-10-16).
+				label.text = kb.fmt("끊김 · {interact} 연타 복구 %d/%d") % [int(broken[id]), transport.RESTORE_PRESSES]
+				label.add_theme_color_override("font_color", Color("c0392b"))
+			elif covers.has(id):
+				label.text = "절연 덮개 · %.1f초" % (maxf(float(COVER_TICKS - (_boss_tick - int(covers[id]))), 0.0) / 60.0)
+				label.add_theme_color_override("font_color", Color("2f7fd0"))
+			elif _boss_tick < int(ready.get(id, 0)):
+				label.text = "덮개 재충전 %.1f초" % (float(int(ready[id]) - _boss_tick) / 60.0)
+				label.add_theme_color_override("font_color", UI.TEXT_SUB)
+			else:
+				label.text = kb.fmt("{interact} 누르기 · 절연 덮개 (3초)")
+				label.add_theme_color_override("font_color", Color("2f7fd0"))
+		return # 6-3: no editing; repairs and covers under the towers only (user feedback 2026-10-16).
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
 		hint.visible = id == standing and not transport.is_editing(owner_slot)
@@ -2363,7 +2474,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		transport.request_fire(fire_key + 1) # Keys 1·2·3 = cannons (U34).
 		return
-	if boss_kind == "generator" and event.is_action_pressed("adv_interact") and not menu.visible:
+	if not restore_spots.is_empty() and event.is_action_pressed("adv_interact") and not menu.visible:
 		var point: String = _standing_restore()
 		if (transport.boss_state.get("broken", {}) as Dictionary).has(point):
 			get_viewport().set_input_as_handled()
@@ -2718,7 +2829,7 @@ func try_board(body: CharacterBody2D, before: Vector2, steering: bool) -> void:
 		var direction: float = signf(before.x) if absf(before.x) > 1.0 else float(body.get("facing"))
 		body.set("ride", {"id": id, "u": u, "dir": direction, "wind": false})
 		return
-	if not steering:
+	if not steering and not bool(body.get("wind_lock")):
 		var hit: Dictionary = _wind_spot(body.position)
 		if not hit.is_empty():
 			body.set("ride", {"id": hit["id"], "u": hit["u"], "dir": 1.0, "wind": true})
@@ -3397,6 +3508,7 @@ func _reset_boxes() -> void:
 		rigid.collision_layer = OBJECT_LAYER
 		rigid.collision_mask = 1 | OBJECT_LAYER | 2
 		rigid.gravity_scale = 1.0
+		_end_arc(box) # Codex review: a joint death mid-arc leaves no arc settings behind.
 		rigid.freeze = false
 		_place_box(index, box["home"], Vector2.ZERO)
 
@@ -3706,8 +3818,10 @@ func _cut_pieces() -> Dictionary:
 
 const CLONE_TINT: Color = OBJECT_RULES.CLONE_TINT
 const CLONE_POP_UP: float = OBJECT_RULES.CLONE_POP_UP
+const CLONE_MOVED_AWAY: float = 600.0 # Client: a clone this far from its last spot is drawn anew (not slid there).
 var clone_devices: Array[Dictionary] = [] # {button (floor point), machine (floor point), area}
 var clones: Dictionary[int, CharacterBody2D] = {} # Slot -> its resting body.
+var _clone_device: Dictionary[int, int] = {} # Host: slot -> the machine that made its clone.
 var _clone_passing: Dictionary[int, bool] = {} # Just made inside its maker: no collision until apart.
 var _swap_request: bool = false # Our C, sent with the next input.
 var _clone_hold: Dictionary = {} # Client: {seq, pos} our clone stays here until the Host has our swap.
@@ -3788,7 +3902,10 @@ func _new_clone_body(slot: int, at: Vector2) -> CharacterBody2D:
 ## Host, F at a clone button: the presser's one clone pops out of the machine.
 func _make_clone(slot: int, device: int) -> void:
 	if clones.has(slot):
-		return # One each: C trades places with it.
+		if int(_clone_device.get(slot, device)) == device:
+			return # One each: C trades places with it.
+		_drop_clone(slot) # D4: another zone part's machine moves your one clone there.
+	_clone_device[slot] = device
 	var machine: Vector2 = clone_devices[device]["machine"]
 	var at: Vector2 = machine + Vector2(0, -BODY_HALF - 1.0)
 	# One machine serves both players (user note 2026-10-17): a clone still
@@ -3853,6 +3970,18 @@ func _forget_own_swaps() -> void:
 	_own_clone_state.clear()
 
 
+## Host: this slot's clone goes (a new one is made at another machine).
+func _drop_clone(slot: int) -> void:
+	var clone: CharacterBody2D = clones[slot]
+	for body: CharacterBody2D in players.values():
+		body.remove_collision_exception_with(clone)
+	clone.call("reset_prediction")
+	world.remove_child(clone)
+	clone.queue_free()
+	clones.erase(slot)
+	_clone_passing.erase(slot)
+
+
 func _remove_clones() -> void:
 	_forget_own_swaps()
 	for slot: int in clones:
@@ -3864,6 +3993,7 @@ func _remove_clones() -> void:
 		clone.queue_free()
 	clones.clear()
 	_clone_passing.clear()
+	_clone_device.clear()
 
 
 ## Host snapshot: each slot's clone state, {} without one.
@@ -3893,8 +4023,14 @@ func _apply_clones() -> void:
 				world.remove_child(gone)
 				gone.queue_free()
 			continue
+		var at: Vector2 = Vector2(state["position"][0], state["position"][1])
+		if clones.has(slot) and clones[slot].position.distance_to(at) > CLONE_MOVED_AWAY and (slot != owner_slot or _clone_hold.is_empty()):
+			var moved: CharacterBody2D = clones[slot] # D4: made anew at another machine.
+			clones.erase(slot)
+			world.remove_child(moved)
+			moved.queue_free()
 		if not clones.has(slot):
-			clones[slot] = _new_clone_body(slot, Vector2(state["position"][0], state["position"][1]))
+			clones[slot] = _new_clone_body(slot, at)
 		var clone: CharacterBody2D = clones[slot]
 		if slot == owner_slot and not _clone_hold.is_empty():
 			if int(transport.last_ack) < int(_clone_hold["seq"]):
@@ -4048,7 +4184,14 @@ func _add_launcher_pad(data: Dictionary) -> void:
 	label.add_theme_font_size_override("font_size", 18)
 	node.add_child(label)
 	world.add_child(node)
-	bomb_launchers[id] = {"position": at, "dir": dir, "loaded": -1, "label": label, "barrel": barrel}
+	bomb_launchers[id] = {"position": at, "dir": dir, "loaded": -1, "label": label, "barrel": barrel,
+		"fixed": bool(data.get("fixed", false)), "arc": bool(data.get("arc", false))}
+	if bool(data.get("arc", false)):
+		var dots: Node2D = Node2D.new() # 9-3: the dotted arc (user 2026-10-18).
+		dots.name = "Arc%d" % id
+		dots.z_index = 1
+		world.add_child(dots)
+		bomb_launchers[id]["dots"] = dots
 
 
 func _add_bomb_target(data: Dictionary) -> void:
@@ -4091,7 +4234,8 @@ func _step_bombs() -> void:
 				if not bool(box["bomb"]) or int(box["carrier"]) != 0 or int(box["flying"]) > 0 or _bomb_loaded_in(index) >= 0:
 					continue
 				var offset: Vector2 = (box["rigid"] as RigidBody2D).position - (pad["position"] as Vector2)
-				if absf(offset.x) < 34.0 and offset.y < 0.0 and offset.y > -60.0:
+				var at_pad: bool = absf(offset.x) < 34.0 and offset.y < 0.0 and offset.y > -60.0
+				if (at_pad and not bomb_doors.has(id)) or _in_bomb_door(id, (box["rigid"] as RigidBody2D).position): # Codex review: 9-3 only through its door.
 					pad["loaded"] = index
 					var rigid: RigidBody2D = box["rigid"]
 					rigid.freeze = true
@@ -4121,6 +4265,12 @@ func _step_bombs() -> void:
 			continue
 		box["flying"] = int(box["flying"]) - 1
 		(box["top"] as AnimatableBody2D).position = rigid.position
+		if bool(box.get("arc", false)) and int(box.get("bounced", 0)) < ARC_BOUNCES:
+			var bounced: Vector2 = _reflect(rigid.position, rigid.linear_velocity, 1.0 / 60.0)
+			if bounced != rigid.linear_velocity:
+				rigid.linear_velocity = bounced
+				box["bounced"] = int(box.get("bounced", 0)) + 1
+				get_node("/root/GameAudio").play_sound(&"jump")
 		var hit: String = ""
 		for target: String in bomb_targets:
 			var info: Dictionary = bomb_targets[target]
@@ -4156,7 +4306,7 @@ func _turn_launchers(delta: float, turns: Dictionary) -> void:
 		if turn == 0 or not _alive(slot) or transport.is_editing(slot):
 			continue
 		var id: int = _launcher_at(players[slot])
-		if id < 0:
+		if id < 0 or bool(bomb_launchers[id].get("fixed", false)):
 			continue
 		var turned: Vector2 = (bomb_launchers[id]["dir"] as Vector2).rotated(deg_to_rad(turn * LAUNCH_TURN_SPEED * delta))
 		if turned.y > sin(deg_to_rad(LAUNCH_LOWEST)):
@@ -4179,6 +4329,176 @@ func _bomb_loaded_in(index: int) -> int:
 	return -1
 
 
+# 9-3 rework (user 2026-10-18): falling arcs, numbered bomb-only doors and
+# Graph reflectors. The arc preview steps exactly as the Host's physics does
+# (velocity += g dt, then position += v dt, no damping), so the dots are
+# where the bomb goes; one bounce off a confirmed Graph (by its slope).
+const ARC_GRAVITY: float = 300.0 # px/s² (the world's is about 980).
+const ARC_BOUNCES: int = 1
+const ARC_TICKS: int = 180 # As BOMB_FLIGHT.
+const ARC_DOT: int = 3 # Ticks per dash and per gap.
+var bomb_doors: Dictionary[int, Vector2] = {} # launcher id -> door center
+var _arc_key: String = ""
+var _arc_paths: Dictionary[int, PackedVector2Array] = {}
+var _reflector_cache: Array = [] # [[a, b], ...] world segments of the confirmed Graphs.
+
+
+## A 9-3 arc bomb back to a normal object: damping as before, Graphs solid again.
+func _end_arc(box: Dictionary) -> void:
+	if not bool(box.get("arc", false)):
+		return
+	box["arc"] = false
+	box["bounced"] = 0
+	var rigid: RigidBody2D = box["rigid"]
+	rigid.linear_damp_mode = RigidBody2D.DAMP_MODE_COMBINE
+	for body: Node in rigid.get_collision_exceptions():
+		rigid.remove_collision_exception_with(body)
+
+
+func _world_gravity() -> float:
+	return float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+
+
+func _add_bomb_door(data: Dictionary) -> void:
+	var id: int = int(data["id"])
+	var center: Vector2 = (data["position"] as Vector2) + Vector2(0, -PORTAL_SIZE.y * 0.5)
+	var node: Node2D = Node2D.new()
+	node.name = "BombDoor%d" % id
+	node.position = center
+	node.add_child(ART.sprite("door_portal", 64, Vector2(0, -2)))
+	node.modulate = Color(1.0, 0.85, 0.7)
+	var label: Label = Label.new()
+	label.text = "폭탄 → 발사대 %d" % id
+	label.position = Vector2(-70, -82)
+	label.size = Vector2(140, 26)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color("21384f"))
+	label.add_theme_color_override("font_outline_color", Color("fdf3e1"))
+	label.add_theme_constant_override("outline_size", 5)
+	node.add_child(label)
+	world.add_child(node)
+	bomb_doors[id] = center
+
+
+## A free bomb (set down or thrown) inside launcher `id`'s door loads it.
+func _in_bomb_door(id: int, at: Vector2) -> bool:
+	if not bomb_doors.has(id):
+		return false
+	var gap: Vector2 = (at - bomb_doors[id]).abs()
+	return gap.x < (PORTAL_SIZE.x + BOX_SIZE) * 0.5 and gap.y < (PORTAL_SIZE.y + BOX_SIZE) * 0.5 # Touching the door.
+
+
+func _reflector_bodies() -> Array[PhysicsBody2D]:
+	var bodies: Array[PhysicsBody2D] = []
+	for id: String in edit_graphs:
+		var graph: GraphPlatform = edit_graphs[id]
+		if transport.edit_graphs.has(id) and graph.collision_body != null:
+			bodies.append(graph.collision_body)
+	return bodies
+
+
+## World segments of every confirmed Graph here (rebuilt when they change).
+func _reflectors() -> Array:
+	var key: String = str(transport.edit_graphs)
+	for id: String in edit_graphs:
+		key += ":%d" % (edit_graphs[id] as GraphPlatform).graph_line.points.size() # The drawn line may come a frame later.
+	if key == _arc_key:
+		return _reflector_cache
+	_arc_key = key
+	_arc_paths.clear()
+	_reflector_cache = []
+	for id: String in edit_graphs:
+		if not transport.edit_graphs.has(id):
+			continue
+		var graph: GraphPlatform = edit_graphs[id]
+		var lines: Array[Line2D] = [graph.graph_line]
+		lines.append_array(graph.extra_lines)
+		for line: Line2D in lines:
+			for k: int in range(line.points.size() - 1):
+				var a: Vector2 = world.to_local(line.to_global(line.points[k]))
+				var b: Vector2 = world.to_local(line.to_global(line.points[k + 1]))
+				if a.distance_to(b) > 0.01:
+					_reflector_cache.append([a, b])
+	return _reflector_cache
+
+
+## The velocity after this step: mirrored by the segment it would cross.
+func _reflect(at: Vector2, velocity: Vector2, dt: float) -> Vector2:
+	var next: Vector2 = at + velocity * dt
+	for segment: Array in _reflectors():
+		if Geometry2D.segment_intersects_segment(at, next, segment[0], segment[1]) != null:
+			var normal: Vector2 = ((segment[1] as Vector2) - (segment[0] as Vector2)).orthogonal().normalized()
+			if velocity.dot(normal) > 0.0:
+				normal = -normal
+			return velocity - 2.0 * velocity.dot(normal) * normal
+	return velocity
+
+
+## Launcher `id`'s arc from its loaded spot, as the Host's physics flies it,
+## until it meets terrain, leaves the screen or runs out of time.
+func _arc_path(id: int) -> PackedVector2Array:
+	var pad: Dictionary = bomb_launchers[id]
+	var dir: Vector2 = pad["dir"]
+	var at: Vector2 = (pad["position"] as Vector2) + Vector2(0, -BOX_SIZE * 0.5 - 14.0) + dir * 30.0
+	var velocity: Vector2 = dir * BOMB_SPEED
+	var dt: float = 1.0 / 60.0
+	var path: PackedVector2Array = PackedVector2Array([at])
+	var bounces: int = 0
+	var solids: Array = RULES.zone_layout(zone_id).get("solids", [])
+	for step: int in range(ARC_TICKS):
+		velocity.y += ARC_GRAVITY * dt
+		if bounces < ARC_BOUNCES:
+			var bounced: Vector2 = _reflect(at, velocity, dt)
+			if bounced != velocity:
+				velocity = bounced
+				bounces += 1
+		at += velocity * dt
+		path.append(at)
+		if at.x < 0.0 or at.x > zone_size.x or at.y < -40.0 or at.y > zone_size.y:
+			break
+		var hit: bool = false
+		for rect: Rect2 in solids:
+			if rect.grow(BOX_SIZE * 0.5 - 2.0).has_point(at) and step > 3:
+				hit = true
+		if hit:
+			break
+	return path
+
+
+## Both peers: the dotted arcs (redrawn when the Graphs change), bright while
+## the boss is on one (as the 3-3 cannon paths).
+func _show_arcs(boss_at: Vector2, fighting: bool) -> void:
+	var key_before: String = _arc_key
+	_reflectors()
+	var radius: float = BOSS.radius_at(boss_at)
+	for id: int in bomb_launchers:
+		var pad: Dictionary = bomb_launchers[id]
+		if not pad.has("dots"):
+			continue
+		var dots: Node2D = pad["dots"]
+		if not _arc_paths.has(id) or key_before != _arc_key:
+			_arc_paths[id] = _arc_path(id)
+			for child: Node in dots.get_children():
+				child.queue_free()
+			var path: PackedVector2Array = _arc_paths[id]
+			for k: int in range(0, path.size() - 1, ARC_DOT * 2):
+				var dash: Line2D = Line2D.new()
+				for j: int in range(k, mini(k + ARC_DOT, path.size() - 1) + 1):
+					dash.add_point(path[j])
+				dash.width = 5.0
+				dash.default_color = Color(CANNON_BLUE, 0.6)
+				dots.add_child(dash)
+		var path: PackedVector2Array = _arc_paths[id]
+		var on: bool = fighting and BOSS.first_hit(path, 0, path.size() - 1, boss_at, radius) >= 0
+		if on and not _boss_on_path.get(id, false):
+			get_node("/root/GameAudio").play_sound(&"item_pickup") # Alert: fire now.
+		_boss_on_path[id] = on
+		dots.modulate = Color(1.6, 1.6, 1.3) if on else Color.WHITE
+		for dash: Node in dots.get_children():
+			(dash as Line2D).width = 8.0 if on else 5.0
+
+
 ## Host, key 1·2·3: the loaded launcher fires (one reload for all keys).
 func _fire_launcher(slot: int, id: int) -> void:
 	if not bomb_launchers.has(id) or not _alive(slot):
@@ -4195,6 +4515,14 @@ func _fire_launcher(slot: int, id: int) -> void:
 	rigid.collision_layer = OBJECT_LAYER
 	rigid.collision_mask = 1 | OBJECT_LAYER # Past the players.
 	rigid.gravity_scale = 0.0 # Straight the barrel's way.
+	box["arc"] = bool(pad.get("arc", false))
+	box["bounced"] = 0
+	if bool(box["arc"]):
+		rigid.gravity_scale = ARC_GRAVITY / _world_gravity() # 9-3: a falling arc (user 2026-10-18).
+		rigid.linear_damp_mode = RigidBody2D.DAMP_MODE_REPLACE
+		rigid.linear_damp = 0.0 # Exactly the dotted arc.
+		for body: PhysicsBody2D in _reflector_bodies():
+			rigid.add_collision_exception_with(body) # Bounced by hand (_reflect), not by physics.
 	rigid.freeze = false
 	box["flying"] = BOMB_FLIGHT
 	box["carrier"] = BOMB_FLYING # Codex review W3-4a: never taken or stood on in flight.
@@ -4211,6 +4539,7 @@ func _explode(index: int) -> void:
 	box["carrier"] = BOMB_AWAY
 	box["away"] = BOMB_HOME_TICKS
 	rigid.gravity_scale = 1.0
+	_end_arc(box)
 	rigid.freeze = true
 	rigid.collision_layer = 0
 	rigid.collision_mask = 0
@@ -4337,6 +4666,7 @@ func _step_gatekeeper(tick: int) -> void:
 	var phase: int = 2 if int(state.get("phase2", 0)) > 0 else 1
 	var eye: Polygon2D = boss.get_node("Eye") as Polygon2D
 	eye.color = Color("f3eee2")
+	_show_arcs(at, fighting)
 	if fighting:
 		_gate_pairs(tick, start, int(state.get("phase2", 0)))
 		var since: int = tick - start - BOSS.GRACE
@@ -4502,7 +4832,7 @@ func _object_hint(body: CharacterBody2D) -> bool:
 		text = "{interact} 떼기 · 내려놓기  (점프 중 {left} {right}와 떼면 던지기)"
 	elif int(body.get("hold_ball")) >= 0:
 		text = "{interact} 떼기 · 내려놓기  ({left} {right}와 떼면 던지기)"
-	elif _launcher_at(body) >= 0:
+	elif _launcher_at(body) >= 0 and not bool(bomb_launchers[_launcher_at(body)].get("fixed", false)):
 		text = "{aim} + {left} {right}  발사대 방향" + ("  ·  {interact} 누르고 있기 · 폭탄 들기" if _reachable_box(body) >= 0 else "")
 	elif _reachable_box(body) >= 0:
 		text = "{interact} 누르고 있기 · 폭탄 들기" if bool(boxes[_reachable_box(body)]["bomb"]) else "{interact} 누르고 있기 · 상자 들기"
@@ -4827,7 +5157,7 @@ func _refresh_power() -> void:
 	for tower: String in towers:
 		if _source_live(tower):
 			powered[tower] = true
-	var broken: Dictionary = transport.boss_state.get("broken", {}) if transport != null and boss_kind == "generator" else {}
+	var broken: Dictionary = transport.boss_state.get("broken", {}) if transport != null and (boss_kind == "generator" or not restore_spots.is_empty()) else {}
 	var cut: Dictionary = _cut_pieces() # W3-2b: a box or ball on a wire piece.
 	var spread: bool = true
 	while spread:
@@ -4911,7 +5241,7 @@ func _crackle_wires() -> void:
 			for step: int in range(5):
 				zigzag.add_point(at + along * (step * 5.0 - 10.0) + up * randf_range(-7.0, 7.0))
 			zigzag.width = 2.0
-			zigzag.default_color = Color("fff6b0")
+			zigzag.default_color = Color("e6f7ff") if (transport.boss_state.get("cover", {}) as Dictionary).has(id) else Color("fff6b0")
 			holder.add_child(zigzag)
 
 
@@ -4921,9 +5251,10 @@ func _show_wire(id: String) -> void:
 	var live: Array[bool] = wires[id]["live"]
 	var lines: Array[Line2D] = [graph.graph_line]
 	lines.append_array(graph.extra_lines)
+	var covered: bool = transport != null and (transport.boss_state.get("cover", {}) as Dictionary).has(id)
 	for index: int in range(lines.size()):
 		var on: bool = index < live.size() and live[index]
-		lines[index].default_color = ROLE_COLORS["electric"] if on else WIRE_OFF
+		lines[index].default_color = (COVER_COLOR if covered else ROLE_COLORS["electric"]) if on else WIRE_OFF
 		lines[index].width = 7.0 if on else 5.0
 
 
@@ -5510,32 +5841,78 @@ func _standing_restore() -> String:
 	return ""
 
 
+## User 2026-10-18: any lit attack tower drops the shield and can fire (was:
+## two of them), so power reaching tower 1 already lets key 1 attack.
+# Insulating covers (user 2026-10-18): one F press at a wire's tower spot (the
+# repair spot) while the wire is whole covers it for COVER_TICKS (3 s, held
+# or not); an orb landing on a covered wire breaks nothing. Then
+# COVER_RELOAD (4 s) to recharge.
+const COVER_TICKS: int = 180
+const COVER_RELOAD: int = 240
+const COVER_COLOR: Color = Color("4fc3ff") # A covered wire (still live, still flowing).
+var _grab_now: Dictionary = {1: false, 2: false} # Host: F held this tick per body.
+var _grab_was: Dictionary = {1: false, 2: false} # Host: F held the tick before (press edge).
+
+
+## Host, during the generator fight: start, keep or end each tower's cover.
+func _step_covers(tick: int, state: Dictionary) -> void:
+	if transport.role != "host" or restore_spots.is_empty():
+		return
+	var covers: Dictionary = state.get("cover", {})
+	var ready: Dictionary = state.get("cover_ready", {})
+	var broken: Dictionary = state.get("broken", {})
+	var changed: bool = false
+	var pressed: Dictionary = {}
+	for slot: int in [1, 2]:
+		var now: bool = bool(_grab_now.get(slot, false))
+		pressed[slot] = now and not bool(_grab_was.get(slot, false))
+		_grab_was[slot] = now
+	for point: String in restore_spots:
+		var press: bool = false
+		for slot: int in [1, 2]:
+			press = press or (_alive(slot) and bool(pressed[slot]) and _near_spot(players[slot].position, restore_spots[point], CONTACT_SLACK))
+		if covers.has(point):
+			if broken.has(point) or tick - int(covers[point]) >= COVER_TICKS:
+				covers.erase(point)
+				ready[point] = tick + COVER_RELOAD
+				changed = true
+		elif press and not broken.has(point) and tick >= int(ready.get(point, 0)):
+			covers[point] = tick
+			changed = true
+	state["cover"] = covers
+	state["cover_ready"] = ready
+	if changed:
+		transport.commit_boss()
+
+
 func _shield_down() -> bool:
-	var lit: int = 0
 	for id: String in ATTACK_TOWERS:
 		if bool(towers.get(id, {}).get("powered", false)):
-			lit += 1
-	return lit >= 2
+			return true
+	return false
 
 
 ## The lit wire an orb falls on (the same on both peers): {point, at} or {}.
-func _orb_target(sequence: int, index: int) -> Dictionary:
-	var candidates: Array[String] = []
-	for id: String in edit_points:
-		if transport.edit_roles.get(id, "simple") == "electric" and edit_graphs[id].visible and not (transport.boss_state.get("broken", {}) as Dictionary).has(id):
-			candidates.append(id)
-	if candidates.is_empty():
-		return {}
-	candidates.sort()
-	var h: int = (sequence * 73856093) ^ (index * 19349663)
-	h = (h ^ (h >> 13)) * 1274126177
-	var point: String = candidates[posmod(h >> 7, candidates.size())]
-	var graph: GraphPlatform = edit_graphs[point]
-	var u: float = graph.x_max * 0.5
-	var y: float = graph.calculate_y(u)
-	if not is_finite(y):
-		return {}
-	return {"point": point, "at": graph.position + graph.math_to_local(u, y)}
+## User 2026-10-18: the wire whose middle is nearest to the boss when the
+## attack starts (it no longer always picks the power → tower 1 wire first).
+func _orb_target(boss_at: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_gap: float = INF
+	var ids: Array = edit_points.keys()
+	ids.sort() # A tie goes the same way on both peers.
+	for id: String in ids:
+		if transport.edit_roles.get(id, "simple") != "electric" or not edit_graphs[id].visible or (transport.boss_state.get("broken", {}) as Dictionary).has(id):
+			continue
+		var graph: GraphPlatform = edit_graphs[id]
+		var u: float = graph.x_max * 0.5
+		var y: float = graph.calculate_y(u)
+		if not is_finite(y):
+			continue
+		var at: Vector2 = graph.position + graph.math_to_local(u, y)
+		if at.distance_to(boss_at) < best_gap - 0.01:
+			best_gap = at.distance_to(boss_at)
+			best = {"point": id, "at": at}
+	return best
 
 
 ## Both peers: the orb drops from where the boss was toward its wire during
@@ -5545,13 +5922,13 @@ func _orb_target(sequence: int, index: int) -> Dictionary:
 ## once on its own view (cosmetic, like arrows).
 func _step_orb(attack: Dictionary, since: int, start: int) -> void:
 	var warn: int = attack["warn"]
-	var target: Dictionary = _orb_target(int(attack["sequence"]), int(attack["index"]))
+	var from: Vector2 = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) - start)
+	var target: Dictionary = _orb_target(from)
 	if target.is_empty() or since > warn:
 		return
 	var key: String = "%d:%d:%d" % [attack["phase"], attack["sequence"], attack["index"]]
 	if transport.boss_state.get("orb_block", "") == key or _orb_hidden == key:
 		return # Blocked: no orb, no erase.
-	var from: Vector2 = BOSS.position(int(attack["sequence"]) + int(attack["begin"]) - start)
 	var at: Vector2 = from.lerp(target["at"], clampf(float(since) / warn, 0.0, 1.0))
 	for slot: int in [1, 2]:
 		if _alive(slot) and DEFENSE.blocks(defend_masks[slot], players[slot].position, at, at):
@@ -5567,7 +5944,10 @@ func _step_orb(attack: Dictionary, since: int, start: int) -> void:
 	orb_shadow.modulate.a = 0.5 + 0.5 * float(posmod(since, 10) < 5)
 	orb_shadow.show()
 	if since == warn and transport.role == "host":
-		transport.erase_circuit_wire(String(target["point"]))
+		if (transport.boss_state.get("cover", {}) as Dictionary).has(String(target["point"])):
+			get_node("/root/GameAudio").play_sound(&"ui") # The cover took it: nothing breaks.
+		else:
+			transport.erase_circuit_wire(String(target["point"]))
 
 
 ## Host: one HP off; phase 2 at PHASE2_HP; at 0 the boss falls.
@@ -5618,7 +5998,9 @@ func _step_bolts(tick: int, state: Dictionary) -> void:
 			continue
 		seen[key] = true
 		var center: Vector2 = tower["terminal"]
-		if transport.role == "host" and state.get("state") == "fight" and int(shot["cut"]) < 0 and _shield_down() and _emp_hits(center, age, at):
+		# User 2026-10-18: a ring fired from a lit tower hits even if a wire
+		# breaks while it spreads (the shot was decided when it left).
+		if transport.role == "host" and state.get("state") == "fight" and int(shot["cut"]) < 0 and _emp_hits(center, age, at):
 			shot["cut"] = age
 			_damage_boss(tick)
 			changed = true
@@ -5787,7 +6169,10 @@ func _build_boss_hud() -> void:
 	boss_choice_buttons.add_theme_constant_override("separation", 12)
 	box.add_child(boss_choice_buttons)
 	var back_zone: String = "%s-%d" % [zone_id.get_slice("-", 0), int(zone_id.get_slice("-", 1)) - 1]
-	for entry: Array in [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]:
+	var choices: Array = [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]
+	if boss_kind == "generator":
+		choices = [["다시 시작", func() -> void: transport.reset_boss(transport.player_tick + 1)]] # User 2026-10-18: no way back to 6-2.
+	for entry: Array in choices:
 		var button: Button = Button.new()
 		button.text = entry[0]
 		button.custom_minimum_size = Vector2(260, 60)
@@ -5861,6 +6246,9 @@ func _alive(slot: int) -> bool:
 ## Host-confirmed state: HP cells, hit flashes, phase 2, downed X marks, the
 ## death choice, the exit.
 func _apply_boss() -> void:
+	if transport != null and boss == null and not restore_spots.is_empty():
+		_refresh_power() # 6-2 repair practice: a broken or mended wire (no boss here).
+		return
 	if transport == null or boss == null:
 		return
 	if boss_hud == null:
@@ -5898,7 +6286,10 @@ func _apply_boss() -> void:
 		_close_menu() # A downed player takes no part (no menu, attack, defense).
 	boss_choice.visible = phase_name == "choice"
 	boss_choice_buttons.visible = transport.role == "host"
-	boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 고르는 중입니다"
+	if boss_kind == "generator":
+		boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 다시 시작하세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 다시 시작합니다"
+	else:
+		boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 고르는 중입니다"
 	if phase_name == "defeated" and _boss_seen_state != "defeated":
 		_clear_arrows()
 		var fade: Tween = boss.create_tween().set_parallel()
@@ -6003,6 +6394,8 @@ func _step_boss(tick: int) -> void:
 		shield_ring.visible = not _shield_down()
 		orb_node.hide()
 		orb_shadow.hide()
+		if phase_name == "fight":
+			_step_covers(tick, state)
 	var start: int = int(state.get("start", tick))
 	var at: Vector2 = BOSS.position(tick - start)
 	var radius: float = BOSS.radius_at(at)

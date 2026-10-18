@@ -342,6 +342,7 @@ func load_zone(index: int) -> void:
 	_left_graph = null # Freed with the old player and world.
 	_flight_vx = 0.0
 	_hop_landing = false
+	_wind_locked = false
 	ranges.clear()
 	range_handles.clear()
 	adjusting.clear()
@@ -786,16 +787,19 @@ func _physics_process(delta: float) -> void:
 		if _hop_landing and player.is_on_floor():
 			_hop_landing = false
 			_squash()
+		if _wind_locked and player.is_on_floor():
+			_wind_locked = false # Landed: winds catch again (Codex review: every tick, arrows held or not).
 		if editing_point.is_empty():
 			_try_board(before)
 			if not steering:
 				_try_wind()
 	elif bool(ride.get("wind", false)) and steering:
 		_end_ride(Vector2.ZERO) # Let go of the wind: walking and falling as usual.
+		_wind_locked = true # Codex review: no catch again before landing (as a jump).
 		player.call("simulate", delta, axis, jump, held)
 	else:
 		player.call("resume_collision")
-		_step_ride(delta, jump)
+		_step_ride(delta, jump, steering)
 	if _reboard_ticks > 0:
 		_reboard_ticks -= 1
 		if _reboard_ticks == 0:
@@ -888,6 +892,7 @@ func _respawn_at_flag() -> void:
 	_reboard_ticks = 0
 	_flight_vx = 0.0
 	_hop_landing = false
+	_wind_locked = false
 	_release_left_graph()
 	_cancel_device()
 	adjusting.clear()
@@ -2708,9 +2713,16 @@ func _try_board(before: Vector2) -> void:
 ## slope, so steep climbs work. A jump leaves along the Graph's normal with the
 ## ride speed (higher with it, capped); an end (or the line leaving the grid)
 ## lets go with a small hop forward that lands with a squash, not a launch.
-func _step_ride(delta: float, jump: bool) -> void:
+func _step_ride(delta: float, jump: bool, steering: bool = false) -> void:
 	if bool(ride.get("wind", false)):
-		_step_wind(delta, jump)
+		# User 2026-10-18: an arrow or a jump lets go of the wind at once and the
+		# body just falls (no jump), holding a box or ball too (F is not a move);
+		# no wind takes it again before it lands (same rule as the multi adventure).
+		if steering or jump:
+			_end_ride(Vector2.ZERO)
+			_wind_locked = true
+			return
+		_step_wind(delta, false)
 		return
 	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
 	var u: float = ride["u"]
@@ -3246,8 +3258,11 @@ func _touches_live_wire() -> bool:
 # ------------------------------------------ wind
 
 ## The body near a wind path is caught and floats along just above it.
+var _wind_locked: bool = false # Left a wind by input: no catch before the floor.
+
+
 func _try_wind() -> void:
-	if _reboard_ticks > 0 or not ride.is_empty():
+	if _reboard_ticks > 0 or not ride.is_empty() or _wind_locked:
 		return
 	var hit: Dictionary = _wind_spot(player.position, WIND_LIFT)
 	if not hit.is_empty():

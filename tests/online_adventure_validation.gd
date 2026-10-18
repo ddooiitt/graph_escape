@@ -45,7 +45,24 @@ func _run() -> void:
 	# `--only=w3`: World 3 steps alone (user rule 2026-10-16: check only what
 	# changed). Starts as after the Stage 6 Clear: 월드 2's cards, Stage 7 open.
 	var only_w3: bool = "--only=w3" in OS.get_cmdline_user_args()
-	if "--host" in OS.get_cmdline_user_args() and only_w3:
+	# D2 (2026-10-18): World 1 zones are twice as long; the older steps cover the
+	# original part only, `--only=w1` checks the new part and the flags.
+	var only_w1: bool = "--only=w1" in OS.get_cmdline_user_args()
+	RULES.set_section_a_only(not only_w1)
+	if "--host" in OS.get_cmdline_user_args() and only_w1:
+		transport.host_session("호스트")
+		await _w1_only_host()
+	elif only_w1:
+		for attempt: int in range(6):
+			if transport.join_session("127.0.0.1", "손님") == OK:
+				var deadline: int = Time.get_ticks_msec() + 20000
+				while transport.role == "connecting" and Time.get_ticks_msec() < deadline:
+					await process_frame
+			if transport.role == "client":
+				break
+			await create_timer(1.0).timeout
+		await _w1_only_client()
+	elif "--host" in OS.get_cmdline_user_args() and only_w3:
 		_rules_checks()
 		transport.host_session("호스트")
 		await _w3_only_host()
@@ -393,7 +410,7 @@ func _progress_checks() -> void:
 	_check(PROGRESS.load_unlocked(path) == 1, "No progress file → Stage 1 open")
 	_check(PROGRESS.record_clear(1, path) == 2 and PROGRESS.load_unlocked(path) == 2, "Clear Stage 1 → Stage 2 saved")
 	_check(PROGRESS.record_clear(1, path) == 2, "Re-clear never lowers progress")
-	_check(PROGRESS.record_clear(6, path) == 7 and PROGRESS.record_clear(9, path) == 9 and PROGRESS.record_clear(12, path) == 9, "Stage 6 opens World 3; last Stage clamps; invalid Stage ignored")
+	_check(PROGRESS.record_clear(6, path) == 7 and PROGRESS.record_clear(9, path) == 10 and PROGRESS.record_clear(12, path) == 10, "Stage 6 opens World 3; Stage 9 saves 10 (all cleared); invalid Stage ignored")
 	_check(PROGRESS.SAVE_PATH != "user://stage_progress.cfg", "Separate from the SP puzzle progress file")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -1762,9 +1779,10 @@ func _w23b_host() -> void:
 	# Two-PC follow-up 2026-10-16: a shield stops the orb like an arrow (judged
 	# here in one synchronous call: P1 placed 30px below-right of the orb, W held).
 	var attack: Dictionary = {"phase": 9, "sequence": 900, "index": 0, "begin": 0, "warn": 60, "kind": "laser"}
-	var landing: Dictionary = stage.call("_orb_target", 900, 0)
 	var start: int = int(transport.boss_state["start"])
-	var orb_at: Vector2 = BOSS.position(900 - start).lerp(landing["at"], 0.5)
+	var orb_from: Vector2 = BOSS.position(900 - start)
+	var landing: Dictionary = stage.call("_orb_target", orb_from) # User 2026-10-18: the wire nearest the boss.
+	var orb_at: Vector2 = orb_from.lerp(landing["at"], 0.5)
 	var p1: CharacterBody2D = _body(1)
 	var home: Vector2 = p1.position
 	var masks: Dictionary = stage.get("defend_masks")
@@ -1799,14 +1817,15 @@ func _w23b_host() -> void:
 	_check(not bool(stage.call("_shield_down")) and (transport.boss_state["broken"] as Dictionary).has("6-3/edit/0"), "Wire 1 hit: the chain goes dark, the shield is up, the wire is marked broken")
 	var hit_wire: GraphPlatform = (stage.get("edit_graphs") as Dictionary)["6-3/edit/0"]
 	_check(hit_wire.visible and transport.edit_graphs.get("6-3/edit/0") == "x/2+1.5" and not ((stage.get("wires") as Dictionary)["6-3/edit/0"]["live"] as Array).has(true), "A broken wire stays drawn, dark (no power), not erased (user feedback 2026-10-16)")
-	# Codex review W2-3b: a ring already flying does no harm once the shield is
-	# back up; a downed player repairs nothing.
+	# User 2026-10-18 (was Codex review W2-3b): a ring already flying still hits
+	# once the shield is back up (decided when it was fired); a downed player
+	# repairs nothing.
 	var boss_now: Vector2 = BOSS.position(transport.player_tick - int(transport.boss_state["start"]))
 	var flight: int = roundi((towers["a2"]["terminal"] as Vector2).distance_to(boss_now) / 170.0 * 60.0)
 	var hp_shielded: int = int(transport.boss_state["hp"])
 	(transport.boss_state["shots"] as Array).append({"cannon": 2, "tick": transport.player_tick - flight, "shooter": 1, "cut": -1})
 	await _ticks(4)
-	_check(int(transport.boss_state["hp"]) == hp_shielded, "A ring reaching the boss after the shield came back does no harm")
+	await _wait(func() -> bool: return int(transport.boss_state["hp"]) < hp_shielded, "A ring already flying hits even after the shield came back")
 	transport.boss_state["downed"] = [2]
 	_check(transport.call("_restore_press", 2, "6-3/edit/0") == false and int(transport.boss_state["broken"]["6-3/edit/0"]) == 0, "A downed player's repair press is refused")
 	transport.boss_state["downed"] = []
@@ -2278,6 +2297,69 @@ func _w32_client() -> void:
 
 
 ## `--only=w3`: Lobby → Adventure with Stages 1-6 cleared → the World 3 steps.
+## D2: each World 1 zone (but 3-2 and the boss) has its section B and a flag;
+## in 1-1 both bodies at the flag light it, and a joint death restarts both there.
+func _w1_only_host() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Client joined", 30000)
+	transport.set_ready(true)
+	await _wait(func() -> bool: return transport.phase == "stage_select", "Lobby READY → mode window", 20000)
+	_check(transport.select_mode("adventure") == OK and transport.set_dev_mode(true) == OK, "Adventure, developer mode")
+	await _ticks(4)
+	for zone: String in ["1-1", "1-2", "1-3", "2-1", "2-2", "2-3", "3-1", "4-1", "4-2", "4-3", "5-1", "5-2", "5-3", "6-1", "7-1", "7-2", "7-3", "8-1", "8-2", "8-3", "9-1", "9-2"]:
+		var layout: Dictionary = RULES.zone_layout(zone)
+		_check(layout.get("size") == Vector2(5600, 700) and (layout.get("flags", []) as Array).size() == 1 and (layout["door"]["position"] as Vector2).x > 5000.0, zone + ": section B joined (5600 wide, a flag, the door at the far end)")
+	var pads: Array = []
+	for pad: Dictionary in RULES.zone_layout("9-2")["bomb_launchers"]:
+		pads.append(int(pad["id"]))
+	pads.sort()
+	_check(pads == [1, 2, 3], "9-2: launchers 1 and 3 moved to section B, 2 kept (%s)" % [pads])
+	for zone: String in ["3-2", "3-3", "6-2", "6-3", "9-3"]:
+		_check(not RULES.zone_layout(zone).has("flags"), zone + ": unchanged")
+	_check(transport.dev_jump(1, 1) == OK, "Developer jump to 1-1")
+	await _wait(func() -> bool: return _zone_ready("1-1"), "1-1 loaded", 20000)
+	await _sync("w1-11")
+	var stage: Control = _stage()
+	_check((stage.get("flag_points") as Array).size() == 1 and transport.adventure_flag == -1, "1-1: one flag, none lit yet")
+	var flag: Vector2 = (stage.get("flag_points") as Array)[0]
+	_body(1).position = flag + Vector2(-20, -15)
+	await _ticks(10)
+	_check(transport.adventure_flag == -1, "One body at the flag does not light it (both needed)")
+	_body(2).position = flag + Vector2(20, -15)
+	await _wait(func() -> bool: return transport.adventure_flag == 0, "Both at the flag: it lights")
+	await _sync("w1-lit")
+	stage.set("_death_reason", "test")
+	stage.set("_death_pending", true)
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "A joint death")
+	await _ticks(20)
+	_check(_body(1).position.distance_to(flag) < 80.0 and _body(2).position.distance_to(flag) < 80.0 and transport.adventure_flag == 0, "Both restart at the flag (P1 %s, P2 %s)" % [_body(1).position, _body(2).position])
+	await _sync("w1-respawn")
+	# Every joined zone loads on both peers (World 1 and 2, 6-2's repair practice).
+	for target: Array in [[1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [4, 1], [4, 2], [4, 3], [5, 1], [5, 2], [5, 3], [6, 1], [6, 2], [7, 1], [7, 2], [7, 3], [8, 1], [8, 2], [8, 3], [9, 1], [9, 2]]:
+		var zone_name: String = "%d-%d" % target
+		_check(transport.dev_jump(target[0], target[1]) == OK, "Developer jump to " + zone_name)
+		await _wait(func() -> bool: return _zone_ready(zone_name), zone_name + " loaded", 20000)
+		await _ticks(20)
+		_check((_stage().get("flag_points") as Array).size() == (0 if zone_name == "6-2" else 1), zone_name + ": its flag")
+		await _sync("w1-" + zone_name)
+
+
+func _w1_only_client() -> void:
+	await _wait(func() -> bool: return transport.player_names.size() == 2, "Joined", 30000)
+	transport.set_ready(true)
+	await _wait(func() -> bool: return _zone_ready("1-1"), "Client: 1-1", 30000)
+	await _sync("w1-11")
+	await _sync("w1-lit")
+	await _wait(func() -> bool: return transport.adventure_flag == 0, "Client: the lit flag arrives")
+	await _wait(func() -> bool: return transport.adventure_deaths == 1, "Client: the joint death")
+	await _ticks(30)
+	var flag: Vector2 = (_stage().get("flag_points") as Array)[0]
+	_check(_body(2).position.distance_to(flag) < 80.0, "Client: our body restarts at the flag (%s)" % _body(2).position)
+	await _sync("w1-respawn")
+	for zone_name: String in ["1-2", "1-3", "2-1", "2-2", "2-3", "3-1", "4-1", "4-2", "4-3", "5-1", "5-2", "5-3", "6-1", "6-2", "7-1", "7-2", "7-3", "8-1", "8-2", "8-3", "9-1", "9-2"]:
+		await _wait(func() -> bool: return _zone_ready(zone_name), "Client: " + zone_name, 30000)
+		await _sync("w1-" + zone_name)
+
+
 func _w3_only_host() -> void:
 	await _wait(func() -> bool: return transport.player_names.size() == 2, "Client joined", 30000)
 	transport.set_ready(true)
@@ -2542,15 +2624,21 @@ func _w34_client() -> void:
 	await _walk_into_door()
 
 
-## W3-4b: the gatekeeper in 9-3 (developer mode: hits only flash).
+## W3-4b: the gatekeeper in 9-3 (developer mode: hits only flash). Rework
+## (user 2026-10-18): fixed wall launchers with falling dotted arcs, bombs
+## loaded through numbered doors, a drawn Graph bounces the arcs once.
 func _w34b_host() -> void:
 	var stage: Control = _stage()
 	transport.set_dev_mode(true)
-	var portals: Dictionary = stage.get("portals")
-	_check(String(stage.get("boss_kind")) == "gatekeeper" and int(transport.boss_state.get("hp", 0)) == BOSS.HP and (stage.get("bomb_launchers") as Dictionary).size() == 3, "9-3: the gatekeeper (HP 6), three launchers")
+	_check(String(stage.get("boss_kind")) == "gatekeeper" and int(transport.boss_state.get("hp", 0)) == BOSS.HP and (stage.get("bomb_launchers") as Dictionary).size() == 3 and (stage.get("boxes") as Array).size() == 3, "9-3: the gatekeeper (HP 6), three launchers, three bombs")
 	await _sync("w34b-93")
-	var first: String = String(portals["S"]["pair"])
-	await _wait(func() -> bool: return String(portals["S"]["pair"]) != first, "The gatekeeper changes where door S leads (every 5 s)", 8000)
+	var arcs: Dictionary = stage.get("_arc_paths")
+	await _wait(func() -> bool: return arcs.size() == 3, "Three dotted arcs")
+	var falls: bool = true
+	for id: int in arcs:
+		var arc: PackedVector2Array = arcs[id]
+		falls = falls and arc.size() > 20 and arc[arc.size() - 1].y > arc[0].y + 60.0
+	_check(falls, "Each arc starts level and falls (gravity)")
 	var homing: Dictionary = stage.get("homing")
 	await _wait(func() -> bool: return not homing.is_empty(), "The gatekeeper shoots a homing arrow", 10000)
 	var id: int = homing.keys()[0]
@@ -2562,32 +2650,28 @@ func _w34b_host() -> void:
 		var to_target: Vector2 = _body(target).position - (homing[id]["position"] as Vector2)
 		_check(absf((homing[id]["dir"] as Vector2).angle_to(to_target)) <= absf(dir_before.angle_to(to_target)) + 0.01 and to_target.length() < before, "The arrow turns toward its target and closes in")
 	await _sync("w34b-p2-away")
-	await _walk_to(215.0)
+	# A reflector: a level Graph 2 units up across the yard bounces arc 1 back up.
+	await _draw_at("9-3/edit/0", 330.0, "2", KEY_Q)
+	await _wait(func() -> bool: return _arc_bounces(arcs.get(1, PackedVector2Array())), "Arc 1 bounces off the drawn Graph (redrawn)")
+	_body(2).position = Vector2(1000, 625) # Test: P2 well out of P1's way (Host authority).
+	await _ticks(10)
+	for attempt: int in range(6): # In reach of the first bomb (it may still be sliding).
+		if int(stage.call("_reachable_box", _body(1))) >= 0:
+			break
+		await _walk_to((stage.call("_box_at", 0) as Vector2).x - 46.0)
+		await _ticks(20)
+	_hold(KEY_F, false) # A fresh press (no F left down from earlier steps).
+	await _ticks(3)
 	_hold(KEY_F, true)
+	await _ticks(10)
 	await _wait(func() -> bool: return int(_body(1).get("carry")) >= 0, "P1 holds a bomb")
-	await _walk_to(450.0)
-	var ledge: String = String(portals["S"]["pair"])
-	await _key(KEY_F)
-	await _wait(func() -> bool: return _body(1).position.y < 330.0, "Through S with the bomb onto ledge " + ledge)
-	await _ticks(4)
-	_hold(KEY_F, false)
+	await _walk_to(190.0) # Left, away from the other bombs (walking pushes them).
+	_hold(KEY_F, false) # Set down at door 1 (bombs only: P1 walks past it).
 	var pads: Dictionary = stage.get("bomb_launchers")
-	await _wait(func() -> bool: return pads.values().any(func(pad: Dictionary) -> bool: return int(pad["loaded"]) >= 0), "Put down on the ledge, the bomb loads that launcher")
-	# User feedback 2026-10-17: Shift + ← → at a launcher turns its barrel.
-	var pad_id: int = 0
-	for launcher: int in pads:
-		if int(pads[launcher]["loaded"]) >= 0:
-			pad_id = launcher
-	var angle_before: float = (pads[pad_id]["dir"] as Vector2).angle()
-	await _walk_to((pads[pad_id]["position"] as Vector2).x - 40.0)
-	_hold(KEY_SHIFT, true)
-	_hold(KEY_RIGHT, true)
-	await _ticks(25)
-	_hold(KEY_RIGHT, false)
-	_hold(KEY_SHIFT, false)
-	var angle_after: float = (pads[pad_id]["dir"] as Vector2).angle()
-	_check(absf(rad_to_deg(angle_after - angle_before)) > 15.0 or rad_to_deg(angle_after) > -11.0, "Shift + → at launcher %d turns its barrel (%.0f° → %.0f°)" % [pad_id, rad_to_deg(angle_before), rad_to_deg(angle_after)])
-	_check(_launcher_at_hint(stage), "The hint at a launcher names Shift + ← →")
+	await _wait(func() -> bool: return int(pads[1]["loaded"]) >= 0, "A bomb set down at door 1 loads launcher 1")
+	_check(_body(1).position.y > 600.0, "P1 is still on the floor (the door takes only bombs)")
+	var angle_before: float = (pads[1]["dir"] as Vector2).angle()
+	_check(bool(pads[1]["fixed"]) and is_equal_approx(angle_before, 0.0), "Launcher 1 is fixed level (no turning)")
 	await _sync("w34b-loaded")
 	var boxes: Array = stage.get("boxes")
 	await _wait(func() -> bool: return boxes.any(func(box: Dictionary) -> bool: return int(box["carrier"]) == 4), "The Client's key fires the bomb", 10000)
@@ -2622,12 +2706,11 @@ func _w34b_client() -> void:
 	var stage: Control = _stage()
 	await _sync("w34b-93")
 	await _wait(func() -> bool: return not transport.homing_state.is_empty() and not (stage.get("homing") as Dictionary).is_empty(), "Client: the homing arrows arrive from the Host", 15000)
-	await _walk_to(695.0) # Under the middle roof, out of P1's way.
+	await _walk_to(200.0) # Left of the bombs, out of P1's way (walking pushes them).
 	await _sync("w34b-p2-away")
 	await _sync("w34b-loaded")
 	await _wait(func() -> bool: return transport.launch_state.size() >= 6 and (int(transport.launch_state[3]) == 1 or int(transport.launch_state[4]) == 1 or int(transport.launch_state[5]) == 1), "Client: a launcher shows loaded")
-	var client_pads: Dictionary = stage.get("bomb_launchers")
-	_check(client_pads.values().any(func(pad: Dictionary) -> bool: return absf(rad_to_deg((pad["dir"] as Vector2).angle())) < 85.0 or absf(rad_to_deg((pad["dir"] as Vector2).angle())) > 95.0), "Client: the turned barrel angle came from the Host")
+	_check((stage.get("_arc_paths") as Dictionary).size() == 3, "Client: the three dotted arcs")
 	var key: int = 1
 	for id: int in [1, 2, 3]:
 		if int(transport.launch_state[2 + id]) == 1:
@@ -2637,6 +2720,15 @@ func _w34b_client() -> void:
 	await _sync("w34b-defeated")
 	await _wait(func() -> bool: return (stage.get("door_area") as Area2D).visible, "Client: the exit is open")
 	await _walk_into_door()
+
+
+## The arc dips to a lowest point and climbs again (a bounce).
+func _arc_bounces(arc: PackedVector2Array) -> bool:
+	var lowest: int = 0
+	for k: int in range(arc.size()):
+		if arc[k].y > arc[lowest].y:
+			lowest = k
+	return arc.size() > 10 and lowest < arc.size() - 5 and arc[arc.size() - 1].y < arc[lowest].y - 20.0
 
 
 func _launcher_at_hint(stage: Control) -> bool:

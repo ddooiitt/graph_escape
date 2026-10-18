@@ -1477,3 +1477,54 @@
 - Validation: 문법 검사, run_online_puzzle PASS(오류 0), single_adventure_validation PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음.
+
+## 2026-10-18 — 난이도 조절 D1 싱글 모험 월드 1
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시, 설계표 확인 후). 서브에이전트 사용 없음.
+- Scope: scripts/single_adventure_rules.gd(1-1~1-6), tests/single_adventure_validation.gd(월드 1 풀이·1-1 진입 흐름), docs/adventure_difficulty_plan.md(새), STATUS·AI_WORKLOG·CURRENT_PLAN.
+- Validation: --only=world1-1~6 각각, 전체 single_adventure_validation PASS.
+- Human Verification: 없음(체감 난이도는 사용자 플레이로).
+- Notes: commit/push 없음.
+
+## 2026-10-18 — 바람 조작 규칙 · 난이도 D2 멀티 월드 1 · 멀티 깃발
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시). 서브에이전트 사용 없음.
+- Scope: coop_player.gd·single_adventure_stage.gd·adventure_stage.gd(바람 조작 시 이탈·재탑승 잠금), adventure_rules.gd(_section_b·section_a_only), adventure_stage.gd(깃발), online_transport.gd(adventure_flag), tests/online_adventure_validation.gd(-Only w1), tests/single_adventure_validation.gd(바람 점프), 문서.
+- Validation: -Only w1 PASS. 바람 규칙은 사용자 직접 확인(정상).
+- Human Verification: 바람 규칙 정상(사용자). 멀티 뒤 구역 풀이는 미확인.
+- Notes: commit/push 없음. 깃발·wind_lock은 네트워크 동작 → 두 PC 확인.
+
+## 2026-10-18 — 절연 덮개 수정 · 난이도 D4 멀티 월드 3
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시, 설계표 확인 후). 서브에이전트 사용 없음.
+- Scope: adventure_stage.gd(덮개 한 번 누르기 3초·재충전 4초·덮개 전선 하늘색, 분신 장치 옮기기, 깃발 폭탄 복원), adventure_rules.gd(월드 3 _section_b, 병합 키, 발사대 번호), tests/online_adventure_validation.gd(-Only w1에 월드 3 구역), 문서.
+- Validation: 문법 검사, -Only w1 PASS, -Only w3 PASS.
+- Human Verification: 없음(덮개·뒤 구역 풀이는 사용자 플레이로).
+- Notes: commit/push 없음. 분신 옮기기·덮개 상태는 두 PC 확인 목록.
+
+## 2026-10-19 — 7-1 가시 벽 · 9-3 문지기 보스 개편
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시, 세부는 사용자 부재 중 Claude 판단 — docs/adventure_difficulty_plan.md 표). 서브에이전트 사용 없음.
+- Scope: adventure_rules.gd(7-1 가시 벽, 9-3 배치), adventure_stage.gd(고정 발사대·중력 포물선·점선·폭탄 번호 문·반사판), tests/online_adventure_validation.gd(w34b 새 규칙), docs/rules/interactions.md, STATUS·CURRENT_PLAN(UI 15번)·계획 문서.
+- Validation: 문법 검사, -Only w3 PASS(오류 0).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 폭탄 포물선·반사는 Host 물리 → 두 PC 확인 목록.
+
+## 2026-10-19 — Codex Review 지적 4건 수정 (난이도·9-3 묶음)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: adventure_stage.gd(_end_arc 공통 함수를 폭발·공동 죽음 초기화에서 호출, 번호 문이 있는 발사대는 문으로만 장전), single_adventure_stage.gd(방향키 바람 이탈도 재탑승 잠금, 부활·구역 로드에서 잠금 초기화), tests/single_adventure_validation.gd(_jump_right: 객체 ID로 대기, 구역 전환·클리어도 종료 조건, 결과 검증), tests/online_adventure_validation.gd(진행도 9 클리어 = 10 기대, 6-3 검사를 2026-10-18 규칙에 맞춤: 가장 가까운 전선 _orb_target(보스 위치), 이미 날아가는 전자기파는 보호막이 돌아와도 맞음).
+- Validation: 문법 검사, 싱글 --only=world1-4 PASS(오류 0), 싱글 전체 PASS(오류 0), 온라인 전체 PASS(양쪽 오류 0), -Only w1 PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 두 PC 확인 항목은 Codex 목록 그대로.
+- 재리뷰 후속(같은 날): 싱글 바람 잠금 해제를 착지 때마다(방향키를 누르고 있어도) 처리하도록 _try_wind 밖으로 옮김. AI_WORKLOG 끝 빈 줄 제거. 싱글 전체 PASS(오류 0), git diff --check PASS.

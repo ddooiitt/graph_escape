@@ -1999,6 +1999,25 @@ func erase_circuit_wire(point: String) -> void:
 	commit_boss()
 
 
+var _practiced: Dictionary = {} # Points whose practice break already happened (this zone).
+
+
+## Host, 6-2 (user 2026-10-18): a point marked "practice_break" breaks once
+## when first confirmed as a wire. A fight-less boss state (state "defeated")
+## carries the broken list, so the 6-3 repair code works unchanged.
+func _practice_break(point: String) -> bool:
+	if role != "host" or _practiced.has(point) or ADVENTURE_RULES.section_a_only:
+		return false # Older steps (section A only) keep the 6-2 they were written for.
+	for entry: Dictionary in ADVENTURE_RULES.zone_layout(adventure_zone_id()).get("edit_points", []):
+		if String(entry.get("id", "")) == point and bool(entry.get("practice_break", false)):
+			_practiced[point] = true
+			if boss_state.is_empty():
+				boss_state = {"state": "defeated", "start": 0, "hp": 0, "phase2": 0, "ready": [0, 0, 0], "shots": [], "arrows": [], "downed": [], "hit": [0, 0], "broken": {}}
+			boss_state["broken"][point] = 0
+			return true
+	return false
+
+
 ## F at a broken wire's pencil (the Client asks; the Host checks the contact).
 func request_restore(point: String) -> Error:
 	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure":
@@ -2098,6 +2117,8 @@ func _accept_adventure_edit(slot: int, data: Dictionary) -> Error:
 			if (boss_state.get("broken", {}) as Dictionary).has(point):
 				(boss_state["broken"] as Dictionary).erase(point) # Drawn anew (6-2): no longer broken.
 				commit_boss()
+			if new_role == "electric" and _practice_break(point):
+				commit_boss() # 6-2: the faulty tower breaks it once (repair practice).
 			edit_owners.erase(point)
 			edit_drafts.erase(point)
 		"cancel":
@@ -2202,6 +2223,7 @@ func dev_jump(stage: int, zone: int) -> Error:
 	return OK
 var adventure_zone: int = 1 # Checkpoint zone of selected_stage (1..3).
 var adventure_deaths: int = 0 # Joint checkpoint respawns in this zone.
+var adventure_flag: int = -1 # Last flag both reached in this zone (-1 = the zone start; D2 2026-10-18).
 var adventure_clear: bool = false
 var adventure_zone_revision: int = 0
 var _adventure_clear_deadline: int = 0
@@ -2217,10 +2239,12 @@ func _reset_adventure_zone() -> void:
 	launch_state.clear()
 	homing_state.clear()
 	adventure_deaths = 0
+	adventure_flag = -1
 	adventure_clear = false
 	adventure_zone_revision = 0
 	_adventure_clear_deadline = 0
 	boss_state = {} # Every zone load starts without a fight (the 3-3 Stage starts it).
+	_practiced.clear()
 	adventure_zone_changed.emit()
 	adventure_boss_changed.emit()
 
@@ -2269,11 +2293,29 @@ func _begin_zone_load(zone: int) -> void:
 	_set_phase("stage_fade_out")
 
 
+## Host: both bodies reached flag `index` (D2, user decision 2026-10-18): a joint
+## death now restarts both there. Flags only move forward within a zone.
+func set_adventure_flag(index: int) -> bool:
+	if role != "host" or phase != "play" or game_mode != "adventure" or _closing or index <= adventure_flag or adventure_clear:
+		return false
+	adventure_flag = index
+	_commit_adventure_zone("flag")
+	return true
+
+
+## Host: the levers as they were when the flag was reached (a joint death there).
+func restore_levers(levers: Dictionary) -> void:
+	if role != "host" or levers.is_empty():
+		return
+	device_state["levers"] = levers.duplicate(true)
+	_commit_devices()
+
+
 func _commit_adventure_zone(event: String) -> void:
 	adventure_zone_revision += 1
 	_send_mp({"kind": "adv_zone", "load": load_id, "transition": transition_id, "revision": adventure_zone_revision, "zone": adventure_zone,
-		"p1_exited": exited[1], "p2_exited": exited[2], "deaths": adventure_deaths, "clear": adventure_clear})
-	play_trace("adventure_zone", {"event": event, "zone": adventure_zone, "exited": exited.duplicate(), "deaths": adventure_deaths, "clear": adventure_clear})
+		"p1_exited": exited[1], "p2_exited": exited[2], "deaths": adventure_deaths, "clear": adventure_clear, "flag": adventure_flag})
+	play_trace("adventure_zone", {"event": event, "zone": adventure_zone, "exited": exited.duplicate(), "deaths": adventure_deaths, "clear": adventure_clear, "flag": adventure_flag})
 	adventure_zone_changed.emit()
 
 
@@ -2290,8 +2332,12 @@ func _receive_adventure_zone(id: int, data: Dictionary) -> void:
 		return
 	if data["clear"] != (data["p1_exited"] and data["p2_exited"] and adventure_zone >= ADVENTURE_RULES.zone_count(selected_stage)) or (adventure_clear and not data["clear"]):
 		return
+	var flag: Variant = data.get("flag", -1)
+	if not (flag is int or flag is float) or float(flag) != floorf(float(flag)) or int(flag) < -1 or int(flag) > 16:
+		return # -1 = no flag yet (_whole_number takes no negatives).
 	adventure_zone_revision = int(data["revision"])
 	adventure_deaths = int(data["deaths"])
+	adventure_flag = int(flag)
 	exited = {1: data["p1_exited"], 2: data["p2_exited"]}
 	adventure_clear = data["clear"]
 	adventure_zone_changed.emit()
@@ -2731,7 +2777,19 @@ func _valid_boss(value: Variant) -> Variant:
 			if not point is String or point not in edit_point_ids or not _whole_number(raw["broken"][point]) or int(raw["broken"][point]) < 0 or int(raw["broken"][point]) >= RESTORE_PRESSES:
 				return null
 			broken[point] = int(raw["broken"][point])
+	# Insulating covers (user 2026-10-18): point -> start tick, point -> ready tick.
+	var cover: Dictionary = {}
+	var cover_ready: Dictionary = {}
+	for key: String in ["cover", "cover_ready"]:
+		if not raw.has(key):
+			continue
+		if not raw[key] is Dictionary or (raw[key] as Dictionary).size() > 8:
+			return null
+		for point: Variant in raw[key]:
+			if not point is String or point not in edit_point_ids or not _whole_number(raw[key][point]):
+				return null
+			(cover if key == "cover" else cover_ready)[point] = int(raw[key][point])
 	var orb_block: Variant = raw.get("orb_block", "") # The last orb a shield stopped ("phase:sequence:index").
 	if not orb_block is String or (orb_block as String).length() > 40:
 		return null
-	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit, "broken": broken, "orb_block": orb_block}
+	return {"state": raw["state"], "start": int(raw["start"]), "hp": int(raw["hp"]), "phase2": int(raw["phase2"]), "ready": ready, "shots": shots, "arrows": arrows, "downed": downed, "hit": hit, "broken": broken, "orb_block": orb_block, "cover": cover, "cover_ready": cover_ready}
