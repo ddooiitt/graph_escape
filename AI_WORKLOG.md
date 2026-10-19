@@ -1610,3 +1610,14 @@
 - Validation: static_check PASS(오류 0, untracked .uid 경고 6), parse_all PASS(189파일). 탐지 확인: 문자열 밖 `#` 줄·없는 ext_resource 경로(임시 파일), 깨진 스크립트(임시 파일, 확인 후 삭제), 잠금 대기 시간 초과·죽은 잠금 정리. QA 서브에이전트 실행 전후 git status 같음. git diff --check PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. `-Online` 경로(run_online_*.ps1 호출)와 `-Window`는 이번에 실행하지 않음(미검증). gen.py `--write`가 현재 스테이지 파일과 일치하는지 미확인(README에 주의).
+
+## 2026-10-19 — 멀티 모험 페이드 중 ESC 수정 (하네스 흐름 시험)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(tools/godot_test.ps1) / PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, 읽기 전용) 1회, ge-qa(Sonnet, 수정 금지) 1회, 백그라운드 병렬.
+- Role: 사용자 지정 작업(CURRENT_PLAN "나중에 고칠 기능 버그" 1번). 메인 구현, 리뷰 ge-reviewer.
+- Scope: scripts/online_transport_screen.gd(`_input` 전환 단계 ESC 분기), tests/online_adventure_validation.gd(`--only=w1` 입장 페이드 ESC 검사), STATUS·CURRENT_PLAN.
+- Main Changes: 모험 모드에서 입장·구역 전환 페이드 중 ESC가 대기실로 돌아가지 않음. 퍼즐 모드는 그대로.
+- Validation: static_check·parse_all·-Online adventure -Only w1·-Online adventure 전체 PASS(ge-qa). 수정 제외 시 -Only w1 실패 확인(메인). ge-qa 전후 git status 같음. git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 리뷰 P3 1건 안 고침(이유 STATUS). 네트워크 변경 없음.

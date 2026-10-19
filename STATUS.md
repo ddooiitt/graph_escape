@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-19 — 멀티 모험 페이드 중 ESC (Claude 구현, 하네스 흐름 시험)
+
+- 원인: `online_transport_screen.gd` `_input`이 `stage_fade_out`·`stage_loading`·`edit_fade_in` 중 ESC에 `request_lobby_return()`을 부름(옛 Co-op 로딩 취소). 모험 스테이지는 `play`가 아니면 ESC를 넘겨서 여기에 걸림. 체크포인트 구역 전환 페이드도 같은 경로였음.
+- 수정: `game_mode == "adventure"`이면 전환 단계 ESC는 먹기만 함. 멈춘 로드는 Host 전환 시간 초과(`_abort_stage`)가 그대로 처리. 멀티 퍼즐은 그대로(CURRENT_PLAN 후보).
+- 네트워크 메시지·타이밍·authority 변경 없음 → 두 PC 확인 불필요.
+- 검사(ge-qa): static_check·parse_all PASS, `-Online adventure -Only w1` PASS(새 검사: Host는 입장 fade_out 중, Client는 edit_fade_in 중 ESC → 대기실 없이 1-1 진입), `-Online adventure` 전체 PASS. 수정을 잠시 빼고 `-Only w1`을 돌리면 "1-1 loaded" 실패(검사가 버그를 잡음) 확인 후 복구.
+- 리뷰(ge-reviewer): P3 1건(`stage_loading` 중 ESC는 검사 안 함) — 같은 분기이고 그 단계는 몇 프레임이라 검사가 흔들리기 쉬워 안 고침.
+- 미검증: `stage_loading` 중 ESC, 구역 전환 페이드 중 ESC(같은 분기). 실제 키 입력 체감은 사용자 확인.
+
 ## 2026-10-19 — 오디오 에셋 (Claude 구현)
 
 - BGM 6곡 추가(MintoDog CC0, 사용자 승인 후 OpenGameArt에서 받음): 튜토리얼 `tutorial`, 멀티 퍼즐 `coop_puzzle`, 싱글 모험·멀티 월드 1 `adventure_w1`, 월드 2 `adventure_w2`, 월드 3 `adventure_w3`, 보스 구역(3-3·6-3·9-3) `boss`. 메뉴·멀티 대기실·멀티 스테이지 선택은 `menu`, 싱글 퍼즐은 `gameplay` 그대로. 튜토리얼 연습 단계는 graph_editor `load_stage`에서 고른다(`_ready`의 gameplay 요청 제거, 곡이 다시 시작되지 않음). 출처·해시는 assets/audio/README.md·licenses/.

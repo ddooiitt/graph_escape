@@ -2316,7 +2316,12 @@ func _w1_only_host() -> void:
 	for zone: String in ["3-2", "3-3", "6-2", "6-3", "9-3"]:
 		_check(not RULES.zone_layout(zone).has("flags"), zone + ": unchanged")
 	_check(transport.dev_jump(1, 1) == OK, "Developer jump to 1-1")
+	# ESC while the Stage fades in does nothing (user report 2026-10-19: it left for the Lobby).
+	var seen: int = phases_seen.size()
+	_check(transport.phase == "stage_fade_out", "Entry starts with the fade-out")
+	await _key(KEY_ESCAPE)
 	await _wait(func() -> bool: return _zone_ready("1-1"), "1-1 loaded", 20000)
+	_check(not phases_seen.slice(seen).has("lobby"), "Host: ESC during the entry fade stays in the Stage (%s)" % [phases_seen.slice(seen)])
 	await _sync("w1-11")
 	var stage: Control = _stage()
 	_check((stage.get("flag_points") as Array).size() == 1 and transport.adventure_flag == -1, "1-1: one flag, none lit yet")
@@ -2346,7 +2351,11 @@ func _w1_only_host() -> void:
 func _w1_only_client() -> void:
 	await _wait(func() -> bool: return transport.player_names.size() == 2, "Joined", 30000)
 	transport.set_ready(true)
+	await _wait(func() -> bool: return transport.phase == "edit_fade_in", "Client: the entry fade-in", 30000)
+	var seen: int = phases_seen.size()
+	await _key(KEY_ESCAPE) # Would ask the Host for the Lobby before the fix.
 	await _wait(func() -> bool: return _zone_ready("1-1"), "Client: 1-1", 30000)
+	_check(not phases_seen.slice(seen).has("lobby"), "Client: ESC during the fade-in stays in the Stage (%s)" % [phases_seen.slice(seen)])
 	await _sync("w1-11")
 	await _sync("w1-lit")
 	await _wait(func() -> bool: return transport.adventure_flag == 0, "Client: the lit flag arrives")
