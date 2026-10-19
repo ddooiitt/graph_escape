@@ -3,6 +3,17 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-19 — 오디오 에셋 (Claude 구현)
+
+- BGM 6곡 추가(MintoDog CC0, 사용자 승인 후 OpenGameArt에서 받음): 튜토리얼 `tutorial`, 멀티 퍼즐 `coop_puzzle`, 싱글 모험·멀티 월드 1 `adventure_w1`, 월드 2 `adventure_w2`, 월드 3 `adventure_w3`, 보스 구역(3-3·6-3·9-3) `boss`. 메뉴·멀티 대기실·멀티 스테이지 선택은 `menu`, 싱글 퍼즐은 `gameplay` 그대로. 튜토리얼 연습 단계는 graph_editor `load_stage`에서 고른다(`_ready`의 gameplay 요청 제거, 곡이 다시 시작되지 않음). 출처·해시는 assets/audio/README.md·licenses/.
+- 효과음 33개 직접 생성(`tools/audio/generate_sfx.py`, numpy 8비트 계열 WAV → `assets/audio/sfx/gen/`). 기존 Kenney 소리 8개는 그대로. `GameAudio.SOUNDS`에 이름·음량 등록, `adventure_track(world, boss)` 추가. 키로 메뉴 포커스를 옮기면 `ui_move`(GameAudio `gui_focus_changed`, 코드로 준 포커스는 무음). 일시정지 중에는 메뉴 소리와 아이템 결과(미분·적분·중력)만.
+- 연결: 멀티 모험 — 레버·압력판·문·전기 탑은 양쪽이 받는 상태값의 변화로(구역 생성·사망 복원 직후 0.4초 무음), 깃발·분신 생성·화살 막음·폭탄 발사(클라이언트는 장전 값 변화)·클리어·사망/부활·보스 피격/격파/분노·플레이어 피격·레이저·전자기파를 양쪽에서. 싱글 모험 — 같은 장치 + 사망/부활(전에 없었음)·대포·과녁·연결 문·분신·미분/적분·다이얼/수리·편집 창 열기/확정/취소. 멀티 퍼즐 — 코인·탈출·클리어·사망·아이템 획득/적용·중력(시도 번호가 바뀐 복원은 무음)·준비. 멀티 대기실 — 상대 접속/끊김.
+- 네트워크 메시지·타이밍 변경 없음(소리는 기존 상태 적용 위치에서만) → 두 PC 확인 불필요. 트리에서 빠지는 구역에 늦게 온 신호는 소리를 내지 않음(`_sound`).
+- 검사(버그성만): 새 tests/audio_assets_validation.gd(41개 소리·8곡 로드·loop·월드/보스 곡) PASS. `--audio-log`(GameAudio, 테스트용 출력)로 실제 요청 확인: online_adventure 전체·-only w1·w3 Host·Client PASS(양쪽 같은 장치 소리), online_puzzle PASS, single_adventure PASS(1회 F 안내 실패 → 재실행 2회 PASS, 타이밍 흔들림), esc_navigation PASS. audio_validation은 기대값 item_apply → integral만 고침; 설정 창 9건 실패와 tutorial(노란 이름)·home(테마) 실패는 HEAD에서도 같음(UI 개편 뒤 검사 미갱신, 범위 밖).
+- 사용자 확인: 소리 품질·음량 균형·곡 분위기·loop 이음새는 직접 청취. 맞지 않는 소리는 generate_sfx.py 함수나 SOUNDS 음량(dB)만 바꾸면 됨.
+- Codex Review P2 반영(같은 날): 멀티 모험 `_cue_change`는 처음 보는 상태를 소리 없이 기록만 하고, 스폰 전(`_quiet_until = -1`)에는 장치 소리를 내지 않음(처음부터 켜진 전기 탑이 구역 로딩 중 power_on을 내던 문제). 또 BGM 8곡을 게임 시작 때 스레드로 미리 읽어 두고(`GameAudio.music_streams`) 구역 입장 때 디스크를 읽지 않음(동기 로드 약 23ms → 0.1ms 이하).
+- 검사(수정 후): audio_assets·single_adventure·run_online_puzzle -Headless PASS. run_online_adventure -Headless 전체 5회 중 4회 PASS, 1회는 첫 검사 "Both start at the zone spawn"(스폰 직후 정확한 좌표 확인) 실패 후 Client가 따라 실패. HEAD는 2회 모두 PASS라 제 변경과의 관련은 **미확정**(스폰 뒤 물리 틱 수에 민감한 검사로 보임). Codex Review에서 2~3회 반복 확인 필요.
+
 ## 2026-10-19 — 멀티 퍼즐 문 기둥 (Claude 구현)
 
 - 멀티 퍼즐 1~6에 움직이지 않는 가시 기둥 문(`GateWall*`, 기존 `coop_hazard` 세로 배치) 스테이지마다 1~2개. 두 사람 예시 길마다 틈(길 아래 0.3칸~위 1.4칸), 격자 안에서만 그림, 시작·출구·코인·아이템·움직이는 가시와 겹치지 않게. 3·6은 P1 길만(가시 천장 아래 P2 쪽은 그대로), 4는 x 5.9(두 사람)·12.3(P2), 5는 아이템 쓰기 전 두 길이 지나는 x 14.

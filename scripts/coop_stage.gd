@@ -88,6 +88,12 @@ var item_bar: PanelContainer # Our own items as buttons, like the single puzzle 
 var item_bar_row: HBoxContainer
 var _item_bar_shown: String = ""
 var _death_pending: bool = false
+# Sounds come from state both peers apply; these are the last values heard.
+var _quiet_until: int = 0 # msec after PLAY starts: the first world sync is not a player action.
+var _heard_attempt: int = 0
+var _heard_coins: int = 0
+var _heard_items: int = 0
+var _heard_gravity: Vector2 = Vector2.ZERO
 var _death_reason: String = ""
 # Local Item use. The World keeps running; only this player's Camera zooms out.
 var item_ui: PanelContainer
@@ -118,6 +124,7 @@ var clear_select: Button
 
 func _ready() -> void:
 	kb.use_mode("multi_puzzle")
+	get_node("/root/GameAudio").request_music(&"coop_puzzle")
 	theme = _stage_theme()
 	world = get_node("WorldView/Viewport/World") as Node2D
 	camera = get_node("WorldView/Viewport/Camera") as Camera2D
@@ -632,6 +639,7 @@ func _toggle_ready() -> void:
 	if ready_button.disabled or transport == null or not transport.graph_states.has(owner_slot):
 		return
 	var state: Dictionary = transport.graph_states[owner_slot]
+	get_node("/root/GameAudio").play_sound(&"ready")
 	transport.request_graph("ready", int(state["revision"]), -1, {}, not bool(state["ready"]))
 
 
@@ -720,6 +728,7 @@ func present_phase(value: String) -> void:
 	else:
 		_refresh_graphs()
 	if value == "play":
+		_quiet_until = Time.get_ticks_msec() + 400
 		_spawn_players()
 		_start_follow_camera()
 	else:
@@ -1114,6 +1123,9 @@ func _apply_objectives() -> void:
 	var monitoring: bool = playing and transport.role == "host" and not transport.coop_clear
 	for coin_id: String in coins:
 		coins[coin_id].call("present_collected", transport.collected_coins.has(coin_id), monitoring)
+	if playing and transport.collected_coins.size() > _heard_coins and is_inside_tree():
+		get_node("/root/GameAudio").play_sound(&"coin")
+	_heard_coins = transport.collected_coins.size()
 	for area: Area2D in exits.values():
 		area.set_deferred("monitoring", monitoring)
 	status_hud.visible = playing
@@ -1121,6 +1133,8 @@ func _apply_objectives() -> void:
 	var show_clear: bool = playing and transport.coop_clear
 	if show_clear and not clear_actions.visible:
 		_close_item_ui(false)
+		if is_inside_tree():
+			get_node("/root/GameAudio").play_sound(&"clear")
 	clear_actions.visible = show_clear
 	clear_next.visible = RULES.valid_stage(stage_number + 1)
 	coin_label.text = "함께 모은 코인 %d / %d" % [transport.collected_coins.size(), coins.size()]
@@ -1143,6 +1157,8 @@ func _apply_objectives() -> void:
 		var style: StyleBoxFlat = UI.padded(UI.flat(Color.WHITE, UI.MINT_DARK if completed else PALETTE.owner_color(slot), 4, 6, 11), 14, 8)
 		status_rows[slot].add_theme_stylebox_override("panel", style)
 		if completed and players.has(slot):
+			if bool(players[slot].get("stage_active")) and is_inside_tree():
+				get_node("/root/GameAudio").play_sound(&"ready") # This player is out.
 			players[slot].call("finish_exit")
 			if slot == camera_target_slot:
 				_freeze_camera()
@@ -1209,6 +1225,10 @@ func _joint_reset(reason: String) -> void:
 
 
 func _on_attempt_reset() -> void:
+	if is_inside_tree():
+		var audio: Node = get_node("/root/GameAudio")
+		audio.play_sound(&"death") # Every death is a joint reset.
+		audio.play_sound(&"respawn") # Waits for the death sound to end.
 	_close_item_ui(false)
 	_death_pending = false
 	for hazard: Area2D in hazards:
@@ -1227,12 +1247,25 @@ func _apply_world() -> void:
 	for hazard: Area2D in hazards:
 		hazard.set("gameplay_enabled", live)
 		hazard.set_deferred("monitoring", live and transport.role == "host")
+	# A reset restores terrain, gravity and items: no item sounds for that.
+	var heard: bool = playing and transport.attempt_id == _heard_attempt and Time.get_ticks_msec() >= _quiet_until and is_inside_tree()
+	_heard_attempt = transport.attempt_id
+	if heard and transport.items_taken.size() > _heard_items:
+		get_node("/root/GameAudio").play_sound(&"item_pickup")
+	_heard_items = transport.items_taken.size()
 	if playing:
+		var changed: bool = false
 		for id: String in transport.terrain:
 			var graph: GraphPlatform = graph_nodes.get(id)
 			var formula: String = transport.terrain[id]
 			if graph != null and graph.formula != formula:
 				_set_terrain(id, formula)
+				changed = true
+		if changed and heard:
+			get_node("/root/GameAudio").play_sound(&"item_apply")
+		if heard and transport.gravity != _heard_gravity:
+			get_node("/root/GameAudio").play_sound(&"gravity")
+		_heard_gravity = transport.gravity
 		for player: CharacterBody2D in players.values():
 			player.call("apply_shared_gravity", transport.gravity)
 	_draw_previews()

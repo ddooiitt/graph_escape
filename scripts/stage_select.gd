@@ -195,7 +195,7 @@ func _on_stage_16_button_pressed() -> void:
 
 
 func _on_back_button_pressed() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	back_requested.emit()
 
 
@@ -347,5 +347,5 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		var next: int = selected_stage_index + int(ARROW_STEPS[key.keycode])
 		if next >= 0 and next < stage_buttons.size() and next != selected_stage_index:
-			get_node("/root/GameAudio").play_sound(&"ui")
+			get_node("/root/GameAudio").play_sound(&"ui_move")
 			_preview_stage(next)

@@ -248,8 +248,7 @@ var mini_hud: PanelContainer
 
 
 func _ready() -> void:
-	kb.use_mode("puzzle")
-	get_node("/root/GameAudio").request_music(&"gameplay")
+	kb.use_mode("puzzle") # Music starts in load_stage (tutorial practice or puzzle).
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().node_added.connect(_make_mouse_only)
@@ -1526,7 +1525,7 @@ func _open_next_hint_step() -> void:
 
 func _close_hint_window() -> void:
 	if hint_window.visible:
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"ui_back")
 	hint_window.hide()
 
 
@@ -2100,7 +2099,7 @@ func _on_save_pressed() -> void:
 
 func _on_cancel_pressed() -> void:
 	if editor_panel.visible:
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"ui_back")
 	_set_help_mode(false)
 	if editing_graph == null:
 		editor_panel.hide()
@@ -2590,6 +2589,7 @@ func load_stage(index: int) -> void:
 		push_error("Stage scene requires stage.gd and StageData.")
 		return
 	current_stage_index = index
+	get_node("/root/GameAudio").request_music(&"tutorial" if current_stage.data.is_tutorial() else &"gameplay")
 	if current_stage.data.is_tutorial():
 		TUTORIAL_PROGRESS.remember_step(index + 1) # Card 0 is the free graph.
 	else:
@@ -3182,7 +3182,7 @@ func _apply_integration_preview() -> void:
 	graph.confirm_graph()
 	graph.activate_collision()
 	_consume_inventory_item(&"integrate")
-	get_node("/root/GameAudio").play_sound(&"item_apply")
+	get_node("/root/GameAudio").play_sound(&"integral")
 	_clear_integration_pending()
 	get_tree().paused = false
 	refresh_graph_list()
@@ -3190,6 +3190,7 @@ func _apply_integration_preview() -> void:
 
 
 func _cancel_integration_preview() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	_clear_integration_pending()
 	get_tree().paused = false
 
@@ -3355,7 +3356,7 @@ func _apply_gravity_selection(direction: Vector2) -> void:
 		return
 	player.call("set_gravity_direction", direction)
 	_consume_inventory_item(&"gravity")
-	get_node("/root/GameAudio").play_sound(&"item_apply")
+	get_node("/root/GameAudio").play_sound(&"gravity")
 	gravity_panel.hide()
 	get_tree().paused = false
 	item_message.text = "중력을 %s 방향으로 변경했습니다." % _gravity_direction_name(direction)
@@ -3363,6 +3364,7 @@ func _apply_gravity_selection(direction: Vector2) -> void:
 
 
 func _cancel_gravity_selection() -> void:
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	gravity_panel.hide()
 	get_tree().paused = false
 
@@ -3602,7 +3604,7 @@ func _commit_math_item(item_id: StringName, graph_index: int, formula: String, s
 		return
 	graph.activate_collision()
 	_consume_inventory_item(item_id)
-	get_node("/root/GameAudio").play_sound(&"item_apply")
+	get_node("/root/GameAudio").play_sound({&"differentiate": &"derivative", &"integrate": &"integral"}.get(item_id, &"item_apply"))
 	item_use_pending = false
 	_cancel_calculus_workspace()
 	refresh_graph_list()
@@ -3771,7 +3773,7 @@ func _toggle_pause() -> void:
 
 
 func _close_pause() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	get_tree().paused = false
 	pause_overlay.hide()
 

@@ -246,7 +246,7 @@ func start_stage(stage_id: String) -> void:
 
 
 func go_back() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	if world_id != 0:
 		world_id = 0
 		_show_cards()
@@ -263,7 +263,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var before: int = selected
 		_select(selected + (1 if key.keycode == KEY_RIGHT else -1))
 		if selected != before:
-			get_node("/root/GameAudio").play_sound(&"ui")
+			get_node("/root/GameAudio").play_sound(&"ui_move")
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()
 		activate()

@@ -183,7 +183,7 @@ func _section_label(text: String) -> Label:
 
 func close_panel() -> void:
 	get_node("/root/GameAudio").save_settings()
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	hide()
 	closed.emit()
 	if is_instance_valid(return_focus) and return_focus.focus_mode != Control.FOCUS_NONE and return_focus.is_visible_in_tree(): # Puzzle buttons are mouse-only.

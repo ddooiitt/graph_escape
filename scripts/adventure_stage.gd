@@ -119,6 +119,8 @@ var _title_tween: Tween
 var dev_badge: Label
 var menu_dev: CheckButton
 var _seen_deaths: int = 0
+var _quiet_until: int = -1 # msec: no device cues before the spawn (-1) or just after it.
+var _heard: Dictionary = {} # Last device states the cues compared against.
 var _death_pending: bool = false
 var _death_reason: String = ""
 var _pending_respawns: Dictionary[int, Dictionary] = {}
@@ -230,6 +232,9 @@ func _ready() -> void:
 	_build_menu()
 	resized.connect(_fit_camera)
 	_fit_camera()
+	var stage: int = int(zone_id.get_slice("-", 0))
+	var audio: Node = get_node("/root/GameAudio")
+	audio.request_music(audio.adventure_track(RULES.world_of(stage), RULES.is_boss_stage(stage) and zone_id.ends_with("-3")))
 
 
 ## Real StaticBody2D terrain (layer 1, the Player mask), never coordinate checks.
@@ -1657,6 +1662,7 @@ func bind_transport(value: Node) -> void:
 	transport.adventure_zone_changed.connect(_apply_zone)
 	transport.respawns_changed.connect(_queue_respawns)
 	transport.arrow_blocked.connect(func(id: int) -> void:
+		_cue(&"shield_block") # Both peers get this signal.
 		if transport.role == "client":
 			_remove_arrow(id)
 			arrow_blocks += 1)
@@ -1826,6 +1832,7 @@ func _spawn_players() -> void:
 	camera.reset_smoothing()
 	transport.physics_trace("adventure_spawn", {"zone": zone_id, "position": str(spawn_position)})
 	_seen_deaths = transport.adventure_deaths
+	_quiet_until = Time.get_ticks_msec() + 400
 	if not launchers.is_empty() or boss != null:
 		for slot: int in [1, 2]:
 			shields[slot] = _new_shield(slot)
@@ -1833,6 +1840,7 @@ func _spawn_players() -> void:
 		transport.reset_boss(transport.player_tick + 1) # Fresh fight, 3 s grace.
 	_show_title(zone_id)
 	if not zone_id.ends_with("-1"):
+		get_node("/root/GameAudio").play_sound(&"zone")
 		_play_entry() # U03: the next zone starts with both popping out of the wall.
 	# Lower/upper stacking rule lives in each body's own step (Host and replay).
 	players[1].set("stack_partner", players[2])
@@ -1884,6 +1892,8 @@ func _show_flags() -> void:
 	var lit: int = transport.adventure_flag if transport != null else -1
 	if lit == _shown_flag:
 		return
+	if lit > _shown_flag and _shown_flag >= -1:
+		_cue(&"flag") # Both peers (the Host lights it in _step_flags).
 	_shown_flag = lit
 	for index: int in range(flag_arts.size()):
 		flag_arts[index].modulate = Color.WHITE if index <= lit else Color(0.6, 0.62, 0.66)
@@ -1902,7 +1912,6 @@ func _step_flags() -> void:
 				_flag_touched[index][slot] = true
 		if (_flag_touched.get(index, {}) as Dictionary).size() == 2 and transport.set_adventure_flag(index):
 			_flag_snapshot = _object_snapshot()
-			get_node("/root/GameAudio").play_sound(&"respawn")
 
 
 ## Boxes and balls where they rest now, the levers as set (a flag's restore point).
@@ -1941,9 +1950,13 @@ func _apply_zone() -> void:
 		if transport.exited.get(slot, false) and body.get("stage_active"):
 			body.call("finish_exit")
 			body.hide()
+			_cue(&"ready")
 	_show_flags()
 	if transport.adventure_deaths > _seen_deaths:
 		_seen_deaths = transport.adventure_deaths
+		_quiet_until = Time.get_ticks_msec() + 400 # Levers and plates go back with the checkpoint.
+		_sound(&"death")
+		_sound(&"respawn") # Waits for the death sound to end.
 		_clear_arrows()
 		_show_title(zone_id) # U04: same checkpoint, Graphs kept.
 	var waiting: Array[int] = []
@@ -1953,6 +1966,8 @@ func _apply_zone() -> void:
 	status_label.visible = waiting.size() == 1 and transport.phase == "play"
 	if status_label.visible:
 		status_label.text = "P%d %s %s 통과 · 둘 다 들어가야 합니다" % [waiting[0], display_names.get(waiting[0], ""), "탈출구" if door_final else "문"]
+	if transport.adventure_clear and not clear_panel.visible:
+		_sound(&"clear")
 	clear_panel.visible = transport.adventure_clear
 
 
@@ -2718,7 +2733,7 @@ func _portal_warp(body: CharacterBody2D) -> bool:
 	body.set("warp_count", int(body.get("warp_count")) + 1)
 	body.set("grab_prev", true) # User feedback 2026-10-17: the F that opened the door never takes a bomb out there.
 	if int(body.get("slot")) == owner_slot and not bool(body.get("_replaying")):
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"teleport")
 	return true
 
 
@@ -3880,6 +3895,7 @@ func _own_clone_known() -> bool:
 
 func _new_clone_body(slot: int, at: Vector2) -> CharacterBody2D:
 	var host: bool = transport.role == "host"
+	_cue(&"clone_spawn") # Host (_make_clone) and Client (_apply_clones) both build here.
 	var body: CharacterBody2D = PLAYER.instantiate() as CharacterBody2D
 	body.name = "Clone%d" % slot
 	body.set("slot", slot)
@@ -3928,8 +3944,6 @@ func _make_clone(slot: int, device: int) -> void:
 			_clone_passing[slot] = true # Someone stood in the machine: pass through until apart.
 			clone.add_collision_exception_with(body)
 			body.add_collision_exception_with(clone)
-	if slot == owner_slot:
-		get_node("/root/GameAudio").play_sound(&"ui")
 
 
 ## Host: the resting bodies keep their physics (no input).
@@ -4079,7 +4093,7 @@ func swap_step(body: CharacterBody2D) -> void:
 		if not bool(body.get("_replaying")):
 			_clone_hold = {"seq": int(transport.get("_input_sequence")), "pos": mine[0]}
 	if slot == owner_slot and not bool(body.get("_replaying")):
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"teleport")
 
 
 ## The swapped bodies collide again once the server has their new spots.
@@ -4528,7 +4542,7 @@ func _fire_launcher(slot: int, id: int) -> void:
 	box["carrier"] = BOMB_FLYING # Codex review W3-4a: never taken or stood on in flight.
 	((box["top"] as AnimatableBody2D).get_child(0) as CollisionShape2D).disabled = true
 	_place_box(index, rigid.position + (pad["dir"] as Vector2) * 30.0, (pad["dir"] as Vector2) * BOMB_SPEED)
-	get_node("/root/GameAudio").play_sound(&"jump")
+	get_node("/root/GameAudio").play_sound(&"cannon")
 
 
 func _explode(index: int) -> void:
@@ -4559,7 +4573,7 @@ func _show_blast(at: Vector2) -> void:
 	world.add_child(flash)
 	_blasts.append([flash, 18])
 	_shake_screen(5.0, 0.2)
-	get_node("/root/GameAudio").play_sound(&"coin")
+	get_node("/root/GameAudio").play_sound(&"bomb")
 
 
 func _reset_launchers() -> void:
@@ -4590,6 +4604,11 @@ func _apply_launch_state() -> void:
 	var state: Array = transport.launch_state
 	if state.size() < 6:
 		return
+	var fired: bool = false
+	for index: int in range(3):
+		fired = fired or (index < launch_ready.size() and int(state[index]) > int(launch_ready[index]))
+	if fired:
+		_cue(&"cannon") # Client: a launcher reloads only after firing.
 	launch_ready = [int(state[0]), int(state[1]), int(state[2])]
 	for id: int in [1, 2, 3]:
 		if bomb_launchers.has(id):
@@ -4675,6 +4694,8 @@ func _step_gatekeeper(tick: int) -> void:
 			var until: int = gap - 1 - posmod(since, gap)
 			if until < 30:
 				eye.color = Color("ff4d4d") if posmod(until, 8) < 5 else Color("ffb0a0")
+			if until == 29:
+				_cue(&"warning")
 			if until == 0 and transport.role == "host":
 				_fire_homing(tick, at, phase)
 	if transport.role == "host":
@@ -4942,12 +4963,14 @@ func _apply_devices() -> void:
 	var state: Dictionary = transport.device_state
 	for id: String in levers:
 		var on: bool = bool(state["levers"].get(id, false))
+		_cue_change("lever:" + id, on, &"lever", &"lever")
 		var handle: Line2D = levers[id]["handle"]
 		handle.rotation = 0.5 if on else -0.5
 		handle.default_color = LEVER_ON if on else LEVER_OFF
 		ART.set_lever(levers[id]["art_on"], levers[id]["art_off"], on)
 	for id: String in plates:
 		var pressed: bool = bool(state["plates"].get(id, false))
+		_cue_change("plate:" + id, pressed, &"plate_press", &"plate_release")
 		var top: ColorRect = plates[id]["top"]
 		top.color = PLATE_ON if pressed else PLATE_OFF
 		(top.get_child(0) as CanvasItem).modulate = Color("ffc98a") if pressed else Color.WHITE
@@ -4959,8 +4982,30 @@ func _apply_devices() -> void:
 		_set_phase(index, index < state["phases"].size() and bool(state["phases"][index]))
 	for index: int in range(gates.size()):
 		var open: bool = index < state["gates"].size() and bool(state["gates"][index])
+		_cue_change("gate:%d" % index, open, &"door_open", &"door_close")
 		(gates[index]["shape"] as CollisionShape2D).set_deferred("disabled", open)
 		(gates[index]["visual"] as ColorRect).modulate.a = 0.18 if open else 1.0 # The stripes fade too (UI-5).
+
+
+## Device sound on both peers, from the states they both apply. Quiet while
+## the zone is being built (its first states are not player actions).
+func _cue(event: StringName) -> void:
+	if _quiet_until >= 0 and Time.get_ticks_msec() >= _quiet_until:
+		_sound(event)
+
+
+## Transport signals can still reach a zone that is leaving the tree.
+func _sound(event: StringName) -> void:
+	if is_inside_tree():
+		get_node("/root/GameAudio").play_sound(event)
+
+
+## A state seen for the first time is only remembered (Codex review: a tower
+## lit from the start played power_on while the zone loaded).
+func _cue_change(key: String, on: bool, on_event: StringName, off_event: StringName) -> void:
+	if _heard.has(key) and bool(_heard[key]) != on:
+		_cue(on_event if on else off_event)
+	_heard[key] = on
 
 
 ## "F  레버" over the lever our player stands at.
@@ -5193,6 +5238,7 @@ func _refresh_power() -> void:
 		wires[id]["live"] = live
 		_show_wire(id)
 	for tower: String in towers:
+		_cue_change("tower:" + tower, powered.has(tower), &"power_on", &"power_off")
 		towers[tower]["powered"] = powered.has(tower)
 		(towers[tower]["ring"] as Line2D).default_color = ROLE_COLORS["electric"] if powered.has(tower) else WIRE_OFF
 		ART.set_powered((towers[tower]["ring"] as Node).get_parent(), powered.has(tower)) # Sparking cap (UI-7).
@@ -5933,7 +5979,7 @@ func _step_orb(attack: Dictionary, since: int, start: int) -> void:
 	for slot: int in [1, 2]:
 		if _alive(slot) and DEFENSE.blocks(defend_masks[slot], players[slot].position, at, at):
 			_orb_hidden = key
-			get_node("/root/GameAudio").play_sound(&"ui")
+			get_node("/root/GameAudio").play_sound(&"shield_block")
 			if transport.role == "host":
 				transport.boss_state["orb_block"] = key
 				transport.commit_boss()
@@ -5945,7 +5991,7 @@ func _step_orb(attack: Dictionary, since: int, start: int) -> void:
 	orb_shadow.show()
 	if since == warn and transport.role == "host":
 		if (transport.boss_state.get("cover", {}) as Dictionary).has(String(target["point"])):
-			get_node("/root/GameAudio").play_sound(&"ui") # The cover took it: nothing breaks.
+			get_node("/root/GameAudio").play_sound(&"shield_block") # The cover took it: nothing breaks.
 		else:
 			transport.erase_circuit_wire(String(target["point"]))
 
@@ -6005,6 +6051,7 @@ func _step_bolts(tick: int, state: Dictionary) -> void:
 			_damage_boss(tick)
 			changed = true
 		if not _shot_lines.has(key):
+			_cue(&"power_on")
 			var made: Line2D = Line2D.new()
 			made.width = 8.0
 			made.default_color = Color("ffe680")
@@ -6266,19 +6313,20 @@ func _apply_boss() -> void:
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.3)
 		_shake_hud()
 		_shake_screen(16.0 if hp == 0 else 9.0, 0.6 if hp == 0 else 0.3)
-		get_node("/root/GameAudio").play_sound(&"coin")
+		_sound(&"boss_hit")
 	_boss_seen_hp = hp
 	if phase2 > 0 and _boss_seen_phase2 == 0 and phase_name == "fight":
 		_show_title({"generator": "발전기가 과열됐다!", "gatekeeper": "문지기가 분노했다!"}.get(boss_kind, "마왕이 분노했다!")) # Phase 2: faster.
 		boss.modulate = Color(3, 0.6, 0.6)
 		boss.create_tween().tween_property(boss, "modulate", Color.WHITE, 0.8)
 		_shake_screen(12.0, 0.5)
-		get_node("/root/GameAudio").play_sound(&"respawn")
+		_sound(&"warning")
 	_boss_seen_phase2 = phase2
 	var hits: Array = state.get("hit", [0, 0])
 	for slot: int in [1, 2]:
 		if players.has(slot) and int(hits[slot - 1]) > int(_boss_seen_hits[slot - 1]):
 			_flash_hit(slot) # Hit effect on both screens, like the boss's.
+			_sound(&"hurt")
 		_boss_seen_hits[slot - 1] = int(hits[slot - 1])
 	for slot: int in players:
 		_mark_downed(slot, _downed(slot))
@@ -6297,6 +6345,7 @@ func _apply_boss() -> void:
 		fade.tween_property(boss, "modulate:a", 0.0, 0.9)
 		boss_wave.hide()
 		door_area.show()
+		_sound(&"boss_defeat")
 		_show_title({"generator": "발전기 격파!", "gatekeeper": "문지기 격파!"}.get(boss_kind, "마왕 격파!"))
 		_clear_homing()
 	elif phase_name == "fight" and _boss_seen_state == "choice":
@@ -6350,7 +6399,7 @@ func _mark_downed(slot: int, downed: bool) -> void:
 			cross.add_child(line)
 		body.add_child(cross)
 		body.modulate = DOWNED_TINT
-		get_node("/root/GameAudio").play_sound(&"death")
+		_sound(&"death" if slot == owner_slot else &"mate_death")
 	elif not downed and mark != null:
 		mark.queue_free()
 		body.modulate = Color.WHITE
@@ -6421,7 +6470,7 @@ func _step_boss(tick: int) -> void:
 		var key: String = "%d:%d:%d" % [attack["phase"], attack["sequence"], attack["index"]]
 		if key != _boss_attack_key:
 			_boss_attack_key = key # A new attack begins: its sound cue.
-			get_node("/root/GameAudio").play_sound(&"ui" if attack["kind"] == "arrow" else &"item_apply")
+			get_node("/root/GameAudio").play_sound(&"warning")
 		var since: int = int(attack["rel"]) - int(attack["begin"])
 		var warn: int = attack["warn"]
 		if attack["kind"] == "arrow":
@@ -6542,6 +6591,7 @@ func _step_shots(tick: int, state: Dictionary, judge: bool) -> void:
 		if int(shot["cut"]) >= 0:
 			head = mini(head, int(shot["cut"]))
 		if not _shot_lines.has(key):
+			_cue(&"laser")
 			var made: Line2D = Line2D.new()
 			made.width = BOSS.SHOT_WIDTH
 			made.gradient = Gradient.new()

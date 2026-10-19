@@ -25,10 +25,11 @@ func _run() -> void:
 	_check(AudioServer.get_bus_send(AudioServer.get_bus_index("SFX")) == &"Master", "SFX routes to Master")
 	await _settings_and_menu()
 	await _states()
-	# Existing physical Stage 10 witness produces all pickup/Apply/Jump/Clear events.
+	# Existing physical Stage 10 witness produces all pickup/Apply/Jump/Clear events
+	# (its integral item now plays its own "integral" sound, 2026-10-19).
 	audio.set_muted(true)
 	await _stage_ten(true)
-	for event: StringName in [&"ui", &"jump", &"coin", &"item_pickup", &"item_apply", &"death", &"respawn", &"clear"]:
+	for event: StringName in [&"ui", &"jump", &"coin", &"item_pickup", &"integral", &"death", &"respawn", &"clear"]:
 		_check(int(counts.get(event, 0)) > 0, "Real event observed: " + String(event))
 	_check(int(counts.get(&"clear", 0)) == 1, "Physical Exit emits exactly one Clear")
 	await process_frame

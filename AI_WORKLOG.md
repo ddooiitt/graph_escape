@@ -1578,3 +1578,24 @@
 - Validation: puzzle_difficulty PASS, run_online_puzzle -Headless Host·Client PASS.
 - Human Verification: 없음(사용자 플레이 예정).
 - Notes: 네트워크 코드 변경 없음 → 두 PC 확인 불필요. commit/push 없음. 기둥 좌표는 저장소 밖 Python 스크립트로 계산.
+
+## 2026-10-19 — 오디오 에셋 (BGM 6곡 + 직접 생성 효과음 33개)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python(numpy) / curl
+- Model: Claude Opus 5.5 (claude-opus-5-5), 추론 수준 높음(사용자 설정).
+- Role: Implementation Owner(사용자 지시). Review Codex. 서브에이전트 3개 사용(모두 sonnet, 읽기 전용): 멀티 모험 소리 위치 조사(Explore), 싱글·퍼즐·메뉴 소리 위치 조사(Explore), CC0 BGM 후보 웹 조사(general-purpose, 다운로드 없음). 결과는 코드로 다시 확인 후 사용.
+- Scope: scripts/game_audio.gd, adventure_stage.gd, single_adventure_stage.gd, coop_stage.gd, online_transport_screen.gd, graph_editor.gd, tutorial.gd, home.gd, stage_select.gd, single_adventure_select.gd, adventure_stage_select.gd, audio_settings.gd, assets/audio/(bgm 6곡, sfx/gen 33개, README, licenses), tools/audio/generate_sfx.py, tests/audio_assets_validation.gd(새), tests/audio_validation.gd(기대값 1개), STATUS·CURRENT_PLAN.
+- Main Changes: 모드·월드·보스별 BGM, 장치·보스·멀티 전용 효과음, 메뉴 이동/뒤로 소리. 멀티 소리는 두 peer가 함께 받는 상태 적용 위치에서 변화 감지(네트워크 변경 없음).
+- Validation: audio_assets PASS, online_adventure 전체·w1·w3 PASS, online_puzzle PASS, single_adventure PASS(1회 타이밍 실패 후 재실행 PASS), esc_navigation PASS. audio_validation 설정 9건·tutorial·home 실패는 HEAD에서도 같음.
+- Human Verification: 없음(사용자 청취 예정).
+- Notes: commit/push 없음. 결정: 기존 Kenney 효과음 8개 유지(새 소리만 8비트), 보스 곡 1곡 공용, 싱글 퍼즐 곡 그대로, 화살 발사 소리는 싱글만(화면 근처), 멀티 화살 발사 소리는 넣지 않음(구역 전체·되감기). 직접 만든 온라인 실행기는 처음에 `.godot/adventure` 동기화 표시를 지우지 않아 거짓 실패가 났음(ps1과 같게 고친 뒤 PASS).
+
+## 2026-10-19 — 오디오 Codex Review P2 반영
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5), 추론 수준 높음(사용자 설정).
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: scripts/adventure_stage.gd(`_cue`·`_cue_change`·`_quiet_until`), scripts/game_audio.gd(BGM 스레드 미리 읽기 `music_streams`), STATUS.
+- Validation: audio_assets·single_adventure·run_online_puzzle PASS. run_online_adventure 전체 5회 중 4회 PASS(1회 첫 스폰 좌표 검사 실패, HEAD 2/2 PASS — 관련 미확정).
+- Human Verification: 없음.
+- Notes: commit/push 없음. 검사 진단용으로 tests/online_adventure_validation.gd 실패 문구에 좌표를 잠시 넣었다가 원래대로 되돌림(diff 없음).

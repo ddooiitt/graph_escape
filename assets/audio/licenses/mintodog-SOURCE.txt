@@ -16,3 +16,30 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Files copied byte-for-byte; renamed for project roles only.
 No license inferred from filenames. No original BGM README/License supplied.
+
+Added 2026-10-19 (same check: page shows MintoDog, CC0 and "This music is loopable.";
+OGG tags ARTIST=MintoDog and the TITLE below; files copied byte-for-byte, renamed only):
+
+Cozy Puzzle In-Game 2 -> bgm/tutorial_loop.ogg
+https://opengameart.org/content/cozy-puzzle-in-game-2
+Listed original: cozy_puzzle_in-game_2_bpm90.ogg
+
+Cozy Puzzle In-Game 1 -> bgm/coop_puzzle_loop.ogg
+https://opengameart.org/content/cozy-puzzle-in-game-1
+Listed original: cozy_puzzle_in-game_1_bpm118.ogg
+
+Cozy Puzzle In-Game 3 -> bgm/adventure_w1_loop.ogg
+https://opengameart.org/content/cozy-puzzle-in-game-3
+Listed original: cozy_puzzle_in-game_3_bpm108.ogg
+
+Sci-fi Puzzle In-Game 2 -> bgm/adventure_w2_loop.ogg
+https://opengameart.org/content/sci-fi-puzzle-in-game-2
+Listed original: sci-fi_puzzle_in-game_2_bpm95.ogg
+
+Magic Puzzle In-Game 2 -> bgm/adventure_w3_loop.ogg
+https://opengameart.org/content/magic-puzzle-in-game-2
+Listed original: magic_puzzle_in-game_2_bpm120.ogg
+
+Hope (Orchestral battle music) -> bgm/boss_loop.ogg
+https://opengameart.org/content/hopeorchestral-battle-music
+Listed original: hope_orchestral_battle_music_bpm165.ogg

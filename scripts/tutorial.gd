@@ -40,7 +40,7 @@ var hold_time: float = 0.0
 func _ready() -> void:
 	theme = UI.theme() # UI redesign 2026-10-17 (S9).
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	get_node("/root/GameAudio").request_music(&"menu")
+	get_node("/root/GameAudio").request_music(&"tutorial")
 	var background: ColorRect = ColorRect.new()
 	background.color = UI.BG
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -169,7 +169,7 @@ func _open_menu() -> void:
 
 
 func _close_menu() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	menu.hide()
 
 
@@ -326,7 +326,7 @@ func _select(index: int) -> void:
 	index = clampi(index, 0, cards.size() - 1)
 	if index != selected:
 		selected = index
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"ui_move")
 	_refresh()
 
 
@@ -368,7 +368,7 @@ func _launch_practice(card: int) -> void:
 func _close_step() -> void:
 	if step_view == null:
 		return
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	step_view.queue_free()
 	step_view = null
 	select_view.show()

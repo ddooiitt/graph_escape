@@ -113,7 +113,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _close_quit_dialog() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	quit_overlay.hide()
 	online_button.disabled = false
 	start_button.disabled = false
@@ -268,7 +268,7 @@ func _build_tutorial_button() -> void:
 
 
 func _close_mode_overlay() -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	mode_overlay.hide()
 	_set_menu_enabled(true)
 	start_button.grab_focus()

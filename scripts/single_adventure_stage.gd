@@ -176,6 +176,7 @@ var carried: RigidBody2D # Box held overhead while F is held.
 var thrown: Dictionary[RigidBody2D, int] = {} # Box -> ticks left free of the push speed limit.
 var facing: float = 1.0
 var tick: int = 0
+var _quiet_until: int = 0 # msec: no device cues while a zone is built or restored.
 var arrow_blocks: int = 0
 var defend_mask: int = 0
 var _defend_order: Array[int] = []
@@ -294,7 +295,8 @@ func _ready() -> void:
 	_build_back_dialog()
 	_build_clear_panel()
 	resized.connect(_fit_camera)
-	get_node("/root/GameAudio").request_music(&"gameplay")
+	var audio: Node = get_node("/root/GameAudio")
+	audio.request_music(audio.adventure_track(maxi(1, int(stage_id.get_slice("-", 0))), false)) # "dev" plays World 1.
 	load_zone(0)
 
 
@@ -308,6 +310,7 @@ func load_zone(index: int) -> void:
 		return
 	zone_index = clampi(index, 0, layouts.size() - 1)
 	zone = layouts[zone_index]
+	_quiet_until = Time.get_ticks_msec() + 400
 	_close_edit()
 	cannon_editing = ""
 	for child: Node in world.get_children():
@@ -868,7 +871,7 @@ func _activate_flag(index: int) -> void:
 		flag_marks[flag].color = FLAG_ON if flag == index else FLAG_OFF
 		if flag_marks[flag].has_meta("art"):
 			(flag_marks[flag].get_meta("art") as CanvasItem).modulate = Color.WHITE if flag == index else Color(0.6, 0.62, 0.66)
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"flag")
 	_refresh_hud()
 
 
@@ -879,11 +882,14 @@ func _die(_reason: String) -> void:
 		return
 	deaths += 1
 	_death_pending = true
+	get_node("/root/GameAudio").play_sound(&"death")
 	_close_edit()
 
 
 func _respawn_at_flag() -> void:
 	var at: Vector2 = spawn_position if active_flag < 0 else (flags[active_flag].position + Vector2(0, -SPAWN_LIFT))
+	_quiet_until = Time.get_ticks_msec() + 400 # Levers and gates go back with the flag.
+	get_node("/root/GameAudio").play_sound(&"respawn") # Waits for the death sound to end.
 	_respawn_generation += 1
 	_wedged_ticks = 0
 	if wedge_hint != null:
@@ -907,6 +913,7 @@ func _enter_door() -> void:
 	if door_final:
 		_clear_stage()
 	else:
+		get_node("/root/GameAudio").play_sound(&"zone")
 		load_zone.call_deferred(zone_index + 1)
 		set_physics_process(false)
 		(func() -> void: set_physics_process(true)).call_deferred()
@@ -947,9 +954,16 @@ func _standing_point() -> String:
 	return ""
 
 
+## Device sound, quiet while a zone is built or a flag restores it.
+func _cue(event: StringName) -> void:
+	if Time.get_ticks_msec() >= _quiet_until:
+		get_node("/root/GameAudio").play_sound(event)
+
+
 func open_edit(id: String) -> void:
 	if not edit_points.has(id) or not editing_point.is_empty():
 		return
+	get_node("/root/GameAudio").play_sound(&"edit_open")
 	editing_point = id
 	_cancel_device() # A held device preview never outlives the edit (Codex review SA4a).
 	ride.clear() # Editing stops the body (auto-move included).
@@ -1022,7 +1036,7 @@ func confirm_edit(formula: String) -> void:
 		if kind == "normal":
 			graph_roles[editing_point] = edit_role
 			_apply_role(editing_point)
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"edit_confirm")
 	_close_edit()
 
 
@@ -1061,7 +1075,9 @@ func _build_edit_ui() -> void:
 	add_child(role_chips)
 	edit_window.connect("draft_changed", _on_draft)
 	edit_window.connect("confirm_requested", confirm_edit)
-	edit_window.connect("cancel_requested", _close_edit)
+	edit_window.connect("cancel_requested", func() -> void:
+		get_node("/root/GameAudio").play_sound(&"ui_back")
+		_close_edit())
 
 
 # ==========================================
@@ -1175,6 +1191,7 @@ func _input(event: InputEvent) -> void:
 	if cannon_window != null and cannon_window.visible:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
+			get_node("/root/GameAudio").play_sound(&"ui_back")
 			_close_edit() # The cannon window: ESC cancels, the buttons take ← → Enter.
 		return
 	if edit_window.visible and event is InputEventMouseButton and event.pressed:
@@ -1213,6 +1230,7 @@ func _input(event: InputEvent) -> void:
 	if key.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if menu.visible:
+			get_node("/root/GameAudio").play_sound(&"ui_back")
 			_close_menu()
 		else:
 			_open_menu()
@@ -1553,6 +1571,8 @@ func open_back_dialog() -> void:
 
 
 func close_back_dialog() -> void:
+	if back_dialog.visible:
+		get_node("/root/GameAudio").play_sound(&"ui_back")
 	back_dialog.hide()
 
 
@@ -1929,7 +1949,7 @@ func _step_interaction(axis: float, jump: bool) -> void:
 		for id: String in levers:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				_set_lever(id, not bool(levers[id]["on"]))
-				get_node("/root/GameAudio").play_sound(&"ui")
+				get_node("/root/GameAudio").play_sound(&"lever")
 				return
 		var box: RigidBody2D = _reachable(boxes)
 		if box != null:
@@ -2203,6 +2223,7 @@ func _step_switches() -> void:
 			on = on or body is CharacterBody2D or body is RigidBody2D # Either body (SA5).
 		if on != bool(plate["on"]):
 			plate["on"] = on
+			_cue(&"plate_press" if on else &"plate_release")
 			(plate["top"] as ColorRect).position.y = -PLATE_HEIGHT * (0.4 if on else 1.0)
 			(plate["top"] as ColorRect).color = Color("2f9e5b") if on else Color("edc76b")
 			((plate["top"] as ColorRect).get_child(0) as CanvasItem).modulate = Color("8fe0a8") if on else Color.WHITE
@@ -2210,6 +2231,7 @@ func _step_switches() -> void:
 		var open: bool = _all_on(gate["needs"])
 		if open != bool(gate["open"]):
 			gate["open"] = open
+			_cue(&"door_open" if open else &"door_close")
 			if not open:
 				_push_out_of_gate(gate)
 			(gate["shape"] as CollisionShape2D).set_deferred("disabled", open)
@@ -2256,6 +2278,8 @@ func _step_arrows() -> void:
 		(launcher["node"] as Node2D).modulate = Color(0.55, 0.55, 0.6) if silent else (Color(1.6, 0.6, 0.5) if until <= 30 else Color.WHITE)
 		if not silent and since >= 0 and since % int(launcher["period"]) == 0:
 			_spawn_arrow(launcher)
+			if absf((launcher["position"] as Vector2).x - camera.position.x) < 700.0:
+				_cue(&"launcher") # Far launchers stay quiet.
 	var space: PhysicsDirectSpaceState2D = world.get_world_2d().direct_space_state
 	var bounds: Rect2 = Rect2(-60, -60, zone_size.x + 120, zone_size.y + 180)
 	defend_mask = _local_defend()
@@ -2272,10 +2296,12 @@ func _step_arrows() -> void:
 		(arrow["node"] as Node2D).position = next
 		if carried != null and Rect2(carried.position - Vector2.ONE * BOX_SIZE * 0.5, Vector2.ONE * BOX_SIZE).grow(2.0).has_point(next):
 			_remove_arrow(index) # A box held overhead has no collision but still shields (user video).
+			_cue(&"shield_block")
 			continue
 		if DEFENSE.blocks(defend_mask, player.position, previous, next):
 			_remove_arrow(index)
 			arrow_blocks += 1
+			_cue(&"shield_block")
 			continue
 		var struck: CharacterBody2D = player if DEFENSE.hits_body(player.position, next) else (clone if clone != null and DEFENSE.hits_body(clone.position, next) else null)
 		if struck != null: # The defense arc guards the body you control only.
@@ -3198,6 +3224,7 @@ func _step_power() -> void:
 	for id: String in towers:
 		if powered.has(id) != bool(towers[id]["powered"]):
 			towers[id]["powered"] = powered.has(id)
+			_cue(&"power_on" if powered.has(id) else &"power_off")
 			_show_tower(id)
 
 
@@ -3703,6 +3730,7 @@ func _release_device() -> void:
 		var pending: String = calculus[id]["pending"]
 		if not pending.is_empty():
 			_apply_calculus(id, pending)
+			get_node("/root/GameAudio").play_sound(StringName(calculus[id]["kind"])) # derivative / integral
 		else:
 			_show_calculus(id)
 	if kind == "dial" or kind == "repair":
@@ -3710,6 +3738,7 @@ func _release_device() -> void:
 		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
 		if not (device["pending"] as Dictionary).is_empty():
 			_apply_device(kind, id, device["pending"])
+			get_node("/root/GameAudio").play_sound(&"repair")
 	adjusting.clear()
 
 
@@ -3869,7 +3898,7 @@ func set_gravity(direction: Vector2, quiet: bool = false) -> void:
 	for body: RigidBody2D in boxes + balls:
 		_apply_object_gravity(body)
 	if not quiet:
-		get_node("/root/GameAudio").play_sound(&"ui")
+		get_node("/root/GameAudio").play_sound(&"gravity")
 
 
 func _apply_object_gravity(body: RigidBody2D) -> void:
@@ -4227,7 +4256,7 @@ func _fire(id: String) -> void:
 	node.position = points[0]
 	world.add_child(node)
 	shots.append({"points": points, "travelled": 0.0, "node": node})
-	get_node("/root/GameAudio").play_sound(&"jump")
+	get_node("/root/GameAudio").play_sound(&"cannon")
 
 
 ## A shot runs along its path; within TARGET_RADIUS of a target it lights it.
@@ -4247,7 +4276,7 @@ func _step_shots(delta: float) -> void:
 		for id: String in targets:
 			if not bool(targets[id]["on"]) and _shot_reaches(before, at, targets[id]["position"]):
 				_set_target(id, true)
-				get_node("/root/GameAudio").play_sound(&"clear")
+				get_node("/root/GameAudio").play_sound(&"ready")
 				done = true
 		if done:
 			(shot["node"] as Node2D).queue_free()
@@ -4456,7 +4485,7 @@ func _enter_portal(id: String, body: Node2D) -> bool:
 	else:
 		_place_body(body as RigidBody2D, spot, dir * speed)
 		_sync_top(body as RigidBody2D)
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"teleport")
 	return true
 
 
@@ -4600,7 +4629,7 @@ func _make_clone(device: Dictionary) -> void:
 	var glow: ColorRect = (device["booth"] as Node2D).get_node("Glow")
 	glow.modulate = Color(2.5, 2.5, 2.5)
 	glow.create_tween().tween_property(glow, "modulate", Color.WHITE, 0.4)
-	get_node("/root/GameAudio").play_sound(&"jump")
+	get_node("/root/GameAudio").play_sound(&"clone_spawn")
 
 
 ## The resting body keeps physics (it just has no input).
@@ -4642,11 +4671,12 @@ func swap_bodies() -> void:
 	_tint(clone, true)
 	camera.position = _camera_target()
 	camera.reset_smoothing()
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"teleport")
 
 
 func _remove_clone() -> void:
 	if clone != null:
+		_cue(&"clone_pop")
 		clone.queue_free()
 	clone = null
 	_clone_passing = false

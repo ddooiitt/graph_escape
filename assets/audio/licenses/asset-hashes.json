@@ -33,5 +33,35 @@
     "source": "magic_puzzle_in-game_1_bpm110.ogg",
     "target": "assets/audio/bgm/gameplay_loop.ogg",
     "sha256": "f94f4a6f895f22669dd5ced4061f932e1b5335e40e36d1e94fe7cfc222a4c2b8"
+  },
+  {
+    "source": "cozy_puzzle_in-game_2_bpm90.ogg",
+    "target": "assets/audio/bgm/tutorial_loop.ogg",
+    "sha256": "364165e65a7103a17d54ff3b1c0e33149dcee6db33eae082e8d63b658804fcc7"
+  },
+  {
+    "source": "cozy_puzzle_in-game_1_bpm118.ogg",
+    "target": "assets/audio/bgm/coop_puzzle_loop.ogg",
+    "sha256": "afa440cb8814907b215b285a0503d39b125b6c83d9fca3f686c969107f04c7f7"
+  },
+  {
+    "source": "cozy_puzzle_in-game_3_bpm108.ogg",
+    "target": "assets/audio/bgm/adventure_w1_loop.ogg",
+    "sha256": "56551121c11db983564106fbc199ed647a555e3e798501f3c6847c29278ebe37"
+  },
+  {
+    "source": "sci-fi_puzzle_in-game_2_bpm95.ogg",
+    "target": "assets/audio/bgm/adventure_w2_loop.ogg",
+    "sha256": "1e10b468212525cd2d08d0811388f139ac4dc339458d5a64242e197bf71daab0"
+  },
+  {
+    "source": "magic_puzzle_in-game_2_bpm120.ogg",
+    "target": "assets/audio/bgm/adventure_w3_loop.ogg",
+    "sha256": "dec433015e1a89501595f5dd28dbb4de0e54cb44967be15af2aac161f1d06138"
+  },
+  {
+    "source": "hope_orchestral_battle_music_bpm165.ogg",
+    "target": "assets/audio/bgm/boss_loop.ogg",
+    "sha256": "1615903236286af59d14b4d71da3fc2518a3091ecdd8f162a50215b9b3d0f320"
   }
 ]

@@ -16,6 +16,7 @@ var coop_stage: Control
 var lobby_panel: Control
 var fade: ColorRect
 var _tween: Tween
+var _heard_remote: int = 0 # Partner joined / left sound.
 var _phase_seen: String = "lobby"
 var _transition_seen: int = -1
 var back_button: Button
@@ -459,6 +460,9 @@ func _ping() -> void:
 func _refresh() -> void:
 	if not is_inside_tree():
 		return # BACK may change scenes before the closing session signals change.
+	if (transport.remote_id != 0) != (_heard_remote != 0):
+		get_node("/root/GameAudio").play_sound(&"join" if transport.remote_id != 0 else &"leave")
+	_heard_remote = transport.remote_id
 	var idle: bool = transport.role == "idle"
 	var locked: bool = transport.phase not in ["lobby", "stage_select"]
 	player_name.editable = idle
@@ -615,6 +619,7 @@ func _update_phase() -> void:
 		_tween.kill()
 	fade.mouse_filter = Control.MOUSE_FILTER_STOP if value not in ["lobby", "stage_select", "edit", "play_preparing", "play"] else Control.MOUSE_FILTER_IGNORE
 	if value == "lobby":
+		get_node("/root/GameAudio").request_music(&"menu")
 		_clear_coop_stage()
 		fade.color.a = 0.0
 		_hide_select_views()
@@ -636,6 +641,7 @@ func _update_phase() -> void:
 		_tween.tween_property(fade, "color:a", 0.0, 0.25)
 		_tween.tween_callback(func() -> void: transport.acknowledge_phase(value, token))
 	elif value == "stage_select":
+		get_node("/root/GameAudio").request_music(&"menu")
 		_clear_coop_stage()
 		lobby_panel.hide()
 		fade.color.a = 0.0

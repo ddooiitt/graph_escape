@@ -284,7 +284,7 @@ func _clicked(id: int) -> void:
 
 ## Host: select a card (a world selects its first Stage, so the Client sees it).
 func _choose(id: int) -> void:
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_move")
 	selection_requested.emit(RULES.world_stages(id)[0] if world_id == 0 else id)
 
 
@@ -305,7 +305,7 @@ func activate() -> void:
 func go_back() -> void:
 	if not _active or not _host:
 		return
-	get_node("/root/GameAudio").play_sound(&"ui")
+	get_node("/root/GameAudio").play_sound(&"ui_back")
 	if world_id != 0:
 		world_requested.emit(0)
 	else:
