@@ -1883,3 +1883,14 @@
 - Validation: 시트 눈 확인. Godot 검사 없음.
 - Human Verification: 사용자 선택 대기.
 - Notes: 없음.
+
+## 2026-10-20 — R4-6 새 장치 후보 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 결정(설계 세션 전달) R4 범위 확대 ④. 메인 제작·설계 후보.
+- Scope: tools/pixel_icons/r4_devices.py(새), assets/sprites/r4_candidates/devices·sheet·README, docs/r4_new_devices.md(새), STATUS·CURRENT_PLAN.
+- Main Changes: 장치 8종 그림과 규칙 후보 문서. 게임 코드 없음.
+- Validation: 시트 눈 확인. Godot 검사 없음.
+- Human Verification: 사용자 선택 대기.
+- Notes: R4 오늘 범위 끝. 다음은 R5(시간 규칙: 2026-10-20 하루만 새 소작업 08:00까지).
