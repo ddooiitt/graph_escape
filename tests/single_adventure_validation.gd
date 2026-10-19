@@ -2064,21 +2064,14 @@ func _w1_3(stage: Control) -> void:
 	_check(bool((stage.get("plates") as Dictionary)["pa"]["on"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-3: the box on the cliff-top plate opens the gate")
 	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
-	# Zone 3: widen the range Graph to 6.5, then a crumbling gap.
-	var ranges: Dictionary = stage.get("ranges")
-	await _walk_to(stage, 520.0)
-	Input.action_press("adv_interact")
-	await _frames(2)
-	Input.action_press("adv_right")
-	await _wait_until(func() -> bool: return float(ranges["1-3/d"]["high"]) >= 6.5, 200)
-	Input.action_release("adv_right")
-	await _frames(2)
-	Input.action_release("adv_interact")
-	await _frames(2)
-	_check(is_equal_approx(float(ranges["1-3/d"]["high"]), 6.5), "1-3: the right handle widens the range to 6.5")
+	# Zone 3 (R2): a spike bridge (one long stretch to jump), then a crumbling gap.
+	await _walk_to(stage, 540.0)
+	await _draw(stage, "1-3/d", "0")
+	await _walk_to(stage, 680.0)
+	await _jump_right(stage)
 	await _capture("w1-3-z3")
 	await _walk_to(stage, 1050.0)
-	_check(int(stage.get("active_flag")) == 0, "1-3: across the range Graph to the flag")
+	_check(int(stage.get("active_flag")) == 0, "1-3: over the spike bridge's stretch to the flag")
 	await _walk_to(stage, 1240.0)
 	await _draw(stage, "1-3/e", "0")
 	await _walk_to(stage, 2030.0) # A second crumbling bridge to the raised exit.
@@ -2152,17 +2145,28 @@ func _w1_4(stage: Control) -> void:
 
 
 func _w1_5(stage: Control) -> void:
-	# Zone 1: dial a = 0, repair tan → sin and k → 0.
+	# Zone 1 (R2): dial a = 4 puts the valley on the extremum switch, the box
+	# left there holds the gate; then repair tan → sin and k → 0.
 	await _walk_to(stage, 450.0)
 	Input.action_press("adv_interact")
 	await _frames(2)
-	for press: int in range(4):
-		Input.action_press("adv_left")
+	for press: int in range(8):
+		Input.action_press("adv_right")
 		await _frames(1)
-		Input.action_release("adv_left")
+		Input.action_release("adv_right")
 		await _frames(1)
 	Input.action_release("adv_interact")
 	await _frames(2)
+	await _grab_box(stage, (stage.get("boxes") as Array)[0])
+	await _frames(3)
+	_check(stage.get("carried") != null, "1-5: the box overhead")
+	await _walk_to(stage, 760.0)
+	Input.action_release("adv_interact")
+	var switches: Dictionary = stage.get("extremums")
+	await _wait_until(func() -> bool: return bool(switches["e1"]["on"]), 120)
+	await _frames(3)
+	_check(bool(switches["e1"]["on"]) and bool((stage.get("gates") as Array)[0]["open"]), "1-5: the box rests in the valley on the switch, the gate opens")
+	await _jump_right(stage) # Over the box.
 	await _walk_to(stage, 1150.0)
 	Input.action_press("adv_interact")
 	await _frames(2)
@@ -2179,7 +2183,7 @@ func _w1_5(stage: Control) -> void:
 	await _capture("w1-5-z1")
 	Input.action_release("adv_interact")
 	await _frames(2)
-	_check(int(stage.get("active_flag")) == 0, "1-5: over the flat dial bridge to the flag")
+	_check(int(stage.get("active_flag")) == 0, "1-5: over the dial bridge to the flag")
 	await _walk_to(stage, 2150.0) # Difficulty pass 2026-10-18: a spike gap up a step.
 	await _jump_right(stage)
 	await _next_zone(stage, 1, 2700.0)
@@ -2201,24 +2205,30 @@ func _w1_5(stage: Control) -> void:
 	await _walk_to(stage, 2250.0)
 	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
-	# Zone 3: derivative twice, integral twice.
-	await _walk_to(stage, 500.0)
-	for press: int in range(2):
-		await _tap_f()
-	await _walk_to(stage, 1040.0)
-	await _walk_to(stage, 1070.0)
-	for press: int in range(2):
-		await _tap_f()
+	# Zone 3 (R2): the tangent at x0 = 3 up to the ledge, the area lift with [0, 5.5].
+	await _walk_to(stage, 450.0)
+	await _tap_f()
+	var tangent: Dictionary = (stage.get("tangents") as Dictionary)["t1"]
+	_check(is_equal_approx(float(tangent["x0"]), 3.0), "1-5: the tangent bridge from x0 = 3 (%s)" % tangent["x0"])
+	await _walk_to(stage, 1250.0)
+	_check((stage.get("player") as CharacterBody2D).position.y < 465.0 and int(stage.get("active_flag")) == 1, "1-5: across the tangent bridge onto the ledge, flag 2")
 	await _capture("w1-5-z3")
-	var iv: GraphPlatform = (stage.get("calculus") as Dictionary)["iv"]["graph"]
-	_check(is_equal_approx(iv.calculate_y(6.0), 2.5), "1-5: 0.1 integrated twice reaches the 2.5-unit ledge (%s)" % iv.formula)
-	await _walk_to(stage, 1730.0) # The wind up to the exit ledge.
-	await _draw(stage, "1-5/w", "x/4", KEY_R)
-	await _walk_to(stage, 1790.0) # To the ledge's edge, then hands off the arrows (the wind takes over).
-	await _wait_until(func() -> bool: return bool((stage.get("ride") as Dictionary).get("wind", false)), 60)
-	await _wait_until(func() -> bool: return (stage.get("ride") as Dictionary).is_empty(), 200)
-	await _wait_until(func() -> bool: return bool((stage.get("player") as CharacterBody2D).is_on_floor()), 90)
-	_check((stage.get("player") as CharacterBody2D).position.y < 415.0, "1-5: the wind lifts the player onto the exit ledge")
+	await _walk_to(stage, 1520.0)
+	await _wait_until(func() -> bool: return bool((stage.get("player") as CharacterBody2D).is_on_floor()), 90) # Down off the ledge first.
+	Input.action_press("adv_interact")
+	await _frames(2)
+	for press: int in range(9):
+		Input.action_press("adv_right")
+		await _frames(1)
+		Input.action_release("adv_right")
+		await _frames(1)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	var lift: Dictionary = (stage.get("lifts") as Dictionary)["a1"]
+	_check(absf(float(lift["area"]) - 7.5625) < 0.001, "1-5: [0, 5.5] under 0.5x is 7.5625 (%.4f)" % float(lift["area"]))
+	await _walk_to(stage, 2100.0)
+	var lift_body: AnimatableBody2D = lift["body"]
+	await _wait_until(func() -> bool: return lift_body.position.y < 300.0, 240)
 	await _exit(stage)
 
 
@@ -2278,8 +2288,9 @@ func _w1_6(stage: Control) -> void:
 	await _frames(2)
 	_check(bool(targets["tc2"]["on"]) and bool((stage.get("gates") as Array)[1]["open"]), "1-6: the second shot (%.1f°, gap %.0f) opens the second gate" % [float(cannons["c1"]["angle"]), second_gap])
 	await _capture("w1-6-z1")
-	await _walk_to(stage, 1530.0)
-	await _draw(stage, "1-6/a", "0")
+	await _walk_to(stage, 1537.0) # R2: the tangent from x0 = 1.75 up to the raised far side.
+	await _tap_f()
+	_check(is_equal_approx(float((stage.get("tangents") as Dictionary)["t6"]["x0"]), 1.75), "1-6: the tangent bridge from x0 = 1.75 (%s)" % (stage.get("tangents") as Dictionary)["t6"]["x0"])
 	await _next_zone(stage, 1, 2700.0)
 	# Zone 2: push the box into door A, follow with F, the box onto the plate.
 	var box: RigidBody2D = (stage.get("boxes") as Array)[0]

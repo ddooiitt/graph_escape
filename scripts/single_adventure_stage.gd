@@ -496,7 +496,11 @@ func _add_trap(rect: Rect2) -> void:
 	box.size = rect.size
 	shape.shape = box
 	area.add_child(shape)
+	# R2 (review R2-3): a strip hanging in the air points down and has no pit
+	# base under it, as in the multiplayer Adventure.
+	var hanging: bool = rect.end.y < 600.0 # Pit strips sit at the bottom (660+).
 	var base: ColorRect = ColorRect.new()
+	base.visible = not hanging
 	base.position = Vector2(-rect.size.x * 0.5, 0)
 	base.size = Vector2(rect.size.x, zone_size.y + 60.0 - rect.get_center().y)
 	base.color = Color("5a3a35")
@@ -512,6 +516,9 @@ func _add_trap(rect: Rect2) -> void:
 		points.append(Vector2(left + step * (spike + 0.5), -rect.size.y * 0.5))
 		points.append(Vector2(left + step * (spike + 1), 0))
 	spikes.polygon = points
+	if hanging:
+		spikes.position.y = -rect.size.y * 0.5
+		spikes.scale.y = -2.0 # Tips point down from the strip's top edge.
 	spikes.color = Color("b8473a")
 	ART.outline_teeth(spikes)
 	area.add_child(spikes)

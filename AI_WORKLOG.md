@@ -1707,3 +1707,14 @@
 - Validation: static_check·parse_all·--only=r2 PASS(SCRIPT ERROR 0), 창 모드 캡처 확인. ge-qa 전체 실행은 메뉴 구역 수 기대값만 실패 → 고침.
 - Human Verification: 없음(새 장치 조작감·이해도는 사용자 플레이).
 - Notes: 리뷰 P3 5건 모두 수정.
+
+## 2026-10-20 — R2-3 싱글 모험 월드 1 맵 (자동 진행 R2)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1차 1회·수정 재리뷰 1회, ge-qa(Sonnet) 1회(전체 single_adventure).
+- Role: 사용자 승인 계획 R2 소작업 3. 메인 구현.
+- Scope: scripts/single_adventure_rules.gd(1-1·1-3·1-5·1-6), single_adventure_stage.gd(공중 가시 그림), tests/single_adventure_validation.gd(월드 1 경로), STATUS·CURRENT_PLAN·docs/adventure_difficulty_plan.md(안내 한 줄).
+- Main Changes: 범위 다리·미분·적분을 월드 1에서 빼고 접선 다리·넓이 승강기·극값 스위치 적용(STATUS R2-3).
+- Validation: --only=world1-3·5·6 PASS, ge-qa 전체 PASS(SCRIPT ERROR 0), 임시 캡처로 그림 확인(임시 파일 삭제).
+- Human Verification: 없음(새 장치 이해도·난이도는 사용자 플레이).
+- Notes: 처음 설계한 언덕이 45°·53°라 못 올라감 → 검사로 발견해 다시 계산.

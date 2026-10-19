@@ -72,7 +72,7 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 						{"id": "1-1/b2", "kind": "normal", "position": Vector2(1930, 540), "origin": Vector2(2000, 540), "x_max": 6.0}],
 					"flags": [Vector2(800, 640), Vector2(1700, 540)]},
 				{"spawn": Vector2(200, 360),
-					"solids": [Rect2(0, 440, 600, 260), Rect2(900, 540, 400, 160), Rect2(1600, 390, 500, 310), Rect2(2500, 340, 300, 360)],
+					"solids": [Rect2(0, 440, 600, 260), Rect2(900, 540, 400, 160), Rect2(1600, 390, 500, 310), Rect2(2500, 340, 300, 360), Rect2(2150, 250, 300, 30)], # R2: a ceiling over the last slope.
 					"voids": [Rect2(2100, 390, 400, 310)],
 					"traps": [Rect2(600, 660, 300, 40), Rect2(1300, 660, 300, 40), Rect2(2100, 660, 400, 40)],
 					"door": {"position": Vector2(2700, 340), "final": true},
@@ -121,8 +121,9 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 			]
 		# 1-3 Edit point kinds (difficulty 4): crumbling and spike bridges over
 		# spike pits with arrows from the right, the box carried up the 6-unit
-		# cliff on the auto-move Graph onto a plate, a range Graph widened to
-		# 6.5, then two crumbling bridges (the last one up to the exit).
+		# cliff on the auto-move Graph onto a plate, then a spike bridge with one
+		# long stretch to jump (R2: the range bridge is out, user decision
+		# 2026-10-20) and two crumbling bridges (the last one up to the exit).
 		"1-3":
 			return [
 				{"spawn": Vector2(200, 560),
@@ -147,8 +148,7 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"voids": [Rect2(600, 640, 325, 60), Rect2(1300, 640, 400, 60), Rect2(2100, 640, 300, 60)],
 					"traps": [Rect2(600, 660, 325, 40), Rect2(1300, 660, 400, 40), Rect2(2100, 660, 300, 40)],
 					"door": {"position": Vector2(2700, 590), "final": true},
-					"edit_points": [{"id": "1-3/d", "kind": "range", "origin": Vector2(600, 640), "x_max": 7.0,
-							"formula": "0.4sin(x)", "range": Vector2(0, 2), "handles": [Vector2(430, 640), Vector2(520, 640)]},
+					"edit_points": [{"id": "1-3/d", "kind": "spike", "position": Vector2(540, 640), "origin": Vector2(600, 640), "x_max": 7.0, "spikes": [Vector2(2, 4.5)]},
 						{"id": "1-3/e", "kind": "crumble", "position": Vector2(1240, 640), "origin": Vector2(1300, 640), "x_max": 8.0},
 						{"id": "1-3/f", "kind": "crumble", "position": Vector2(2030, 640), "origin": Vector2(2100, 640), "x_max": 6.0}],
 					"flags": [Vector2(1050, 640), Vector2(1900, 640)]},
@@ -198,23 +198,30 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"flags": [Vector2(1650, 340)]},
 			]
 		# 1-5 Devices (difficulty 5; spike pits, a spike gap up a step at the end
-		# of zones 1-2, a wind path up to the exit ledge in zone 3): a dial and a repair bridge, gravity over a tall wall and
-		# an A/B bridge, a derivative bridge and an integral ramp (0.1 twice:
-		# 0.05x² + 0.1x + 0.1, 2.5 units up at slope 0.7, still walkable). The
-		# derivative's y = 0 is 0.25 below the floor so its flat 1/4 is level.
+		# of zones 1-2). R2 (2026-10-20): zone 1 the dial moves the valley of
+		# (x − a)²/32 − 0.5 onto the extremum switch (a = 4) where the box is left
+		# to hold the gate, then the repair bridge; zone 2 gravity over a tall
+		# wall and an A/B bridge; zone 3 the tangent bridge (stand at x0 = 3 …
+		# 3.75 on 1.5 − 3(x − 4)²/32, ends 37°: further left hits the spiked
+		# strip, further right meets the ledge's face too low) and the area lift (0.5x: [0, 5] … [0, 5.5] reach the exit
+		# ledge, [0, 6] = 9 units hits the spikes above it).
 		"1-5":
 			return [
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 300, 60), Rect2(1700, 640, 500, 60), Rect2(2320, 600, 480, 100)],
 					"voids": [Rect2(600, 640, 400, 60), Rect2(1300, 640, 400, 60), Rect2(2200, 640, 120, 60)],
-					"traps": [Rect2(600, 660, 400, 40), Rect2(1300, 680, 400, 20), Rect2(2200, 660, 120, 40)], # The repaired 0.5sin(x) dips 25 px: its pit's spikes sit lower.
+					"traps": [Rect2(600, 680, 400, 20), Rect2(1300, 680, 400, 20), Rect2(2200, 660, 120, 40)], # The dial valley and the repaired 0.5sin(x) dip 25 px: their pits' spikes sit lower.
 					"door": {"position": Vector2(2700, 600), "final": false},
 					"edit_points": [],
+					"boxes": [Vector2(100, 620)], # Behind the start: not pushed along the way.
 					"dials": [{"id": "d1", "position": Vector2(450, 640), "origin": Vector2(600, 640), "x_max": 8.0,
-						"template": "{a}*sin(x)", "value": 2.0, "min": -3.0, "max": 3.0}],
+						"template": "(x-{a})^2/32-0.5", "value": 0.0, "min": -2.0, "max": 8.0}],
+					"extremum_switches": [{"id": "e1", "dial": "d1", "x": 4.0}],
+					"gates": [{"rect": Rect2(1060, 0, 40, 640), "needs": ["e1"]}],
 					"repairs": [{"id": "r1", "position": Vector2(1150, 640), "origin": Vector2(1300, 640), "x_max": 8.0,
 						"a": 0.5, "h": 0.0, "k": -2.0, "f": "tan", "broken": "k"}],
-					"flags": [Vector2(1100, 640)]},
+					"flags": [Vector2(1030, 640)],
+					"object_spawns": [Vector2(500, 618)]}, # A lost box comes back on the start floor, clear of the gate and the flag (review R2-3).
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 1500, 60), Rect2(0, 0, 1500, 60), Rect2(1000, 160, 40, 480), Rect2(1900, 640, 400, 60), Rect2(2420, 600, 380, 100)],
 					"voids": [Rect2(1500, 640, 400, 60), Rect2(2300, 640, 120, 60)],
@@ -226,18 +233,20 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"phase_graphs": [{"origin": Vector2(1500, 640), "x_max": 8.0, "formula": "3", "group": "A", "lever": "ab"},
 						{"origin": Vector2(1500, 640), "x_max": 8.0, "formula": "0", "group": "B", "lever": "ab"}],
 					"flags": [Vector2(1330, 640)]},
-				{"spawn": Vector2(200, 560),
-					"solids": [Rect2(0, 640, 600, 60), Rect2(1000, 640, 100, 60), Rect2(1400, 515, 400, 185), Rect2(2200, 415, 600, 285)],
-					"voids": [Rect2(600, 640, 400, 60), Rect2(1100, 640, 300, 60), Rect2(1800, 515, 400, 185)],
-					"traps": [Rect2(600, 660, 400, 40), Rect2(1100, 660, 300, 40), Rect2(1800, 660, 400, 40)],
-					"door": {"position": Vector2(2700, 415), "final": true},
-					"edit_points": [{"id": "1-5/w", "kind": "normal", "position": Vector2(1730, 515), "origin": Vector2(1800, 515), "x_max": 8.0}],
-					"calculus": [{"id": "dv", "kind": "derivative", "position": Vector2(500, 640), "origin": Vector2(600, 652.5), "x_max": 8.0, "formula": "x^2/8"},
-						{"id": "iv", "kind": "integral", "position": Vector2(1070, 640), "origin": Vector2(1100, 640), "x_max": 6.0, "formula": "0.1"}],
-					"flags": [Vector2(1040, 640), Vector2(1600, 515)]},
+				{"spawn": Vector2(150, 560),
+					"solids": [Rect2(0, 640, 700, 60), Rect2(1100, 465, 300, 235), Rect2(1400, 640, 750, 60), Rect2(2150, 290, 650, 410)],
+					"voids": [Rect2(700, 640, 400, 60)],
+					"traps": [Rect2(700, 660, 400, 40), Rect2(850, 380, 250, 20), Rect2(2040, 180, 120, 20)],
+					"door": {"position": Vector2(2700, 290), "final": true},
+					"edit_points": [],
+					"tangents": [{"id": "t1", "origin": Vector2(300, 640), "x_max": 8.0, "formula": "1.5-3*(x-4)^2/32", "shown": "1.5 − 3(x − 4)²/32", "reach": 16.0}],
+					"area_lifts": [{"id": "a1", "origin": Vector2(1550, 640), "x_max": 6.0, "formula": "0.5x", "shown": "0.5x", "range": Vector2(0, 1),
+						"handles": [Vector2(1440, 640), Vector2(1520, 640)], "lift": Rect2(2050, 640, 100, 20)}],
+					"flags": [Vector2(240, 640), Vector2(1250, 465)]}, # Flag 1 on the floor before the hill (review R2-3).
 			]
 		# 1-6 All together (difficulty 6: two cannon targets at different angles,
-		# arrows on the high ledge while the box goes onto its plate): the cannon opens a gate, a box sent through the
+		# then (R2) a tangent bridge from the small hill up to the raised far side
+		# under spikes — x0 = 1.75 … 2.5 on 1 − (x − 2.5)²/6.25 —, arrows on the high ledge while the box goes onto its plate): the cannon opens a gate, a box sent through the
 		# linked door to a high plate, then (hard on purpose, user decision
 		# 2026-10-14) the clone's head and plate, and a live wire the wind path
 		# crosses: float the box up first; it drops onto the shelf inside the
@@ -246,10 +255,11 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 		"1-6":
 			return [
 				{"spawn": Vector2(200, 560),
-					"solids": [Rect2(0, 640, 1600, 60), Rect2(1950, 640, 850, 60)],
-					"voids": [Rect2(1600, 640, 350, 60)], "traps": [],
-					"door": {"position": Vector2(2700, 640), "final": false},
-					"edit_points": [{"id": "1-6/a", "kind": "normal", "position": Vector2(1530, 640), "origin": Vector2(1600, 640), "x_max": 7.0}],
+					"solids": [Rect2(0, 640, 1700, 60), Rect2(1950, 540, 850, 160)],
+					"voids": [Rect2(1700, 640, 250, 60)], "traps": [Rect2(1700, 660, 250, 40), Rect2(1800, 420, 150, 20)],
+					"door": {"position": Vector2(2700, 540), "final": false},
+					"edit_points": [],
+					"tangents": [{"id": "t6", "origin": Vector2(1450, 640), "x_max": 5.0, "formula": "1-(x-2.5)^2/6.25", "shown": "1 − (x − 2.5)²/6.25", "reach": 10.0}],
 					"cannons": [{"id": "c1", "position": Vector2(400, 640)}],
 					"cannon_targets": [{"id": "tc", "position": Vector2(800, 250)}, {"id": "tc2", "position": Vector2(545, 200)}],
 					"gates": [{"rect": Rect2(1200, 440, 40, 200), "needs": ["tc"]}, {"rect": Rect2(1400, 440, 40, 200), "needs": ["tc2"]}],
