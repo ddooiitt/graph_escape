@@ -1696,3 +1696,14 @@
 - Validation: 문서만(맵 데이터와 대조). git diff --check.
 - Human Verification: 없음.
 - Notes: 멀티의 극값 스위치는 Host 판정이 새로 필요해 10/24 빌드 뒤 후보로 둠(사용자 결정 "싱글·멀티 후보" 중 싱글만 이번에).
+
+## 2026-10-20 — R2-2 싱글 모험 새 장치 3종 (자동 진행 R2)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1차 1회·수정 재리뷰 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R2 소작업 2. 메인 구현.
+- Scope: scripts/single_adventure_stage.gd(R2 devices 절), single_adventure_rules.gd(개발자 구역), tests/single_adventure_validation.gd(--only=r2, 메뉴 구역 수), docs/difficulty_r2.md, STATUS·CURRENT_PLAN.
+- Main Changes: 접선 다리·넓이 승강기·극값 스위치(사용자 결정 device_review 2026-10-20). 기존 미분·적분·범위 코드는 유지.
+- Validation: static_check·parse_all·--only=r2 PASS(SCRIPT ERROR 0), 창 모드 캡처 확인. ge-qa 전체 실행은 메뉴 구역 수 기대값만 실패 → 고침.
+- Human Verification: 없음(새 장치 조작감·이해도는 사용자 플레이).
+- Notes: 리뷰 P3 5건 모두 수정.

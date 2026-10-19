@@ -108,6 +108,8 @@ func _run() -> void:
 			await _cannon_flow()
 		elif only == "clone":
 			await _clone_flow()
+		elif only == "r2":
+			await _r2_devices_flow()
 		_check(finished_steps == 1, "The chosen step ran to its end (%s)" % only)
 		_finish()
 		return
@@ -124,9 +126,10 @@ func _run() -> void:
 	await _calculus_flow()
 	await _cannon_flow()
 	await _clone_flow()
+	await _r2_devices_flow()
 	for number: int in range(2, 7): # 1-1 is the entry flow above.
 		await _world1_flow(number)
-	_check(finished_steps == 18, "Every test step ran to its end (%d / 18)" % finished_steps)
+	_check(finished_steps == 19, "Every test step ran to its end (%d / 19)" % finished_steps)
 	_finish()
 
 
@@ -281,7 +284,7 @@ func _dev_stage() -> void:
 	_key(KEY_ESCAPE)
 	await process_frame
 	var jump: VBoxContainer = stage.get("menu_jump")
-	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 13, "Menu: collision outlines, zone restart + zone and flag jumps (9 zones + 2 flags)")
+	_check((stage.get("menu") as Control).visible and jump.visible and jump.find_children("*", "Button", true, false).size() == 14, "Menu: collision outlines, zone restart + zone and flag jumps (10 zones + 2 flags)")
 	await _capture("dev-menu")
 	_menu_text_button(jump, "구역 2").pressed.emit()
 	await _frames(3)
@@ -1416,6 +1419,102 @@ func _calculus_flow() -> void:
 	_check(int(stage.get("deaths")) == above_deaths + 1, "Gravity up: falling out of the top is a death")
 	await _frames(4)
 	_check(stage.get("gravity_dir") == Vector2.DOWN, "The flag return puts gravity back down")
+	finished_steps += 1
+
+
+## R2 (2026-10-20): developer zone 8 — the extremum switch (only where the dial
+## Graph is flat; a box resting there holds the gate), the tangent bridge (F on
+## the curve: preview, release = bridge, F + ↓ takes it away, a flag return
+## keeps the flag-time bridge) and the area lift (handles pick the interval,
+## the lift rises by the area while stood on and comes back down).
+func _r2_devices_flow() -> void:
+	PROGRESS.set_dev_mode(false)
+	var stage: Control = current_scene as Control
+	stage.call("load_zone", 8)
+	await _frames(3)
+	var gates: Array = stage.get("gates")
+	var switches: Dictionary = stage.get("extremums")
+	_check(not bool(switches["e1"]["flat"]) and not bool(gates[0]["open"]), "Extremum switch: a = 0 puts no valley at x = 4, the gate is shut")
+	await _walk_to(stage, 120.0)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	for press: int in range(8):
+		Input.action_press("adv_right")
+		await _frames(1)
+		Input.action_release("adv_right")
+		await _frames(1)
+	Input.action_release("adv_interact")
+	await _frames(3)
+	_check(is_equal_approx(float((stage.get("dials") as Dictionary)["dx"]["value"]), 4.0) and bool(switches["e1"]["flat"]) and not bool(gates[0]["open"]), "Dial a = 4: the valley sits on the switch (armed), nothing on it yet")
+	stage.call("_apply_device", "dial", "dx", {"value": 3.5})
+	await _frames(2)
+	_check(not bool(switches["e1"]["flat"]), "One dial step off (a = 3.5): the valley is not on the switch (review R2-2)")
+	stage.call("_apply_device", "dial", "dx", {"value": 4.0})
+	await _frames(2)
+	var box: RigidBody2D = (stage.get("boxes") as Array)[0]
+	var mark: Node2D = switches["e1"]["mark"]
+	stage.call("_place_body", box, mark.position + Vector2(0, -60), Vector2.ZERO)
+	await _wait_until(func() -> bool: return bool(switches["e1"]["on"]), 120)
+	await _frames(3)
+	_check(bool(switches["e1"]["on"]) and bool(gates[0]["open"]), "The box rests in the valley on the switch: the gate opens (box %s, switch %s)" % [box.position, mark.position])
+	# Tangent bridge: F at the hill's top (x = 4) gives the level bridge.
+	var player: CharacterBody2D = stage.get("player")
+	player.position = Vector2(1200, 500)
+	player.velocity = Vector2.ZERO
+	await _wait_until(func() -> bool: return bool(player.is_on_floor()), 60)
+	await _frames(2)
+	var tangent: Dictionary = (stage.get("tangents") as Dictionary)["tg"]
+	await _frames(10) # Settled on the top (window runs).
+	Input.action_press("adv_interact")
+	await _wait_until(func() -> bool: return String((stage.get("adjusting") as Dictionary).get("kind", "")) == "tangent", 30)
+	_check(String((stage.get("adjusting") as Dictionary).get("kind", "")) == "tangent" and is_equal_approx(float((stage.get("adjusting") as Dictionary)["x0"]), 4.0) and (tangent["preview"] as GraphPlatform).visible, "F held on the curve's top: the tangent preview at x0 = 4 (player %s)" % player.position)
+	Input.action_release("adv_interact")
+	await _wait_until(func() -> bool: return (stage.get("adjusting") as Dictionary).is_empty(), 30)
+	await _frames(2)
+	var bridge: GraphPlatform = tangent["bridge"]
+	_check(bridge.visible and absf(bridge.calculate_y(12.0) - 2.0) < 0.001 and bool(bridge.collision_active), "Released: a solid level bridge y = 2 (%s)" % bridge.formula)
+	await _hold_device(KEY_DOWN)
+	Input.action_release("adv_interact")
+	await _frames(3)
+	_check(not bridge.visible and not is_finite(float(tangent["x0"])), "F + ↓ takes the bridge away")
+	await _tap_f()
+	await _frames(2)
+	_check(bridge.visible, "F again: the bridge is back")
+	await _capture("r2-tangent")
+	await _walk_to(stage, 1820.0)
+	_check(player.position.y < 540.0 and int(stage.get("active_flag")) == 1, "Across the tangent bridge onto the ledge, flag 2 (%s)" % player.position)
+	var deaths: int = int(stage.get("deaths"))
+	stage.call("_die", "test")
+	await _frames(4)
+	_check(int(stage.get("deaths")) == deaths + 1 and bridge.visible and is_equal_approx(float(tangent["x0"]), 4.0), "A flag return keeps the flag-time tangent bridge")
+	# Area lift: widen [0, 1] to [0, 4] (area 4), ride up 4 units.
+	player = stage.get("player")
+	await _walk_to(stage, 2040.0)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	for press: int in range(6):
+		Input.action_press("adv_right")
+		await _frames(1)
+		Input.action_release("adv_right")
+		await _frames(1)
+	Input.action_release("adv_interact")
+	await _frames(3)
+	var lift: Dictionary = (stage.get("lifts") as Dictionary)["al"]
+	_check(is_equal_approx(float((stage.get("ranges") as Dictionary)["al"]["high"]), 4.0) and absf(float(lift["area"]) - 4.0) < 0.001, "The right handle widens [0, 4]: area 4 (%.3f)" % float(lift["area"]))
+	await _walk_to(stage, 2350.0)
+	var lift_body: AnimatableBody2D = lift["body"]
+	await _wait_until(func() -> bool: return lift_body.position.y <= 450.5, 180)
+	_check(lift_body.position.y <= 450.5 and player.position.y < 430.0, "Standing on it the lift rises 200 px (4 units) with the player (lift %.0f, player %.0f)" % [lift_body.position.y, player.position.y])
+	await _capture("r2-lift")
+	await _walk_to(stage, 2520.0)
+	_check(player.position.x > 2410.0 and player.position.y < 440.0, "Off the lift onto the far ledge (%s)" % player.position)
+	await _wait_until(func() -> bool: return lift_body.position.y >= 649.5, 180)
+	_check(lift_body.position.y >= 649.5, "Left alone the lift comes back down")
+	_check(int(stage.get("deaths")) == deaths + 1, "No unplanned deaths")
+	# Picture last: a window resize mid-flow swallowed the next test F press (window runs only).
+	player.position = Vector2(650, 600)
+	await _frames(20)
+	await _capture("r2-extremum")
 	finished_steps += 1
 
 

@@ -229,6 +229,9 @@ var _dash_texture: Texture2D
 var gravity_dir: Vector2 = Vector2.DOWN
 var gravity_devices: Array[Dictionary] = [] # {area, arrows: Array[Polygon2D]}
 var calculus: Dictionary[String, Dictionary] = {} # id -> {kind, area, graph, preview, base, formula, label, formula_label, pending}
+var tangents: Dictionary[String, Dictionary] = {} # R2: id -> {curve, bridge, preview, formula, reach, x0, label}
+var lifts: Dictionary[String, Dictionary] = {} # R2: range id -> {body, sensor, rest, per_unit, shade, label, whole, area}
+var extremums: Dictionary[String, Dictionary] = {} # R2: id -> {dial, point, x, mark, plate, tag, on, flat}
 # SA4c
 var cannons: Dictionary[String, Dictionary] = {} # id -> {pencil, lever, barrel, pivot, path, label, fn, angle}
 var targets: Dictionary[String, Dictionary] = {} # id -> {position, ring, on}
@@ -360,6 +363,9 @@ func load_zone(index: int) -> void:
 	phases.clear()
 	gravity_devices.clear()
 	calculus.clear()
+	tangents.clear()
+	lifts.clear()
+	extremums.clear()
 	cannons.clear()
 	targets.clear()
 	shots.clear()
@@ -414,6 +420,12 @@ func load_zone(index: int) -> void:
 		_add_gravity_device(data)
 	for data: Dictionary in zone.get("calculus", []):
 		_add_calculus(data)
+	for data: Dictionary in zone.get("tangents", []):
+		_add_tangent(data)
+	for data: Dictionary in zone.get("area_lifts", []):
+		_add_area_lift(data)
+	for data: Dictionary in zone.get("extremum_switches", []):
+		_add_extremum(data)
 	for data: Dictionary in zone.get("cannon_targets", []):
 		_add_target(data)
 	for data: Dictionary in zone.get("cannons", []):
@@ -818,6 +830,8 @@ func _physics_process(delta: float) -> void:
 	_step_shots(delta)
 	_step_phases()
 	_step_power()
+	_step_lifts(delta)
+	_step_extremums()
 	_step_switches()
 	_step_crumbles(delta)
 	_step_arrows()
@@ -1360,6 +1374,10 @@ func _refresh_key_guide() -> void:
 		lines.append("{interact} + {left} {right}  %s" % " · ".join(adjusters))
 	if not calculus.is_empty(): # Its own keys: F once more, F + ↓ back to the start.
 		lines.append("{interact}  미분 · 적분 한 번 더 · {interact} + ↓  처음 식")
+	if not tangents.is_empty():
+		lines.append("곡선 위 {interact}  접선 다리 · {interact} + ↓  지우기")
+	if not lifts.is_empty():
+		lines.append("손잡이로 구간 → 넓이만큼 승강기")
 	if not gravity_devices.is_empty():
 		lines.append("{interact} + 방향키  중력")
 	if not cannons.is_empty(): # F fires on the lever, G at its pencil picks the function (Codex review UX-1).
@@ -1900,6 +1918,8 @@ func _step_interaction(axis: float, jump: bool) -> void:
 					_step_gravity_pick()
 				"calculus":
 					_step_calculus()
+				"tangent":
+					_step_tangent()
 				_:
 					_step_adjust()
 		else:
@@ -1959,6 +1979,13 @@ func _step_interaction(axis: float, jump: bool) -> void:
 			if (levers[id]["area"] as Area2D).overlaps_body(player):
 				_set_lever(id, not bool(levers[id]["on"]))
 				get_node("/root/GameAudio").play_sound(&"lever")
+				return
+		for id: String in tangents: # After levers, before boxes: the same order as the hint (review R2-2).
+			var x0: float = _tangent_spot(id)
+			if is_finite(x0):
+				adjusting = {"kind": "tangent", "id": id, "x0": x0, "clear": false}
+				_preview_tangent(id)
+				get_node("/root/GameAudio").play_sound(&"ui")
 				return
 		var box: RigidBody2D = _reachable(boxes)
 		if box != null:
@@ -2270,7 +2297,7 @@ func _all_on(ids: PackedStringArray) -> bool:
 	if ids.is_empty():
 		return false
 	for id: String in ids:
-		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else (bool(targets[id]["on"]) if targets.has(id) else bool(towers.get(id, {}).get("powered", false))))
+		var on: bool = bool(levers[id]["on"]) if levers.has(id) else (bool(plates[id]["on"]) if plates.has(id) else (bool(targets[id]["on"]) if targets.has(id) else (bool(extremums[id]["on"]) if extremums.has(id) else bool(towers.get(id, {}).get("powered", false)))))
 		if not on:
 			return false
 	return true
@@ -2436,6 +2463,11 @@ func _update_world_ui() -> void:
 				target = levers[id]["area"]
 				text = "{interact}  레버"
 		if target == null:
+			for id: String in tangents:
+				if is_finite(_tangent_spot(id)):
+					target = player
+					text = "{interact}  여기서 접선 다리" if not is_finite(float(tangents[id]["x0"])) else "{interact}  여기서 접선 다리 · {interact} + ↓  지우기"
+		if target == null:
 			target = _reachable(boxes)
 			text = "{interact}  들기"
 		if target == null:
@@ -2473,6 +2505,9 @@ func _take_snapshot() -> void:
 	var formulas: Dictionary = {}
 	for id: String in calculus:
 		formulas[id] = calculus[id]["formula"]
+	var touch_points: Dictionary = {}
+	for id: String in tangents:
+		touch_points[id] = tangents[id]["x0"]
 	var aims: Dictionary = {}
 	for id: String in cannons:
 		aims[id] = {"fn": cannons[id]["fn"], "angle": cannons[id]["angle"]}
@@ -2480,7 +2515,7 @@ func _take_snapshot() -> void:
 	for id: String in targets:
 		hits[id] = targets[id]["on"]
 	_snapshot = {"places": places, "levers": lever_states, "parked": parked, "ranges": spans, "devices": device_states,
-		"gravity": gravity_dir, "calculus": formulas, "cannons": aims, "targets": hits}
+		"gravity": gravity_dir, "calculus": formulas, "cannons": aims, "targets": hits, "tangents": touch_points}
 
 
 func _restore_snapshot() -> void:
@@ -2524,6 +2559,13 @@ func _restore_snapshot() -> void:
 	for id: String in formulas:
 		if calculus.has(id):
 			_apply_calculus(id, formulas[id])
+	var touch_points: Dictionary = _snapshot.get("tangents", {})
+	for id: String in touch_points:
+		if tangents.has(id):
+			_set_tangent(id, float(touch_points[id]))
+	for id: String in lifts: # Back down at once (nothing stands on it after a respawn).
+		var lift_body: AnimatableBody2D = lifts[id]["body"]
+		lift_body.position.y = float(lifts[id]["rest"])
 	var device_states: Dictionary = _snapshot.get("devices", {})
 	for key: String in device_states:
 		var parts: PackedStringArray = key.split(":", true, 1)
@@ -2893,6 +2935,8 @@ func _set_range(id: String, low: float, high: float) -> void:
 		bars[end].visible = at.is_finite()
 		if at.is_finite():
 			bars[end].points = PackedVector2Array([graph.position + at + Vector2(0, -18), graph.position + at + Vector2(0, 18)])
+	if data.has("lift"):
+		_refresh_area(id)
 
 
 func _add_range_handle(id: String, end: int, at: Vector2) -> void:
@@ -3747,6 +3791,16 @@ func _release_device() -> void:
 			get_node("/root/GameAudio").play_sound(StringName(calculus[id]["kind"])) # derivative / integral
 		else:
 			_show_calculus(id)
+	elif kind == "tangent":
+		var id: String = adjusting["id"]
+		if bool(adjusting.get("clear", false)):
+			_set_tangent(id, NAN)
+			get_node("/root/GameAudio").play_sound(&"ui")
+		elif (tangents[id]["preview"] as GraphPlatform).visible: # No tangent there (the curve's far end): the old bridge stays (review R2-2).
+			_set_tangent(id, float(adjusting["x0"]))
+			get_node("/root/GameAudio").play_sound(&"derivative")
+		else:
+			_show_tangent(id)
 	if kind == "dial" or kind == "repair":
 		var id: String = adjusting["id"]
 		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
@@ -3763,6 +3817,9 @@ func _cancel_device() -> void:
 		_hide_gravity_arrows()
 	elif kind == "calculus":
 		_show_calculus(String(adjusting["id"]))
+	elif kind == "tangent":
+		(tangents[String(adjusting["id"])]["preview"] as GraphPlatform).hide()
+		_show_tangent(String(adjusting["id"]))
 	if kind == "dial" or kind == "repair":
 		var id: String = adjusting["id"]
 		var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
@@ -4116,6 +4173,341 @@ func _polynomial_fit(parser: MathFormula) -> Array[float]:
 		if not is_finite(expected) or absf(got - expected) > 0.0001 * maxf(1.0, absf(expected)):
 			return []
 	return coefficients
+
+
+# ==========================================
+# R2 devices (2026-10-20, user decision on docs/device_review.md): the tangent
+# bridge replaces the derivative device, the area lift the integral device and
+# the range bridge, the extremum switch is new.
+# Layout: "tangents" [{id, origin, x_max, formula, reach (Graph x where the
+# bridge ends, default x_max)}]: a solid map curve; F held while standing on
+# it previews the tangent at that point, released it becomes a solid bridge
+# from there to "reach" (F + ↓ takes it away). "area_lifts" [{id, origin,
+# x_max, formula, range, handles, lift (Rect2 at rest), per_unit (px one unit
+# of area lifts)}]: the curve is a picture, the two range handles pick
+# [low, high] and the lift rises by ∫ f dx over it while something stands on
+# it. "extremum_switches" [{id, dial | point (edit point id), x}]: a plate on
+# that Graph at x, on only while the Graph is flat there (f′ = 0: a top or a
+# bottom) and something stands on it; gates may need its id.
+# ==========================================
+
+const TANGENT_COLOR: Color = Color("8a4fbf")
+const TANGENT_SNAP: float = 0.25 # Where you stand, in quarter units (readable numbers).
+const AREA_COLOR: Color = Color("3f7fbf")
+const LIFT_SPEED: float = 140.0 # px/s
+const FLAT_SLOPE: float = 0.01 # |f′| below this is a top or a bottom (a dial step away is not: review R2-2).
+
+
+func _add_tangent(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var reach: float = maxf(float(data.get("reach", x_max)), x_max)
+	var curve: GraphPlatform = _map_graph(origin, x_max, String(data["formula"]), TANGENT_COLOR)
+	var bridge: GraphPlatform = _new_graph(origin, reach, Color("b06fd6"))
+	bridge.clip_y_min = _grid_y_min({"origin": origin})
+	bridge.clip_y_max = _grid_y_max({"origin": origin})
+	tangents[id] = {"curve": curve, "bridge": bridge, "preview": _map_preview(origin, reach, TANGENT_COLOR), "formula": String(data["formula"]),
+		"shown": String(data.get("shown", _readable(String(data["formula"])))), "reach": reach, "x0": NAN, "label": _formula_label()}
+	_show_tangent(id)
+
+
+## A wide label above the highest point of the whole Graph (R2 devices: the
+## player stands on these curves, so the text goes clear of them).
+func _place_over(label: RichTextLabel, graph: GraphPlatform, bbcode: String, gap: float) -> void:
+	label.text = bbcode
+	label.size = Vector2(560, 30)
+	var top: float = INF
+	var u: float = graph.get_effective_x_min()
+	while u <= graph.get_effective_x_max():
+		var at: Vector2 = _graph_local(graph, u)
+		if at.is_finite():
+			top = minf(top, at.y)
+		u += 0.1
+	label.position = graph.position + Vector2(graph.get_effective_x_min() * RULES.PIXELS_PER_UNIT, (top if is_finite(top) else 0.0) - gap)
+
+
+func _slope_at(graph: GraphPlatform, u: float) -> float:
+	var h: float = 0.001
+	return (graph.calculate_y(u + h) - graph.calculate_y(u - h)) / (2.0 * h)
+
+
+## The tangent line of the curve at Graph x0 (exact numbers); "" where undefined.
+func _tangent_formula(id: String, x0: float) -> String:
+	var curve: GraphPlatform = tangents[id]["curve"]
+	var y0: float = curve.calculate_y(x0)
+	var m: float = _slope_at(curve, x0)
+	if not is_finite(y0) or not is_finite(m):
+		return ""
+	return "(%s)*(x-(%s))+(%s)" % [_exact(m), _exact(x0), _exact(y0)]
+
+
+## Graph x (snapped) under the player standing on that curve, NAN otherwise.
+func _tangent_spot(id: String) -> float:
+	var curve: GraphPlatform = tangents[id]["curve"]
+	if player == null or gravity_dir != Vector2.DOWN or not player.is_on_floor():
+		return NAN
+	var u: float = (player.position.x - curve.position.x) / RULES.PIXELS_PER_UNIT
+	if u < curve.get_effective_x_min() or u > curve.get_effective_x_max():
+		return NAN
+	var at: Vector2 = _graph_local(curve, u)
+	if not at.is_finite() or absf(curve.position.y + at.y - (player.position.y + 15.0)) > 30.0: # Feet on the curve (a slope lifts the center a little).
+		return NAN
+	var on_curve: bool = false
+	for index: int in range(player.get_slide_collision_count()): # The curve under the feet, not a bridge over it (review R2-2).
+		on_curve = on_curve or player.get_slide_collision(index).get_collider() == curve.collision_body
+	if not on_curve:
+		return NAN
+	return clampf(snappedf(u, TANGENT_SNAP), curve.get_effective_x_min(), curve.get_effective_x_max())
+
+
+## The curve's formula, and where the bridge was made from.
+func _show_tangent(id: String) -> void:
+	var device: Dictionary = tangents[id]
+	var text: String = "접선 다리 · y = " + String(device["shown"])
+	var x0: float = device["x0"]
+	if is_finite(x0):
+		text += "  ·  x₀ = %s, 기울기 %s" % [_paint(_shown(x0), COEF_COLOR), _paint(_shown(_slope_at(device["curve"], x0)), COEF_COLOR)]
+	_place_over(device["label"], device["curve"], text, 110.0)
+
+
+func _preview_tangent(id: String) -> void:
+	var device: Dictionary = tangents[id]
+	var preview: GraphPlatform = device["preview"]
+	var x0: float = adjusting["x0"]
+	var label: RichTextLabel = device["label"]
+	if bool(adjusting.get("clear", false)):
+		preview.hide()
+		_place_over(label, device["curve"], "접선 다리 · [color=%s]지우기[/color]" % COEF_COLOR, 110.0)
+		return
+	var formula: String = _tangent_formula(id, x0)
+	if formula.is_empty() or x0 >= float(device["reach"]) - 0.01 or not preview.try_set_formula(formula) or not preview.set_domain(true, x0, float(device["reach"])):
+		preview.hide()
+		return
+	preview.build_graph()
+	preview.set_preview_mode()
+	preview.graph_label.hide()
+	_dash(preview, true)
+	var lines: Array[Line2D] = [preview.graph_line]
+	lines.append_array(preview.extra_lines)
+	for line: Line2D in lines:
+		line.default_color = Color(TANGENT_COLOR, 0.9)
+	preview.show()
+	_place_over(label, device["curve"], "접선  x₀ = %s · 기울기 %s" % [_paint(_shown(x0), COEF_COLOR), _paint(_shown(_slope_at(device["curve"], x0)), COEF_COLOR)], 110.0)
+
+
+## F + ↓ while held: release takes the bridge away instead.
+func _step_tangent() -> void:
+	if Input.is_physical_key_pressed(KEY_DOWN) and not bool(adjusting.get("clear", false)):
+		adjusting["clear"] = true
+		_preview_tangent(String(adjusting["id"]))
+		get_node("/root/GameAudio").play_sound(&"ui")
+
+
+## The bridge from Graph x0 on (NAN = no bridge).
+func _set_tangent(id: String, x0: float) -> void:
+	var device: Dictionary = tangents[id]
+	var bridge: GraphPlatform = device["bridge"]
+	device["x0"] = NAN
+	bridge.deactivate_collision()
+	bridge.hide()
+	if is_finite(x0) and x0 < float(device["reach"]) - 0.01:
+		var formula: String = _tangent_formula(id, x0)
+		if not formula.is_empty() and bridge.try_set_formula(formula) and bridge.set_domain(true, x0, float(device["reach"])):
+			bridge.confirm_graph()
+			bridge.activate_collision()
+			bridge.graph_label.hide()
+			bridge.show()
+			device["x0"] = x0
+	(device["preview"] as GraphPlatform).hide()
+	_show_tangent(id)
+
+
+func _add_area_lift(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var origin: Vector2 = data["origin"]
+	var x_max: float = float(data["x_max"])
+	var formula: String = String(data["formula"])
+	var whole: GraphPlatform = _new_graph(origin, x_max, Color(AREA_COLOR, 0.35)) # The whole curve, faint.
+	var graph: GraphPlatform = _new_graph(origin, x_max, AREA_COLOR) # The chosen part (a picture: no collision).
+	for curve: GraphPlatform in [whole, graph]:
+		curve.clip_y_min = _grid_y_min({"origin": origin})
+		curve.clip_y_max = _grid_y_max({"origin": origin})
+		if not curve.try_set_formula(formula):
+			push_warning("Area lift %s: the formula does not parse" % id)
+		if curve == graph:
+			curve.confirm_graph() # Full colour (an unconfirmed Graph is drawn faint); collision stays off (review R2-2).
+		curve.graph_label.hide()
+		curve.show()
+	var axis: Line2D = Line2D.new()
+	axis.points = PackedVector2Array([origin, origin + Vector2(x_max * RULES.PIXELS_PER_UNIT, 0)])
+	axis.width = 2.0
+	axis.default_color = Color(NAVY, 0.5)
+	world.add_child(axis)
+	var shade: Polygon2D = Polygon2D.new()
+	shade.color = Color(AREA_COLOR, 0.28)
+	world.add_child(shade)
+	var bars: Array[Line2D] = []
+	for end: int in range(2):
+		var bar: Line2D = Line2D.new()
+		bar.width = 6.0
+		bar.default_color = NAVY
+		world.add_child(bar)
+		bars.append(bar)
+	var rect: Rect2 = data["lift"]
+	var body: AnimatableBody2D = AnimatableBody2D.new()
+	body.name = "AreaLift_" + id
+	body.position = rect.get_center()
+	body.sync_to_physics = true
+	body.collision_mask = 0
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	body.add_child(shape)
+	var face: ColorRect = ColorRect.new()
+	face.position = -rect.size * 0.5
+	face.size = rect.size
+	face.color = AREA_COLOR
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(face)
+	var sensor: Area2D = Area2D.new()
+	sensor.collision_layer = 0
+	sensor.collision_mask = 2 | OBJECT_LAYER
+	var top: CollisionShape2D = CollisionShape2D.new()
+	var strip: RectangleShape2D = RectangleShape2D.new()
+	strip.size = Vector2(rect.size.x - 8.0, 16.0)
+	top.shape = strip
+	top.position = Vector2(0, -rect.size.y * 0.5 - 8.0)
+	sensor.add_child(top)
+	body.add_child(sensor)
+	var tag: RichTextLabel = _rich_label(15)
+	tag.position = Vector2(-120, rect.size.y * 0.5 + 4.0)
+	tag.size = Vector2(240, 26)
+	tag.text = "[center]넓이 승강기[/center]"
+	body.add_child(tag)
+	world.add_child(body)
+	ranges[id] = {"graph": graph, "low": 0.0, "high": x_max, "x_max": x_max, "bars": bars, "lift": true}
+	lifts[id] = {"body": body, "sensor": sensor, "rest": rect.get_center().y, "per_unit": float(data.get("per_unit", RULES.PIXELS_PER_UNIT)),
+		"shade": shade, "label": _formula_label(), "whole": whole, "area": 0.0, "shown": String(data.get("shown", _readable(formula)))}
+	var span: Vector2 = data.get("range", Vector2(0, x_max))
+	_set_range(id, span.x, span.y)
+	var handles: Array = data.get("handles", [])
+	for end: int in range(mini(handles.size(), 2)):
+		_add_range_handle(id, end, handles[end])
+
+
+## ∫ f dx over [low, high] (Simpson, 64 steps); NAN where f is undefined.
+func _area_under(graph: GraphPlatform, low: float, high: float) -> float:
+	var steps: int = 64
+	var h: float = (high - low) / steps
+	var total: float = 0.0
+	for index: int in range(steps + 1):
+		var y: float = graph.calculate_y(low + h * index)
+		if not is_finite(y):
+			return NAN
+		total += y * (1.0 if index == 0 or index == steps else (4.0 if index % 2 == 1 else 2.0))
+	return total * h / 3.0
+
+
+## The shaded area and its number follow the handles.
+func _refresh_area(id: String) -> void:
+	var data: Dictionary = ranges[id]
+	var lift: Dictionary = lifts[id]
+	var graph: GraphPlatform = data["graph"]
+	var low: float = data["low"]
+	var high: float = data["high"]
+	var area: float = _area_under(graph, low, high)
+	lift["area"] = area if is_finite(area) else 0.0
+	var points: PackedVector2Array = PackedVector2Array([graph.position + graph.math_to_local(low, 0.0)])
+	var u: float = low
+	while u <= high + 0.001:
+		var at: Vector2 = _graph_local(graph, minf(u, high))
+		if at.is_finite():
+			points.append(graph.position + at)
+		u += 0.1
+	points.append(graph.position + graph.math_to_local(high, 0.0))
+	(lift["shade"] as Polygon2D).polygon = points
+	var rise: float = maxf(float(lift["area"]), 0.0) * float(lift["per_unit"]) / RULES.PIXELS_PER_UNIT
+	_place_over(lift["label"], lift["whole"], "y = %s  ·  넓이 %s → 승강기 %s칸" % [String(lift["shown"]), _paint(_shown(float(lift["area"])), COEF_COLOR), _shown(rise)], 60.0)
+
+
+## A lift rises by the area while a body stands on it, and comes back down.
+func _step_lifts(delta: float) -> void:
+	for id: String in lifts:
+		var lift: Dictionary = lifts[id]
+		var on: bool = false
+		for body: Node2D in (lift["sensor"] as Area2D).get_overlapping_bodies():
+			on = on or body is CharacterBody2D or body is RigidBody2D
+		var target: float = float(lift["rest"]) - (maxf(float(lift["area"]), 0.0) * float(lift["per_unit"]) if on else 0.0)
+		var body: AnimatableBody2D = lift["body"]
+		body.position.y = move_toward(body.position.y, target, LIFT_SPEED * delta)
+
+
+func _add_extremum(data: Dictionary) -> void:
+	var id: String = data["id"]
+	var mark: Node2D = Node2D.new()
+	mark.name = "Extremum_" + id
+	var plate: Polygon2D = Polygon2D.new()
+	plate.polygon = PackedVector2Array([Vector2(-24, -9), Vector2(24, -9), Vector2(24, 0), Vector2(-24, 0)])
+	ART.outline_teeth(plate, true)
+	mark.add_child(plate)
+	var tag: Label = Label.new()
+	tag.position = Vector2(-90, -74) # Above a box resting on it.
+	tag.size = Vector2(180, 24)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.add_theme_font_size_override("font_size", 15)
+	tag.add_theme_color_override("font_color", NAVY)
+	mark.add_child(tag)
+	world.add_child(mark)
+	extremums[id] = {"dial": String(data.get("dial", "")), "point": String(data.get("point", "")), "x": float(data["x"]), "mark": mark, "plate": plate,
+		"tag": tag, "on": false, "flat": false}
+	_step_extremums()
+
+
+func _extremum_graph(id: String) -> GraphPlatform:
+	var entry: Dictionary = extremums[id]
+	if dials.has(String(entry["dial"])):
+		return dials[String(entry["dial"])]["graph"]
+	var graph: GraphPlatform = edit_graphs.get(String(entry["point"]))
+	return graph if graph != null and graph.visible and graph.confirmed else null
+
+
+## Follows its Graph: flat there = armed (yellow), stood on as well = on (green).
+func _step_extremums() -> void:
+	for id: String in extremums:
+		var entry: Dictionary = extremums[id]
+		var graph: GraphPlatform = _extremum_graph(id)
+		var x: float = entry["x"]
+		var at: Vector2 = _graph_local(graph, x) if graph != null else Vector2.INF
+		var mark: Node2D = entry["mark"]
+		mark.visible = at.is_finite()
+		var flat: bool = false
+		var on: bool = false
+		if at.is_finite():
+			var slope: float = _slope_at(graph, x)
+			flat = is_finite(slope) and absf(slope) < FLAT_SLOPE
+			mark.position = graph.position + at
+			mark.rotation = -atan(slope) if is_finite(slope) else 0.0
+			(entry["tag"] as Label).rotation = -mark.rotation # The words stay level.
+			var bodies: Array[Node2D] = []
+			if player != null:
+				bodies.append(player)
+			if clone != null:
+				bodies.append(clone)
+			for body: RigidBody2D in boxes + balls:
+				if body != carried:
+					bodies.append(body)
+			for body: Node2D in bodies:
+				var half: float = 15.0 if body is CharacterBody2D else (BALL_RADIUS if body in balls else BOX_SIZE * 0.5)
+				var above: float = mark.position.y - body.position.y
+				on = on or (flat and absf(body.position.x - mark.position.x) < 26.0 and above > 0.0 and above < half + 14.0)
+		(entry["plate"] as Polygon2D).color = Color("2f9e5b") if on else (Color("edc76b") if flat else Color("9aa0a6"))
+		(entry["tag"] as Label).text = "극값 스위치" if flat else "극값 스위치 · 꼭대기·골짜기에서만"
+		entry["flat"] = flat
+		if on != bool(entry["on"]):
+			entry["on"] = on
+			_cue(&"plate_press" if on else &"plate_release")
 
 
 # ==========================================

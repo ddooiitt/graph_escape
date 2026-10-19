@@ -17,7 +17,8 @@ extends RefCounted
 ## "phase_graphs"; SA4b "gravity_devices" and "calculus"; SA4c "cannons",
 ## "cannon_targets" and "portals"; SA5 "clone_devices"; SA6 "fixed_wires"
 ## [{id, origin, x_max, formula}] (a map wire, live from the start; see
-## single_adventure_stage.gd). Every Graph's
+## single_adventure_stage.gd); R2 "tangents", "area_lifts" and
+## "extremum_switches" (2026-10-20, see the stage script). Every Graph's
 ## y=0 is the height of its own pencil (origin = left end of its region).
 
 const PIXELS_PER_UNIT: float = 50.0
@@ -381,6 +382,26 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 					"gates": [{"rect": Rect2(1200, 440, 40, 200), "needs": ["pc"]}],
 					"boxes": [Vector2(600, 620)],
 					"flags": [Vector2(650, 640), Vector2(1500, 640)]},
+				# R2 devices (2026-10-20): the dial moves the valley of
+				# 0.03125(x − a)² − 0.5 onto the extremum switch (a = 4; the box rests
+				# there and holds the gate), the tangent at the hill's top is the
+				# level bridge to the ledge, the area of 0.5 + 0.25x over [0, 4] = 4
+				# lifts 4 units (onto the far ledge).
+				{"spawn": Vector2(100, 560),
+					"solids": [Rect2(0, 640, 300, 60), Rect2(700, 640, 700, 60), Rect2(1700, 540, 200, 160), Rect2(1900, 640, 500, 60), Rect2(2400, 440, 400, 260)],
+					"voids": [Rect2(300, 640, 400, 60), Rect2(1400, 640, 300, 60)],
+					"traps": [Rect2(300, 680, 400, 20), Rect2(1400, 660, 300, 40)],
+					"door": {"position": Vector2(2700, 440), "final": false},
+					"edit_points": [],
+					"boxes": [Vector2(220, 620)],
+					"dials": [{"id": "dx", "position": Vector2(120, 640), "origin": Vector2(300, 640), "x_max": 8.0,
+						"template": "(x-{a})^2/32-0.5", "value": 0.0, "min": -2.0, "max": 8.0}],
+					"extremum_switches": [{"id": "e1", "dial": "dx", "x": 4.0}],
+					"gates": [{"rect": Rect2(800, 440, 40, 200), "needs": ["e1"]}],
+					"tangents": [{"id": "tg", "origin": Vector2(1000, 640), "x_max": 8.0, "formula": "2-0.125*(x-4)^2", "shown": "2 − (x − 4)²/8", "reach": 14.0}],
+					"area_lifts": [{"id": "al", "origin": Vector2(2080, 640), "x_max": 4.0, "formula": "0.5+0.25x", "range": Vector2(0, 1),
+						"handles": [Vector2(1950, 640), Vector2(2040, 640)], "lift": Rect2(2300, 640, 100, 20), "shown": "0.25x + 0.5"}],
+					"flags": [Vector2(950, 640), Vector2(1800, 540)]},
 				{"spawn": Vector2(200, 560),
 					"solids": [Rect2(0, 640, 900, 60), Rect2(1900, 490, 900, 210)],
 					"voids": [Rect2(900, 640, 1000, 60)], "traps": [],
