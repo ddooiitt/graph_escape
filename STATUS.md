@@ -3,6 +3,13 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-5 캐릭터 후보 6종 (그림만) (Claude, 자동 진행 R4)
+
+- 사용자 결정(설계 세션 전달): 캐릭터 디자인 후보 4~6종, P1 청록·P2 주황, 대기·걷기·점프 프레임. 지금 캐릭터는 바꾸지 않음.
+- `python tools/pixel_icons/r4_characters.py` → `assets/sprites/r4_candidates/characters/<이름>_<p1|p2>.png`(16 × 16 프레임 7개 띠: 대기·깜빡·걷기 4·점프) 6종(큐브·슬라임·로봇·고양이·우주인·연필 꼬마), `characters_sheet.png`, 걷기 미리보기 `characters_walk.gif`. 모두 지금 몸 네모 크기라 바꿔도 충돌 그대로.
+- 스킨 고르기 기능은 후보로만 기록(CURRENT_PLAN R4 표). Figma "R4 에셋 견본" 프레임에 카드 추가. 게임 변경 없음 → Godot 검사·리뷰 생략.
+- 사용자 확인: 고를 모양(또는 섞을 점).
+
 ## 2026-10-20 — R4-4 크기별 조립 세트 8종 (그림만) (Claude, 자동 진행 R4)
 
 - 사용자 결정(설계 세션 전달): 장치·장애물·발판을 크기에 맞춰 조립하는 끝·가운데(반복)·모서리 조각 세트 + 조립 규칙 README.

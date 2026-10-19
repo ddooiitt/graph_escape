@@ -1872,3 +1872,14 @@
 - Validation: 시트 눈 확인. Godot 검사 없음.
 - Human Verification: 사용자 선택 대기.
 - Notes: 없음.
+
+## 2026-10-20 — R4-5 캐릭터 후보 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 결정(설계 세션 전달) R4 범위 확대 ③. 메인 제작.
+- Scope: tools/pixel_icons/r4_characters.py(새), assets/sprites/r4_candidates/characters·sheet·gif·README, STATUS·CURRENT_PLAN.
+- Main Changes: 캐릭터 6종 × 2색 × 7프레임. 게임 연결 없음.
+- Validation: 시트 눈 확인. Godot 검사 없음.
+- Human Verification: 사용자 선택 대기.
+- Notes: 없음.
