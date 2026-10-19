@@ -1386,7 +1386,7 @@ func _refresh_item_bar() -> void:
 		child.queue_free()
 	var title: Label = Label.new()
 	title.text = "내 아이템"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	title.add_theme_color_override("font_color", Color("ffd84a"))
 	item_bar_row.add_child(title)
 	for index: int in range(kinds.size()):
@@ -1395,8 +1395,9 @@ func _refresh_item_bar() -> void:
 		var count: int = int(inventory.get(kind, 0))
 		button.text = "%d · %s%s" % [index + 1, ITEM_NAMES_KO.get(kind, kind), (" ×%d" % count) if count > 1 else ""]
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(150, 52)
+		button.custom_minimum_size = Vector2(170, 60)
 		button.add_theme_font_size_override("font_size", 20)
+		button.add_theme_constant_override("icon_max_width", 32) # UI list 11: the 16 px item at 2× (was drawn at the text height).
 		button.icon = load("res://assets/sprites/world/%s.png" % ITEM_PICTURES.get(kind, "item_derivative")) as Texture2D
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		button.expand_icon = true # The 16 px pixel item drawn at the button height.

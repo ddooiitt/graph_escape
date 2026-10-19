@@ -270,7 +270,7 @@ func update(editor: Node) -> void:
 	var top_stage: Label = editor.get("top_stage_label") as Label
 	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
 	var data: StageData = stage.data
-	top_stage.add_theme_font_override("font", TITLE_FONT)
+	top_stage.remove_theme_font_override("font") # Body font: the logo font has no Korean and its digits read as letters ("7" like ㄱ) — R3-7.
 	top_stage.add_theme_font_size_override("font_size", 26)
 	top_stage.add_theme_color_override("font_color", ACCENT_TEXT)
 	top_stage.tooltip_text = "%s\n%s" % [data.stage_title, data.hint]
