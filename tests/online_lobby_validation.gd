@@ -142,9 +142,10 @@ func _third() -> void:
 	output.close()
 
 func _screen() -> void:
-	_check(not (screen.get("lobby_box") as Control).visible, "Lobby hidden before Host/Join")
+	_check((screen.get("lobby_box") as Control).visible and transport.lobby.is_empty(), "Lobby column shown empty before Host/Join (UI redesign 2026-10-17)")
+	(screen.get("player_name") as LineEdit).text = "호스트" # A room needs a name (1~12 letters).
 	(screen.get("host_button") as Button).pressed.emit()
-	_check((screen.get("lobby_box") as Control).visible, "Host enters Lobby")
+	_check(transport.role == "host" and transport.lobby.has(1) and (screen.get("lobby_box") as Control).visible, "Host enters Lobby")
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1900, 960)]:
 		root.size = size
 		await process_frame
@@ -152,17 +153,10 @@ func _screen() -> void:
 		for control: Control in [screen.get("host_label"), screen.get("client_label"), screen.get("ready_button"), screen.get("log_label")]:
 			_check(screen.get_global_rect().encloses(control.get_global_rect()), "Lobby fits " + str(size))
 	var ready: Button = screen.get("ready_button") as Button
-	ready.grab_focus()
-	var event: InputEventKey = InputEventKey.new()
-	event.keycode = KEY_ENTER
-	event.pressed = true
-	Input.parse_input_event(event)
+	_check(not ready.disabled, "Ready button live in the Host's room")
+	ready.pressed.emit() # The lobby is mouse only (UI redesign 2026-10-17).
 	await process_frame
-	event = InputEventKey.new()
-	event.keycode = KEY_ENTER
-	Input.parse_input_event(event)
-	await process_frame
-	_check(transport.lobby[1], "Keyboard Ready")
+	_check(bool(transport.lobby.get(1, false)), "Ready by click")
 	if "--render" in OS.get_cmdline_user_args():
 		root.size = Vector2i(1280, 720)
 		await process_frame
@@ -170,5 +164,5 @@ func _screen() -> void:
 		root.get_texture().get_image().save_png("res://.godot/mp2/lobby.png")
 	(screen.get("close_button") as Button).pressed.emit()
 	await process_frame
-	_check(transport.lobby.is_empty() and not ready.is_visible_in_tree(), "Exit resets Lobby UI")
+	_check(transport.lobby.is_empty() and ready.disabled, "Exit resets Lobby UI (the room column stays, Ready off — UI redesign 2026-10-17)")
 	_check(not (screen.get("host_button") as Button).disabled, "Can create again")

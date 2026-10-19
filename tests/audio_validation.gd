@@ -73,7 +73,9 @@ func _settings_and_menu() -> void:
 	button.grab_focus()
 	await _gui_key(KEY_ENTER)
 	var settings_panel: Control = home.get("audio_settings") as Control
-	_check(settings_panel.visible and (settings_panel.sliders["master"] as HSlider).has_focus(), "Home keyboard opens Settings with MASTER focus")
+	# Category window (S1 2026-10-17): it opens on a category tab; 음향 holds the volumes.
+	_check(settings_panel.visible and (settings_panel.category_buttons[settings_panel.category] as Button).has_focus(), "Home keyboard opens Settings with its category tab focused")
+	await _open_audio_page(settings_panel)
 	await _gui_key(KEY_RIGHT)
 	_check(float(audio.settings["master"]) == 81.0, "Keyboard Slider immediate value")
 	_check(is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.81), "Immediate Master bus gain")
@@ -137,6 +139,7 @@ func _states() -> void:
 	await _gui_click(settings_button.get_global_rect().get_center())
 	var settings_panel: Control = editor.get("audio_settings") as Control
 	_check(paused and settings_panel.visible, "Pause opens same Settings")
+	await _open_audio_page(settings_panel)
 	await _gui_key(KEY_DOWN)
 	_check((settings_panel.sliders["bgm"] as HSlider).has_focus(), "Settings vertical keyboard focus")
 	await _gui_key(KEY_TAB)
@@ -144,7 +147,7 @@ func _states() -> void:
 	if render_audio:
 		await _capture_audio("e-settings-pause")
 	await _gui_key(KEY_ESCAPE)
-	_check(paused and not settings_panel.visible and (editor.get("pause_overlay") as Control).visible and not settings_button.has_focus(), "Settings BACK keeps Pause (puzzle buttons are mouse-only, B9a)")
+	_check(paused and not settings_panel.visible and (editor.get("pause_overlay") as Control).visible and settings_button.has_focus(), "Settings BACK keeps Pause, focus back on its button (Pause takes ↑ ↓ Enter since 2026-10-18)")
 	await _gui_key(KEY_ESCAPE)
 	_check(not paused, "Pause ESC resumes after Settings closed")
 	await _ticks(3)
@@ -162,6 +165,24 @@ func _states() -> void:
 	_check(not bool(editor.get("game_started")) and not audio.pending_respawn and audio.music_player.stream == stream, "Real R returns EDIT, cancels tail, keeps BGM")
 	root.remove_child(main)
 	main.free()
+	await process_frame
+
+
+## Keys only: ↓ to the 음향 tab, Enter shows it, → into the MASTER slider.
+func _open_audio_page(settings_panel: Control) -> void:
+	(settings_panel.category_buttons["keys"] as Button).grab_focus()
+	await _gui_key(KEY_DOWN)
+	_check((settings_panel.category_buttons["audio"] as Button).has_focus(), "↓ reaches the 음향 tab")
+	await _gui_key(KEY_ENTER)
+	_check((settings_panel.pages["audio"] as Control).visible and not (settings_panel.pages["keys"] as Control).visible, "음향 category shows the volume page")
+	var tabs: int = 0
+	while tabs < 3 and not (settings_panel.sliders["master"] as HSlider).has_focus():
+		await _gui_key(KEY_TAB) # "Tab 다음 칸" in the window's key hints.
+		tabs += 1
+	_check((settings_panel.sliders["master"] as HSlider).has_focus(), "Tab from the tab reaches the MASTER slider (%d presses)" % tabs)
+	print("AUDIO: Tab presses from the 음향 tab to MASTER: ", tabs)
+	if not (settings_panel.sliders["master"] as HSlider).has_focus():
+		(settings_panel.sliders["master"] as HSlider).grab_focus() # Keep the volume checks meaningful.
 	await process_frame
 
 

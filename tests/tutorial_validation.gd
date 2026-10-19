@@ -95,7 +95,7 @@ func _home_entry() -> void:
 	if button != null:
 		_check(button.get_global_rect().position.x > root.get_visible_rect().size.x * 0.7 and button.get_global_rect().position.y > root.get_visible_rect().size.y * 0.8, "Tutorial button sits in the bottom-right corner")
 		_check(button.get_index() < (home.get_node("QuitOverlay") as Node).get_index(), "Overlays draw over the tutorial button")
-		_check(button.text == "튜토리얼" and (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.is_equal_approx(Color("edc76b")), "Named 튜토리얼, in its own yellow")
+		_check(button.text.begins_with("튜토리얼") and button.theme_type_variation == &"YellowButton", "Named 튜토리얼, in its own yellow (UI redesign 2026-10-17)")
 		await _capture("home")
 		button.pressed.emit()
 	await process_frame

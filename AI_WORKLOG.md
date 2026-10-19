@@ -1674,3 +1674,14 @@
 - Validation: static_check·parse_all·-Online puzzle·puzzle_difficulty PASS(ge-qa, 전후 git status 같음). 수정 리뷰 지적 없음.
 - Human Verification: 없음(퍼즐 5 회전 위험물이 이제 실제로 위험 — 사용자 플레이 확인).
 - Notes: 점검 지적은 정적 읽기 결과라 P3는 R5에서 다시 확인 필요.
+
+## 2026-10-20 — R1-4 UI 회귀 검사 기대값 갱신 (자동 진행 R1)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회. 검사는 메인이 직접 실행(ge-qa가 돌지 않을 때).
+- Role: 사용자 승인 계획 R1 소작업 4. 테스트만 변경.
+- Scope: tests/audio·home·online_lobby·post_play_fix·tutorial_validation.gd, .claude/skills/godot-test/known-failures.md, STATUS·CURRENT_PLAN.
+- Main Changes: UI 개편·분류형 설정 창에 맞춘 기대값. online_lobby가 SCRIPT ERROR로 중간에 멈춘 채 PASS를 찍던 것 수정. known-failures 다섯 줄 삭제, `.err` SCRIPT ERROR 주의 추가.
+- Validation: 다섯 검사 PASS, `.err` SCRIPT ERROR 0.
+- Human Verification: 없음.
+- Notes: R1 소작업 다섯 개 완료(commit 511b115·9495ce2·edb434a·ff5c998·이번).

@@ -21,7 +21,7 @@ func _run() -> void:
 		_check(button.pressed.is_connected(Callable(home, "_on_start_button_pressed")), button_name + " signal connection")
 		_check(home.is_connected("start_requested", Callable(home, "_on_start_requested")), "start_requested connection")
 		_check(home.get_node("CenterContainer/Menu/StartButton").has_focus(), "Initial keyboard focus")
-		_check(home.theme.resource_path == "res://themes/home_theme.tres", "Home-only theme")
+		_check(home.theme == preload("res://scripts/ui_style.gd").theme(), "Home uses the shared UI theme (UI redesign 2026-10-17)")
 		_check(button.get_theme_stylebox("normal") != null, button_name + " normal style")
 		if render_home and button_name == "StartButton":
 			await _capture_states(home, button)

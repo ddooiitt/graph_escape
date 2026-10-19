@@ -387,7 +387,7 @@ func _stage_select_focus() -> void:
 	buttons[1].pressed.emit()
 	_check(int(menu.get("selected_stage_index")) == 1 and play.disabled, "Locked Card selectable by click with disabled PLAY")
 	var chosen: StyleBoxFlat = buttons[1].get_theme_stylebox("normal") as StyleBoxFlat
-	_check(chosen != null and chosen.border_color == Color("e2725b"), "Selected Card has the Coral edge")
+	_check(chosen != null and buttons[1].theme_type_variation == &"SelectedStage" and chosen.border_width_left == 5 and chosen.border_color == preload("res://scripts/ui_style.gd").DISABLED_TEXT, "Selected Card has the thick chosen ring (UI redesign 2026-10-17: locked, so grey)")
 	for code: Key in [KEY_RIGHT, KEY_DOWN, KEY_SPACE, KEY_ENTER]:
 		await _send_ui_key(code)
 	# Arrows move the card since 2026-10-19 (user request): 1 → 2 → 6; Space is ignored.
@@ -535,7 +535,7 @@ func _pause_navigation() -> void:
 	var player_position: Vector2 = player.global_position
 	# B9a (user decision 2026-10-09): pause buttons are mouse-only.
 	_check(buttons.all(func(button: Node) -> bool: return (button as Button).focus_mode == Control.FOCUS_ALL), "Pause buttons take ↑ ↓ Enter (user request 2026-10-18)")
-	_check(overlay.theme.resource_path == "res://themes/prototype_ui_theme.tres", "Pause uses Stage 13 palette")
+	_check(overlay.theme == editor.call("window_theme"), "Pause uses the shared window theme (UI redesign 2026-10-17)")
 	var graph_count: int = (editor.get("graphs") as Array).size()
 	await _send_ui_key(KEY_G)
 	await _send_ui_key(KEY_P)
