@@ -1685,3 +1685,14 @@
 - Validation: 다섯 검사 PASS, `.err` SCRIPT ERROR 0.
 - Human Verification: 없음.
 - Notes: R1 소작업 다섯 개 완료(commit 511b115·9495ce2·edb434a·ff5c998·이번).
+
+## 2026-10-20 — R2-1 난이도 분석표·원칙 문서 (자동 진행 R2)
+
+- Tool: Claude Code (desktop)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음(문서만).
+- Role: 사용자 승인 계획 R2 소작업 1. 분석·설계 문서.
+- Scope: docs/difficulty_r2.md(새 문서), CURRENT_PLAN(R2 소작업 표).
+- Main Changes: 싱글 모험 월드 1·멀티 모험 월드 1~3·싱글 퍼즐 1~16·멀티 퍼즐 1~6을 맵 데이터에서 직접 읽어 구역별 장치·반복·판단 표 작성. 원칙(짧고 촘촘·조합·판단·구역당 반복 2번·배움→조합→시험)과 모드별 수정 목록, R2 소작업 7개 확정.
+- Validation: 문서만(맵 데이터와 대조). git diff --check.
+- Human Verification: 없음.
+- Notes: 멀티의 극값 스위치는 Host 판정이 새로 필요해 10/24 빌드 뒤 후보로 둠(사용자 결정 "싱글·멀티 후보" 중 싱글만 이번에).
