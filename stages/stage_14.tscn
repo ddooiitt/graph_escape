@@ -7,51 +7,30 @@
 [ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
 [ext_resource type="PackedScene" path="res://scenes/hazard.tscn" id="Hazard"]
 [ext_resource type="PackedScene" path="res://scenes/moving_hazard.tscn" id="Moving"]
+
 [sub_resource type="RectangleShape2D" id="StartGroundShape"]
-size = Vector2(220, 40)
-
-[sub_resource type="RectangleShape2D" id="CollectionShelfShape"]
-size = Vector2(260, 30)
-
-[sub_resource type="RectangleShape2D" id="WaitGroundShape"]
-size = Vector2(120, 40)
+size = Vector2(170, 40)
 
 [sub_resource type="RectangleShape2D" id="GravityGroundShape"]
 size = Vector2(160, 40)
 
 [sub_resource type="RectangleShape2D" id="EntryCeilingShape"]
-size = Vector2(180, 30)
+size = Vector2(100, 30)
 
 [sub_resource type="RectangleShape2D" id="ExitCeilingShape"]
-size = Vector2(400, 30)
+size = Vector2(110, 30)
 
 [node name="Stage14" type="Node2D"]
 script = ExtResource("Stage")
 data = ExtResource("Data")
 
 [node name="StartGround" type="StaticBody2D" parent="."]
-position = Vector2(130, 580)
+position = Vector2(105, 580)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="StartGround"]
 shape = SubResource("StartGroundShape")
 [node name="Polygon2D" type="Polygon2D" parent="StartGround"]
 color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-110, -20, 110, -20, 110, 20, -110, 20)
-
-[node name="CollectionShelf" type="StaticBody2D" parent="."]
-position = Vector2(430, 440)
-[node name="CollisionShape2D" type="CollisionShape2D" parent="CollectionShelf"]
-shape = SubResource("CollectionShelfShape")
-[node name="Polygon2D" type="Polygon2D" parent="CollectionShelf"]
-color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-130, -15, 130, -15, 130, 15, -130, 15)
-
-[node name="WaitGround" type="StaticBody2D" parent="."]
-position = Vector2(660, 580)
-[node name="CollisionShape2D" type="CollisionShape2D" parent="WaitGround"]
-shape = SubResource("WaitGroundShape")
-[node name="Polygon2D" type="Polygon2D" parent="WaitGround"]
-color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-60, -20, 60, -20, 60, 20, -60, 20)
+polygon = PackedVector2Array(-85, -20, 85, -20, 85, 20, -85, 20)
 
 [node name="GravityGround" type="StaticBody2D" parent="."]
 position = Vector2(820, 580)
@@ -62,61 +41,122 @@ color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 
 [node name="EntryCeiling" type="StaticBody2D" parent="."]
-position = Vector2(850, 210)
+position = Vector2(800, 210)
 metadata/visual_orientation_degrees = 180
 [node name="CollisionShape2D" type="CollisionShape2D" parent="EntryCeiling"]
 shape = SubResource("EntryCeilingShape")
 [node name="Polygon2D" type="Polygon2D" parent="EntryCeiling"]
 color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-90, -15, 90, -15, 90, 15, -90, 15)
+polygon = PackedVector2Array(-50, -15, 50, -15, 50, 15, -50, 15)
 
 [node name="ExitCeiling" type="StaticBody2D" parent="."]
-position = Vector2(1280, 210)
+position = Vector2(1425, 210)
 metadata/visual_orientation_degrees = 180
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ExitCeiling"]
 shape = SubResource("ExitCeilingShape")
 [node name="Polygon2D" type="Polygon2D" parent="ExitCeiling"]
 color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-200, -15, 200, -15, 200, 15, -200, 15)
+polygon = PackedVector2Array(-55, -15, 55, -15, 55, 15, -55, 15)
+
+[node name="StaticHazard" parent="." instance=ExtResource("Hazard")]
+position = Vector2(300.0, 607.9)
+scale = Vector2(0.2500, 3.4718)
+
+[node name="Gate2" parent="." instance=ExtResource("Hazard")]
+position = Vector2(300.0, 279.1)
+scale = Vector2(0.2500, 11.2710)
+
+[node name="Gate3" parent="." instance=ExtResource("Hazard")]
+position = Vector2(460.0, 551.6)
+scale = Vector2(0.2500, 7.2235)
+
+[node name="Gate4" parent="." instance=ExtResource("Hazard")]
+position = Vector2(460.0, 240.7)
+scale = Vector2(0.2500, 8.7103)
+
+[node name="Gate5" parent="." instance=ExtResource("Hazard")]
+position = Vector2(615.0, 607.0)
+scale = Vector2(0.2500, 3.5325)
+
+[node name="Gate6" parent="." instance=ExtResource("Hazard")]
+position = Vector2(615.0, 276.8)
+scale = Vector2(0.2500, 11.1230)
+
+[node name="Gate7" parent="." instance=ExtResource("Hazard")]
+position = Vector2(695.0, 614.7)
+scale = Vector2(0.2500, 3.0211)
+
+[node name="Gate8" parent="." instance=ExtResource("Hazard")]
+position = Vector2(695.0, 303.9)
+scale = Vector2(0.2500, 12.9241)
+
+[node name="Gate9" parent="." instance=ExtResource("Hazard")]
+position = Vector2(985.0, 510.1)
+scale = Vector2(0.2500, 9.9942)
+
+[node name="Gate10" parent="." instance=ExtResource("Hazard")]
+position = Vector2(985.0, 196.1)
+scale = Vector2(0.2500, 5.7409)
+
+[node name="Gate11" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1110.0, 482.6)
+scale = Vector2(0.2500, 11.8266)
+
+[node name="Gate12" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1110.0, 170.3)
+scale = Vector2(0.2500, 4.0176)
+
+[node name="Gate13" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1235.0, 510.1)
+scale = Vector2(0.2500, 9.9942)
+
+[node name="Gate14" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1235.0, 196.1)
+scale = Vector2(0.2500, 5.7409)
+
+[node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
+position = Vector2(120.0, 542.5)
+item_id = &"differentiate"
+display_text = "d/dx"
+
+[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
+position = Vector2(155.0, 542.5)
+item_id = &"integrate"
+display_text = "∫"
+
+[node name="GravityItem" parent="." instance=ExtResource("Item")]
+position = Vector2(820.0, 542.5)
+item_id = &"gravity"
+display_text = "G"
+
+[node name="MovingHazardVertical" parent="." instance=ExtResource("Moving")]
+position = Vector2(907.5, 370.0)
+movement_axis = 1
+travel_distance = -120.0
+move_speed = 55
+
+[node name="MovingHazardCeiling" parent="." instance=ExtResource("Moving")]
+position = Vector2(1347.5, 215.0)
+movement_axis = 1
+travel_distance = 100.0
+move_speed = 45
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(1440.0, 240.0)
+metadata/visual_orientation_degrees = 180
 
 [node name="Coins" type="Node2D" parent="."]
 [node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(260, 535)
+position = Vector2(250.0, 532.9)
 [node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(470, 535)
+position = Vector2(380.0, 448.6)
 [node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(470, 390)
+position = Vector2(537.5, 401.4)
 [node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(720, 490)
+position = Vector2(655.0, 528.3)
 [node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(860, 240)
+position = Vector2(800.0, 242.5)
 [node name="Coin6" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(1010, 310)
+position = Vector2(1047.5, 288.8)
 [node name="Coin7" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(1290, 240)
-
-[node name="DifferentiateItem" parent="." instance=ExtResource("Item")]
-position = Vector2(220, 535)
-[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
-position = Vector2(280, 535)
-item_id = &"integrate"
-display_text = "∫"
-[node name="GravityItem" parent="." instance=ExtResource("Item")]
-position = Vector2(820, 535)
-item_id = &"gravity"
-display_text = "G"
-[node name="StaticHazard" parent="." instance=ExtResource("Hazard")]
-position = Vector2(570, 550)
-scale = Vector2(0.5, 0.75)
-[node name="MovingHazardVertical" parent="." instance=ExtResource("Moving")]
-position = Vector2(990, 430)
-movement_axis = 1
-travel_distance = -160.0
-move_speed = 55.0
-[node name="MovingHazardCeiling" parent="." instance=ExtResource("Moving")]
-position = Vector2(1130, 240)
-travel_distance = 200.0
-move_speed = 65.0
-[node name="Exit" parent="." instance=ExtResource("Exit")]
-position = Vector2(1440, 240)
-metadata/visual_orientation_degrees = 180
+position = Vector2(1300.0, 285.6)

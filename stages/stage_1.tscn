@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://ckjme1x8fhn54"]
 
+[ext_resource type="PackedScene" uid="uid://dleiyl6mckh3n" path="res://scenes/hazard.tscn" id="FillHazard"]
 [ext_resource type="PackedScene" uid="uid://o86duh6mffye" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" uid="uid://lngk43iqoxkq" path="res://stages/stage_1.tres" id="Data"]
 [ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="Exit"]
@@ -48,3 +49,31 @@ position = Vector2(900, 535)
 
 [node name="Exit" parent="." unique_id=1750944536 instance=ExtResource("Exit")]
 position = Vector2(1150, 530)
+
+[node name="FillWall1" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(245.0, 245.0)
+scale = Vector2(0.2500, 9.0000)
+
+[node name="FillWall2" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(370.0, 225.0)
+scale = Vector2(0.2500, 7.6667)
+
+[node name="FillWall3" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(495.0, 225.0)
+scale = Vector2(0.2500, 7.6667)
+
+[node name="FillWall4" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(620.0, 245.0)
+scale = Vector2(0.2500, 9.0000)
+
+[node name="FillWall5" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(745.0, 225.0)
+scale = Vector2(0.2500, 7.6667)
+
+[node name="FillWall6" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(870.0, 225.0)
+scale = Vector2(0.2500, 7.6667)
+
+[node name="FillWall7" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(995.0, 245.0)
+scale = Vector2(0.2500, 9.0000)

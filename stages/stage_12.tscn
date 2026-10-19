@@ -68,3 +68,19 @@ shape = SubResource("RouteShelfShape")
 [node name="Polygon2D" type="Polygon2D" parent="RouteShelf"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-205, -15, 205, -15, 205, 15, -205, 15)
+
+[node name="FillWall1" parent="." instance=ExtResource("Hazard")]
+position = Vector2(320.0, 170.0)
+scale = Vector2(0.2500, 4.0000)
+
+[node name="FillWall2" parent="." instance=ExtResource("Hazard")]
+position = Vector2(720.0, 191.0)
+scale = Vector2(0.2500, 5.4000)
+
+[node name="FillWall3" parent="." instance=ExtResource("Hazard")]
+position = Vector2(870.0, 544.0)
+scale = Vector2(0.2500, 4.4000)
+
+[node name="FillWall4" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1020.0, 484.0)
+scale = Vector2(0.2500, 8.4000)

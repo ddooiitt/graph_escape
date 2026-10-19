@@ -5,11 +5,12 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 11 · 적분과 위험물"
-hint = "첫 발판에서 수평 위험물이 멀어질 때 중앙 Coin으로 이동하세요. 후반 발판에서는 수직 위험물의 위치를 살펴 높은 Coin과 출구로 건너가세요. 적분으로 상승 곡선을 만드는 것도 한 가지 방법입니다."
-hint_steps = PackedStringArray("완만한 포물선이면 됩니다. 위험물이 지나가기를 기다렸다가 움직이세요.", "또는 y = 0.04x를 만든 뒤 실행 중 ∫, C = 0")
-hint_graphs = PackedStringArray("0.02x^2||")
+hint = "앞쪽 틈은 모두 같은 높이, 뒤쪽 틈은 일정하게 오릅니다. abs를 쓸 수 없어 그래프 하나로 꺾기 어렵습니다. 안전 발판에서 ∫로 상수를 직선으로 바꾸세요."
+hint_steps = PackedStringArray("앞 구간은 y = 0.5 같은 상수면 됩니다. 상수 k를 적분하면 kx + C가 됩니다. 안전 발판 오른쪽 끝(x = 7)에서 높이가 0.5가 되도록 C를 고르세요.", "y = 0.5를 만들고, 실행 중 안전 발판 위에서 ∫, C = -3 → y = 0.5x - 3")
+hint_graphs = PackedStringArray("0.5||")
 max_graph_count = 1
 allowed_functions = PackedStringArray("sin", "cos", "exp")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
 allowed_items = PackedStringArray("integrate")
 graph_x_max = 16.0
+hint_path_points = PackedVector3Array(1, 0.5, 0, 3.15, 0.5, 0, 4.6, 0.5, 0, 6.5, 0.5, 0)

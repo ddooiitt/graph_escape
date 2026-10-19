@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 14 · 분리된 천장"
-hint = "아래 Coin과 선반 위 Coin을 연결하고 G 발판에서 위쪽 착지를 계획하세요. 천장 사이의 Coin은 Graph 구간과 점프를 조합해 회수할 수 있습니다. 미분/적분은 선택 가능한 경로 변형입니다."
-hint_steps = PackedStringArray("아래는 x = 8.8부터 꺾여 오르는 그래프, 위는 천장 쪽 그래프를 만들고 G 발판에서 중력을 위로 바꾸세요.", "실행 중 G 발판에서 중력을 ↑로 바꾸세요.")
-hint_graphs = PackedStringArray("0.2*((x-8.8)+abs(x-8.8))|2|12.4", "6.7-1.4*exp(-((x-17.8)^2)/1.5)|15.6|20")
+hint = "아래 벽 틈은 가운데가 높은 언덕, 천장 쪽 틈은 두 번 처지는 물결입니다. 대기 발판이 없으니 그래프로 이어야 합니다."
+hint_steps = PackedStringArray("그래프 A: x = 1.4~12.4, x = 6.8에서 약 2.7까지 오르는 언덕이고 양 끝은 0입니다. 그래프 B: x = 14.4~25.2, x = 17.3과 22.3에서 5 근처로 처지고 그 사이(x = 19.8)는 6.4, 양 끝은 천장 높이 6.7입니다. G 발판에서 중력을 ↑로 바꾸세요.", "실행 중 G 발판에서 중력 ↑")
+hint_graphs = PackedStringArray("2.75*exp(-((x-6.8)^2)/7)-0.03|1.4|12.4", "6.9-1.8*exp(-((x-17.3)^2)/3.2)-1.8*exp(-((x-22.3)^2)/3.2)|14.4|25.2")
 recommended_graph_count = 2
 max_graph_count = 3
 allowed_items = PackedStringArray("differentiate", "integrate", "gravity")

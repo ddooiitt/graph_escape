@@ -1,5 +1,6 @@
 [gd_scene load_steps=8 format=3]
 
+[ext_resource type="PackedScene" uid="uid://dleiyl6mckh3n" path="res://scenes/hazard.tscn" id="FillHazard"]
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_10.tres" id="Data"]
 [ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
@@ -52,3 +53,19 @@ shape = SubResource("LowPassageShape")
 [node name="Polygon2D" type="Polygon2D" parent="LowPassageRoof"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-110, -15, 110, -15, 110, 15, -110, 15)
+
+[node name="FillWall1" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(245.0, 200.0)
+scale = Vector2(0.2500, 6.0000)
+
+[node name="FillWall2" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(370.0, 200.0)
+scale = Vector2(0.2500, 6.0000)
+
+[node name="FillWall3" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(495.0, 165.0)
+scale = Vector2(0.2500, 3.6667)
+
+[node name="FillWall4" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(620.0, 581.7)
+scale = Vector2(0.2500, 1.8882)

@@ -159,18 +159,18 @@ func _validate_stage_select() -> void:
 		_check(entries == [index + 1], "PLAY uses selected Stage entry")
 		entries.clear()
 	menu.call("_preview_stage", 0)
-	# Puzzle mode (B9c): cards are mouse only; arrows and Space do nothing.
+	# Puzzle mode: cards have no GUI focus; arrows move the chosen card (2026-10-19), Space does nothing.
 	var right: InputEventKey = _key(KEY_RIGHT)
 	root.push_input(right, true)
 	await process_frame
 	right.pressed = false
 	root.push_input(right, true)
 	await process_frame
-	_check(int(menu.get("selected_stage_index")) == 0 and root.gui_get_focus_owner() == null, "Arrows do not move the Stage selection")
+	_check(int(menu.get("selected_stage_index")) == 1 and root.gui_get_focus_owner() == null, "Right arrow moves the Stage selection to the next card")
 	menu.call("_input", _key(KEY_SPACE))
 	_check(entries.is_empty(), "Space does not enter")
 	menu.call("_input", _key(KEY_ENTER))
-	_check(entries == [1], "Enter uses selected entry")
+	_check(entries == [2], "Enter uses selected entry")
 	root.remove_child(menu)
 	menu.free()
 

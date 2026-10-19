@@ -1528,3 +1528,43 @@
 - Human Verification: 없음.
 - Notes: commit/push 없음. 두 PC 확인 항목은 Codex 목록 그대로.
 - 재리뷰 후속(같은 날): 싱글 바람 잠금 해제를 착지 때마다(방향키를 누르고 있어도) 처리하도록 _try_wind 밖으로 옮김. AI_WORKLOG 끝 빈 줄 제거. 싱글 전체 PASS(오류 0), git diff --check PASS.
+
+## 2026-10-19 — 싱글 퍼즐 난이도 조절 5·11·13~16
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시, 설계표 확인 후). Review Codex. 서브에이전트 사용 없음.
+- Scope: stages/stage_5·11·13·14·15·16 .tscn(문 벽·발판·코인·아이템·위험물 재배치) .tres(힌트·예시 답·통과 점, 15 시작 위치, 13 권장 2), scripts/stage_13_world_visual.gd(그림 일괄 부착), tests/puzzle_difficulty_validation.gd(신규), tests/final_stage_reachability_validation.gd·post_play_fix_validation.gd(기대값), tests/stage_14/15/16_validation.gd 삭제, docs/puzzle_difficulty_plan.md, STATUS·CURRENT_PLAN.
+- Validation: puzzle_difficulty PASS, world_visual PASS(13 기준값 다시 저장), stage_preview_grid PASS, current_fix PASS, post_play 기존 2건(UI 목록 12번)만 실패.
+- Human Verification: 없음(사용자 플레이 예정).
+- Notes: commit/push 없음. 물리·그래프 코드 변경 없음. 문 좌표는 Python 생성 스크립트로 계산(저장소 밖).
+
+## 2026-10-19 — 싱글 퍼즐 후속: 기둥 자르기 · 채움 벽 · 방향키
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 피드백 지시). 서브에이전트 사용 없음.
+- Scope: stages/stage_5·11·13~16.tscn(기둥을 격자 안으로), stages/stage_1~4·6~10·12.tscn(FillWall 채움 벽, 일부 hazard ext_resource 추가), scripts/stage_select.gd(방향키 카드 이동·키 안내), scripts/graph_editor.gd(EDIT 방향키 그래프 선택·키 안내), tests/puzzle_difficulty_validation.gd(채움 벽·방향키 검사), tests/post_play_fix_validation.gd(방향키 기대값), STATUS·CURRENT_PLAN(UI 18번, 다음 작업).
+- Validation: puzzle_difficulty·stage_layout·stage_pair_layout·final_stage_reachability·stage_preview_grid·esc_navigation·current_fix·world_visual PASS. post_play·tutorial은 기존 UI 목록 12번 항목만 실패.
+- Human Verification: 없음.
+- Notes: commit/push 없음. 채움 벽 생성 스크립트는 저장소 밖(scratchpad).
+
+## 2026-10-19 — 싱글 퍼즐 Codex Review P2 반영 · 검증 범위 규칙
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner. Review Codex. 서브에이전트 사용 없음.
+- Scope: tests/stage_minor_layout_validation.gd(5·11 새 경로·아이템 필요 확인), tests/puzzle_difficulty_validation.gd(버그성 검사 중심: 발판 관통·격자 밖 위험물·저장 확장, 상수 조각 수 참고 출력), stages/stage_5·13·14·16 .tscn·16 .tres(배치 버그 수정), AGENTS.md(검증 대상 절), STATUS·CURRENT_PLAN(UI 18번 다른 장애물 모양).
+- Validation: puzzle_difficulty·stage_minor_layout·world_visual·stage_preview_grid·current_fix PASS, post_play 기존 UI 12번 2건만 실패.
+- Human Verification: 15·16 클리어 가능(사용자 플레이).
+- Notes: commit/push 없음. 중간에 15·16 재설계를 시도했다가 사용자 결정으로 플레이한 배치로 되돌림.
+
+## 2026-10-19 — current_fix 스테이지 선택 방향키 기대값 수정
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(Codex 프롬프트). 서브에이전트 사용 없음.
+- Scope: tests/current_fix_validation.gd _validate_stage_select 주석·기대값(→ 후 선택 1, Enter 진입 [2]), STATUS.
+- Validation: current_fix --phase=3 PASS, git diff --check PASS.
+- Human Verification: 없음.
+- Notes: 게임 코드 변경 없음. commit/push 없음.

@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 15 · 중앙에서 양쪽으로"
-hint = "중앙 발판에서 좌우 수집 순서를 선택하세요. 원형 궤도와 안전 발판을 관찰하고, 오른쪽 G로 UP 전환해 왼쪽 천장 출구로 이동하세요. Domain과 미분/적분은 경로 설계의 대안입니다."
-hint_steps = PackedStringArray("아래 수평선과 천장 아래 위로 볼록한 곡선을 만드세요. 오른쪽에서 ∫로 아래 그래프를 바꾸고 G로 중력을 위로 바꿉니다.", "실행 중 오른쪽에서 그래프 A에 ∫(C = 0.2), G로 중력 ↑")
-hint_graphs = PackedStringArray("0.2|-11.2|8.6", "6.4648+0.088*x-0.055*x^2|-6|6.4")
+hint = "양쪽 아래 틈이 물결처럼 오르내리고, 가운데 벽에는 아래와 천장 쪽에 틈이 하나씩 있습니다. 아래 그래프 하나로 양쪽을 다녀온 뒤, 오른쪽 G로 중력을 ↑로 바꾸고 위 그래프로 왼쪽 천장 출구까지 가세요."
+hint_steps = PackedStringArray("그래프 A: x = -12.4~8.2, 주기 약 7인 사인 곡선입니다(가운데 발판 아래에서는 2보다 낮게). 그래프 B: x = -6.2~7, x = -3.6과 4.2 근처에서 5.4 정도로 처지고 나머지는 천장 높이 6.7입니다.", "실행 중 오른쪽 G로 중력 ↑")
+hint_graphs = PackedStringArray("1.1+0.9*sin(0.9x+0.654)|-12.4|8.2", "6.78-1.5*exp(-((x-4.2)^2)/2.4)-1.3*exp(-((x+3.6)^2)/2.4)|-6.2|7")
 recommended_graph_count = 2
 max_graph_count = 3
 allowed_items = PackedStringArray("differentiate", "integrate", "gravity")
@@ -16,5 +16,5 @@ graph_x_min = -15.0
 graph_x_max = 15.0
 graph_y_min = -2.0
 graph_y_max = 9.0
-spawn_position = Vector2(780, 390)
 bounds_use_graph_range = true
+spawn_position = Vector2(780, 365)

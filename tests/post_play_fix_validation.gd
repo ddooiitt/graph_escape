@@ -145,11 +145,11 @@ func _stars_and_hints() -> void:
 	var hint_texts: String = ""
 	for label: Node in hint_window.find_children("*", "Label", true, false):
 		hint_texts += (label as Label).text + "\n"
-	_check(hint_texts.contains("y = 0.1x") and hint_texts.contains("x: [0, 20]"), "Example shows y = … and x: [min, max] lines")
+	_check(hint_texts.contains("y = 0.05x^2") and hint_texts.contains("x: [0, 20]"), "Example shows y = … and x: [min, max] lines")
 	if example != null:
 		example.pressed.emit()
 	var graphs_now: Array[GraphPlatform] = editor.get("graphs") as Array[GraphPlatform]
-	_check(graphs_now.size() == 1 and graphs_now[0].formula == "0.1x" and not (editor.get("editor_panel") as Control).visible, "Example button draws the Graph right away")
+	_check(graphs_now.size() == 1 and graphs_now[0].formula == "0.05x^2" and not (editor.get("editor_panel") as Control).visible, "Example button draws the Graph right away")
 	editor.call("_unhandled_input", _key(KEY_ESCAPE))
 	_check(not hint_window.visible and not paused, "ESC closes the hint window (no pause)")
 	hint_button.pressed.emit()
@@ -390,7 +390,8 @@ func _stage_select_focus() -> void:
 	_check(chosen != null and chosen.border_color == Color("e2725b"), "Selected Card has the Coral edge")
 	for code: Key in [KEY_RIGHT, KEY_DOWN, KEY_SPACE, KEY_ENTER]:
 		await _send_ui_key(code)
-	_check(current_scene == menu and int(menu.get("selected_stage_index")) == 1, "Arrows/Space ignored, Enter cannot start a locked Stage")
+	# Arrows move the card since 2026-10-19 (user request): 1 → 2 → 6; Space is ignored.
+	_check(current_scene == menu and int(menu.get("selected_stage_index")) == 6 and play.disabled, "Arrows move the card, Space ignored, Enter cannot start a locked Stage")
 	await _capture("stage-select-mouse-only")
 	await _send_ui_key(KEY_ESCAPE)
 	await process_frame

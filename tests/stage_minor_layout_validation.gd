@@ -126,60 +126,116 @@ func _sp_jump_feel() -> void:
 	await process_frame
 
 
-func _stage_five(use_item: bool) -> void:
-	await _open(5, ["0.05x^2" if use_item else "0.1x"])
-	await _move_to(240)
+## Waits until every named vertical Hazard is high and still rising (moving away
+## from the route below it), then returns; the caller runs past right away.
+func _wait_rising(names: Array[String], below: Array[float]) -> void:
+	var stage: EscapeStage = editor.get("current_stage") as EscapeStage
+	var previous: Array[float] = []
+	for name: String in names:
+		previous.append((stage.get_node(name) as Node2D).position.y)
+	var safe: bool = false
+	for tick: int in range(4000):
+		await physics_frame
+		safe = true
+		for index: int in range(names.size()):
+			var y: float = (stage.get_node(names[index]) as Node2D).position.y
+			safe = safe and y < below[index] and y < previous[index]
+			previous[index] = y
+		if safe:
+			break
+	_check(safe and int(editor.get("attempt_serial")) == start_serial, "Safe wait for rising Hazards: %s" % [names])
+
+
+## Puzzle difficulty pass 2026-10-19: y = 0.05x^2 through the front gates, d/dx on
+## the safe ground, then y = 0.1x through the back gates (Codex review update).
+func _stage_five() -> void:
+	await _open(5, ["0.05x^2"])
+	await _move_to(210)
 	_check(int((editor.get("inventory") as Dictionary).get(&"differentiate", 0)) == 1, "Derivative collected by contact")
-	if use_item:
-		editor.call("_use_inventory_slot", 0)
-		await process_frame
-		await process_frame
-		(editor.get("calculus_apply_button") as Button).pressed.emit()
-		await process_frame
-		await process_frame
-		_check(not paused and int((editor.get("inventory") as Dictionary).get(&"differentiate", 0)) == 0, "Derivative consumes and resumes")
-	await _move_to(490)
-	await _jump(1.0, 43)
-	await _move_to(690)
-	await _wait_outgoing("MovingHazardH", "x", 890)
-	await _move_to(770)
-	await _jump(1.0, 43)
-	await _move_to(955)
-	_check(player.is_on_floor(), "Raised waiting platform has floor support")
-	await _wait_outgoing("MovingHazardV", "y", 485)
-	await _jump(1.0, 25)
-	await _move_to(1060)
-	await _move_to(1080)
-	await _jump(1.0, 22)
+	await _move_to(530)
+	editor.call("_use_inventory_slot", 0)
+	await process_frame
+	await process_frame
+	(editor.get("calculus_apply_button") as Button).pressed.emit()
+	await process_frame
+	await process_frame
+	_check(not paused and int((editor.get("inventory") as Dictionary).get(&"differentiate", 0)) == 0, "Derivative consumes and resumes")
+	await _ticks(40)
+	_check(player.is_on_floor() and int(editor.get("attempt_serial")) == start_serial, "Safe ground catches the Player after d/dx")
+	await _move_to(592) # Step off the safe ground (ends x = 8.8) and fall straight down.
+	await _ticks(40)
+	_check(player.is_on_floor() and int(editor.get("attempt_serial")) == start_serial, "Lands on y = 0.1x after the safe ground")
+	await _wait_rising(["MovingHazardV"], [455.0])
+	await _move_to(800)
+	await _wait_rising(["MovingHazardH"], [420.0])
 	await _move_to(1160)
-	await _finish("Stage 5 " + ("with derivative" if use_item else "without Item use"), 5)
+	await _finish("Stage 5 with derivative", 5)
 
 
-func _stage_eleven(use_item: bool) -> void:
-	await _open(11, ["0.04x" if use_item else "0.02x^2"])
-	await _move_to(220)
+## Without the Item the curve runs into a gate (or stalls on its steep part);
+## the old straight answer dies at a gate too. Neither reaches the Exit.
+func _stage_five_needs_item(formula: String) -> void:
+	await _open(5, [formula])
+	Input.action_press(&"adv_right")
+	for tick: int in range(600):
+		await physics_frame
+		if int(editor.get("attempt_serial")) != start_serial or bool(editor.get("stage_cleared")):
+			break
+	Input.action_release(&"adv_right")
+	_check(not bool(editor.get("stage_cleared")), "Stage 5 %s alone cannot reach the Exit" % formula)
+	if int(editor.get("attempt_serial")) != start_serial:
+		await _ticks(5)
+		_check(bool(editor.call("is_play_active")) and int(player.get("coin_count")) == 0 and (editor.get("graphs") as Array)[0].formula == formula, "Death restores PLAY / Coins / formula")
+	await _ticks(60) # Let a pending respawn finish before the scene is freed.
+	await _close_stage()
+
+
+## y = 0.5 through the level gates, then integral with C = -3 on the safe ground.
+func _stage_eleven() -> void:
+	await _open(11, ["0.5"])
+	await _move_to(100)
+	await _jump(1.0, 18)
+	await _move_to(450)
 	_check(int((editor.get("inventory") as Dictionary).get(&"integrate", 0)) == 1, "Integral collected by contact")
-	if use_item:
-		editor.call("use_math_item", &"integrate", 0)
-		(editor.get("integration_constant_input") as LineEdit).text = "0"
-		editor.call("_update_integration_preview", "0")
-		editor.call("_apply_integration_preview")
-		await process_frame
-		await _ticks(20)
-		_check(not paused and int((editor.get("inventory") as Dictionary).get(&"integrate", 0)) == 0, "Integral consumes and resumes")
-	await _move_to(300)
-	await _jump(1.0, 22)
-	await _move_to(390)
-	await _wait_outgoing("MovingHazardH", "x", 650)
-	await _move_to(550)
-	await _jump(1.0, 31)
-	await _move_to(680)
-	_check(player.is_on_floor(), "Late waiting platform supports Player")
-	await _wait_outgoing("MovingHazardV", "y", 440)
-	await _jump(1.0, 34)
-	await _move_to(820)
+	_check(player.is_on_floor(), "Safe ground supports Player before the integral")
+	editor.call("use_math_item", &"integrate", 0)
+	(editor.get("integration_constant_input") as LineEdit).text = "-3"
+	editor.call("_update_integration_preview", "-3")
+	editor.call("_apply_integration_preview")
+	await process_frame
+	await _ticks(20)
+	_check(not paused and int((editor.get("inventory") as Dictionary).get(&"integrate", 0)) == 0, "Integral consumes and resumes")
+	await _move_to(520)
+	await _wait_rising(["MovingHazardH", "MovingHazardV"], [400.0, 345.0])
+	await _move_to(800)
+	await _jump()
 	await _move_to(960)
-	await _finish("Stage 11 " + ("with integral" if use_item else "without Item use"), 3)
+	await _finish("Stage 11 with integral", 3)
+
+
+func _stage_eleven_needs_item() -> void:
+	await _open(11, ["0.5"])
+	await _move_to(100)
+	await _jump(1.0, 18)
+	Input.action_press(&"adv_right")
+	for tick: int in range(600):
+		await physics_frame
+		if int(editor.get("attempt_serial")) != start_serial:
+			break
+	Input.action_release(&"adv_right")
+	_check(not bool(editor.get("stage_cleared")), "Stage 11 y = 0.5 alone cannot reach the Exit")
+	await _ticks(60) # Let a pending respawn finish before the scene is freed.
+	await _close_stage()
+
+
+func _close_stage() -> void:
+	Input.action_release(&"adv_left")
+	Input.action_release(&"adv_right")
+	Input.action_release(&"jump")
+	paused = false
+	root.remove_child(main)
+	main.free()
+	await process_frame
 
 
 func _edit_count_ui() -> void:
@@ -234,13 +290,14 @@ func _run() -> void:
 	await _stage_two()
 	await _stage_two_ledge_walk()
 	await _sp_jump_feel()
-	await _stage_five(true)
-	await _stage_five(false)
-	await _stage_eleven(true)
-	await _stage_eleven(false)
+	await _stage_five()
+	await _stage_five_needs_item("0.05x^2")
+	await _stage_five_needs_item("0.1x")
+	await _stage_eleven()
+	await _stage_eleven_needs_item()
 	await _edit_count_ui()
 	if failures.is_empty():
-		print("STAGE MINOR VALIDATION PASSED: 2/5/11 full-Coin clears; optional Items; EDIT count/color/H")
+		print("STAGE MINOR VALIDATION PASSED: 2/5/11 full-Coin clears; 5/11 Items required; EDIT count/color/H")
 		quit(0)
 	else:
 		for failure: String in failures:

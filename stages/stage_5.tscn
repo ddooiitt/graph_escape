@@ -11,84 +11,124 @@
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
 
-[sub_resource type="RectangleShape2D" id="PatrolWaitShape"]
-size = Vector2(80, 20)
+[sub_resource type="RectangleShape2D" id="GoalGroundShape"]
+size = Vector2(160, 40)
 
-[sub_resource type="RectangleShape2D" id="VerticalWaitShape"]
-size = Vector2(90, 20)
+[sub_resource type="RectangleShape2D" id="SafeGroundShape"]
+size = Vector2(60, 20)
 
-[node name="Stage5" type="Node2D" unique_id=306598321]
+[node name="Stage5" type="Node2D"]
 script = ExtResource("Stage")
 data = ExtResource("Data")
 
-[node name="Ground" type="StaticBody2D" parent="." unique_id=2000873186]
+[node name="Ground" type="StaticBody2D" parent="."]
 position = Vector2(80, 580)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground" unique_id=1776055968]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
 shape = SubResource("GroundShape")
-
-[node name="Polygon2D" type="Polygon2D" parent="Ground" unique_id=1046850541]
+[node name="Polygon2D" type="Polygon2D" parent="Ground"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 
-[node name="GoalGround" type="StaticBody2D" parent="." unique_id=820985948]
+[node name="GoalGround" type="StaticBody2D" parent="."]
 position = Vector2(1180, 480)
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround" unique_id=543556570]
-shape = SubResource("GroundShape")
-
-[node name="Polygon2D" type="Polygon2D" parent="GoalGround" unique_id=702710325]
+[node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround"]
+shape = SubResource("GoalGroundShape")
+[node name="Polygon2D" type="Polygon2D" parent="GoalGround"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
 
-[node name="Coins" type="Node2D" parent="." unique_id=1501485094]
+[node name="SafeGround" type="StaticBody2D" parent="."]
+position = Vector2(530, 425)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SafeGround"]
+shape = SubResource("SafeGroundShape")
+[node name="Polygon2D" type="Polygon2D" parent="SafeGround"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-30, -10, 30, -10, 30, 10, -30, 10)
 
-[node name="Coin1" parent="Coins" unique_id=1332924554 instance=ExtResource("Coin")]
-position = Vector2(300, 517)
+[node name="Gate1" parent="." instance=ExtResource("Hazard")]
+position = Vector2(270.0, 583.4)
+scale = Vector2(0.2500, 1.7742)
 
-[node name="Coin2" parent="Coins" unique_id=1400375505 instance=ExtResource("Coin")]
-position = Vector2(450, 505)
+[node name="Gate2" parent="." instance=ExtResource("Hazard")]
+position = Vector2(270.0, 292.6)
+scale = Vector2(0.2500, 12.1742)
 
-[node name="Coin3" parent="Coins" unique_id=1201674976 instance=ExtResource("Coin")]
-position = Vector2(690, 480)
+[node name="Gate3" parent="." instance=ExtResource("Hazard")]
+position = Vector2(370.0, 566.9)
+scale = Vector2(0.2500, 2.8742)
 
-[node name="Coin4" parent="Coins" unique_id=387881828 instance=ExtResource("Coin")]
-position = Vector2(880, 390)
+[node name="Gate4" parent="." instance=ExtResource("Hazard")]
+position = Vector2(370.0, 267.6)
+scale = Vector2(0.2500, 10.5075)
 
-[node name="Coin5" parent="Coins" unique_id=102564923 instance=ExtResource("Coin")]
-position = Vector2(1060, 441)
+[node name="Gate5" parent="." instance=ExtResource("Hazard")]
+position = Vector2(445.0, 548.0)
+scale = Vector2(0.2500, 4.1367)
 
-[node name="Exit" parent="." unique_id=345221565 instance=ExtResource("Exit")]
-position = Vector2(1150, 430)
+[node name="Gate6" parent="." instance=ExtResource("Hazard")]
+position = Vector2(445.0, 242.3)
+scale = Vector2(0.2500, 8.8200)
 
-[node name="Hazard" parent="." unique_id=87273521 instance=ExtResource("Hazard")]
-position = Vector2(570, 505)
-scale = Vector2(0.6, 0.8)
+[node name="Gate7" parent="." instance=ExtResource("Hazard")]
+position = Vector2(740.0, 560.8)
+scale = Vector2(0.2500, 3.2833)
 
-[node name="MovingHazardH" parent="." unique_id=748590135 instance=ExtResource("Moving")]
-position = Vector2(750, 490)
+[node name="Gate8" parent="." instance=ExtResource("Hazard")]
+position = Vector2(740.0, 279.0)
+scale = Vector2(0.2500, 11.2667)
 
-[node name="MovingHazardV" parent="." unique_id=1454697309 instance=ExtResource("Moving")]
-position = Vector2(1010, 370)
+[node name="Gate9" parent="." instance=ExtResource("Hazard")]
+position = Vector2(845.0, 555.5)
+scale = Vector2(0.2500, 3.6333)
+
+[node name="Gate10" parent="." instance=ExtResource("Hazard")]
+position = Vector2(845.0, 273.8)
+scale = Vector2(0.2500, 10.9167)
+
+[node name="Gate11" parent="." instance=ExtResource("Hazard")]
+position = Vector2(950.0, 550.2)
+scale = Vector2(0.2500, 3.9833)
+
+[node name="Gate12" parent="." instance=ExtResource("Hazard")]
+position = Vector2(950.0, 268.5)
+scale = Vector2(0.2500, 10.5667)
+
+[node name="Gate13" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1055.0, 545.0)
+scale = Vector2(0.2500, 4.3333)
+
+[node name="Gate14" parent="." instance=ExtResource("Hazard")]
+position = Vector2(1055.0, 263.2)
+scale = Vector2(0.2500, 10.2167)
+
+[node name="MathItem1" parent="." instance=ExtResource("Item")]
+position = Vector2(210.0, 534.4)
+item_id = &"differentiate"
+display_text = "d/dx"
+
+[node name="MovingHazardV" parent="." instance=ExtResource("Moving")]
+position = Vector2(630.0, 440.0)
 movement_axis = 1
-travel_distance = 150.0
-move_speed = 60.0
+travel_distance = 140.0
+move_speed = 50
 
-[node name="MathItem1" parent="." unique_id=1951953801 instance=ExtResource("Item")]
-position = Vector2(240, 525)
+[node name="MovingHazardH" parent="." instance=ExtResource("Moving")]
+position = Vector2(897.5, 395.0)
+movement_axis = 1
+travel_distance = 130.0
+move_speed = 60
 
-[node name="PatrolWaitGround" type="StaticBody2D" parent="."]
-position = Vector2(690, 513)
-[node name="CollisionShape2D" type="CollisionShape2D" parent="PatrolWaitGround"]
-shape = SubResource("PatrolWaitShape")
-[node name="Polygon2D" type="Polygon2D" parent="PatrolWaitGround"]
-color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-40, -10, 40, -10, 40, 10, -40, 10)
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(1150.0, 430.0)
 
-[node name="VerticalWaitGround" type="StaticBody2D" parent="."]
-position = Vector2(955, 440)
-[node name="CollisionShape2D" type="CollisionShape2D" parent="VerticalWaitGround"]
-shape = SubResource("VerticalWaitShape")
-[node name="Polygon2D" type="Polygon2D" parent="VerticalWaitGround"]
-color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-45, -10, 45, -10, 45, 10, -45, 10)
+[node name="Coins" type="Node2D" parent="."]
+[node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(320.0, 502.5)
+[node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(530.0, 395.0)
+[node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(695.0, 485.0)
+[node name="Coin4" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(792.5, 475.2)
+[node name="Coin5" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(1002.5, 454.2)

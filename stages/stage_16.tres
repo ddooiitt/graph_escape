@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 16 · 양쪽 준비와 중앙 귀환"
-hint = "좌우 수집 순서를 선택하고 중앙 발판으로 돌아오세요. 왼쪽 G로 UP, 오른쪽 G로 DOWN 전환해 중앙 상단 출구로 귀환합니다. 원형 궤도와 A→B→C의 경고를 관찰하고 안전 발판에서 다음 주기를 기다릴 수 있습니다."
-hint_steps = PackedStringArray("아래 수평선, 위쪽 다리 곡선, 오른쪽에서 돌아오는 내리막 직선 세 개를 x 범위로 나누세요. 왼쪽 G로 ↑, 오른쪽 G로 ↓.", "실행 중 왼쪽 G로 중력 ↑, 오른쪽 G로 ↓")
-hint_graphs = PackedStringArray("0.4|-8.4|8", "4.9+1.8*exp(-((x+2.6)^2)/3.24)+0.6*exp(-((x-3.2)^2)/3.24)|-3|4.2", "9.3-0.8*x|4.9|8.4")
+hint = "아래·위·귀환 길마다 높이가 다른 벽 틈이 있습니다. 왼쪽 G로 중력을 ↑로 바꿔 천장 길을 지나고, 오른쪽 G로 ↓ 바꾼 뒤 아래 발판에서 귀환 길로 중앙 위 출구까지 가세요. 원형 궤도와 A→B→C 경고도 살피세요."
+hint_steps = PackedStringArray("그래프 A: x = -8.4~7.6, 가운데 발판 아래에서 낮고 x = ±3.7에서 높은 사인 곡선입니다. 그래프 B: x = -7.8~4.2, x = -3.7과 2.9에서 5 정도로 처지고 출구 발판 아래(x = 0)는 5.8로 지나갑니다. 그래프 C: x = 4.9~8.4, 오른쪽 아래에서 왼쪽 위로 오르는 직선입니다.", "실행 중 왼쪽 G로 중력 ↑, 오른쪽 G로 ↓")
+hint_graphs = PackedStringArray("1.25+sin(0.85x-1.571)|-8.4|7.6", "6.8-1.6*exp(-((x+3.7)^2)/2.6)-exp(-(x^2)/10)-1.2*exp(-((x-2.9)^2)/2.6)|-7.8|4.2", "9.3-0.8x|4.9|8.4")
 recommended_graph_count = 3
 max_graph_count = 4
 allowed_items = PackedStringArray("differentiate", "integrate", "gravity")

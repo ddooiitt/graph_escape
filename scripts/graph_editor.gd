@@ -366,6 +366,12 @@ func _unhandled_input(
 				_delete_selected_graph()
 			get_viewport().set_input_as_handled()
 			return
+		# Arrow keys pick the previous/next Graph in the list (user request 2026-10-19).
+		if key_event.keycode in [KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN] and not graphs.is_empty():
+			var step: int = -1 if key_event.keycode in [KEY_LEFT, KEY_UP] else 1
+			_select_graph(0 if selected_graph_index < 0 else posmod(selected_graph_index + step, graphs.size()))
+			get_viewport().set_input_as_handled()
+			return
 
 	if not kb.matches(key_event, "help") or get_tree().paused:
 		return
@@ -1118,7 +1124,7 @@ func _update_key_guide() -> void:
 			lines.append("중력 아이템  ↑ ↓ ← →로 방향")
 		lines.append(kb.fmt("{restart}  편집으로"))
 	else:
-		lines.append_array([kb.fmt("{add}  그래프 추가 · {edit}  수정 · {delete}  삭제"), kb.fmt("{start}  실행"), "Enter  수식 확정 · ESC  창 닫기"])
+		lines.append_array([kb.fmt("{add}  그래프 추가 · {edit}  수정 · {delete}  삭제"), kb.fmt("← →  그래프 고르기 · {start}  실행"), "Enter  수식 확정 · ESC  창 닫기"])
 	lines.append(kb.fmt("ESC  메뉴 · {help}  키 설명 닫기"))
 	key_guide_label.text = "\n".join(lines)
 

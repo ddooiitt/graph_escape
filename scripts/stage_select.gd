@@ -9,6 +9,8 @@ const STAGE_PROGRESS: GDScript = preload("res://scripts/stage_progress.gd")
 const MAP_PREVIEW: GDScript = preload("res://scripts/stage_map_preview.gd")
 const UI: GDScript = preload("res://scripts/ui_style.gd")
 
+const ARROW_STEPS: Dictionary = {KEY_LEFT: -1, KEY_RIGHT: 1, KEY_UP: -4, KEY_DOWN: 4}
+
 var selected_stage_index: int = 0
 var progress_data: Dictionary = {}
 var map_preview: Control
@@ -47,7 +49,7 @@ func _ready() -> void:
 	$StageDetail/Content.add_child(map_preview)
 	$StageDetail/Content.move_child(map_preview, 3)
 	$StageDetail/Content.add_theme_constant_override("separation", 12)
-	# Puzzle mode: buttons are mouse only; keys are ESC (back) and Enter (start) (B9c).
+	# Puzzle mode: buttons have no focus; keys are arrows (choose), ESC (back) and Enter (start) (B9c, 2026-10-19).
 	for button: Button in stage_buttons + [play_button, back_button]:
 		button.focus_mode = Control.FOCUS_NONE
 	play_button.text = "시작"
@@ -104,7 +106,7 @@ func _style_screen() -> void:
 	play_button.custom_minimum_size.y = 76
 	play_button.add_theme_font_size_override("font_size", 30)
 	UI.add_button_icon(play_button, "arrow_right", 32)
-	var hints: Control = UI.key_hints([[["Enter"], "시작"], [["Esc"], "뒤로"], [["마우스"], "스테이지 고르기"]])
+	var hints: Control = UI.key_hints([[["←", "→", "↑", "↓"], "고르기"], [["Enter"], "시작"], [["Esc"], "뒤로"]])
 	add_child(hints)
 	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -340,3 +342,10 @@ func _input(event: InputEvent) -> void:
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()
 		_on_play_button_pressed()
+	elif key.keycode in ARROW_STEPS:
+		# Arrow keys move the chosen card on the 4-column grid (user request 2026-10-19).
+		get_viewport().set_input_as_handled()
+		var next: int = selected_stage_index + int(ARROW_STEPS[key.keycode])
+		if next >= 0 and next < stage_buttons.size() and next != selected_stage_index:
+			get_node("/root/GameAudio").play_sound(&"ui")
+			_preview_stage(next)

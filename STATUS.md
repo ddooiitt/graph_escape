@@ -3,6 +3,22 @@
 초기 확인일: **2026-10-01**. 당시 기준 코드: `4384be4` (`Complete UI, domain, item, and navigation fixes`). 문서 정리 시작 시 Git tracked 변경은 없었다. 아래에서 **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 최신 상태는 다음 2026-10-05 절을 우선하며, 그 아래 초기 요약과 날짜별 완료/실패 이력은 당시 기록으로 보존한다.
 
 
+## 2026-10-19 — 싱글 퍼즐 난이도 조절 5·11·13~16 (Claude 구현)
+
+설계 [docs/puzzle_difficulty_plan.md](docs/puzzle_difficulty_plan.md). 멀티 퍼즐은 그대로(사용자 결정).
+- 좁은 문(위험물 기둥 사이 틈) 벽을 촘촘히 배치하고 중간 발판·긴 천장을 줄여 `y = 상수` 하나로 깨던 길을 막음. 기둥은 기존 `hazard.tscn`을 늘려 씀(공중이라 차단막 그림).
+- 5: 앞 0.05x² 문 3 → 안전 발판에서 d/dx → 0.1x 문 4. 11: 앞 상수 0.5 문 3 → 안전 발판에서 ∫, C = -3 → 0.5x - 3 문 4. 13·14: 아래 곡선 문 4 + 천장 쪽 뒤집힌 문 3, 천장을 착지용·출구용으로 나눔(13 권장 그래프 1 → 2). 15: 아래·천장 틈이 함께 있는 겹문 5 + 아래 전용 문 2, 가운데 발판을 3.6 높이로 올리고 왼쪽 중간 발판 제거. 16: 겹문 2 + 아래 전용 1 + 귀환 길 문 2, 왼쪽·위 대기 발판 제거.
+- 힌트 1·2·4 새로 작성, 5·11은 hint_path_points 지정. 13 그림 스크립트는 모든 위험물·발판에 그림을 붙임.
+- 검사: 새 `tests/puzzle_difficulty_validation.gd`(예시 답이 모든 벽을 지남 + 상수 하나는 막힘) PASS. 옛 배치 경로 재생 검사 stage_14/15/16_validation 삭제, final_stage_reachability의 13 경로 제거·13 권장 수 2, post_play 5 예시 답 기대값 갱신. world_visual(13 기준값 다시 저장)·stage_preview_grid·current_fix PASS, post_play는 기존 UI 목록 12번 2건만 실패.
+- 사용자 플레이 확인 전. 생성 스크립트(Python)는 Claude scratchpad에만 있음.
+- 후속(같은 날 사용자 피드백): 문 기둥이 맵 밖(HUD 위)까지 그려지던 것 → 그래프 격자 범위 안으로 자름. 나머지 싱글 1~4·6~10·12에 쉬운 채움 벽(`FillWall*`, 기존 예시 답 둘레를 위 3.6·아래 1.8칸 넉넉히 비움, 코인·풀이 그대로). 스테이지 선택 화면 ←→↑↓로 카드 이동(잠긴 스테이지는 Enter 불가). 퍼즐 편집 창(EDIT, 수식 창 닫힘)에서 ←↑ / →↓로 이전·다음 그래프 선택, 키 안내에 "← → 그래프 고르기".
+- 주의: .tscn에 `#` 줄을 넣으면 바로 위 노드 속성이 깨짐(6스테이지 MergeHazard 판정 오류로 확인 후 제거).
+- Codex Review P2 반영(같은 날): stage_minor_layout의 5·11 경로를 새 배치로 갱신(5: 0.05x² → 안전 발판 d/dx, 11: 0.5 → 안전 발판 ∫ C=-3, 둘 다 코인 전부 PASS; 옛 "아이템 없이 클리어"는 "아이템 없이는 출구 불가"로). 경로 작성 중 찾은 배치 버그 수정: 5 세로 위험물 최고점이 안전 발판 높이와 겹침·안전 발판에서 내려가면 다음 문에 닿음(뒤쪽 문 12.4·14.5·16.6·18.7로, 위험물 범위 아래로, Coin3~5 이동), 13·14 출구를 덮던 좌우 위험물을 세로로, 16 위쪽 예시 곡선이 출구 발판을 뚫던 것(곡선을 발판 아래로). 15·16은 사용자가 플레이한 배치 유지(가운데 발판 옆 문은 보이는 장애물로 인정).
+- 검증 범위 변경(사용자 2026-10-19, AGENTS "검증 대상"): 자동 검사·리뷰는 버그성 문제(힌트 예시 답이 막힘, 장애물 표시 이상, 키 오류, 모험 장치 동작)와 코드 오류만. 14~16 실제 클리어 경로 검사는 만들지 않음. puzzle_difficulty에 예시 답의 발판 관통·위험물 격자 밖 그리기·옛 저장(13/14/15 스테이지) 확장 검사 추가, 상수 조각 수는 참고 출력만.
+- 검사: puzzle_difficulty·stage_minor_layout·world_visual(기준값 재저장)·stage_preview_grid·current_fix PASS, post_play 기존 2건만 실패.
+- Codex 재리뷰 후속: tests/current_fix_validation.gd 스테이지 선택 기대값을 방향키 규칙에 맞춤(→ 입력 후 selected_stage_index 0→1, Enter 진입 [1]→[2], GUI 포커스 없음·Space 미진입 검사는 유지). current_fix --phase=3 PASS, git diff --check PASS. 앞서 적은 current_fix PASS는 기본 실행(phase 1)만 확인한 결과였음.
+- 검사(후속): puzzle_difficulty(채움 벽이 예시 답·점프 공간을 막지 않음, 편집 창·스테이지 선택 방향키 포함)·stage_layout·stage_pair_layout·final_stage_reachability·stage_preview_grid·esc_navigation·current_fix·world_visual PASS. post_play는 방향키 기대값을 새 동작으로 갱신, 기존 UI 목록 12번 2건만 실패. tutorial은 기존 12번 1건만 실패.
+
 ## 2026-10-19 — Codex Review 지적 4건 수정
 
 - 9-3 폭탄이 날아가는 중 공동 죽음이 나면 포물선 설정(감쇠·그래프 충돌 예외)이 남던 것 → 폭발과 초기화가 같은 해제 함수 사용.

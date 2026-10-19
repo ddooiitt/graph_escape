@@ -15,13 +15,18 @@ func _ready() -> void:
 	for coin: Node in $Coins.get_children():
 		_attach(coin as Node2D, &"coin", Vector2(20, 20))
 	_attach($Exit, &"exit", Vector2(30, 60))
-	_attach($RouteHazard, &"hazard", Vector2(120, 30))
-	_attach($MovingHazardVertical, &"moving_hazard", Vector2(38, 38))
-	_attach($MovingHazardCeiling, &"moving_hazard", Vector2(38, 38))
+	# Every hazard wall piece and ground (difficulty pass 2026-10-19 added gate walls).
+	for child: Node in get_children():
+		if child.get_script() == HAZARD_SCRIPT:
+			_attach(child as Node2D, &"hazard", Vector2(120, 30))
+		elif child.get_script() == MOVING_HAZARD_SCRIPT:
+			_attach(child as Node2D, &"moving_hazard", Vector2(38, 38))
+		elif child is StaticBody2D:
+			var shape_node: CollisionShape2D = child.get_node_or_null("CollisionShape2D") as CollisionShape2D
+			if shape_node != null and shape_node.shape is RectangleShape2D:
+				_attach(child as Node2D, &"ground", (shape_node.shape as RectangleShape2D).size)
 	for item: Node2D in [$DifferentiateItem, $IntegrationItem, $GravityItem]:
 		_attach(item, item.get("item_id") as StringName, Vector2(36, 36))
-	_attach($StartGround, &"ground", Vector2(190, 40))
-	_attach($GravityCeiling, &"ground", Vector2(620, 30))
 
 
 func _attach(parent: Node2D, kind: StringName, extent: Vector2 = Vector2(30, 30)) -> void:

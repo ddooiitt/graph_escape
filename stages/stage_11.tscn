@@ -1,8 +1,9 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/coin.tscn" id="Coin"]
 [ext_resource type="Resource" path="res://stages/stage_11.tres" id="Data"]
 [ext_resource type="PackedScene" path="res://scenes/exit.tscn" id="Exit"]
+[ext_resource type="PackedScene" path="res://scenes/hazard.tscn" id="Hazard"]
 [ext_resource type="PackedScene" path="res://scenes/math_item.tscn" id="Item"]
 [ext_resource type="PackedScene" path="res://scenes/moving_hazard.tscn" id="Moving"]
 [ext_resource type="Script" path="res://scripts/stage.gd" id="Stage"]
@@ -10,15 +11,16 @@
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
 
-[sub_resource type="RectangleShape2D" id="EarlyWaitShape"]
-size = Vector2(100, 20)
+[sub_resource type="RectangleShape2D" id="GoalGroundShape"]
+size = Vector2(160, 40)
 
-[sub_resource type="RectangleShape2D" id="LateWaitShape"]
-size = Vector2(80, 20)
+[sub_resource type="RectangleShape2D" id="EarlyWaitGroundShape"]
+size = Vector2(50, 20)
 
 [node name="Stage11" type="Node2D"]
 script = ExtResource("Stage")
 data = ExtResource("Data")
+
 [node name="Ground" type="StaticBody2D" parent="."]
 position = Vector2(80, 580)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
@@ -26,48 +28,103 @@ shape = SubResource("GroundShape")
 [node name="Polygon2D" type="Polygon2D" parent="Ground"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
+
 [node name="GoalGround" type="StaticBody2D" parent="."]
-position = Vector2(980, 350)
+position = Vector2(980, 355)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="GoalGround"]
-shape = SubResource("GroundShape")
+shape = SubResource("GoalGroundShape")
 [node name="Polygon2D" type="Polygon2D" parent="GoalGround"]
 color = Color(0.43, 0.5, 0.61, 1)
 polygon = PackedVector2Array(-80, -20, 80, -20, 80, 20, -80, 20)
-[node name="Coins" type="Node2D" parent="."]
-[node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(390, 505)
-[node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(550, 445)
-[node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
-position = Vector2(820, 320)
-[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
-position = Vector2(220, 530)
-item_id = &"integrate"
-display_text = "∫"
-[node name="MovingHazardH" parent="." instance=ExtResource("Moving")]
-position = Vector2(500, 475)
-travel_distance = 220.0
-move_speed = 70.0
-[node name="MovingHazardV" parent="." instance=ExtResource("Moving")]
-position = Vector2(760, 280)
-movement_axis = 1
-travel_distance = 180.0
-move_speed = 55.0
-[node name="Exit" parent="." instance=ExtResource("Exit")]
-position = Vector2(950, 300)
 
 [node name="EarlyWaitGround" type="StaticBody2D" parent="."]
-position = Vector2(390, 545)
+position = Vector2(445, 545)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="EarlyWaitGround"]
-shape = SubResource("EarlyWaitShape")
+shape = SubResource("EarlyWaitGroundShape")
 [node name="Polygon2D" type="Polygon2D" parent="EarlyWaitGround"]
 color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-50, -10, 50, -10, 50, 10, -50, 10)
+polygon = PackedVector2Array(-25, -10, 25, -10, 25, 10, -25, 10)
 
-[node name="LateWaitGround" type="StaticBody2D" parent="."]
-position = Vector2(680, 440)
-[node name="CollisionShape2D" type="CollisionShape2D" parent="LateWaitGround"]
-shape = SubResource("LateWaitShape")
-[node name="Polygon2D" type="Polygon2D" parent="LateWaitGround"]
-color = Color(0.43, 0.5, 0.61, 1)
-polygon = PackedVector2Array(-40, -10, 40, -10, 40, 10, -40, 10)
+[node name="Gate1" parent="." instance=ExtResource("Hazard")]
+position = Vector2(240.0, 577.5)
+scale = Vector2(0.2500, 2.1667)
+
+[node name="Gate2" parent="." instance=ExtResource("Hazard")]
+position = Vector2(240.0, 300.0)
+scale = Vector2(0.2500, 12.6667)
+
+[node name="Gate3" parent="." instance=ExtResource("Hazard")]
+position = Vector2(315.0, 577.5)
+scale = Vector2(0.2500, 2.1667)
+
+[node name="Gate4" parent="." instance=ExtResource("Hazard")]
+position = Vector2(315.0, 300.0)
+scale = Vector2(0.2500, 12.6667)
+
+[node name="Gate5" parent="." instance=ExtResource("Hazard")]
+position = Vector2(385.0, 577.5)
+scale = Vector2(0.2500, 2.1667)
+
+[node name="Gate6" parent="." instance=ExtResource("Hazard")]
+position = Vector2(385.0, 300.0)
+scale = Vector2(0.2500, 12.6667)
+
+[node name="Gate7" parent="." instance=ExtResource("Hazard")]
+position = Vector2(550.0, 566.2)
+scale = Vector2(0.2500, 2.9167)
+
+[node name="Gate8" parent="." instance=ExtResource("Hazard")]
+position = Vector2(550.0, 267.5)
+scale = Vector2(0.2500, 10.5000)
+
+[node name="Gate9" parent="." instance=ExtResource("Hazard")]
+position = Vector2(650.0, 541.2)
+scale = Vector2(0.2500, 4.5833)
+
+[node name="Gate10" parent="." instance=ExtResource("Hazard")]
+position = Vector2(650.0, 242.5)
+scale = Vector2(0.2500, 8.8333)
+
+[node name="Gate11" parent="." instance=ExtResource("Hazard")]
+position = Vector2(750.0, 516.2)
+scale = Vector2(0.2500, 6.2500)
+
+[node name="Gate12" parent="." instance=ExtResource("Hazard")]
+position = Vector2(750.0, 217.5)
+scale = Vector2(0.2500, 7.1667)
+
+[node name="Gate13" parent="." instance=ExtResource("Hazard")]
+position = Vector2(850.0, 491.2)
+scale = Vector2(0.2500, 7.9167)
+
+[node name="Gate14" parent="." instance=ExtResource("Hazard")]
+position = Vector2(850.0, 192.5)
+scale = Vector2(0.2500, 5.5000)
+
+[node name="IntegrationItem" parent="." instance=ExtResource("Item")]
+position = Vector2(195.0, 517.5)
+item_id = &"integrate"
+display_text = "∫"
+
+[node name="MovingHazardH" parent="." instance=ExtResource("Moving")]
+position = Vector2(600.0, 350.0)
+movement_axis = 1
+travel_distance = 170.0
+move_speed = 65
+
+[node name="MovingHazardV" parent="." instance=ExtResource("Moving")]
+position = Vector2(700.0, 300.0)
+movement_axis = 1
+travel_distance = 170.0
+move_speed = 55
+
+[node name="Exit" parent="." instance=ExtResource("Exit")]
+position = Vector2(950.0, 300.0)
+
+[node name="Coins" type="Node2D" parent="."]
+[node name="Coin1" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(277.5, 517.5)
+[node name="Coin2" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(600.0, 452.5)
+[node name="Coin3" parent="Coins" instance=ExtResource("Coin")]
+position = Vector2(800.0, 307.5)
