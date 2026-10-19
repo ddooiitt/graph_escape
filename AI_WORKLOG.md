@@ -1631,3 +1631,13 @@
 - Validation: godot_test.ps1 문법 0 오류, static_check PASS, parse_all PASS(189), UTF-8 출력 확인. `-Online` 경로 실제 실행은 다음 온라인 검사 때(추후 검증).
 - Human Verification: 없음.
 - Notes: 시험에서 찾은 하네스 문제 — 새 에이전트 정의는 만든 세션에서 부를 수 없음(다음 세션부터), 온라인 로그 인코딩(이번에 고침).
+
+## 2026-10-19 — R1-1 CURRENT_GOAL·CURRENT_PLAN 다시 쓰기 (자동 진행 R1)
+
+- Tool: Claude Code (desktop) / Bash
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 이 소작업에는 없음(같은 시간에 R1-2용 ge-reviewer 5개가 읽기 전용으로 실행 중).
+- Role: 사용자 승인 계획 R1 소작업 1. 문서만.
+- Scope: CURRENT_GOAL.md·CURRENT_PLAN.md 새로 씀(2026-10-19 기준, 실행 큐 R1~R6·일정·UI 수정 목록·기능 버그·두 PC 묶음·사용자 플레이 대기). 이전 판 두 파일을 docs/archive/에 그대로 복사(SHA256 일치 확인), archive README 표에 추가.
+- Validation: git diff --check PASS. 코드 변경 없음 → Godot 검사 없음.
+- Human Verification: 없음.
+- Notes: 옛 Batch Queue·확정 경계·Co-op 직접 확인 목록은 archive 판에만 남김. 두 PC 묶음은 STATUS 10-18~10-19 절에서 모음.
