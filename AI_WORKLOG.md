@@ -1850,3 +1850,14 @@
 - Validation: static·parse_all·single_adventure world1-5 헤드리스 PASS, 창 모드 캡처로 눈 확인.
 - Human Verification: 타일 느낌 사용자 확인 대기.
 - Notes: Godot `--headless --import`를 직접 한 번 실행(새 PNG 가져오기, 다른 Godot 없을 때).
+
+## 2026-10-20 — R4-3 새 장애물 후보 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 결정(설계 세션 전달) R4 범위 확대 ①. 메인 제작.
+- Scope: tools/pixel_icons/r4_hazards.py(새), assets/sprites/r4_candidates/(새, .gdignore·README·hazards), STATUS·CURRENT_PLAN.
+- Main Changes: 장애물 13종(프레임 포함) PNG와 시트. 게임 연결 없음.
+- Validation: 시트 눈 확인. Godot 검사 없음.
+- Human Verification: 사용자 선택 대기.
+- Notes: 없음.

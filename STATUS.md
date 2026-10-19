@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-3 새 장애물 후보 13종 (그림만) (Claude, 자동 진행 R4)
+
+- 사용자 결정(설계 세션 전달): 아직 없는 장애물 에셋 여러 개, 그림만, 게임에 넣지 않음.
+- `python tools/pixel_icons/r4_hazards.py` → `assets/sprites/r4_candidates/hazards/`(톱니 4프레임, 레이저 발사기·빛, 가시 기둥, 떨어지는 돌, 불꽃 분사구 3프레임, 가시 공, 고드름, 독 웅덩이, 누르개, 전기 구슬, 튀어나오는 가시 3프레임, 회전 불꽃 막대 3프레임) + `hazards_sheet.png`. 목록·크기·쓰임 제안은 [assets/sprites/r4_candidates/README.md](assets/sprites/r4_candidates/README.md). 폴더는 `.gdignore`(Godot이 가져오지 않음).
+- Figma "R4 에셋 견본" 프레임에 "새 장애물 후보" 카드 추가.
+- 검사: 게임 변경 없음 → Godot 검사·리뷰 생략.
+- 사용자 확인: 어떤 장애물을 어느 모드·맵에 쓸지(UI 18 "맵마다 다른 모양"과 연결).
+
 ## 2026-10-20 — R4-2 월드 1 타일 견본 (풀·흙) (Claude, 자동 진행 R4)
 
 - 사용자 결정(2026-10-20, 설계 세션 전달): 타일 견본 1세트, 모험 먼저·월드별 테마·그림만·맵 하나에 입혀 캡처.
