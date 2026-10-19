@@ -1740,3 +1740,14 @@
 - Validation: 퍼즐 관련 검사 8종 PASS, SCRIPT ERROR 0. 처음 문 계산이 물리 경로에서 기둥에 닿아 다시 계산, 정적 검사가 x 범위 없는 힌트 그래프로 빈 구간을 보던 실수도 고침.
 - Human Verification: 없음(난이도·힌트 길이는 사용자).
 - Notes: 새 스테이지 추가 없음(저장 호환 그대로).
+
+## 2026-10-20 — R3-1 설정 창 크기 · 분류 탭 → 키 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R3 소작업 1(R2가 일찍 끝나 같은 세션에서 이어 감). 메인 구현.
+- Scope: scripts/key_bindings.gd, audio_settings.gd, tests/audio_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 창 크기 4종 저장·적용, 분류 탭 → 키(UI 목록 19). 설계 세션이 전달한 사용자 R3·R4 결정을 CURRENT_PLAN에 반영.
+- Validation: audio·home·esc_navigation PASS, 창 모드 임시 스크립트로 실제 적용 확인(사용자 cfg 복원).
+- Human Verification: 없음(실제 모니터 확인은 사용자).
+- Notes: 리뷰 P2 2건·P3 2건 고침, P3 1건 기록.

@@ -13,6 +13,7 @@ var sliders: Dictionary = {}
 var value_labels: Dictionary = {}
 var mute_button: Button
 var shake_button: CheckButton
+var window_buttons: Dictionary = {} # R3-1: KeyBindings.WINDOW_SIZES value -> toggle Button
 var back_button: Button
 var panel: PanelContainer
 var return_focus: Control
@@ -145,6 +146,27 @@ func _ready() -> void:
 		get_node("/root/KeyBindings").set_screen_shake(on)
 		get_node("/root/GameAudio").play_sound(&"ui"))
 	screen_page.add_child(shake_button)
+	# R3-1 (2026-10-20): window size, applied and saved at once.
+	var size_label: Label = Label.new()
+	size_label.text = "창 크기"
+	screen_page.add_child(size_label)
+	var size_row: HBoxContainer = HBoxContainer.new()
+	size_row.add_theme_constant_override("separation", 14)
+	screen_page.add_child(size_row)
+	var size_group: ButtonGroup = ButtonGroup.new()
+	for value: String in ["1280x720", "1600x900", "1920x1080", "fullscreen"]:
+		var size_button: Button = Button.new()
+		size_button.name = "Window" + value.capitalize().replace(" ", "")
+		size_button.text = "전체 화면" if value == "fullscreen" else value.replace("x", " × ")
+		size_button.toggle_mode = true
+		size_button.button_group = size_group
+		size_button.theme_type_variation = &"TabButton"
+		size_button.custom_minimum_size = Vector2(190, 58)
+		size_button.pressed.connect(func() -> void:
+			get_node("/root/KeyBindings").set_window_size(value)
+			get_node("/root/GameAudio").play_sound(&"ui"))
+		size_row.add_child(size_button)
+		window_buttons[value] = size_button
 
 
 ## _mint_focus and _with_keys are kept for old callers: the redesign uses one
@@ -156,6 +178,8 @@ func open_panel(origin: Control, _mint_focus: bool = false, _with_keys: bool = f
 		(value_labels[key] as Label).text = "%d%%" % int(get_node("/root/GameAudio").settings[key])
 	mute_button.set_pressed_no_signal(bool(get_node("/root/GameAudio").settings["muted"]))
 	shake_button.set_pressed_no_signal(bool(get_node("/root/KeyBindings").screen_shake))
+	for value: String in window_buttons: # None lit while the default window is kept.
+		(window_buttons[value] as Button).set_pressed_no_signal(value == String(get_node("/root/KeyBindings").window_size))
 	_update_mute_text()
 	key_page.call("open_page")
 	show()
@@ -172,6 +196,23 @@ func _show_category(which: String) -> void:
 		(pages[id] as Control).visible = id == which
 	for id: String in category_icons: # White icon on the chosen (navy) tab.
 		(category_icons[id] as TextureRect).self_modulate = Color.WHITE if id == which else UI.NAVY
+	# UI list 19 (R3-1): → on a category goes into its page's first control.
+	var first: Control = key_page.call("first_focus") as Control if which == "keys" else _first_focusable(pages[which] as Control) # Keys: this mode's tab (review R3-1).
+	for id: String in category_buttons:
+		var tab: Button = category_buttons[id]
+		tab.focus_neighbor_right = tab.get_path_to(first) if first != null else NodePath()
+
+
+func _first_focusable(node: Node) -> Control:
+	for child: Node in node.get_children():
+		if child is Control and not (child as Control).visible:
+			continue
+		if child is Control and (child as Control).focus_mode == Control.FOCUS_ALL:
+			return child as Control
+		var inner: Control = _first_focusable(child)
+		if inner != null:
+			return inner
+	return null
 
 
 func _section_label(text: String) -> Label:

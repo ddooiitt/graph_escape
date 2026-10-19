@@ -61,6 +61,10 @@ signal changed
 
 var keys: Dictionary = {} # mode -> {id: Key}
 var screen_shake: bool = true # S2 (2026-10-17): the "화면" settings, kept in the same file.
+# R3-1 (2026-10-20): window size picked in 설정 > 화면; "" = the project's own
+# window (1900×960), never changed until the player picks one.
+const WINDOW_SIZES: Array[String] = ["1280x720", "1600x900", "1920x1080", "fullscreen"]
+var window_size: String = ""
 var current: String = "puzzle"
 var _bound: Array = [] # [WeakRef to a Label/Button, template]: shown keys follow a save
 
@@ -71,6 +75,11 @@ func _ready() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		screen_shake = bool(config.get_value("screen", "shake", true))
+		var saved_window: Variant = config.get_value("screen", "window", "")
+		window_size = saved_window if saved_window is String and WINDOW_SIZES.has(saved_window) else "" # A hand-edited value keeps the default window.
+		var args: PackedStringArray = OS.get_cmdline_args()
+		if not args.has("--script") and not args.has("-s"): # Test runs keep their own window (review R3-1).
+			apply_window.call_deferred()
 		var version: int = int(config.get_value("meta", "version", 1))
 		for mode: String in MODES:
 			for id: String in keys[mode]:
@@ -121,10 +130,41 @@ func set_screen_shake(on: bool) -> void:
 	_write()
 
 
+func set_window_size(value: String) -> void:
+	if not WINDOW_SIZES.has(value):
+		return
+	window_size = value
+	_write()
+	apply_window()
+
+
+## The saved window size: windowed sizes are centred on the screen (and kept
+## inside a smaller one). Headless runs (tests) never touch the window.
+func apply_window() -> void:
+	if window_size.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var window: Window = get_window()
+	if window_size == "fullscreen":
+		window.mode = Window.MODE_FULLSCREEN
+		return
+	if window.mode != Window.MODE_WINDOWED:
+		window.mode = Window.MODE_WINDOWED
+	var parts: PackedStringArray = window_size.split("x")
+	var screen: Rect2i = DisplayServer.screen_get_usable_rect(window.current_screen)
+	# Size and position are the client area: the title bar and borders must fit
+	# on the screen too (review R3-1: a full-height pick hid the title bar).
+	var frame: Vector2i = (window.get_size_with_decorations() - window.size).max(Vector2i.ZERO)
+	var wanted: Vector2i = Vector2i(int(parts[0]), int(parts[1])).min(screen.size - frame)
+	window.size = wanted
+	var outer: Vector2i = wanted + frame
+	window.position = screen.position + (screen.size - outer) / 2 + Vector2i(frame.x / 2, frame.y - frame.x / 2)
+
+
 func _write() -> void:
 	var config: ConfigFile = ConfigFile.new()
 	config.set_value("meta", "version", SETTINGS_VERSION)
 	config.set_value("screen", "shake", screen_shake)
+	config.set_value("screen", "window", window_size)
 	for mode: String in MODES:
 		for id: String in keys[mode]:
 			config.set_value(mode, id, int(keys[mode][id]))

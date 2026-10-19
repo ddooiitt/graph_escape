@@ -175,6 +175,16 @@ func _open_audio_page(settings_panel: Control) -> void:
 	_check((settings_panel.category_buttons["audio"] as Button).has_focus(), "↓ reaches the 음향 tab")
 	await _gui_key(KEY_ENTER)
 	_check((settings_panel.pages["audio"] as Control).visible and not (settings_panel.pages["keys"] as Control).visible, "음향 category shows the volume page")
+	# UI list 19 (R3-1): → on a category tab goes into its page's first control.
+	(settings_panel.category_buttons["screen"] as Button).grab_focus()
+	await _gui_key(KEY_ENTER)
+	await _gui_key(KEY_RIGHT)
+	_check((settings_panel.shake_button as Control).has_focus() and (settings_panel.window_buttons as Dictionary).size() == 4, "화면 page: → from the tab reaches its first control; four window size buttons")
+	(settings_panel.category_buttons["audio"] as Button).grab_focus()
+	await _gui_key(KEY_ENTER)
+	await _gui_key(KEY_RIGHT)
+	_check((settings_panel.sliders["master"] as HSlider).has_focus(), "→ from the 음향 tab reaches the MASTER slider")
+	(settings_panel.category_buttons["audio"] as Button).grab_focus()
 	var tabs: int = 0
 	while tabs < 3 and not (settings_panel.sliders["master"] as HSlider).has_focus():
 		await _gui_key(KEY_TAB) # "Tab 다음 칸" in the window's key hints.
