@@ -1641,3 +1641,14 @@
 - Validation: git diff --check PASS. 코드 변경 없음 → Godot 검사 없음.
 - Human Verification: 없음.
 - Notes: 옛 Batch Queue·확정 경계·Co-op 직접 확인 목록은 archive 판에만 남김. 두 PC 묶음은 STATUS 10-18~10-19 절에서 모음.
+
+## 2026-10-19 — R1-5 장치 보고서 (자동 진행 R1, 순서를 앞당김)
+
+- Tool: Claude Code (desktop) / Bash
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 없음.
+- Role: 사용자 승인 계획 R1 소작업 5(코드 수정 금지 분석). R1-2 리뷰어가 도는 동안 겹치지 않는 분석이라 먼저 함.
+- Scope: docs/device_review.md 새로 씀, CURRENT_PLAN R1 표·R2 줄.
+- Main Changes: 싱글 모험 미분·적분 장치(1-5 구역 3)와 범위 손잡이 다리(1-3 구역 3)의 쓰임·애매한 이유·선택지·추천(접선 다리 + 넓이 승강기, 1-3 범위 다리는 빼기). 두 장치가 멀티 모험에는 없음을 코드 검색으로 확인. 새 장치 후보 5개.
+- Validation: 맵 수치는 single_adventure_rules.gd, 동작은 single_adventure_stage.gd와 대조. "한 번 미분한 x/4로도 건널 수 있어 보임"은 추정(코드로 확인 안 함)이라고 문서에 적음.
+- Human Verification: 사용자 결정 필요(문서 끝 4항목).
+- Notes: 코드 변경 없음.
