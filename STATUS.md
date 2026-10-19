@@ -3,6 +3,11 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R5-6 플레이 테스트 설문 2판 · 논문 노트 (Claude, 자동 진행 R5)
+
+- `thesis/notes/playtest.md`(로컬 전용, git 제외) 2판: 8명 = 2인 4조, 1조 약 45분(튜토리얼 → 싱글 퍼즐 1~3 → 싱글 모험 1-1·1-2 → 멀티 모험 1-1), 관찰표, 사전 A1~A3, 사후 B1~B12(재미·동기·함수 이해 체감·장치·협동·난이도), 자유 의견, 선택 그림 고르기(R4 캐릭터). 교육 효과를 증명했다고 쓰지 않는 원칙 유지. 실제 일정·모집은 사용자.
+- `thesis/notes/design_decisions.md`·`verification.md`에 R2~R5 설계 결정·전체 회귀 결과를 짧게 추가(로컬 전용).
+
 ## 2026-10-20 — R5-5 출시·시연 전 점검 문서 · 라이선스 고지 (Claude, 자동 진행 R5)
 
 - [docs/release_check.md](docs/release_check.md): 저장 파일 7개(위치·내용·멀티 해금은 Host 파일 기준), 라이선스 표, 한글 글꼴(시스템 대체, 한글 글꼴 없는 PC 위험), 시연 순서 제안(약 10분), 남은 사용자 확인.
