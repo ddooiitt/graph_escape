@@ -1663,3 +1663,14 @@
 - Validation: static_check·parse_all·-Online puzzle·-Online adventure·single_adventure PASS, 리뷰 수정 뒤 static·parse·-Online puzzle PASS. ge-qa 전후 git status 같음.
 - Human Verification: 없음(화면 크기·겹침은 사용자 확인).
 - Notes: 소작업 2(함수 검사) 리뷰가 도는 동안 먼저 구현해 commit 순서가 1 → 5 → 3 → 2.
+
+## 2026-10-20 — R1-2 함수 오류 전체 검사 · 멀티 퍼즐 위험물 수정 (자동 진행 R1)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 점검 5개(병렬, 읽기만) + 수정 리뷰 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R1 소작업 2. 점검은 리뷰어, 수정은 메인.
+- Scope: scripts/ 전체 점검. 수정은 scripts/coop_stage.gd, tests/online_puzzle_validation.gd. STATUS·CURRENT_PLAN("R5 후보")·AI_WORKLOG.
+- Main Changes: P1 0 / P2 2 / P3 25. P2 2건(멀티 퍼즐 회전 위험물 충돌이 안 켜짐, EDIT 복귀 시 위험물 초기화 안 됨) 수정. P3는 R5 후보로 기록만.
+- Validation: static_check·parse_all·-Online puzzle·puzzle_difficulty PASS(ge-qa, 전후 git status 같음). 수정 리뷰 지적 없음.
+- Human Verification: 없음(퍼즐 5 회전 위험물이 이제 실제로 위험 — 사용자 플레이 확인).
+- Notes: 점검 지적은 정적 읽기 결과라 P3는 R5에서 다시 확인 필요.

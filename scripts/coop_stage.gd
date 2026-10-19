@@ -705,6 +705,9 @@ func present_phase(value: String) -> void:
 		_close_item_ui(false)
 	for marker: Node2D in spawn_markers.values():
 		marker.visible = editing
+	if editing:
+		for hazard: Area2D in hazards:
+			hazard.call("reset_for_attempt") # Back to EDIT (R, retry, menu): the next PLAY starts the hazards over (AGENTS R rule, R1 audit).
 	set_edit_enabled(editing)
 	editor_panel.visible = editing
 	# Only canvas layout/visibility changes; World/body transforms never change.
@@ -1248,7 +1251,8 @@ func _apply_world() -> void:
 	for key: String in items:
 		items[key].call("present_taken", transport.items_taken.has(key), live and transport.role == "host")
 	for hazard: Area2D in hazards:
-		hazard.set("gameplay_enabled", live)
+		if bool(hazard.get("gameplay_enabled")) != live:
+			hazard.call("set_gameplay_enabled", live) # Also arms the orbit/blink shapes (R1 audit: a bare set left stage 5's orbit harmless).
 		hazard.set_deferred("monitoring", live and transport.role == "host")
 	# A reset restores terrain, gravity and items: no item sounds for that.
 	var heard: bool = playing and transport.attempt_id == _heard_attempt and Time.get_ticks_msec() >= _quiet_until and is_inside_tree()
@@ -1489,6 +1493,7 @@ func _build_item_ui() -> void:
 	item_apply.pressed.connect(_apply_item)
 	buttons.add_child(item_apply)
 	item_ui.hide()
+	item_ui.minimum_size_changed.connect(_place_item_panels) # Target buttons sort a frame late: place again once the height is known (R1-3 re-review).
 	gravity_ui = PanelContainer.new()
 	gravity_ui.add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 18, 14))
 	add_child(gravity_ui)

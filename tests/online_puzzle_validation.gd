@@ -363,6 +363,8 @@ func _stage5_host() -> void:
 	await _enter_formula(S5_P1)
 	await _wait(func() -> bool: return _own_graphs().size() == 1, "Stage 5: P1's line over the spike floor")
 	await _start_again(stage, "s5-start")
+	var orbit: Area2D = stage.get_node("WorldView/Viewport/World/OrbitHazard")
+	_check(not (orbit.get_node("CollisionShape2D") as CollisionShape2D).disabled and bool(orbit.get("gameplay_enabled")), "Stage 5: the orbit hazard is armed in PLAY (R1 audit: it never hurt)")
 	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 220.0, 600)
 	_check(int(transport.inventories[1].get("integrate", 0)) == 1 and int(transport.attempt_id) == 0, "Stage 5: P1 picks up ∫ on top and waits at the left end")
 	await _sync("s5-wait")
