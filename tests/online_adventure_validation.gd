@@ -98,7 +98,7 @@ func _run() -> void:
 				break
 			await create_timer(1.0).timeout
 		await _client()
-	for action: String in ["move_left", "move_right", "jump", "ui_up"]:
+	for action: String in ["adv_left", "adv_right", "jump", "ui_up"]:
 		Input.action_release(action)
 	transport.close_session()
 	await process_frame

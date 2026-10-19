@@ -6581,10 +6581,6 @@ func _try_fire(slot: int, cannon: int) -> void:
 		if transport.role == "host":
 			_fire_launcher(slot, cannon)
 		return
-	if boss == null and not bomb_launchers.is_empty():
-		if transport.role == "host":
-			_fire_launcher(slot, cannon)
-		return
 	if boss_kind == "generator":
 		if transport.role == "host":
 			_fire_bolt(slot, cannon)

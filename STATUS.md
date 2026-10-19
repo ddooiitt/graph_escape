@@ -3,6 +3,22 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R5-3 남은 작은 P3 4건 (Claude, 자동 진행 R5)
+
+- 레버 그림 튀는 효과(싱글·멀티 공용 `adventure_art.gd` `set_lever`): 원래 크기를 meta로 기억하고 앞 효과를 끊음 — 0.18초 안에 다시 뒤집어도 납작한 크기가 남지 않음.
+- 싱글 모험 포털 대기 목록: 해제된 몸(지운 분신)이 남지 않게 매 틱 새 목록으로 갈아끼움.
+- 멀티 모험 `_try_fire`: 위 조건이 이미 처리해 도달하지 못하던 폭탄 발사대 분기 4줄 삭제(동작 같음, Host 판정·메시지 변경 없음 → 두 PC 불필요).
+- `project.godot`: 쓰지 않던 입력 action `move_left`/`move_right`/`adv_slot_1..4` 삭제. 온라인 검사 두 개의 정리 코드가 부르던 이름은 `adv_left`/`adv_right`로.
+- 검사(ge-qa 1차): static_check·parse_all·home·esc_navigation·single_adventure 전체·`-Online adventure -Only w3`·stage_preview_grid `--compare-baseline` PASS. 1차에서 `get_meta("pop", null)`이 없는 meta 오류 줄(ERROR, SCRIPT ERROR 아님)을 냄 → `has_meta`로 고침. 고친 뒤 parse_all·single_adventure 전체·`-Online puzzle`·`-Online adventure -Only w3` PASS, 오류 줄 0.
+- 리뷰(ge-reviewer): P3 2건 고침(해제된 키를 타입 있는 Dictionary에서 erase하면 디버그에서 실패할 수 있음 → 새 목록으로, 온라인 검사의 지운 action 이름).
+
+## 2026-10-20 — R5-2 전체 회귀 1회 · 중복 후보 조사 (Claude, 자동 진행 R5)
+
+- 전체 회귀(ge-qa, HEAD `7f2ded7`): 26개 중 25개 PASS — static_check, parse_all, puzzle_difficulty, stage_layout·minor·curve·pair, late_stage_cycle `--bypass-only`, final_stage_reachability, orbit·blink_hazard, world_visual, post_play_fix, current_fix, esc_navigation, home, tutorial, audio_assets, audio, wedged_jump, online_prediction_replay, online_name_input, single_adventure(전체 339초), `-Online puzzle`, `-Online adventure`(전체 460초). Godot `.err` SCRIPT ERROR 0.
+- 실패 1: `stage_preview_grid --compare-baseline` — 비교 기준 파일(`.godot/preview-shapes-before.json`, 저장소 밖)이 2026-10-04 것이라 그 뒤 난이도 작업으로 16개 스테이지가 모두 달라져 있었음(회귀 아님). 옛 파일은 `.old.json`으로 두고 `--baseline`으로 현재 값을 다시 저장.
+- UI 회귀(`ui`·`warm_ui`·`fix`)는 사용자 결정대로 보류, `online_lobby`·`online_transport`는 두 프로세스 수동 실행이라 제외.
+- 코드 중복 조사(읽기 전용, Explore 서브에이전트 Opus): [docs/r5_refactor_candidates.md](docs/r5_refactor_candidates.md) — 싱글·멀티 모험 합치기는 사용자 결정(멀티 코드 분리)과 충돌해 보류, 나머지도 빌드 전에는 대부분 하지 않는 것이 낫다고 판단. 위험이 작은 P3만 R5-3에서.
+
 ## 2026-10-20 — R4-6 새 상호작용 장치 후보 8종 (그림 + 규칙 문서) (Claude, 자동 진행 R4)
 
 - 사용자 결정(설계 세션 전달): 게임에 없는 상호작용 템·장치, 그림 + 후보 규칙 문서만, 코드 없음.

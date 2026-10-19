@@ -1894,3 +1894,14 @@
 - Validation: 시트 눈 확인. Godot 검사 없음.
 - Human Verification: 사용자 선택 대기.
 - Notes: R4 오늘 범위 끝. 다음은 R5(시간 규칙: 2026-10-20 하루만 새 소작업 08:00까지).
+
+## 2026-10-20 — R5-2 전체 회귀 · R5-3 작은 P3 (자동 진행 R5)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-qa(Sonnet) 2회, Explore(Opus) 1회(중복 조사), ge-reviewer(Opus) 1회.
+- Role: 사용자 승인 계획 R5. 메인 구현·판단.
+- Scope: docs/r5_refactor_candidates.md(새), scripts/adventure_art.gd, single_adventure_stage.gd, adventure_stage.gd, project.godot, tests/online_adventure_validation.gd, tests/online_puzzle_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 전체 회귀 1회, 미리보기 비교 기준값 재저장(저장소 밖), 레버 효과·포털 목록·도달 못 하는 분기·안 쓰는 action 정리.
+- Validation: 전체 회귀 25/26 PASS(나머지 1은 낡은 기준값), R5-3 수정 뒤 관련 검사 PASS·오류 줄 0.
+- Human Verification: 없음.
+- Notes: 싱글·멀티 모험 코드 합치기는 사용자 결정(분리 유지)과 충돌해 보류.

@@ -261,9 +261,17 @@ static func set_lever(art_on: Node2D, art_off: Node2D, on: bool) -> void:
 	art_on.visible = on
 	art_off.visible = not on
 	var shown: Node2D = art_on if on else art_off
-	var rest: Vector2 = shown.scale
+	# R5-3: remember the real size; a flip within the pop must not keep the squash.
+	var rest: Vector2 = shown.get_meta("rest_scale", shown.scale)
+	shown.set_meta("rest_scale", rest)
+	if shown.has_meta("pop"): # get_meta with a null default still errors when missing.
+		var running: Tween = shown.get_meta("pop") as Tween
+		if running != null and running.is_valid():
+			running.kill()
 	shown.scale = Vector2(rest.x * 1.2, rest.y * 0.8)
-	shown.create_tween().tween_property(shown, "scale", rest, 0.18).set_trans(Tween.TRANS_BACK)
+	var pop: Tween = shown.create_tween()
+	pop.tween_property(shown, "scale", rest, 0.18).set_trans(Tween.TRANS_BACK)
+	shown.set_meta("pop", pop)
 
 
 ## Key guide fades while a body is under it on screen (UX-4): it never hides

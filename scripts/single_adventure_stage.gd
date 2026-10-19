@@ -5021,10 +5021,13 @@ func _clear_exit(spot: Vector2, half: float, dir: Vector2, coming: Node2D) -> bo
 ## Boxes and balls go through a linked door by touching it (the player uses
 ## F, so not while holding something: user decision 2026-10-14).
 func _step_portal_objects() -> void:
-	for body: Node2D in portal_cooldown.keys():
-		portal_cooldown[body] = int(portal_cooldown[body]) - 1
-		if int(portal_cooldown[body]) <= 0:
-			portal_cooldown.erase(body)
+	# R5-3: rebuilt instead of erased, so a body freed while cooling down (a
+	# removed clone) drops out without a typed-key lookup on a freed object.
+	var kept: Dictionary[Node2D, int] = {}
+	for key: Variant in portal_cooldown.keys():
+		if is_instance_valid(key) and int(portal_cooldown[key]) > 1:
+			kept[key as Node2D] = int(portal_cooldown[key]) - 1
+	portal_cooldown = kept
 	if portals.is_empty():
 		return
 	for body: RigidBody2D in boxes + balls:
