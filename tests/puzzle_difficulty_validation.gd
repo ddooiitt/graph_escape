@@ -173,6 +173,49 @@ func _editor_arrows() -> void:
 	await process_frame
 
 
+## Multi puzzle gate walls (2026-10-19): static spike columns stay inside the grid and
+## leave every example route (the hints' answers, before and after Items) clear.
+func _check_multi() -> void:
+	var routes: Dictionary = {
+		1: [["0.3x+1.5", 1.5, 18.5, false], ["1", 1.5, 18.5, false]],
+		2: [["6-0.28x-1.2*exp(-((x-10)/1.6)^2)", 1.0, 18.5, false], ["1.5+0.33x-1.2*exp(-((x-13)/1.6)^2)", 1.5, 18.5, false]],
+		3: [["3+0.25x", 1.0, 18.5, false], ["-0.8x+14.4", 12.0, 19.5, false]],
+		4: [["2.5", 1.0, 7.0, false], ["1", 1.0, 15.0, false], ["8", 7.0, 10.0, true]],
+		5: [["0.1x+6.5", 2.0, 19.4, false], ["0.8", 2.0, 19.4, false], ["0.1", 2.0, 10.0, false], ["0.8x-1.1", 2.0, 7.5, false]],
+		6: [["3", 1.0, 16.0, false], ["-0.8x+14.4", 12.0, 19.5, false]],
+	}
+	var grid: Rect2 = Rect2(0.0, -1.0, 20.0, 10.0).grow(0.05)
+	for number: int in routes:
+		var scene: Node = (load("res://scenes/coop_stage_%d.tscn" % number) as PackedScene).instantiate()
+		var world: Node = scene.get_node("WorldView/Viewport/World")
+		var rects: Array[Rect2] = []
+		var gates: int = 0
+		for child: Node in world.get_children():
+			if child.get_script() != preload("res://scripts/coop_hazard.gd") or float(child.get("travel_distance")) != 0.0:
+				continue # Moving hazards are timing, not route blockers.
+			var node: Node2D = child as Node2D
+			var size: Vector2 = child.get("hazard_size") as Vector2
+			if absf(sin(node.rotation)) > 0.5:
+				size = Vector2(size.y, size.x)
+			var center: Vector2 = Vector2((node.position.x - 120.0) / 50.0, (560.0 - node.position.y) / 50.0)
+			var rect: Rect2 = Rect2(center - size / 100.0, size / 50.0)
+			rects.append(rect)
+			if String(child.name).begins_with("GateWall"):
+				gates += 1
+				_check(grid.encloses(rect), "Multi %d gate stays inside the grid" % number)
+		_check(gates >= 2, "Multi %d has gate walls (%d)" % [number, gates])
+		for route: Array in routes[number]:
+			var parser: MathFormula = _formula(String(route[0]))
+			var x: float = float(route[1])
+			while x <= float(route[2]):
+				if _body_hits(rects, x, parser.evaluate(x), bool(route[3])):
+					_check(false, "Multi %d example route %s is blocked at x=%.2f" % [number, route[0], x])
+					break
+				x += 0.05
+		print("MULTI STAGE ", number, " gate pieces=", gates)
+		scene.free()
+
+
 ## Saves from 13/14/15-Stage builds extend to 16 and keep their records (kept from the
 ## removed stage_14/15/16 route tests; layout independent).
 func _save_migration() -> void:
@@ -256,6 +299,7 @@ func _run() -> void:
 	}
 	for number: int in easy:
 		_check_easy(number, easy[number])
+	_check_multi()
 	await _editor_arrows()
 	_save_migration()
 	await _select_arrows()

@@ -41,6 +41,12 @@ size = Vector2(165, 24)
 [sub_resource type="RectangleShape2D" id="BallShape"]
 size = Vector2(30, 30)
 
+[sub_resource type="RectangleShape2D" id="GateShape1"]
+size = Vector2(75.0, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape2"]
+size = Vector2(142.0, 24)
+
 [node name="CoopStage6" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -210,3 +216,25 @@ position = Vector2(600, 100)
 monitoring = false
 script = ExtResource("11")
 spawn_points = PackedVector2Array(600, 100, 800, 100, 1000, 100)
+
+[node name="GateWall1" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(770.0, 462.5)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(75.0, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall1"]
+shape = SubResource("GateShape1")
+
+[node name="GateWall2" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(770.0, 181.0)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(142.0, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall2"]
+shape = SubResource("GateShape2")

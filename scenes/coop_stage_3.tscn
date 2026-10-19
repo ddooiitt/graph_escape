@@ -30,6 +30,12 @@ radius = 18.0
 [sub_resource type="RectangleShape2D" id="CeilingShape"]
 size = Vector2(900, 24)
 
+[sub_resource type="RectangleShape2D" id="GateShape1"]
+size = Vector2(148.1, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape2"]
+size = Vector2(136.9, 24)
+
 [node name="CoopStage3" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -137,3 +143,25 @@ item_key = "puzzle3/item/integrate"
 
 [node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/ItemIntegrate"]
 shape = SubResource("ItemShape")
+
+[node name="GateWall1" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(445.0, 425.9)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(148.1, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall1"]
+shape = SubResource("GateShape1")
+
+[node name="GateWall2" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(445.0, 178.4)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(136.9, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall2"]
+shape = SubResource("GateShape2")

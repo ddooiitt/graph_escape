@@ -27,6 +27,21 @@ graph_y_max = 9.0
 [sub_resource type="CircleShape2D" id="ItemShape"]
 radius = 18.0
 
+[sub_resource type="RectangleShape2D" id="GateShape1"]
+size = Vector2(85.0, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape2"]
+size = Vector2(208.2, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape3"]
+size = Vector2(85.0, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape4"]
+size = Vector2(95.3, 24)
+
+[sub_resource type="RectangleShape2D" id="GateShape5"]
+size = Vector2(125.7, 24)
+
 [node name="CoopStage1" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -112,3 +127,58 @@ position = Vector2(1045, 480)
 monitoring = false
 script = ExtResource("7")
 owner_slot = 2
+
+[node name="GateWall1" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(395.0, 567.5)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(85.0, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall1"]
+shape = SubResource("GateShape1")
+
+[node name="GateWall2" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(395.0, 214.1)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(208.2, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall2"]
+shape = SubResource("GateShape2")
+
+[node name="GateWall3" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(670.0, 567.5)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(85.0, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall3"]
+shape = SubResource("GateShape3")
+
+[node name="GateWall4" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(670.0, 392.4)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(95.3, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall4"]
+shape = SubResource("GateShape4")
+
+[node name="GateWall5" type="Area2D" parent="WorldView/Viewport/World"]
+position = Vector2(670.0, 172.9)
+rotation = 1.5707964
+monitoring = false
+script = ExtResource("9")
+travel_distance = 0.0
+hazard_size = Vector2(125.7, 24)
+
+[node name="Shape" type="CollisionShape2D" parent="WorldView/Viewport/World/GateWall5"]
+shape = SubResource("GateShape5")

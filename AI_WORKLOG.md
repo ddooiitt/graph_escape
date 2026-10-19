@@ -1568,3 +1568,13 @@
 - Validation: current_fix --phase=3 PASS, git diff --check PASS.
 - Human Verification: 없음.
 - Notes: 게임 코드 변경 없음. commit/push 없음.
+
+## 2026-10-19 — 멀티 퍼즐 문 기둥
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI / Python / PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 추론 수준 Unknown.
+- Role: Implementation Owner(사용자 지시, 설계표 확인 후). Review Codex. 서브에이전트 사용 없음.
+- Scope: scenes/coop_stage_1~6.tscn(GateWall 정적 가시 기둥과 GateShape), tests/puzzle_difficulty_validation.gd(_check_multi), docs/multi_puzzle_plan.md, STATUS·CURRENT_PLAN.
+- Validation: puzzle_difficulty PASS, run_online_puzzle -Headless Host·Client PASS.
+- Human Verification: 없음(사용자 플레이 예정).
+- Notes: 네트워크 코드 변경 없음 → 두 PC 확인 불필요. commit/push 없음. 기둥 좌표는 저장소 밖 Python 스크립트로 계산.
