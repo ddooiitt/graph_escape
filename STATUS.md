@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R5-5 출시·시연 전 점검 문서 · 라이선스 고지 (Claude, 자동 진행 R5)
+
+- [docs/release_check.md](docs/release_check.md): 저장 파일 7개(위치·내용·멀티 해금은 Host 파일 기준), 라이선스 표, 한글 글꼴(시스템 대체, 한글 글꼴 없는 PC 위험), 시연 순서 제안(약 10분), 남은 사용자 확인.
+- `THIRD_PARTY_NOTICES.txt`(저장소 루트, 빌드 옆에 둠): 게임 에셋 출처(Kenney·MintoDog CC0) + Godot 엔진 MIT·엔진 속 서드파티 고지 원문(편집기 실행 파일에서 `Engine.get_license_text()`·`get_copyright_info()`·`get_license_info()`로 뽑음). 게임 안 크레딧 화면은 없음 → 후보.
+- 코드 변경 없음 → 검사 없음.
+
 ## 2026-10-20 — R5-4 Windows 빌드·실행 확인 (Claude, 자동 진행 R5)
 
 - `export_presets.cfg` "Windows Desktop"(release, pck 포함)으로 `build/r5/GraphEscape.exe` 내보냄(저장소 밖 `build/`, 약 19초). 개발 폴더가 빌드에 들어가던 것을 막음: `exclude_filter = tests/*, tools/*, docs/*, UI_Imageset/*, build/*`(게임 코드는 이 폴더를 읽지 않음, grep 확인) → 148 MB → 137 MB.

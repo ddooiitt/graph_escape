@@ -1916,3 +1916,14 @@
 - Validation: export 성공, `--headless --quit-after 900` exit 0·오류 없음.
 - Human Verification: 창 모드 실행·플레이는 사용자.
 - Notes: 빌드 exe로 `--script` 검사는 끝나지 않아 중단(내가 띄운 프로세스만 종료).
+
+## 2026-10-20 — R5-5 출시 점검 문서 (자동 진행 R5)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(라이선스 문구 추출 임시 스크립트, scratchpad)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 승인 계획 R5(저장·라이선스·시연 순서). 메인.
+- Scope: docs/release_check.md(새), THIRD_PARTY_NOTICES.txt(새), STATUS·CURRENT_PLAN.
+- Main Changes: 저장 파일·라이선스·시연 순서 정리, 엔진 라이선스 고지 파일.
+- Validation: 저장 경로는 코드 grep으로 대조. 검사 없음(코드 변경 없음).
+- Human Verification: 시연 PC 확인은 사용자.
+- Notes: 없음.
