@@ -151,7 +151,7 @@ func _draw() -> void:
 				draw_string(ThemeDB.fallback_font, at + Vector2(-5, -11), shape["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#eba672"))
 
 
-## Floating static hazard: Navy posts with a Coral zigzag, like the World barrier.
+## Floating static hazard: Navy posts with a Coral zigzag, (the World draws Stage styles since R3-5: barrier, laser or spike column — the preview keeps one simple look).
 func _draw_barrier(at: Vector2, extent: Vector2) -> void:
 	var size_now: Vector2 = extent.max(Vector2(14, 8))
 	var half: Vector2 = size_now * 0.5

@@ -1784,3 +1784,14 @@
 - Validation: online_lobby·name_input·-Online puzzle·-Only w1 PASS(재실행, SCRIPT ERROR 0).
 - Human Verification: 없음(실제 두 PC 접속 화면은 사용자).
 - Notes: ge-qa 실행 중 메인이 다른 파일을 고쳐 검사를 오염시킴 — 다시 돌림. 앞으로 검사 중에는 검사 대상이 쓰는 파일을 건드리지 않음.
+
+## 2026-10-20 — R3-5 퍼즐 공중 위험물 모양 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R3 소작업 5(UI 목록 18). 메인 구현.
+- Scope: scripts/stage_13_entity_visual.gd, stage_map_preview.gd(주석), STATUS·CURRENT_PLAN.
+- Main Changes: 스테이지마다 전기·레이저·가시 기둥, 세로 기둥은 길이 방향.
+- Validation: 퍼즐 그림·위험물 검사 8종 PASS, 수정 뒤 3종 PASS.
+- Human Verification: 없음.
+- Notes: 처음 수정에서 변수 가림·정규식 escape로 parse 오류를 내 R3-4 검사를 오염시킴 — 고친 뒤 다시 검사.

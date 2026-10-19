@@ -35,6 +35,10 @@ var hazard_grounded: bool = true
 var hazard_base_gap: float = 0.0
 var barrier_time: float = 0.0
 var barrier_frame: int = 0
+# R3-5 (UI list 18, user 2026-10-19): floating hazards look different per Stage —
+# 0 electric barrier, 1 laser, 2 spike column — and a tall one runs along its
+# length (its crackle jitters sideways, not up and down).
+var barrier_style: int = 0
 
 
 func _ready() -> void:
@@ -51,6 +55,7 @@ func _ready() -> void:
 	elif kind == &"hazard":
 		_find_hazard_support()
 		if not hazard_grounded:
+			barrier_style = _stage_style()
 			set_process(true) # Barrier flicker only; no spike sprites in the air.
 			queue_redraw()
 			return
@@ -85,8 +90,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if kind != &"hazard" or hazard_grounded:
-		set_process(false)
+	if kind != &"hazard" or hazard_grounded or barrier_style == 2:
+		set_process(false) # Spike columns stand still: no redraws (review R3-5).
 		return
 	barrier_time += delta
 	if barrier_time >= 0.12:
@@ -147,13 +152,72 @@ func _draw_spike_base() -> void:
 	draw_line(Vector2(-half.x, plate_top), Vector2(half.x, plate_top), HAZARD.lightened(0.25), 1.0)
 
 
-## Floating static hazard: two emitter posts with a flickering electric band between.
+## Style by the Stage this hazard is in (Stage N scene root): N % 3.
+func _stage_style() -> int:
+	var node: Node = get_parent()
+	var pattern: RegEx = RegEx.create_from_string("^Stage([0-9]+)$")
+	while node != null:
+		var found: RegExMatch = pattern.search(String(node.name))
+		if found != null:
+			return int(found.get_string(1)) % 3
+		node = node.get_parent()
+	return 0
+
+
+## Floating static hazard in its Stage's style. A tall one is drawn turned a
+## quarter so it runs along its length.
 func _draw_barrier() -> void:
-	var half: Vector2 = extent * 0.5
-	var post_width: float = minf(10.0, extent.x * 0.2)
+	var tall: bool = extent.y > extent.x # Any upright one runs along its height (review R3-5).
+	var span: Vector2 = Vector2(extent.y, extent.x) if tall else extent
+	if tall:
+		draw_set_transform(Vector2.ZERO, PI * 0.5, Vector2.ONE)
+	match barrier_style:
+		1:
+			_draw_laser(span)
+		2:
+			_draw_spike_column(span)
+		_:
+			_draw_electric(span)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## A laser: emitter caps at both ends and a bright beam that flickers.
+func _draw_laser(span: Vector2) -> void:
+	var half: Vector2 = span * 0.5
+	var cap: float = minf(10.0, span.x * 0.2)
+	var glow: float = maxf(4.0, span.y - 2.0) # The whole hit width glows (review R3-5).
+	var pulse: float = 0.45 if barrier_frame % 2 == 0 else 0.7
+	draw_rect(Rect2(-half.x + cap, -glow * 0.5, span.x - cap * 2.0, glow), Color(HAZARD, pulse))
+	draw_rect(Rect2(-half.x + cap, -2.0, span.x - cap * 2.0, 4.0), Color("#fff3df"))
+	for side: float in [-1.0, 1.0]:
+		var at: float = side * half.x - (0.0 if side < 0.0 else cap)
+		draw_rect(Rect2(at, -half.y, cap, span.y), BARRIER_POST)
+		draw_rect(Rect2(at + (cap - 3.0 if side < 0.0 else 0.0), -2.5, 3.0, 5.0), BARRIER_GLOW)
+
+
+## A spike column: a dark rail with teeth pointing out on both sides (still).
+func _draw_spike_column(span: Vector2) -> void:
+	var half: Vector2 = span * 0.5
+	var rail: float = minf(8.0, span.y * 0.4)
+	draw_rect(Rect2(-half.x, -rail * 0.5, span.x, rail), BARRIER_POST)
+	var tooth: float = maxf(2.0, half.y - rail * 0.5)
+	var step: float = 12.0
+	var x: float = -half.x
+	while x < half.x - 0.5:
+		var width: float = minf(step, half.x - x)
+		for side: float in [-1.0, 1.0]:
+			var base: float = side * rail * 0.5
+			draw_colored_polygon(PackedVector2Array([Vector2(x, base), Vector2(x + width * 0.5, base + side * tooth), Vector2(x + width, base)]), HAZARD)
+		x += step
+
+
+## Two emitter posts with a flickering electric band between (the original look).
+func _draw_electric(span: Vector2) -> void:
+	var half: Vector2 = span * 0.5
+	var post_width: float = minf(10.0, span.x * 0.2)
 	var inner_left: float = -half.x + post_width
 	var inner_right: float = half.x - post_width
-	draw_rect(Rect2(inner_left, -half.y + 3.0, inner_right - inner_left, extent.y - 6.0), Color(HAZARD, 0.32))
+	draw_rect(Rect2(inner_left, -half.y + 3.0, inner_right - inner_left, span.y - 6.0), Color(HAZARD, 0.32))
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash(barrier_frame) ^ hash(get_instance_id())
 	for strand: int in range(2):
@@ -165,7 +229,7 @@ func _draw_barrier() -> void:
 		points.append(Vector2(inner_right, 0.0))
 		draw_polyline(points, HAZARD if strand == 0 else BARRIER_GLOW, 3.0 if strand == 0 else 1.5, true)
 	for side: float in [-1.0, 1.0]:
-		var post: Rect2 = Rect2(Vector2(side * half.x - (0.0 if side < 0.0 else post_width), -half.y), Vector2(post_width, extent.y))
+		var post: Rect2 = Rect2(Vector2(side * half.x - (0.0 if side < 0.0 else post_width), -half.y), Vector2(post_width, span.y))
 		draw_rect(post, BARRIER_POST)
 		draw_circle(Vector2(post.get_center().x, 0.0), post_width * 0.3, BARRIER_GLOW)
 
