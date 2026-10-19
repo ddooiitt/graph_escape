@@ -1817,3 +1817,14 @@
 - Validation: parse_all·puzzle_difficulty·stage_curve_layout·-Online puzzle PASS.
 - Human Verification: 없음.
 - Notes: R3 완료. 다음 R4(견본 3개).
+
+## 2026-10-20 — R4 도트 에셋 견본 3개 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Figma MCP(use_figma·upload_assets)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 승인 계획 R4(견본 3개까지 — 사용자 규칙). 메인 제작.
+- Scope: tools/pixel_icons/r4_samples.py(새), assets/sprites/r4_samples/(새), STATUS·CURRENT_PLAN, Figma 시안 파일 "00 규칙·팔레트" 페이지에 프레임 추가.
+- Main Changes: 코인·출구 문·적분 아이템 32 px 견본과 비교 시트. 게임 연결 없음.
+- Validation: 생성 스크립트 실행·비교 시트와 Figma 스크린샷 눈으로 확인. Godot 검사 없음(게임 변경 없음).
+- Human Verification: 견본 느낌 사용자 확인 대기.
+- Notes: Figma Starter 요금제 페이지 3개 제한으로 새 페이지 대신 기존 페이지에 프레임.

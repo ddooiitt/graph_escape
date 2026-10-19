@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4 도트 에셋 견본 3개 (Claude, 자동 진행 R4)
+
+- 사용자 규칙(2026-10-20): 견본 3개(코인·문·아이템)까지 만들고 멈춤. 만든 것: 코인 32 px(남색 테두리·밝은 위왼쪽/어두운 아래오른쪽 띠·안쪽 고리·포물선 돋을새김·반짝임), 출구 문 32 × 48(아치 남색 틀·민트 문짝·판넬 2개·노란 손잡이·돌 계단), 적분 아이템 32 px(민트 카드·굵은 ∫·포물선 아래 넓이). 팔레트는 `tools/pixel_icons/icons.json` 그대로.
+- 생성: `python tools/pixel_icons/r4_samples.py` → `assets/sprites/r4_samples/{coin,door,item_integral}.png`(1배)와 `compare.png`(지금 16 px vs 견본, 8배·이름표). **게임에는 아직 연결하지 않음**(코드·Scene 변경 없음).
+- Figma "Graph Escape UI 시안": 무료 요금제가 페이지 3개까지라 새 페이지를 만들 수 없어 "00 규칙·팔레트" 페이지 오른쪽에 프레임 "R4 에셋 견본"(8배, 픽셀 그대로, 지금/견본 이름표)으로 올림.
+- 검사: 게임 코드 변경 없음 → Godot 검사 생략. 리뷰 생략(그림 견본만).
+- 사용자 확인: 견본 3개의 느낌(크기·색·포물선 돋을새김이 읽히는지) → 확인 뒤 나머지 진행.
+
 ## 2026-10-20 — R3-7 플레이어 입장 점검 · 새 스테이지 체크리스트 (Claude, 자동 진행 R3)
 
 - 점검 결과 문서 [docs/player_check_r3.md](docs/player_check_r3.md)(고친 것·후보), 새 스테이지 체크리스트 [docs/new_stage_checklist.md](docs/new_stage_checklist.md)(설계·모드별 데이터 위치·이번에 걸린 물리/그림 함정·검사·기록).
