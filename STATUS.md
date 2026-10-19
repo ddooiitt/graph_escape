@@ -3,6 +3,19 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R2-5 싱글 퍼즐 6·7·9: 함수 꼴을 따라가는 문 벽 (Claude, 자동 진행 R2)
+
+- 이름이 함수 꼴인데 예시 답이 상수·직선·포물선이던 스테이지를 그 꼴을 골라야 지나가는 문 벽으로(표: [docs/difficulty_r2.md](docs/difficulty_r2.md) "R2-5").
+  - 6 절댓값과 제곱근: 그래프 최대 2 → **1**, 예시 답 꺾인 선 `0.35(x − 10.6) + 0.35|x − 10.6|`, 오르막 문 4개 + 시작 쪽 문 1개.
+  - 7 삼각함수의 파동: 예시 답 코사인 물결 `0.5 − 1.5cos(0.6283x)`, 문 11개, 가운데 전환 발판 제거, 코인 5개를 물결 위로.
+  - 9 지수와 가우시안: 같은 예시 답, 넉넉한 채움 벽 → 종 모양 문 6개.
+  - 힌트 1·2 새로 씀(6·7), 9는 힌트 1 문구만. 새 스테이지는 추가하지 않음(저장 호환 그대로).
+- 문 벽 계산 보강: 기둥 폭 + 몸 폭 구간의 경로 최저·최고 + 경사에서 몸이 뜨는 높이(처음 버전은 물리 경로 검사에서 기둥에 닿아 다시 계산).
+- 검사: static_check·parse_all, puzzle_difficulty(6·7·9 문 벽 검사, 상수 조각 3·7·5), stage_pair_layout(6)·stage_curve_layout(7)·final_stage_reachability(9) 물리 경로, post_play_fix `--hints-only`, late_stage_cycle `--bypass-only`, stage_preview_grid PASS, SCRIPT ERROR 0(ge-qa + 메인). puzzle_difficulty의 6은 원래 있던 합류 위험물 구간(x 13.4~15.9)을 정적 몸 검사에서 뺌(물리 경로로 확인).
+- 리뷰(ge-reviewer): 7·9 P3 2건 고침(안 쓰는 모양 리소스, 마지막 힌트에 예시 식 중복). 6 리뷰 P2 1건 고침(final_stage_reachability의 퍼즐 6 최대 그래프 기대값 2 → 1 — 6 변경 뒤 이 검사를 안 돌렸던 것), P3 4건 고침(힌트 경로 점 색이 없는 그래프 B 색, 선반 위 코인 안내 추가, 검사 문구, 채움 벽 도구 fill.py에서 6·7·9 뺌). 문 벽 생성기는 `tools/stage_geometry/family_gates.py`(다시 돌려도 같은 결과 확인).
+- 검사 메모: late_stage_cycle 끝의 `_finish_respawn` 종료 시점 ERROR 줄을 known-failures 경고에 기록.
+- 사용자 플레이 확인: 6·7·9 난이도, 6을 그래프 1개로 줄인 것, 새 힌트 길이(UI 목록 17).
+
 ## 2026-10-20 — R2-4 멀티 모험 뒤 구역: 같은 퍼즐 반복 줄이기 (Claude, 자동 진행 R2)
 
 - `scripts/adventure_rules.gd` `_section_b` 데이터만(네트워크 메시지·필드 변경 없음 → 두 PC 확인 불필요). 표·예시 풀이: [docs/difficulty_r2.md](docs/difficulty_r2.md) "R2-4".

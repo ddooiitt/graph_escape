@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 7 · 삼각함수의 파동"
-hint = "두 낮은 수집 구간과 높은 Coin을 완만한 경사로 연결하세요. 가운데 발판에서 경로를 전환할 수 있습니다. 필요하면 각 Graph의 Domain으로 겹치는 구간을 줄여 보세요."
-hint_steps = PackedStringArray("작은 골짜기 두 개를 각각 포물선으로 만들고 x 범위로 구간을 나누세요.", "★★★는 그래프 1개로 도전해 보세요.")
-hint_graphs = PackedStringArray("0.08*(x-5)^2-1|1|9.5", "0.08*(x-15)^2-1|10.6|20")
+hint = "위험물 문의 높이가 물결처럼 오르내립니다. x = 0, 10, 20에서 낮고 x = 5, 15에서 높아요. 포물선은 한 봉우리만 따라가니 문을 다 지나지 못합니다."
+hint_steps = PackedStringArray("주기가 10인 코사인 a − b·cos(2πx/10)을 써 보세요(2π/10 ≈ 0.628). 낮은 곳 −1, 높은 곳 2가 되게 a와 b를 맞춥니다.", "★★★는 그래프 1개로 도전해 보세요.")
+hint_graphs = PackedStringArray("0.5-1.5*cos(0.6283*x)||")
 max_graph_count = 2
 allowed_functions = PackedStringArray("sin", "cos")
 allowed_operators = PackedStringArray("+", "-", "*", "/")

@@ -1,37 +1,6 @@
 extends "res://tests/stage_layout_validation.gd"
 ## Physical witnesses for Stage 4/7; formulas are examples, not enforced answers.
-
-
-func _open_seven() -> void:
-	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
-	editor = main.get_node("GraphEditor")
-	var scenes: Array[PackedScene] = editor.get("stage_scenes") as Array[PackedScene]
-	var isolated: GDScript = GDScript.new()
-	isolated.source_code = (editor.get_script() as GDScript).source_code.replace(
-		"res://scripts/stage_progress.gd", "res://tests/ui_progress_fixture.gd")
-	_check(isolated.reload() == OK, "Isolated editor compiles")
-	editor.set_script(isolated)
-	editor.set("stage_scenes", scenes)
-	editor.set("initial_stage_index", 6)
-	root.add_child(main)
-	await process_frame
-	player = main.get_node("Player") as CharacterBody2D
-	_check((editor.get("current_stage") as EscapeStage).name == "Stage7", "Stage 7 loads")
-	var formulas: Array[String] = ["0.08*(x-5)^2-1", "0.08*(x-15)^2-1"]
-	# Start the second Graph just below the platform top, avoiding an exposed
-	# segment endpoint at body height while walking off the landing surface.
-	var domains: Array[Vector2] = [Vector2(1, 9.5), Vector2(10.6, 20)]
-	for index: int in range(2):
-		editor.call("_on_add_pressed")
-		(editor.get("formula_input") as LineEdit).text = formulas[index]
-		editor.call("_on_save_pressed")
-		var graph: GraphPlatform = (editor.get("graphs") as Array)[index] as GraphPlatform
-		_check(not bool(editor.call("is_play_active")), "Domain configured in EDIT")
-		_check(graph.set_domain(true, domains[index].x, domains[index].y), "Valid segmented Domain")
-	editor.call("_on_start_pressed")
-	start_serial = int(editor.get("attempt_serial"))
-	await _ticks(12)
-	_check(bool(editor.call("is_play_active")), "Stage 7 PLAY starts")
+## R2 (2026-10-20): Stage 7 is one cosine Graph through gate walls (the two-parabola route is gone).
 
 
 func _safe_slopes() -> void:
@@ -63,25 +32,12 @@ func _stage_four() -> void:
 	await _finish("Stage 4 single valley Graph", 5)
 
 
+## R2 (2026-10-20): the gates follow a cosine wave; one Graph walks it end to end.
 func _stage_seven() -> void:
-	await _open_seven()
+	await _open(7, ["0.5-1.5*cos(0.6283*x)"])
 	_safe_slopes()
-	await _move_to(130)
-	await _jump(1.0, 19)
-	await _move_to(210)
-	await _jump()
-	await _move_to(520)
-	await _jump(1.0, 12)
-	await _move_to(570)
-	await _jump()
-	await _move_to(620)
-	_check(player.is_on_floor(), "Central transition has landing support")
-	await _move_to(1070)
-	await _jump()
-	await _move_to(1160)
-	await _ticks(65)
 	await _move_to(1240)
-	await _finish("Stage 7 two gentle Graphs and transition", 6)
+	await _finish("Stage 7 one cosine Graph through the gates", 6)
 
 
 func _shortcut(stage_number: int, formula: String, total: int) -> void:

@@ -3,7 +3,7 @@ extends "res://tests/stage_layout_validation.gd"
 
 
 func _stage_six() -> void:
-	await _open(6, ["0", "0.7*(x-10.6)"])
+	await _open(6, ["0.35*(x-10.6)+0.35*abs(x-10.6)"]) # R2: one kinked Graph (max 1).
 	await _move_to(780)
 	await _jump(-1.0, 25)
 	await _move_to(570)
@@ -135,12 +135,12 @@ func _run() -> void:
 	for stage_number: int in [6, 12]:
 		var data: StageData = load("res://stages/stage_%d.tres" % stage_number) as StageData
 		_check(data.recommended_graph_count == 1, "Playtest recommendation is one Graph")
-		_check(int(data.calculate_score(4, 4, 2)["total"]) == 85, "Two Graphs score against one-Graph recommendation")
+		_check(int(data.calculate_score(4, 4, 2)["total"]) == 85, "Two-Graph score formula against a one-Graph recommendation (Stage 6 now allows one)")
 		_check(int(data.calculate_score(4, 4, 3)["total"]) == 80, "Third Graph penalty")
 		await _shortcut(stage_number, "0")
 		await _shortcut(stage_number, "0.2x" if stage_number == 6 else "0.3x-2")
 	if failures.is_empty():
-		print("STAGE PAIR VALIDATION PASSED: 6/12 physical full-Coin clears; two Graphs; Items optional; bypass samples")
+		print("STAGE PAIR VALIDATION PASSED: 6/12 physical full-Coin clears; Stage 6 one kinked Graph, 12 two Graphs; Items optional; bypass samples")
 		quit(0)
 	else:
 		for failure: String in failures:

@@ -40,42 +40,50 @@ position = Vector2(870, 545)
 [node name="Exit" parent="." instance=ExtResource("Exit")]
 position = Vector2(1150, 530)
 
-[node name="FillWall1" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(245.0, 243.0)
-scale = Vector2(0.2500, 8.8657)
+[node name="GateWall1" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(270.0, 586.7)
+scale = Vector2(0.2500, 1.5514)
 
-[node name="FillWall2" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(370.0, 224.7)
-scale = Vector2(0.2500, 7.6434)
+[node name="GateWall2" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(270.0, 310.0)
+scale = Vector2(0.2500, 13.3312)
 
-[node name="FillWall3" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(495.0, 589.5)
-scale = Vector2(0.2500, 1.3646)
+[node name="GateWall3" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(445.0, 564.1)
+scale = Vector2(0.2500, 3.0605)
 
-[node name="FillWall4" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(495.0, 170.0)
-scale = Vector2(0.2500, 4.0000)
+[node name="GateWall4" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(445.0, 259.6)
+scale = Vector2(0.2500, 9.9750)
 
-[node name="FillWall5" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(620.0, 538.8)
-scale = Vector2(0.2500, 4.7466)
+[node name="GateWall5" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(570.0, 510.8)
+scale = Vector2(0.2500, 6.6166)
 
-[node name="FillWall6" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(620.0, 132.5)
-scale = Vector2(0.2500, 1.5000)
+[node name="GateWall6" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(570.0, 214.9)
+scale = Vector2(0.2500, 6.9940)
 
-[node name="FillWall7" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(745.0, 589.5)
-scale = Vector2(0.2500, 1.3646)
+[node name="GateWall7" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(670.0, 510.8)
+scale = Vector2(0.2500, 6.6166)
 
-[node name="FillWall8" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(745.0, 170.0)
-scale = Vector2(0.2500, 4.0000)
+[node name="GateWall8" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(670.0, 214.9)
+scale = Vector2(0.2500, 6.9940)
 
-[node name="FillWall9" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(870.0, 224.7)
-scale = Vector2(0.2500, 7.6434)
+[node name="GateWall9" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(795.0, 564.1)
+scale = Vector2(0.2500, 3.0605)
 
-[node name="FillWall10" parent="." instance=ExtResource("FillHazard")]
-position = Vector2(995.0, 243.0)
-scale = Vector2(0.2500, 8.8657)
+[node name="GateWall10" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(795.0, 259.6)
+scale = Vector2(0.2500, 9.9750)
+
+[node name="GateWall11" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(970.0, 586.7)
+scale = Vector2(0.2500, 1.5514)
+
+[node name="GateWall12" parent="." instance=ExtResource("FillHazard")]
+position = Vector2(970.0, 310.0)
+scale = Vector2(0.2500, 13.3312)

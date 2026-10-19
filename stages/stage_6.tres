@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 stage_title = "스테이지 6 · 절댓값과 제곱근"
-hint = "선반 아래 Coin과 높은 이동 경로를 나누어 살펴보세요. 오른쪽에서 위층으로 돌아오고 합류 지점의 위험물을 넘을 수 있게 두 경로를 연결해 보세요."
-hint_steps = PackedStringArray("낮은 길은 수평선, 높은 길은 오른쪽에서 올라오는 직선으로 나눠 만드세요.", "★★★는 그래프 1개로 도전해 보세요.")
-hint_path_points = PackedVector3Array(2, 0, 0, 5, 0, 0, 8, 0, 0, 10, 0, 0, 12, 0.98, 1, 14.5, 2.73, 1, 17, 4.48, 1, 19, 5.88, 1)
-hint_graphs = PackedStringArray("0||", "0.7*(x-10.6)||")
-max_graph_count = 2
+hint = "길이 선반 아래에서는 평평하다가 x = 10.6에서 꺾여 가파르게 오릅니다(위험물 문이 그 높이를 따라갑니다). 그래프는 하나뿐 — 꺾인 모양을 한 식으로 만들어야 해요."
+hint_steps = PackedStringArray("절댓값으로 꺾인 선을 만듭니다: a(x − c) + a|x − c|는 x < c에서 0, x > c에서 2a(x − c)예요. c = 10.6, 오르는 기울기 0.7이 되게 a를 맞추세요. 선반 위 코인은 경사를 조금 오른 뒤 왼쪽 위 선반으로 뛰어올라 가져와요.", "그래프는 1개만 쓸 수 있어요. 문 높이(x = 16에서 3.8)로 기울기를 확인하세요.")
+hint_path_points = PackedVector3Array(2, 0, 0, 5, 0, 0, 8, 0, 0, 10, 0, 0, 12, 0.98, 0, 14.5, 2.73, 0, 17, 4.48, 0, 19, 5.88, 0)
+hint_graphs = PackedStringArray("0.35*(x-10.6)+0.35*abs(x-10.6)||")
+max_graph_count = 1
 allowed_functions = PackedStringArray("abs", "sqrt")
 allowed_operators = PackedStringArray("+", "-", "*", "/", "^")
 allowed_items = PackedStringArray()

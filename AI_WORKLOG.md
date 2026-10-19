@@ -1729,3 +1729,14 @@
 - Validation: static·parse·-Only w1 PASS, SCRIPT ERROR 0.
 - Human Verification: 없음(두 사람 플레이로 풀이 확인 필요).
 - Notes: 네트워크 동작 변경 없음 → 두 PC 묶음에 추가 안 함.
+
+## 2026-10-20 — R2-5 싱글 퍼즐 6·7·9 꼴 문 벽 (자동 진행 R2)
+
+- Tool: Claude Code (desktop) / Python(생성 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 2회(7·9, 6), ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R2 소작업 5. 메인 구현.
+- Scope: stages/stage_6·7·9.tscn·.tres, tests/puzzle_difficulty·stage_curve_layout·stage_pair_layout·final_stage_reachability_validation.gd, tools/stage_geometry/(family_gates.py 새로, fill.py·README), known-failures 경고 1줄, docs/difficulty_r2.md, STATUS·CURRENT_PLAN.
+- Main Changes: 함수 꼴을 따라가는 문 벽, 6은 그래프 1개 꺾인 선, 7은 코사인 물결, 9는 가우시안 문(STATUS R2-5).
+- Validation: 퍼즐 관련 검사 8종 PASS, SCRIPT ERROR 0. 처음 문 계산이 물리 경로에서 기둥에 닿아 다시 계산, 정적 검사가 x 범위 없는 힌트 그래프로 빈 구간을 보던 실수도 고침.
+- Human Verification: 없음(난이도·힌트 길이는 사용자).
+- Notes: 새 스테이지 추가 없음(저장 호환 그대로).

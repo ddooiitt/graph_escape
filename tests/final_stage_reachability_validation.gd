@@ -17,7 +17,7 @@ func _stage_nine() -> void:
 
 func _scores() -> void:
 	var expected_recommendations: PackedInt32Array = PackedInt32Array([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2])
-	var expected_maximums: PackedInt32Array = PackedInt32Array([1, 2, 3, 1, 1, 2, 2, 3, 2, 1, 1, 3, 3])
+	var expected_maximums: PackedInt32Array = PackedInt32Array([1, 2, 3, 1, 1, 1, 2, 3, 2, 1, 1, 3, 3]) # R2 (2026-10-20): Stage 6 one kinked Graph.
 	for number: int in range(1, 14):
 		var data: StageData = load("res://stages/stage_%d.tres" % number) as StageData
 		_check(data.recommended_graph_count == expected_recommendations[number - 1], "Stage %d recommendation matches playtest adjustment" % number)

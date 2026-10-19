@@ -1,5 +1,5 @@
 extends SceneTree
-## Puzzle difficulty pass (2026-10-19): Stages 5, 11, 13-16 gate walls.
+## Puzzle difficulty pass (2026-10-19): Stages 5, 11, 13-16 gate walls; R2 (2026-10-20) 6, 7 and 9.
 ## Bug-like checks only (user rule 2026-10-19: the user plays for difficulty/clear).
 ## The hint example routes stay clear of hazards and platforms, walls stay inside the
 ## grid (no drawing over the HUD), filler walls leave easy routes and jumps free,
@@ -289,12 +289,17 @@ func _run() -> void:
 	# Route C: a lone constant reachable from DownLanding (top 1.5, jump ~2) stays below 3.6,
 	# but must reach 4.6 to jump onto Goal (top 6.8), so only A and B need the constant check.
 	_check_stage(16, routes_16, [[routes_16[0][1], routes_16[0][2], false, -INF], [routes_16[1][1], routes_16[1][2], true, -INF], [routes_16[2][1], routes_16[2][2], false, 1.5]])
+	# R2 (2026-10-20): 7 and 9 gates follow the function family (cosine wave, Gaussian bell).
+	# 6: the old merge hazard (x 14.1..15.5) is jumped or passed riding a slope corner
+	# (physical route: stage_pair_layout); the static body check skips that stretch.
+	_check_stage(6, [["0.35*(x-10.6)+0.35*abs(x-10.6)", 0.0, 13.4, false], ["0.35*(x-10.6)+0.35*abs(x-10.6)", 15.9, 19.6, false]])
+	_check_stage(7, [["0.5-1.5*cos(0.6283*x)", 0.0, 20.0, false]])
+	_check_stage(9, [["3.8*exp(-((x-10)^2)/12)", 0.0, 20.0, false]])
 	# Easy Stages only got wide filler walls: the old example routes stay clear.
 	var easy: Dictionary = {
 		1: [["0", 0.0, 20.0]], 2: [["0.25x", 0.0, 20.0]],
 		3: [["0", 0.0, 15.0], ["0.65*(x-14.6)", 14.6, 20.6]], 4: [["0.038*(x-10)^2-1.9", 0.0, 20.0]],
-		6: [["0", 0.0, 12.0], ["0.7*(x-10.6)", 10.6, 17.3]], 7: [["0.08*(x-5)^2-1", 1.0, 9.5], ["0.08*(x-15)^2-1", 10.6, 20.0]],
-		8: [["0", 0.0, 10.0], ["0.5*(x-8)", 8.0, 20.6]], 9: [["3.8*exp(-((x-10)^2)/12)", 0.0, 20.0]],
+		8: [["0", 0.0, 10.0], ["0.5*(x-8)", 8.0, 20.6]],
 		10: [["0.04x^2-1.05", 0.0, 12.0]], 12: [["0.4*((x-10)+abs(x-10))", 0.0, 20.0]],
 	}
 	for number: int in easy:

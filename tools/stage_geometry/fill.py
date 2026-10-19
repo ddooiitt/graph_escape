@@ -19,10 +19,9 @@ ST = {
     2: dict(routes=[(0, 20, lambda x: 0.25 * x)]),
     3: dict(routes=[(0, 20, lambda x: 0.0), (14.6, 20.6, lambda x: 0.65 * (x - 14.6))]),
     4: dict(routes=[(0, 20, lambda x: 0.038 * (x - 10) ** 2 - 1.9)]),
-    6: dict(routes=[(0, 20, lambda x: 0.0), (10.6, 17.3, lambda x: 0.7 * (x - 10.6)), (17.2, 20.6, lambda x: 4.6)]),
-    7: dict(routes=[(1, 9.5, lambda x: 0.08 * (x - 5) ** 2 - 1), (10.6, 20, lambda x: 0.08 * (x - 15) ** 2 - 1)]),
     8: dict(routes=[(0, 20, lambda x: 0.0), (8, 20.6, lambda x: 0.5 * (x - 8))]),
-    9: dict(routes=[(0, 20, lambda x: 3.8 * exp(-((x - 10) ** 2) / 12))]),
+    # 6, 7, 9: gate walls that follow the function family since R2 (2026-10-20,
+    # docs/difficulty_r2.md "R2-5"), not filler walls: do not re-run them here.
     10: dict(routes=[(0, 12, lambda x: 0.04 * x * x - 1.05), (0, 12, lambda x: 0.0133 * x ** 3 - 1.05 * x + 1.0)]),
     12: dict(routes=[(0, 20, lambda x: 0.4 * ((x - 10) + abs(x - 10)))]),
 }
