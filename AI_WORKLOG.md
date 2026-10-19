@@ -1861,3 +1861,14 @@
 - Validation: 시트 눈 확인. Godot 검사 없음.
 - Human Verification: 사용자 선택 대기.
 - Notes: 없음.
+
+## 2026-10-20 — R4-4 크기별 조립 세트 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 결정(설계 세션 전달) R4 범위 확대 ②. 메인 제작.
+- Scope: tools/pixel_icons/r4_sets.py(새), assets/sprites/r4_candidates/sets·sets_sheet·README, STATUS·CURRENT_PLAN.
+- Main Changes: 3칸·9칸 조립 세트 8종과 조립 규칙. 게임 연결 없음.
+- Validation: 시트 눈 확인. Godot 검사 없음.
+- Human Verification: 사용자 선택 대기.
+- Notes: 없음.

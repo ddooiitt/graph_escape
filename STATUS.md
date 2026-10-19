@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-4 크기별 조립 세트 8종 (그림만) (Claude, 자동 진행 R4)
+
+- 사용자 결정(설계 세션 전달): 장치·장애물·발판을 크기에 맞춰 조립하는 끝·가운데(반복)·모서리 조각 세트 + 조립 규칙 README.
+- `python tools/pixel_icons/r4_sets.py` → `assets/sprites/r4_candidates/sets/`: 가로 들보, 세로 기둥, 떠 있는 나무 발판, 가시 띠, 세로 차단막(2프레임), 톱니 레일, 월드 2 금속 블록·월드 3 돌 블록(9칸, 월드 1 타일과 같은 구조). `sets_sheet.png`는 조각 원본과 여러 크기로 조립한 모습(스크립트가 NinePatchRect TILE과 같은 방식으로 조립해 그림).
+- 조립 규칙(여백·반복 축·배율·잘림)은 [assets/sprites/r4_candidates/README.md](assets/sprites/r4_candidates/README.md) "크기별 조립 세트".
+- Figma "R4 에셋 견본" 프레임에 카드 추가. 게임 변경 없음 → Godot 검사·리뷰 생략.
+- 사용자 확인: 월드 2·3 블록 느낌(타일 테마 후보), 어떤 세트를 쓸지.
+
 ## 2026-10-20 — R4-3 새 장애물 후보 13종 (그림만) (Claude, 자동 진행 R4)
 
 - 사용자 결정(설계 세션 전달): 아직 없는 장애물 에셋 여러 개, 그림만, 게임에 넣지 않음.
