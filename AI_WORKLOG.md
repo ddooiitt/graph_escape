@@ -1599,3 +1599,14 @@
 - Validation: audio_assets·single_adventure·run_online_puzzle PASS. run_online_adventure 전체 5회 중 4회 PASS(1회 첫 스폰 좌표 검사 실패, HEAD 2/2 PASS — 관련 미확정).
 - Human Verification: 없음.
 - Notes: commit/push 없음. 검사 진단용으로 tests/online_adventure_validation.gd 실패 문구에 좌표를 잠시 넣었다가 원래대로 되돌림(diff 없음).
+
+## 2026-10-19 — AI 하네스 1단계 (리뷰·검사 서브에이전트, 검사 스킬, 기계 검사)
+
+- Tool: Claude Code (desktop) / Python 3.13 / Godot 4.7.2 CLI / PowerShell
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: general-purpose(Sonnet) 1회 — `ge-qa.md` 지침으로 형식 확인(새 에이전트 정의는 세션 시작 때만 읽혀 이 세션에서 `ge-qa`를 직접 부를 수 없었음).
+- Role: 사용자 지정 작업(지난 설계 세션에서 확정한 하네스 1단계). 게임 코드·씬 변경 없음.
+- Scope: tools/stage_geometry/(gen·fill·mpgates 이전 + README), .claude/agents/ge-reviewer.md·ge-qa.md, .claude/skills/godot-test/(SKILL.md·known-failures.md), tools/check/static_check.py, tests/parse_all.gd, tools/godot_test.ps1, CLAUDE.md 역할·서브에이전트 절, AGENTS 58행·검증 3·5항, STATUS 2026-10-16 이전 절 → docs/archive/STATUS_2026-10-01_to_10-16.md.
+- Main Changes: 메인 세션 구현 + ge-reviewer(Opus, 읽기만)·ge-qa(Sonnet, 수정 금지) 체계. Godot은 잠금 래퍼로 PC 전체에서 하나만. 알려진 실패는 known-failures.md 한 곳.
+- Validation: static_check PASS(오류 0, untracked .uid 경고 6), parse_all PASS(189파일). 탐지 확인: 문자열 밖 `#` 줄·없는 ext_resource 경로(임시 파일), 깨진 스크립트(임시 파일, 확인 후 삭제), 잠금 대기 시간 초과·죽은 잠금 정리. QA 서브에이전트 실행 전후 git status 같음. git diff --check PASS.
+- Human Verification: 없음.
+- Notes: commit/push 없음. `-Online` 경로(run_online_*.ps1 호출)와 `-Window`는 이번에 실행하지 않음(미검증). gen.py `--write`가 현재 스테이지 파일과 일치하는지 미확인(README에 주의).
