@@ -1718,3 +1718,14 @@
 - Validation: --only=world1-3·5·6 PASS, ge-qa 전체 PASS(SCRIPT ERROR 0), 임시 캡처로 그림 확인(임시 파일 삭제).
 - Human Verification: 없음(새 장치 이해도·난이도는 사용자 플레이).
 - Notes: 처음 설계한 언덕이 45°·53°라 못 올라감 → 검사로 발견해 다시 계산.
+
+## 2026-10-20 — R2-4 멀티 모험 뒤 구역 (자동 진행 R2)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회. 검사는 메인 직접(-Online adventure -Only w1).
+- Role: 사용자 승인 계획 R2 소작업 4. 메인 구현(데이터만).
+- Scope: scripts/adventure_rules.gd `_section_b`(1-1·2-2·4-2·5-1·8-2), docs/difficulty_r2.md, STATUS·CURRENT_PLAN.
+- Main Changes: 같은 퍼즐 반복을 줄이고 다른 장치·조건으로 바꿈(STATUS R2-4).
+- Validation: static·parse·-Only w1 PASS, SCRIPT ERROR 0.
+- Human Verification: 없음(두 사람 플레이로 풀이 확인 필요).
+- Notes: 네트워크 동작 변경 없음 → 두 PC 묶음에 추가 안 함.

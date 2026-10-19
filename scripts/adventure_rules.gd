@@ -127,7 +127,7 @@ static func _section_b(zone_id: String) -> Dictionary:
 			return {"flags": [Vector2(2650, 490)], "door": {"position": Vector2(5500, 370), "final": false},
 				"solids": [Rect2(2800, 490, 150, 210), Rect2(3250, 440, 100, 260), Rect2(3750, 490, 750, 210), Rect2(4500, 370, 1100, 330)],
 				"voids": [Rect2(2950, 490, 300, 210), Rect2(3350, 490, 400, 210)],
-				"traps": [Rect2(2950, 660, 300, 40), Rect2(3350, 660, 400, 40)],
+				"traps": [Rect2(2950, 660, 300, 40), Rect2(3350, 660, 400, 40), Rect2(3450, 380, 200, 20)], # R2: spikes over the second pit.
 				"edit_points": [{"id": "1-1/edit/1", "position": Vector2(2900, 490), "origin": Vector2(2950, 490), "x_max": 6.0},
 					{"id": "1-1/edit/2", "position": Vector2(3290, 440), "origin": Vector2(3350, 440), "x_max": 8.0},
 					{"id": "1-1/edit/3", "position": Vector2(4560, 370), "origin": Vector2(4200, 490), "x_max": 6.0}]}
@@ -167,7 +167,7 @@ static func _section_b(zone_id: String) -> Dictionary:
 		"2-2":
 			return {"flags": [Vector2(2600, 640)], "door": {"position": Vector2(5500, 640), "final": false},
 				"solids": [Rect2(2800, 640, 100, 60), Rect2(3400, 440, 100, 260), Rect2(4000, 340, 100, 360), Rect2(4700, 640, 900, 60)],
-				"traps": [Rect2(2900, 660, 500, 40), Rect2(3500, 660, 500, 40), Rect2(4100, 660, 600, 40)],
+				"traps": [Rect2(2900, 660, 500, 40), Rect2(3500, 660, 500, 40), Rect2(4100, 660, 600, 40), Rect2(3650, 230, 250, 20), Rect2(4400, 380, 250, 20)], # R2: spikes over two bridges (an arched one hits them).
 				"edit_points": [{"id": "2-2/edit/2", "position": Vector2(2850, 640), "origin": Vector2(2900, 640), "x_max": 10.0},
 					{"id": "2-2/edit/3", "position": Vector2(3460, 440), "origin": Vector2(3500, 440), "x_max": 10.0},
 					{"id": "2-2/edit/4", "position": Vector2(4060, 340), "origin": Vector2(4100, 340), "x_max": 12.0}],
@@ -209,17 +209,18 @@ static func _section_b(zone_id: String) -> Dictionary:
 					{"id": "r2", "position": Vector2(3450, 640), "terminal": Vector2(3450, 390)}],
 				"plates": [{"id": "qa", "position": Vector2(3900, 640)}, {"id": "qb", "position": Vector2(4300, 640)}],
 				"gates": [{"rect": Rect2(3700, 0, 40, 640), "needs": ["r2"]}, {"rect": Rect2(4100, 0, 40, 640), "any": ["qa", "qb"]}]}
-		# Four towers in a chain, three wires (y = x/3 + 2, y = -x/4 + 4,
-		# y = 3x/8 + 2); the middle wire's editor is shot at (the partner shields).
+		# R2 (2026-10-20): two wires instead of three (y = x/3 + 2, then a long
+		# one through terminals 4 and 5 units up, y = x/16 + 4: its editor is
+		# shot at, the partner shields), then a spike Graph over a pit (hop the spikes).
 		"4-2":
 			return {"flags": [Vector2(2600, 640)], "door": {"position": Vector2(5500, 640), "final": false},
-				"solids": [Rect2(2800, 640, 2800, 60)],
+				"solids": [Rect2(2800, 640, 1800, 60), Rect2(4900, 640, 700, 60)],
+				"voids": [Rect2(4600, 640, 300, 60)], "traps": [Rect2(4600, 660, 300, 40)],
 				"edit_points": [{"id": "4-2/edit/2", "position": Vector2(2900, 640), "origin": Vector2(2950, 640), "x_max": 6.0},
-					{"id": "4-2/edit/3", "position": Vector2(3200, 640), "origin": Vector2(3250, 640), "x_max": 8.0},
-					{"id": "4-2/edit/4", "position": Vector2(3600, 640), "origin": Vector2(3650, 640), "x_max": 8.0}],
+					{"id": "4-2/edit/3", "position": Vector2(3200, 640), "origin": Vector2(3250, 640), "x_max": 16.0},
+					{"id": "4-2/edit/4", "kind": "spike", "position": Vector2(4550, 640), "origin": Vector2(4600, 640), "x_max": 6.0, "spikes": [Vector2(2, 3)]}],
 				"towers": [{"id": "u1", "position": Vector2(2950, 640), "terminal": Vector2(2950, 540), "source": true},
 					{"id": "u2", "position": Vector2(3250, 640), "terminal": Vector2(3250, 440)},
-					{"id": "u3", "position": Vector2(3650, 640), "terminal": Vector2(3650, 540)},
 					{"id": "u4", "position": Vector2(4050, 640), "terminal": Vector2(4050, 390)}],
 				"gates": [{"rect": Rect2(4300, 0, 40, 640), "needs": ["u4"]}],
 				"launchers": [{"position": Vector2(3400, 8), "aim": "4-2/edit/3", "period": 180, "offset": 100, "speed": 380.0}]}
@@ -236,20 +237,22 @@ static func _section_b(zone_id: String) -> Dictionary:
 					{"id": "t8", "position": Vector2(4900, 640), "terminal": Vector2(4900, 390)}],
 				"fixed_wires": [{"id": "4-3/wire2", "origin": Vector2(3100, 640), "x_max": 16.0, "formula": "0.3"}],
 				"gates": [{"rect": Rect2(5150, 0, 40, 640), "needs": ["t8"]}]}
-		# Three plate gates in a row, a spike pit between each (the one not on
-		# a plate draws the bridge), arrows from above over the pits.
+		# Two plate gates, a spike pit between them (the one not on a plate
+		# draws the bridge), then (R2 2026-10-20, no third plate gate) a dial
+		# bridge a·x/6 up to the raised far side (a = 1 or 1.5; a spiked strip
+		# over its end stops a = 2 and steeper, below 1 meets the far side's face
+		# right under the strip: a jump there hits it), arrows from above over the pits.
 		"5-1":
-			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 640), "final": false},
-				"solids": [Rect2(2800, 640, 600, 60), Rect2(3700, 640, 550, 60), Rect2(4550, 640, 1050, 60)],
+			return {"flags": [Vector2(2650, 640)], "door": {"position": Vector2(5500, 590), "final": false},
+				"solids": [Rect2(2800, 640, 600, 60), Rect2(3700, 640, 550, 60), Rect2(4550, 590, 1050, 110)],
 				"voids": [Rect2(3400, 640, 300, 60), Rect2(4250, 640, 300, 60)],
-				"traps": [Rect2(3400, 660, 300, 40), Rect2(4250, 660, 300, 40)],
-				"edit_points": [{"id": "5-1/edit/0", "position": Vector2(3350, 640), "origin": Vector2(3400, 640), "x_max": 6.0},
-					{"id": "5-1/edit/1", "position": Vector2(4200, 640), "origin": Vector2(4250, 640), "x_max": 6.0}],
+				"traps": [Rect2(3400, 660, 300, 40), Rect2(4250, 660, 300, 40), Rect2(4450, 500, 100, 20)],
+				"edit_points": [{"id": "5-1/edit/0", "position": Vector2(3350, 640), "origin": Vector2(3400, 640), "x_max": 6.0}],
+				"dials": [{"id": "d51", "position": Vector2(4150, 640), "origin": Vector2(4250, 640), "x_max": 6.0,
+					"template": "{a}*x/6", "value": -1.0, "min": -2.0, "max": 3.0}],
 				"plates": [{"id": "p3a", "position": Vector2(2950, 640)}, {"id": "p3b", "position": Vector2(3250, 640)},
-					{"id": "p4a", "position": Vector2(3800, 640)}, {"id": "p4b", "position": Vector2(4100, 640)},
-					{"id": "p5a", "position": Vector2(4650, 640)}, {"id": "p5b", "position": Vector2(4950, 640)}],
-				"gates": [{"rect": Rect2(3100, 0, 40, 640), "any": ["p3a", "p3b"]}, {"rect": Rect2(3950, 0, 40, 640), "any": ["p4a", "p4b"]},
-					{"rect": Rect2(4800, 0, 40, 640), "any": ["p5a", "p5b"]}],
+					{"id": "p4a", "position": Vector2(3800, 640)}, {"id": "p4b", "position": Vector2(4050, 640)}],
+				"gates": [{"rect": Rect2(3100, 0, 40, 640), "any": ["p3a", "p3b"]}, {"rect": Rect2(3950, 0, 40, 640), "any": ["p4a", "p4b"]}],
 				"launchers": [{"position": Vector2(3550, 8), "angle": -90.0, "period": 150, "offset": 50, "speed": 380.0},
 					{"position": Vector2(4400, 8), "angle": -90.0, "period": 150, "offset": 125, "speed": 380.0}]}
 		# A dial ramp set to an exact value (a = 0.5: 0.125x, one unit up)
@@ -350,18 +353,19 @@ static func _section_b(zone_id: String) -> Dictionary:
 				"plates": [{"id": "p2", "position": Vector2(3000, 480)}, {"id": "p3", "position": Vector2(5150, 190)}],
 				"gates": [{"rect": Rect2(3200, 0, 40, 480), "any": ["p2"]}, {"rect": Rect2(5300, 0, 40, 190), "any": ["p3"]}],
 				"launchers": [{"position": Vector2(4700, 8), "angle": -90.0, "period": 160, "offset": 40, "speed": 380.0}]}
-		# One ball, two live floor wires under low roofs: set it on the first,
-		# both cross, pick it up from past the end of that wire, kick or carry
-		# it onto the second. Arrows from the right at body height.
+		# One ball on a live floor wire under a low roof (set it down, both
+		# cross), then (R2 2026-10-20, not the same wire twice) a wind from the
+		# floor up to a ledge 3 units high under a spiked roof (e.g. y = x/2;
+		# Ctrl+R), arrows from the right over the ledge.
 		"8-2":
-			return {"flags": [Vector2(2650, 600)], "door": {"position": Vector2(5500, 600), "final": false},
-				"solids": [Rect2(2800, 600, 2800, 100), Rect2(3050, 0, 700, 520), Rect2(4050, 0, 700, 520)],
+			return {"flags": [Vector2(2650, 600)], "door": {"position": Vector2(5500, 450), "final": false},
+				"solids": [Rect2(2800, 600, 1500, 100), Rect2(3050, 0, 700, 520), Rect2(4600, 450, 1000, 250)],
+				"voids": [Rect2(4300, 600, 300, 100)], "traps": [Rect2(4300, 660, 300, 40), Rect2(4300, 280, 300, 20)],
 				"balls": [Vector2(2900, 582)],
-				"towers": [{"id": "ts2", "position": Vector2(3100, 600), "terminal": Vector2(3100, 585), "source": true},
-					{"id": "ts3", "position": Vector2(4100, 600), "terminal": Vector2(4100, 585), "source": true}],
-				"fixed_wires": [{"id": "8-2/wire2", "origin": Vector2(3080, 600), "x_max": 12.0, "formula": "0.3"},
-					{"id": "8-2/wire3", "origin": Vector2(4080, 600), "x_max": 12.0, "formula": "0.3"}],
-				"launchers": [{"position": Vector2(5592, 585), "angle": 180.0, "period": 200, "offset": 100, "speed": 360.0}]}
+				"edit_points": [{"id": "8-2/edit/1", "position": Vector2(4250, 600), "origin": Vector2(4300, 600), "x_max": 8.0}],
+				"towers": [{"id": "ts2", "position": Vector2(3100, 600), "terminal": Vector2(3100, 585), "source": true}],
+				"fixed_wires": [{"id": "8-2/wire2", "origin": Vector2(3080, 600), "x_max": 12.0, "formula": "0.3"}],
+				"launchers": [{"position": Vector2(5592, 435), "angle": 180.0, "period": 200, "offset": 100, "speed": 360.0}]}
 		# Its own clone machine (your clone moves here): clones on two plates
 		# under falling arrows open the gate, a wall with a door, a lever.
 		"8-3":
