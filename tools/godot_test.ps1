@@ -79,9 +79,10 @@ try {
         if (!$Capture) { $runnerArgs.Headless = $true } else { $runnerArgs.Capture = $true }
         if ($Only) { $runnerArgs.Only = $Only }
         try {
-            & (Join-Path $root "tests\run_online_$Online.ps1") @runnerArgs *>&1 | Tee-Object -FilePath $log | Out-Null
+            # Out-File utf8: Tee-Object in PowerShell 5.1 writes UTF-16, which grep cannot read.
+            & (Join-Path $root "tests\run_online_$Online.ps1") @runnerArgs *>&1 | Out-File -FilePath $log -Encoding utf8
             $code = if ($LASTEXITCODE) { $LASTEXITCODE } else { 0 }
-        } catch { "RUNNER ERROR: $_" | Add-Content -LiteralPath $log; $code = 1 }
+        } catch { "RUNNER ERROR: $_" | Add-Content -LiteralPath $log -Encoding utf8; $code = 1 }
         $logs = @($log, (Join-Path $root ".godot\adventure\$label-host.out"), (Join-Path $root ".godot\adventure\$label-client.out"))
     } else {
         $name = [IO.Path]::GetFileNameWithoutExtension($scriptPath)

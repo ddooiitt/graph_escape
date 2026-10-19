@@ -14,7 +14,7 @@ description: Graph Escape(Godot 4.7.2) 자동 검사 실행 규칙 — 정적 �
 3. 순서: `python tools/check/static_check.py` → `tools/godot_test.ps1 -Test parse_all` → 바뀐 기능의 검사(아래 표). 앞 단계가 실패하면 뒤를 돌리기 전에 고친다.
 4. 기본은 headless. 그림 확인이 필요한 변경만 `-Window`와 각 검사의 `--render*` 옵션. UI만 바꾼 변경은 UI 회귀를 돌리지 않는다(사용자 결정, 모든 모드 완료 전까지).
 5. 실패는 [known-failures.md](known-failures.md)와 대조한다. 목록에 없으면 새 실패다. 알려진 실패를 고쳤거나 새로 알려진 실패로 남길 때는 그 파일만 고친다(STATUS에는 링크만).
-6. 같은 검사 재실행은 흔들림(flaky) 판단이 필요할 때만, 횟수를 정해서.
+6. 같은 검사 재실행은 흔들림(flaky) 판단이 필요할 때만 1회. 목록에 없는 실패가 재실행에서 PASS면 흔들림으로 known-failures에 추가하고, 다시 실패하면 새 실패다. 수정 2회 뒤에도 남거나 검증·수정이 60분을 넘으면 CLAUDE.md 종단점 규칙대로 "추후 검증 필요"로 넘긴다.
 
 ## 래퍼 사용법 (PowerShell, 저장소 루트)
 

@@ -1621,3 +1621,13 @@
 - Validation: static_check·parse_all·-Online adventure -Only w1·-Online adventure 전체 PASS(ge-qa). 수정 제외 시 -Only w1 실패 확인(메인). ge-qa 전후 git status 같음. git diff --check PASS.
 - Human Verification: 없음.
 - Notes: commit/push 없음. 리뷰 P3 1건 안 고침(이유 STATUS). 네트워크 변경 없음.
+
+## 2026-10-19 — 하네스 시험 판정 · 자동 진행 모드 켜기
+
+- Tool: Claude Code (desktop) / PowerShell / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트 사용 없음.
+- Role: 사용자 지시(localhost 결과로 시험 판정 후 자동 진행). ESC 시험 결과(412ff76)를 diff·검사 로그로 확인해 통과로 판정.
+- Scope: CLAUDE.md(순차 작업, 리뷰·검사 종단점, 자동 진행 모드 절), AGENTS(commit/push 줄 2곳), ge-reviewer(재리뷰 1회), godot-test SKILL(재실행 규칙), tools/godot_test.ps1(온라인 로그를 UTF-8로 — PowerShell 5.1 Tee-Object가 UTF-16으로 써서 grep 불가), CURRENT_PLAN(ESC 항목 commit 해시), 이전 세션의 untracked .uid 6개.
+- Validation: godot_test.ps1 문법 0 오류, static_check PASS, parse_all PASS(189), UTF-8 출력 확인. `-Online` 경로 실제 실행은 다음 온라인 검사 때(추후 검증).
+- Human Verification: 없음.
+- Notes: 시험에서 찾은 하네스 문제 — 새 에이전트 정의는 만든 세션에서 부를 수 없음(다음 세션부터), 온라인 로그 인코딩(이번에 고침).

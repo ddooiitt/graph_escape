@@ -34,7 +34,7 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 - GDScript 변수 타입을 가능한 명시한다. 타입 추론 Warning이 Error가 되는 설정을 고려하고 Godot 4.7.2 API만 사용한다.
 - 관련 파일부터 읽고 필요할 때만 검색을 넓힌다. 사용자 기존 변경을 되돌리지 않는다.
 - 범위 밖 미커밋 변경은 보존하며, 미커밋 변경이 있다는 이유만으로 중단하지 않는다. 대상 파일·기능 영역에서 다른 Agent의 구현과 겹칠 때만 덮어쓰지 말고 사용자에게 확인한다.
-- commit/push는 사용자의 명시 요청이 있을 때만 수행한다.
+- commit/push는 사용자의 명시 요청이 있을 때, 또는 사용자가 켠 Claude 자동 진행 모드([CLAUDE.md](CLAUDE.md) "자동 진행 모드", 소작업 단위)일 때만 수행한다. force push·history 재작성은 하지 않는다.
 
 ## 지켜야 할 게임 규칙
 
@@ -55,7 +55,7 @@ Godot **4.7.2 Stable**, GDScript 프로젝트다. 현재 Repository의 코드·S
 - 네트워크 편의를 위해 기존 Player Physics/Graph Collision을 좌표 기반 가짜 판정으로 대체하지 않는다.
 - 멀티 관련 실패는 localhost / LAN / 인터넷 환경별로 재현하고 게임 로직 오류와 방화벽/NAT·연결 환경 문제를 구분해 기록한다. 제한 환경을 모두 우회하는 것을 목표로 삼지 않는다.
 - (2026-10-07 사용자 지침) 멀티플레이 개발의 기본 검증은 **localhost(한 PC의 두 인스턴스)**로 한다. 기존 네트워크 코드(Transport 패킷·phase·Host authority·예측/보정/보간·session/load/transition 검사)를 바꾸면 문제가 생길 수 있다고 판단되는 변경은 Agent가 작업을 멈추고 사용자에게 알려 **두 PC(LAN) 검증을 요청**한다. 사용자가 확인하기 전에는 LAN/인터넷 동작을 검증했다고 쓰지 않는다. 네트워크 코드를 건드리지 않은 모험 규칙(Stage 데이터·편집점·UI 등)은 localhost 자동 검증으로 진행한다.
-- (2026-10-19 사용자 지침) 리뷰는 구현 Agent와 다른 리뷰어가 한다(Claude 구현은 Claude 리뷰 서브에이전트, 사용자가 요청하면 Codex). commit/push는 사용자가 한다. Agent는 임의로 commit/push 하지 않고, 작업을 마치면 사용자가 실행할 파일별 git 명령을 준다.
+- (2026-10-19 사용자 지침) 리뷰는 구현 Agent와 다른 리뷰어가 한다(Claude 구현은 Claude 리뷰 서브에이전트, 사용자가 요청하면 Codex). commit/push는 사용자가 하거나 Claude 자동 진행 모드에서 Claude가 한다. 그 밖의 Agent는 임의로 commit/push 하지 않고, 작업을 마치면 사용자가 실행할 파일별 git 명령을 준다.
 
 ## AI 실행 프롬프트 작성
 
