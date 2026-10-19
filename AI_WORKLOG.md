@@ -1795,3 +1795,14 @@
 - Validation: 퍼즐 그림·위험물 검사 8종 PASS, 수정 뒤 3종 PASS.
 - Human Verification: 없음.
 - Notes: 처음 수정에서 변수 가림·정규식 escape로 parse 오류를 내 R3-4 검사를 오염시킴 — 고친 뒤 다시 검사.
+
+## 2026-10-20 — R3-6 수리·다이얼 장치 카드 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R3 소작업 6(UI 목록 1, 사용자 결정 반영). 메인 구현.
+- Scope: scripts/single_adventure_stage.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 장치 위 큰 식 + 미니 그래프.
+- Validation: single_adventure devices·r2·world1-5 PASS, 수정 뒤 devices·r2 PASS, 캡처 확인.
+- Human Verification: 없음.
+- Notes: UI 15(9-3)는 캡처 경로가 없어 미룸. 멀티 캡처 모드에서 8-2 타이밍 실패 확인(헤드리스 PASS) — 캡처 모드 전용 흔들림으로 보임.

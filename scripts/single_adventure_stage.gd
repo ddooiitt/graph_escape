@@ -3602,7 +3602,7 @@ func _add_dial(data: Dictionary) -> void:
 	var color: Color = Color("c77d2e")
 	var area: Area2D = _device_area("Dial_" + id, data["position"], color)
 	_icon_line(area, [Vector2(0, -42), Vector2(8, -50)], 3.0, Color("fff3df")) # The pointer.
-	dials[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color),
+	dials[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color), "card": _device_card(area, color), "x_max": x_max,
 		"template": String(data["template"]), "value": float(data.get("value", 1.0)), "min": float(data.get("min", -3.0)),
 		"max": float(data.get("max", 3.0)), "step": float(data.get("step", RANGE_STEP)), "label": area.get_node("Value"), "pending": {}}
 	_apply_device("dial", id, {"value": float(data.get("value", 1.0))})
@@ -3615,7 +3615,7 @@ func _add_repair(data: Dictionary) -> void:
 	var color: Color = Color("4f8a8b")
 	var area: Area2D = _device_area("Repair_" + id, data["position"], color)
 	_icon_line(area, [Vector2(-6, -46), Vector2(6, -38)], 3.0, Color("fff3df")) # A wrench mark.
-	repairs[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color),
+	repairs[id] = {"area": area, "formula_label": _formula_label(), "graph": _map_graph(origin, x_max, "0", color), "preview": _map_preview(origin, x_max, color), "card": _device_card(area, color), "x_max": x_max,
 		"broken": String(data.get("broken", "k")), "label": area.get_node("Value"), "pending": {}}
 	_apply_device("repair", id, {"a": float(data.get("a", 1.0)), "h": float(data.get("h", 0.0)), "k": float(data.get("k", 0.0)), "f": String(data.get("f", "sin"))})
 
@@ -3718,6 +3718,7 @@ func _apply_device(kind: String, id: String, state: Dictionary) -> void:
 	device["pending"] = {}
 	(device["label"] as RichTextLabel).text = _device_text(kind, id, state, false)
 	_place_formula(device["formula_label"], graph, _pretty_formula(kind, id, state))
+	_show_device_card(kind, id, state)
 
 
 func _preview_device(kind: String, id: String) -> void:
@@ -3736,6 +3737,83 @@ func _preview_device(kind: String, id: String) -> void:
 		preview.show()
 		_place_formula(device["formula_label"], preview, _pretty_formula(kind, id, pending)) # The formula follows the preview.
 	(device["label"] as RichTextLabel).text = _device_text(kind, id, pending, true)
+	_show_device_card(kind, id, pending)
+
+
+# UI list 1 (R3-6, user decision 2026-10-20): over a dial or repair device, the
+# function in big letters and a small graph of it; while the device is held
+# both show the previewed function (the map keeps its dotted preview too).
+const CARD_SIZE: Vector2 = Vector2(320, 150)
+const CARD_PLOT: Rect2 = Rect2(14, 50, 292, 86) # Inside the card: the small graph.
+const CARD_Y_RANGE: float = 4.0 # The small graph shows y from −4 to 4.
+
+
+func _device_card(area: Area2D, color: Color) -> Dictionary:
+	var card: Node2D = Node2D.new()
+	card.name = "FunctionCard"
+	card.position = Vector2(-CARD_SIZE.x * 0.5, -150.0 - CARD_SIZE.y)
+	card.z_index = 0 # Behind boxes and balls (z 1) and the player (added later) — review R3-6.
+	var back: Panel = Panel.new()
+	back.size = CARD_SIZE
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_theme_stylebox_override("panel", UI.flat(Color(UI.SURFACE, 0.94), NAVY, 3, 5, 10))
+	card.add_child(back)
+	var formula: RichTextLabel = _rich_label(24)
+	formula.position = Vector2(8, 8)
+	formula.size = Vector2(CARD_SIZE.x - 16, 36)
+	card.add_child(formula)
+	var axis: Line2D = Line2D.new()
+	axis.width = 2.0
+	axis.default_color = Color(NAVY, 0.35)
+	axis.points = PackedVector2Array([CARD_PLOT.position + Vector2(0, CARD_PLOT.size.y * 0.5), CARD_PLOT.position + Vector2(CARD_PLOT.size.x, CARD_PLOT.size.y * 0.5)])
+	card.add_child(axis)
+	var curve: Node2D = Node2D.new() # One Line2D per unbroken piece (rebuilt on change).
+	curve.set_meta("color", color)
+	card.add_child(curve)
+	area.add_child(card)
+	return {"node": card, "formula": formula, "curve": curve}
+
+
+## Big formula and a small graph over [0, x_max] (y clipped to ±CARD_Y_RANGE).
+func _show_device_card(kind: String, id: String, state: Dictionary) -> void:
+	var device: Dictionary = dials[id] if kind == "dial" else repairs[id]
+	if not device.has("card"):
+		return
+	var card: Dictionary = device["card"]
+	(card["formula"] as RichTextLabel).text = "[center]y = %s[/center]" % _pretty_formula(kind, id, state)
+	var curve: Node2D = card["curve"]
+	for old: Node in curve.get_children():
+		curve.remove_child(old)
+		old.queue_free()
+	var parser: MathFormula = MathFormula.new()
+	if not parser.compile(_device_formula(kind, id, state)):
+		return
+	# Pieces break where the function leaves the shown range or jumps (tan),
+	# as the map Graph does (review R3-6: no vertical joining lines).
+	var x_max: float = float(device["x_max"])
+	var piece: PackedVector2Array = PackedVector2Array()
+	var last_y: float = NAN
+	for step: int in range(121):
+		var u: float = x_max * step / 120.0
+		var y: float = parser.evaluate(u)
+		var inside: bool = is_finite(y) and absf(y) <= CARD_Y_RANGE
+		if not inside or (is_finite(last_y) and absf(y - last_y) > CARD_Y_RANGE):
+			_add_card_piece(curve, piece)
+			piece = PackedVector2Array()
+		if inside:
+			piece.append(CARD_PLOT.position + Vector2(CARD_PLOT.size.x * step / 120.0, CARD_PLOT.size.y * 0.5 * (1.0 - y / CARD_Y_RANGE)))
+		last_y = y
+	_add_card_piece(curve, piece)
+
+
+func _add_card_piece(curve: Node2D, points: PackedVector2Array) -> void:
+	if points.size() < 2:
+		return
+	var line: Line2D = Line2D.new()
+	line.width = 3.0
+	line.default_color = curve.get_meta("color")
+	line.points = points
+	curve.add_child(line)
 
 
 ## True on the first tick of a press and then every `every` ticks after `delay`.
