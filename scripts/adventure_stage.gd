@@ -76,6 +76,7 @@ var _orb_hidden: String = "" # The orb attack this view saw a shield stop.
 var restore_spots: Dictionary[String, Vector2] = {} # 6-3: broken wire -> floor point under its tower
 var restore_hints: Dictionary[String, Label] = {}
 var key_guide: PanelContainer
+var _guide_since: int = 0 # R3-3: msec the zone started (the guide folds a few seconds later).
 @export var zone_id: String = "1-1"
 # Edit points (B2): pencil Area, hint, confirmed Graph, partner preview, grid.
 var edit_points: Dictionary[String, Area2D] = {}
@@ -325,7 +326,7 @@ func _build_zone() -> void:
 		lever_hint.text = "F  레버"
 		lever_hint.size = Vector2(360, 28)
 		lever_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lever_hint.add_theme_font_size_override("font_size", 18)
+		lever_hint.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 		lever_hint.add_theme_color_override("font_color", Color("21384f"))
 		lever_hint.modulate.a = 0.75
 		lever_hint.z_index = 20 # In front of the players and objects (user report 2026-10-18).
@@ -458,7 +459,7 @@ func _add_cannon(data: Dictionary) -> void:
 	hint.position = Vector2(-90, -78)
 	hint.size = Vector2(180, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	hint.add_theme_color_override("font_color", Color("21384f"))
 	hint.modulate.a = 0.75
 	hint.hide()
@@ -471,7 +472,7 @@ func _add_cannon(data: Dictionary) -> void:
 	lever_hint.position = Vector2(-110, -96)
 	lever_hint.size = Vector2(220, 28)
 	lever_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lever_hint.add_theme_font_size_override("font_size", 18)
+	lever_hint.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	lever_hint.add_theme_color_override("font_color", Color("21384f"))
 	lever_hint.modulate.a = 0.75
 	lever_hint.hide()
@@ -1161,7 +1162,7 @@ func _add_edit_point(point: Dictionary) -> void:
 	hint.position = Vector2(-90, -90)
 	hint.size = Vector2(180, 28)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	hint.add_theme_color_override("font_color", Color("21384f"))
 	hint.modulate.a = 0.75
 	hint.hide()
@@ -1177,7 +1178,7 @@ func _add_edit_point(point: Dictionary) -> void:
 		restore.position = (point["restore_at"] as Vector2) + Vector2(-160, -124)
 		restore.size = Vector2(320, 28)
 		restore.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		restore.add_theme_font_size_override("font_size", 18)
+		restore.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 		restore.add_theme_color_override("font_color", Color("c0392b"))
 		restore.hide()
 		world.add_child(restore)
@@ -1463,6 +1464,7 @@ func _show_title(text: String) -> void:
 
 ## Translucent key guide frame (U21 adds the defense keys here in B5).
 func _build_key_guide() -> void:
+	_guide_since = Time.get_ticks_msec()
 	key_guide = PanelContainer.new()
 	# Top-left under the names: the zone start (bottom-left) stays visible.
 	key_guide.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -1485,6 +1487,8 @@ func _build_key_guide() -> void:
 		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(그 탑에 전기가 오면, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)\n{interact}  절연 덮개(그 탑 밑, 3초 · 재충전 4초)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\n폭탄을 번호 문에 놓거나 던지기  그 번호 발사대에 장전\n그래프  폭탄이 한 번 튕기는 반사판(밟고 설 수도 있음)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
 		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
+	text.text += "\n{guide}  키 안내 접기"
+	text.name = "Text" # R3-3: ART.show_guide swaps it for the folded tab.
 	kb.bind_text(text, text.text)
 	text.add_theme_font_size_override("font_size", 20)
 	text.add_theme_color_override("font_color", UI.NAVY)
@@ -2280,6 +2284,9 @@ func _turning_cannon(slot: int, turn: int) -> bool:
 
 
 func _process(_delta: float) -> void:
+	if transport != null and transport.phase != "play":
+		_guide_since = Time.get_ticks_msec() # Counts from the start of play (review R3-3).
+	ART.show_guide(key_guide, ART.guide_folded(_guide_since), kb.name_of("guide"))
 	ART.fade_guide(key_guide, players.values(), _delta) # UX-4: no guide over the bodies.
 	if not wind_marks.is_empty():
 		_flow_wind()
@@ -2471,6 +2478,10 @@ func _input(event: InputEvent) -> void:
 		# _local_defend() only corrects it with the held state.
 		DEFENSE.note_key(_defend_order, defend_key, event.pressed)
 	if transport == null or transport.phase != "play" or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if not edit_window.visible and kb.matches(event, "guide"):
+		get_viewport().set_input_as_handled()
+		ART.toggle_guide(_guide_since) # R3-3: open or fold the key guide (local only).
 		return
 	if edit_window.visible and (event as InputEventKey).ctrl_pressed and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_W, KEY_R]:
 		get_viewport().set_input_as_handled() # A role, never typed or a defense.
@@ -5048,6 +5059,7 @@ func _update_lever_hint() -> void:
 		var busy: bool = (transport.device_state["pending"] as Dictionary).has(device)
 		lever_hint.text = "다른 플레이어가 조작 중" if busy else kb.fmt("{interact} + {left} {right}  계수" if dials.has(device) else "{interact} + {left} {right}  함수 · {interact} + ↑ ↓  %s" % repairs[device]["broken"])
 		lever_hint.position = (dials.get(device, repairs.get(device, {}))["area"] as Area2D).position + Vector2(-lever_hint.size.x * 0.5, -136)
+	ART.keep_in_view(lever_hint, camera) # UI list 9: never cut at the screen edge.
 
 
 # ==========================================

@@ -32,7 +32,8 @@ const ACTIONS: Dictionary = {
 		["edit", "편집점", KEY_G, "play"], ["clone", "분신과 바꾸기", KEY_C, "play"],
 		["aim", "대포 각도", KEY_SHIFT, "play"],
 		["defend1", "방어 1", KEY_Q, "play"], ["defend2", "방어 2", KEY_W, "play"],
-		["defend3", "방어 3", KEY_E, "play"], ["defend4", "방어 4", KEY_R, "play"]],
+		["defend3", "방어 3", KEY_E, "play"], ["defend4", "방어 4", KEY_R, "play"],
+		["guide", "키 안내 펼치기 · 접기", KEY_K, "play"]], # R3-3 (user 2026-10-20).
 	"multi_adventure": [
 		["left", "왼쪽 이동", KEY_LEFT, "play"], ["right", "오른쪽 이동", KEY_RIGHT, "play"],
 		["jump", "점프", KEY_SPACE, "play"], ["interact", "잡기 · 장치", KEY_F, "play"],
@@ -41,7 +42,8 @@ const ACTIONS: Dictionary = {
 		["defend1", "방어 1", KEY_Q, "play"], ["defend2", "방어 2", KEY_W, "play"],
 		["defend3", "방어 3", KEY_E, "play"], ["defend4", "방어 4", KEY_R, "play"],
 		["show_keys", "방어 키 표시", KEY_H, "play"],
-		["fire1", "공격 1", KEY_1, "play"], ["fire2", "공격 2", KEY_2, "play"], ["fire3", "공격 3", KEY_3, "play"]],
+		["fire1", "공격 1", KEY_1, "play"], ["fire2", "공격 2", KEY_2, "play"], ["fire3", "공격 3", KEY_3, "play"],
+		["guide", "키 안내 펼치기 · 접기", KEY_K, "play"]], # R3-3 (user 2026-10-20).
 }
 # Keys no setting may take in that mode (menus, ↑ jump and gravity, item numbers…).
 const FIXED: Dictionary = {
@@ -86,6 +88,15 @@ func _ready() -> void:
 				var value: Variant = config.get_value(mode, id, keys[mode][id])
 				if (value is int or value is float) and int(value) > 0:
 					keys[mode][id] = int(value)
+			if keys[mode].has("guide") and not config.has_section_key(mode, "guide"):
+				# R3-3 review: an older save may already use K; the new guide key
+				# takes the first free letter (the player's own keys stay).
+				for candidate: Key in [KEY_K, KEY_J, KEY_L, KEY_I, KEY_O, KEY_P, KEY_U, KEY_Y]:
+					var trial: Dictionary = (keys[mode] as Dictionary).duplicate()
+					trial["guide"] = int(candidate)
+					if not clashes(mode, trial).has("guide"):
+						keys[mode] = trial
+						break
 			if not clashes(mode, keys[mode]).is_empty():
 				keys[mode] = (defaults()[mode] as Dictionary).duplicate() # A hand-edited file never locks the window.
 		if version < 2:

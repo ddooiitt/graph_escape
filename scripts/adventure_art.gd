@@ -226,6 +226,9 @@ static func set_lever(art_on: Node2D, art_off: Node2D, on: bool) -> void:
 static func fade_guide(guide: Control, bodies: Array, delta: float, base_alpha: float = 0.82) -> void:
 	if guide == null or not guide.visible:
 		return
+	if bool(guide.get_meta("folded", false)): # The small folded tab never fades (user 2026-10-20).
+		guide.modulate.a = move_toward(guide.modulate.a, base_alpha, delta * 4.0)
+		return
 	var area: Rect2 = guide.get_global_rect().grow(70.0)
 	var near: bool = false
 	for body: Variant in bodies:
@@ -233,3 +236,55 @@ static func fade_guide(guide: Control, bodies: Array, delta: float, base_alpha: 
 			near = near or area.has_point((body as CanvasItem).get_global_transform_with_canvas().origin)
 	var target: float = 0.15 if near else base_alpha
 	guide.modulate.a = move_toward(guide.modulate.a, target, delta * 4.0)
+
+
+# R3-3 (UI list 16, user decision 2026-10-20): the key guide shows for a few
+# seconds when a zone starts, then folds into a small tab; the guide key (K by
+# default, in the key settings) opens or folds it, and that choice stays.
+const GUIDE_OPEN_MSEC: int = 6000
+static var guide_choice: String = "auto" # "auto" | "open" | "closed"
+
+
+static func guide_folded(since_msec: int) -> bool:
+	return guide_choice == "closed" or (guide_choice == "auto" and Time.get_ticks_msec() - since_msec > GUIDE_OPEN_MSEC)
+
+
+static func toggle_guide(since_msec: int) -> void:
+	guide_choice = "open" if guide_folded(since_msec) else "closed"
+
+
+## The full lines (child "Text") or the small tab (child "Folded", made here).
+static func show_guide(guide: PanelContainer, folded: bool, key_name: String) -> void:
+	if guide == null:
+		return
+	var full: Control = guide.get_node_or_null("Text") as Control
+	var small: Label = guide.get_node_or_null("Folded") as Label
+	if small == null:
+		small = Label.new()
+		small.name = "Folded"
+		small.add_theme_font_size_override("font_size", 20)
+		small.add_theme_color_override("font_color", Color("21384f"))
+		small.hide()
+		guide.add_child(small)
+	small.text = "%s  키 안내" % key_name
+	if full == null or (small.visible == folded and full.visible != folded):
+		return
+	full.visible = not folded
+	small.visible = folded
+	guide.set_meta("folded", folded)
+	guide.reset_size()
+
+
+## A world-space hint label stays on screen: its text (centred in the label)
+## is pulled in from the camera's left and right edges (UI list 9).
+static func keep_in_view(label: Control, camera: Camera2D, margin: float = 10.0) -> void:
+	if label == null or camera == null or not label.visible:
+		return
+	var half_view: float = camera.get_viewport_rect().size.x * 0.5 / camera.zoom.x
+	var center_x: float = camera.get_screen_center_position().x
+	var half_text: float = minf(label.get_minimum_size().x, label.size.x) * 0.5
+	var text_center: float = label.position.x + label.size.x * 0.5
+	var low: float = center_x - half_view + margin + half_text
+	var high: float = center_x + half_view - margin - half_text
+	if low <= high:
+		label.position.x += clampf(text_center, low, high) - text_center

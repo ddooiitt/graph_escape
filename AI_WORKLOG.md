@@ -1762,3 +1762,14 @@
 - Validation: -Online adventure 전체 PASS, single_adventure 전체는 칸 이름 1건 실패 → 되돌림(재실행은 R3-3에서).
 - Human Verification: 없음.
 - Notes: 처음엔 단계 칩만 넣었다가 사용자 결정(설계 세션 전달)으로 배치까지 바꿈.
+
+## 2026-10-20 — R3-3 모험 HUD 키 안내 접힘 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R3 소작업 3(사용자 결정 반영). 메인 구현.
+- Scope: scripts/adventure_art.gd, key_bindings.gd, single_adventure_stage.gd, adventure_stage.gd, tests/single_adventure_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 키 안내 6초 뒤 접힘 + K 키(키 설정), F 안내 화면 안으로, 안내 글자 20.
+- Validation: single_adventure 전체·멀티 w1·w3·audio PASS, 수정 뒤 해당 검사 PASS.
+- Human Verification: 없음.
+- Notes: 리뷰 P3 3건 고침.

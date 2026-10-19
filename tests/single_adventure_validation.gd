@@ -1265,6 +1265,22 @@ func _menu_flow() -> void:
 	var stage: Control = current_scene as Control
 	stage.call("load_zone", 4)
 	await _frames(3)
+	# R3-3 (UI list 16): the key guide folds a few seconds after the zone starts;
+	# the guide key (K) opens it and folds it again; the folded tab never fades.
+	var art: GDScript = preload("res://scripts/adventure_art.gd")
+	art.set("guide_choice", "auto")
+	var guide: PanelContainer = stage.get("key_guide")
+	_check((guide.get_node("Text") as Control).visible, "Key guide: full lines when the zone starts")
+	stage.set("_guide_since", Time.get_ticks_msec() - 7000)
+	await _frames(2)
+	_check(not (guide.get_node("Text") as Control).visible and (guide.get_node("Folded") as Label).visible and (guide.get_node("Folded") as Label).text.begins_with("K"), "Key guide: folded into the K tab after a few seconds")
+	_key(KEY_K)
+	await _frames(2)
+	_check((guide.get_node("Text") as Control).visible and String(art.get("guide_choice")) == "open", "Key guide: K opens it (and it stays open)")
+	_key(KEY_K)
+	await _frames(2)
+	_check((guide.get_node("Folded") as Label).visible and String(art.get("guide_choice")) == "closed", "Key guide: K folds it again")
+	art.set("guide_choice", "auto")
 	_key(KEY_ESCAPE)
 	await process_frame
 	var menu: Control = stage.get("menu")

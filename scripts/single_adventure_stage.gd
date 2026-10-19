@@ -252,6 +252,7 @@ var zone_label: Label
 var flag_label: Label
 var title_label: Label
 var key_guide: PanelContainer
+var _guide_since: int = 0 # R3-3: msec the zone started (the guide folds a few seconds later).
 var edit_banner: Label
 var edit_window: PanelContainer
 var menu: PanelContainer
@@ -314,6 +315,7 @@ func load_zone(index: int) -> void:
 	zone_index = clampi(index, 0, layouts.size() - 1)
 	zone = layouts[zone_index]
 	_quiet_until = Time.get_ticks_msec() + 400
+	_guide_since = Time.get_ticks_msec()
 	_close_edit()
 	cannon_editing = ""
 	for child: Node in world.get_children():
@@ -652,9 +654,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	hint.add_theme_constant_override("outline_size", 6)
 	kb.bind_text(hint, "{edit}  편집") # Written like the F hints (user decision 2026-10-14).
 	hint.position = Vector2(-160, -90)
-	hint.size = Vector2(320, 28)
+	hint.size = Vector2(320, 30)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 18)
+	hint.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	hint.add_theme_color_override("font_color", NAVY)
 	hint.modulate.a = 0.75
 	hint.hide()
@@ -1184,6 +1186,7 @@ func zoom_edit_view(value: float, at: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	ART.show_guide(key_guide, ART.guide_folded(_guide_since), kb.name_of("guide"))
 	ART.fade_guide(key_guide, [player, clone], delta) # UX-4: no guide over the body.
 	if player != null and not _overview:
 		camera.position = _camera_target()
@@ -1208,6 +1211,10 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if settings_panel != null and settings_panel.visible:
 		settings_panel.call("handle_modal_input", event) # The settings window owns the keys (2026-10-17).
+		return
+	if event is InputEventKey and event.pressed and not event.echo and editing_point.is_empty() and kb.matches(event, "guide"):
+		get_viewport().set_input_as_handled()
+		ART.toggle_guide(_guide_since) # R3-3: open or fold the key guide.
 		return
 	if cannon_window != null and cannon_window.visible:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
@@ -1399,6 +1406,7 @@ func _refresh_key_guide() -> void:
 	if not flags.is_empty():
 		lines.append("Backspace  깃발로")
 	lines.append("ESC  메뉴 · 휠  확대")
+	lines.append("{guide}  키 안내 접기")
 	kb.bind_text(key_guide.get_child(0) as Label, "\n".join(lines))
 
 
@@ -1889,9 +1897,9 @@ func _sync_tops() -> void:
 func _world_hint() -> Label:
 	var label: Label = Label.new()
 	label.text = "F"
-	label.size = Vector2(320, 28)
+	label.size = Vector2(320, 30)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_font_size_override("font_size", 20) # UI list 5: no text under 20.
 	label.add_theme_color_override("font_color", NAVY)
 	label.modulate.a = 0.75
 	label.z_index = 20 # In front of the players and objects (user report 2026-10-18).
@@ -2487,6 +2495,7 @@ func _update_world_ui() -> void:
 		if target.scale.y < 0.0:
 			lift = 70.0 # A device hanging from the ceiling: the hint goes below it.
 		interact_hint.position = target.position + Vector2(-interact_hint.size.x * 0.5, lift) # Above a device's own text.
+		ART.keep_in_view(interact_hint, camera) # UI list 9: never cut at the screen edge.
 
 
 # ------------------------------------------ checkpoint state (decision #22)
