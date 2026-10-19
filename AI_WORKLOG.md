@@ -1773,3 +1773,14 @@
 - Validation: single_adventure 전체·멀티 w1·w3·audio PASS, 수정 뒤 해당 검사 PASS.
 - Human Verification: 없음.
 - Notes: 리뷰 P3 3건 고침.
+
+## 2026-10-20 — R3-4 멀티 접속 화면 정리 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R3 소작업 4(UI 목록 13). 메인 구현.
+- Scope: scripts/online_transport_screen.gd, STATUS·CURRENT_PLAN.
+- Main Changes: IP 중복 표시 제거, 모드별 주소 표시, 로그 정리, 숨은 기록용 글자 크기 문제.
+- Validation: online_lobby·name_input·-Online puzzle·-Only w1 PASS(재실행, SCRIPT ERROR 0).
+- Human Verification: 없음(실제 두 PC 접속 화면은 사용자).
+- Notes: ge-qa 실행 중 메인이 다른 파일을 고쳐 검사를 오염시킴 — 다시 돌림. 앞으로 검사 중에는 검사 대상이 쓰는 파일을 건드리지 않음.

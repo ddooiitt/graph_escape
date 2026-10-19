@@ -38,6 +38,9 @@ var title: Label
 var slots: Array[Dictionary] = [] # Lobby rows (S12): {"name", "chip", "chip_text", "check"}.
 var lobby_count: Label
 var _lines: PackedStringArray = PackedStringArray()
+var address_caption: Label # R3-4 (UI list 13): the friend's IP field shows for 참가하기 only.
+var public_row: HBoxContainer
+var _was_idle: bool = true
 
 
 func _ready() -> void:
@@ -74,11 +77,11 @@ func _ready() -> void:
 	var tabs: HBoxContainer = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 24)
 	connection.add_child(tabs)
-	var my_ip: String = _local_ip()
-	var ip_count: int = _local_ips().size()
-	mode_host = _mode_card(tabs, "plus", "방 만들기", "친구가 내 IP로 들어와요" + ("\n내 IP  " + my_ip if ip_count == 1 else ("\n내 IP 후보  " + my_ip if ip_count > 1 else "")), func() -> void: _select_mode("host"))
+	# UI list 13 (R3-4): the address shows once, in the address rows below.
+	mode_host = _mode_card(tabs, "plus", "방 만들기", "친구가 내 IP로 들어와요", func() -> void: _select_mode("host"))
 	mode_join = _mode_card(tabs, "join", "참가하기", "친구(호스트)의 IP로 들어가요", func() -> void: _select_mode("join"))
-	_caption(connection, "친구(호스트)의 IP").theme_type_variation = &"SubLabel"
+	address_caption = _caption(connection, "친구(호스트)의 IP")
+	address_caption.theme_type_variation = &"SubLabel"
 	address = LineEdit.new()
 	address.text = "127.0.0.1"
 	address.placeholder_text = "호스트 IP"
@@ -262,8 +265,7 @@ func _slot(parent: Node, color: Color, role: String, role_color: Color) -> Label
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(chip)
 	var label: Label = Label.new()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.hide()
+	label.hide() # No wrap: a hidden 1 px wide wrapping label grew 600 px tall (R3-4).
 	texts.add_child(label)
 	slots.append({"name": name_label, "chip": chip, "check": chip.find_child("Icon_check", true, false)})
 	return label
@@ -283,6 +285,9 @@ func _select_mode(value: String) -> void:
 			card.add_theme_stylebox_override(state, style)
 	host_button.visible = value == "host"
 	join_button.visible = value == "join"
+	address_caption.visible = value == "join" # UI list 13: 참가하기 = the friend's IP only,
+	address.visible = value == "join" # 방 만들기 = my own addresses only.
+	_refresh_addresses()
 
 
 ## Lobby rows (S12) from the same data as the hidden text labels.
@@ -359,7 +364,7 @@ func _build_address_box(parent: Control) -> void:
 	local_value = local_row.get_child(1) as Label
 	local_copy = local_row.get_child(2) as Button
 	local_copy.pressed.connect(func() -> void: _copy(_local_ips()[0] if _local_ips().size() == 1 else _local_ip(), local_copy))
-	var public_row: HBoxContainer = _address_row("다른 곳 (인터넷)")
+	public_row = _address_row("다른 곳 (인터넷)")
 	public_value = public_row.get_child(1) as Label
 	public_copy = public_row.get_child(2) as Button
 	public_copy.pressed.connect(func() -> void: _copy(String(_public.get("ip", "")), public_copy))
@@ -428,16 +433,21 @@ func _refresh_addresses() -> void:
 	if address_box == null:
 		return
 	var hosting: bool = transport.role == "host"
-	address_box.visible = hosting
+	# UI list 13 (R3-4): 방 만들기 shows my addresses before the room opens too;
+	# the internet one is looked up once the room is open.
+	address_box.visible = hosting or (connection_mode == "host" and transport.role == "idle")
+	public_row.visible = hosting
+	var local: String = _local_ip()
+	local_value.text = local if not local.is_empty() else "찾지 못함"
+	local_copy.disabled = local.is_empty()
 	if not hosting:
 		if not _public.is_empty():
 			upnp.release() # Room closed: give the port back.
 			_public = {}
 			_public_shown = false # The next room starts hidden again.
+		public_note.text = "방을 만들면 다른 곳(인터넷) 주소도 확인해요."
+		public_note.add_theme_color_override("font_color", UI.TEXT_SUB)
 		return
-	var local: String = _local_ip()
-	local_value.text = local if not local.is_empty() else "찾지 못함"
-	local_copy.disabled = local.is_empty()
 	var state: String = String(_public.get("state", "checking"))
 	var ip: String = String(_public.get("ip", ""))
 	public_value.text = (ip if _public_shown else _masked(ip)) if not ip.is_empty() else ("확인 중…" if state == "checking" else "없음")
@@ -474,13 +484,15 @@ func _refresh() -> void:
 	ping_button.disabled = transport.remote_id == 0 or locked
 	# Plain words (UI redesign): no port or protocol names on screen.
 	if transport.role == "host":
-		var ip: String = _local_ip()
-		var single_ip: bool = _local_ips().size() == 1
-		status.text = "방을 열었어요 · 친구가 들어왔어요" if transport.remote_id != 0 else ("방을 열었어요 · 친구는 %s 로 참가해요" % ip if single_ip else ("방을 열었어요 · 같은 공유기의 내 IP로 참가해요 (후보 %s)" % ip if not ip.is_empty() else "방을 열었어요 · 친구를 기다리는 중"))
+		status.text = "방을 열었어요 · 친구가 들어왔어요" if transport.remote_id != 0 else "방을 열었어요 · 친구를 기다리는 중" # The IP is in the address rows (UI list 13).
 	else:
 		status.text = "방에 들어왔어요" if transport.remote_id != 0 else "연결하는 중이에요…"
 	if idle:
 		status.text = "방을 만들거나 친구 방에 참가하세요"
+	elif _was_idle: # A room starts: lines from before it go (UI list 13); the reason a room ended stays.
+		_lines.clear()
+		log_label.text = ""
+	_was_idle = idle
 	_refresh_addresses()
 	mode_host.disabled = not idle
 	mode_join.disabled = not idle
@@ -526,7 +538,10 @@ func _ready_pressed() -> void:
 
 
 func _message(text: String) -> void:
-	_lines.append(_plain(text))
+	var line: String = _plain(text)
+	if line.is_empty() or (not _lines.is_empty() and _lines[-1] == line):
+		return # Said by the status chip already, or the same line again (UI list 13).
+	_lines.append(line)
 	if _lines.size() > 3:
 		_lines.remove_at(0)
 	log_label.text = "\n".join(_lines)
@@ -535,8 +550,8 @@ func _message(text: String) -> void:
 ## Lobby log in plain words (UX 2026-10-17): the Transport's messages keep
 ## their technical form for the logs; only what the screen shows changes.
 func _plain(text: String) -> String:
-	if text.begins_with("호스트: UDP"):
-		return "방을 열었어요. 친구를 기다리는 중이에요."
+	if text.begins_with("호스트: UDP") or text in ["호스트 종료", "연결 취소/해제"]:
+		return "" # The status chip says it (UI list 13: no "호스트 종료" left behind).
 	if text.begins_with("참가: "):
 		return "%s 방에 연결하는 중이에요." % text.trim_prefix("참가: ").get_slice(":", 0)
 	if text.begins_with("참가자 연결 성공"):
