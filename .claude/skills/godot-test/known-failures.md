@@ -6,6 +6,7 @@
 | --- | --- | --- | --- | --- |
 | `-Online adventure`(전체) | 가끔 첫 검사 "Both start at the zone spawn" 실패 후 Client가 따라 실패(5회 중 1회) | 스폰 직후 정확한 좌표를 보는 검사가 물리 틱 수에 민감한 것으로 추정. 오디오 변경과의 관련 **미확정**(HEAD 2회 PASS) | 2026-10-19 | 원인 확인 또는 3회 연속 PASS 확인 시 |
 | `-Online adventure -Only w3 -Capture`(창 모드) | "Both through the 8-2 door → 8-3"·"uphill carry is slower" 실패 후 멈춤(Host .err에 `_wire_live` 해제된 무대 SCRIPT ERROR 1) | 창 모드는 고정 FPS가 아니라 타이밍 검사가 흔들림으로 추정, 같은 검사 헤드리스는 PASS | 2026-10-20 | 캡처가 필요할 때 원인 확인 |
+| `single_adventure -Window --render-ui`(캡처) | `--only=world1-5` 등 월드 1 경로가 중간에 실패("no unplanned deaths", `_w1_5` 배열 index SCRIPT ERROR) | 캡처의 창 크기 바꾸기가 입력·물리 틱을 빼먹음(R3 교훈과 같음). 같은 경로 헤드리스는 PASS | 2026-10-20 | 캡처를 흐름 끝으로 옮기거나 캡처 때 입력을 다시 누를 때 |
 | `single_adventure --only=menu` | 가끔 "Key guide: folded into the K tab after a few seconds" 1건 | 타이밍 흔들림으로 추정(접힘은 시각 기준, 2 프레임 뒤 확인). 2026-10-20 R5-1에서 1회 실패 → 재실행 PASS | 2026-10-20 | 같은 항목이 2회 연속 실패하면 새 실패로 보고 조사 |
 | `single_adventure` | 가끔 F 안내 관련 1건 | 타이밍 흔들림(재실행 2회 PASS) | 2026-10-19 | 같은 항목이 2회 연속 실패하면 새 실패로 보고 조사 |
 

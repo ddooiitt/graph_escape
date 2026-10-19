@@ -20,7 +20,11 @@ static func sprite(picture: String, width: float, at: Vector2 = Vector2.ZERO) ->
 
 
 ## Ground / wall look: a lighter top band and a navy edge over the plain fill.
-static func dress_solid(body: Node2D, size: Vector2, color: Color) -> void:
+## With a world `theme` ("w1": grass over soil, R4 sample 2026-10-20) the pixel
+## tiles cover the fill instead (drawing only, the body and shape stay).
+static func dress_solid(body: Node2D, size: Vector2, color: Color, theme: String = "") -> void:
+	if not theme.is_empty() and _dress_tiles(body, size, theme):
+		return
 	if size.x >= 24.0 and size.y >= 16.0:
 		var band: ColorRect = ColorRect.new()
 		band.position = -size * 0.5
@@ -36,6 +40,47 @@ static func dress_solid(body: Node2D, size: Vector2, color: Color) -> void:
 	edge.editor_only = false
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(edge)
+
+
+## Tiles at 3x (one 16 px tile = 48 px; the adventure camera is zoomed out): a 64 px nine-patch (16 px corners and
+## edges, 32 px middle repeated) for ground and walls, a 48 x 10 ledge for
+## strips under 40 px tall. A length that is not a whole number of middle
+## tiles cuts the last one (a small seam in the soil specks). False when the
+## theme has no tiles.
+const TILE_SCALE: float = 3.0
+
+
+static func _dress_tiles(body: Node2D, size: Vector2, theme: String) -> bool:
+	var thin: bool = size.y < 40.0
+	var texture: Texture2D = load(DIR + "tile_%s%s.png" % [theme, "_ledge" if thin else ""]) as Texture2D
+	if texture == null:
+		return false
+	var tiles: NinePatchRect = NinePatchRect.new()
+	tiles.name = "Tiles"
+	tiles.texture = texture
+	tiles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pixel: float = size.y / 10.0 if thin else TILE_SCALE # The 10 px ledge fills the strip's height (20 px → 2x, 30 px → 3x; review R4-2).
+	var texels: Vector2 = size / pixel # Texture pixels.
+	var side: int = mini(16, floori(texels.x * 0.5))
+	tiles.patch_margin_left = side
+	tiles.patch_margin_right = side
+	if thin:
+		tiles.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
+	else:
+		var cap: int = mini(16, floori(texels.y * 0.5))
+		tiles.patch_margin_top = cap
+		tiles.patch_margin_bottom = cap
+		tiles.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE
+	tiles.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE
+	tiles.position = -size * 0.5
+	tiles.size = texels
+	tiles.scale = Vector2.ONE * pixel
+	for plain: Node in body.get_children():
+		if plain is ColorRect:
+			(plain as ColorRect).visible = false # The rounded tile corners show the world, not the flat fill (review R4-2).
+	body.add_child(tiles)
+	return true
 
 
 ## Spike strip: a navy outline along the red teeth (child of the teeth, so a

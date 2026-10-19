@@ -472,7 +472,9 @@ func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(visual)
 	if color.a > 0.0 and not color.is_equal_approx(OUTSIDE_COLOR):
-		ART.dress_solid(body, rect.size, color) # Not on the hidden boundary walls.
+		# R4 sample (user decision 2026-10-20): World 1 ground in grass-and-soil
+		# tiles; other worlds keep the plain look until the user picks.
+		ART.dress_solid(body, rect.size, color, "w1" if stage_id.begins_with("1-") else "") # Not on the hidden boundary walls.
 	world.add_child(body)
 
 

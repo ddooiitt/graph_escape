@@ -1839,3 +1839,14 @@
 - Validation: static·parse_all·single_adventure menu/roles/world1-5·puzzle_difficulty·post_play_fix --clear-only PASS(menu는 재실행 PASS). fix_validation UI 기대값 1건 FAIL(보류 대상).
 - Human Verification: 없음.
 - Notes: 메인이 ge-qa 뒤 남은 검사를 직접 이어 돌림.
+
+## 2026-10-20 — R4-2 월드 1 타일 견본 (자동 진행 R4)
+
+- Tool: Claude Code (desktop) / Python(Pillow) / Godot 4.7.2 CLI / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회.
+- Role: 사용자 결정(설계 세션 전달) R4 타일 견본. 메인 제작·구현.
+- Scope: tools/pixel_icons/r4_tiles.py(새), assets/sprites/world/tile_w1*.png(+.import), assets/sprites/r4_samples/(시트·캡처·.gdignore), scripts/adventure_art.gd, single_adventure_stage.gd, known-failures, STATUS·CURRENT_PLAN.
+- Main Changes: 풀·흙 9칸 타일 + 얇은 발판, 싱글 모험 월드 1 지형에 그림만.
+- Validation: static·parse_all·single_adventure world1-5 헤드리스 PASS, 창 모드 캡처로 눈 확인.
+- Human Verification: 타일 느낌 사용자 확인 대기.
+- Notes: Godot `--headless --import`를 직접 한 번 실행(새 PNG 가져오기, 다른 Godot 없을 때).

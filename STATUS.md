@@ -3,6 +3,17 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-2 월드 1 타일 견본 (풀·흙) (Claude, 자동 진행 R4)
+
+- 사용자 결정(2026-10-20, 설계 세션 전달): 타일 견본 1세트, 모험 먼저·월드별 테마·그림만·맵 하나에 입혀 캡처.
+- `python tools/pixel_icons/r4_tiles.py` → `assets/sprites/world/tile_w1.png`(64 × 64: 모서리·옆면 16 px, 가운데 흙 32 px 반복, 윗면 풀·남색 테두리·둥근 모서리)·`tile_w1_ledge.png`(48 × 10 얇은 발판), 견본 시트 `assets/sprites/r4_samples/tiles_w1.png`, 맵 캡처 `map_w1_5.png`.
+- 게임: `adventure_art.gd` `dress_solid`에 `theme` 인자(빈 값이면 예전 그대로) — "w1"이면 NinePatchRect(TILE)로 지형 위에 3배(한 칸 48 px), 높이 40 px 미만 띠는 발판 그림 2배. **싱글 모험 월드 1 스테이지만** 켬(`stage_id`가 "1-"로 시작). 멀티 모험·다른 월드·개발자 스테이지는 그대로. 충돌·크기·위치 변경 없음.
+- `assets/sprites/r4_samples/.gdignore`: 견본 PNG는 Godot이 가져오지 않음(게임 에셋 아님).
+- Figma "R4 에셋 견본" 프레임에 "월드 1 타일 견본" 카드(타일 세트 6배 + 1-5 캡처) 추가.
+- 검사: static_check·parse_all·single_adventure `--only=world1-5`(헤드리스) PASS. 창 모드 `--render-ui` 캡처 실행은 캡처 중 입력이 빠져 1-5 경로가 중간에 실패(known-failures에 추가, 그림 확인용으로만 씀).
+- 리뷰(ge-reviewer): P3 3건 — 2건 고침(타일의 둥근 모서리 밑으로 평면 색이 비침 → 타일을 얹으면 평면 색 숨김, 높이 30 px 띠에서 발판 그림이 늘어남 → 띠 높이에 맞춘 배율), 1건 안 고침(가운데 32 px 칸이 길이에 안 맞으면 끝 칸이 잘려 흙 점무늬 이음새가 조금 생김 — 주석에 적음). 고친 뒤 parse_all·world1-5·world1-3 헤드리스 PASS, 캡처 확인.
+- 사용자 확인: 풀·흙 느낌, 3배 크기, 반복 무늬가 거슬리는지 → 괜찮으면 멀티 모험·월드 2·3 테마.
+
 ## 2026-10-20 — R5-1 싱글 작은 버그 5건 (R5 후보 P3) (Claude, 자동 진행 R5)
 
 - 싱글 모험 선택: 스테이지 목록에서 Esc로 월드 목록에 오면 방금 나온 월드 카드가 선택됨(전에는 스테이지 칸 번호로 엉뚱한 월드). 깃발로 돌아갈 때 던진 상자 표시를 지움. 바람 타기의 쓰이지 않던 점프 갈래 정리(동작 같음).
