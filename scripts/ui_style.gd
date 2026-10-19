@@ -331,6 +331,43 @@ static func chip(text: String, font: Color = Color.WHITE, fill: Color = NAVY, ic
 	return panel
 
 
+## Step chips over a picker's cards (R3-2, 2026-10-20): "① 월드 › ② 스테이지" so each
+## level of a world → stage picker reads differently. The current step is a navy
+## chip, a done one mint with a check, a later one the neutral fill.
+static func step_chips(labels: PackedStringArray) -> HBoxContainer:
+	var steps: HBoxContainer = HBoxContainer.new()
+	steps.name = "StepChips"
+	steps.alignment = BoxContainer.ALIGNMENT_CENTER
+	steps.add_theme_constant_override("separation", 12)
+	steps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steps.set_meta("labels", labels)
+	set_step(steps, 0)
+	return steps
+
+
+static func set_step(steps: HBoxContainer, current: int) -> void:
+	for child: Node in steps.get_children():
+		steps.remove_child(child)
+		child.queue_free()
+	var labels: PackedStringArray = steps.get_meta("labels")
+	for index: int in range(labels.size()):
+		if index > 0:
+			var arrow: Label = Label.new()
+			arrow.text = "›"
+			arrow.add_theme_color_override("font_color", TEXT_SUB)
+			steps.add_child(arrow)
+		var text: String = "%d  %s" % [index + 1, labels[index]]
+		var step: PanelContainer
+		if index == current:
+			step = chip(text, Color.WHITE, NAVY)
+		elif index < current:
+			step = chip(text, NAVY, MINT, "check")
+		else:
+			step = chip(text, TEXT_SUB, SURFACE_2)
+		step.name = "Step%d" % index
+		steps.add_child(step)
+
+
 ## Screen header (UI-3/UI-4): [← icon button] title + one sub line at (64, 40).
 ## Returns the back button (mouse; Esc stays with the screen's own input).
 static func header(parent: Control, title: String, sub: String, back: Callable) -> Button:

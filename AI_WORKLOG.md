@@ -1751,3 +1751,14 @@
 - Validation: audio·home·esc_navigation PASS, 창 모드 임시 스크립트로 실제 적용 확인(사용자 cfg 복원).
 - Human Verification: 없음(실제 모니터 확인은 사용자).
 - Notes: 리뷰 P2 2건·P3 2건 고침, P3 1건 기록.
+
+## 2026-10-20 — R3-2 모험 선택 화면 단계별 배치 (자동 진행 R3)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 2회(단계 칩, 배치), ge-qa(Sonnet) 2회.
+- Role: 사용자 승인 계획 R3 소작업 2(사용자 결정 반영). 메인 구현.
+- Scope: scripts/ui_style.gd(step_chips·set_step), single_adventure_select.gd, adventure_stage_select.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 월드 = 큰 그림 카드, 스테이지 = 한 줄 칸 목록, 단계 칩.
+- Validation: -Online adventure 전체 PASS, single_adventure 전체는 칸 이름 1건 실패 → 되돌림(재실행은 R3-3에서).
+- Human Verification: 없음.
+- Notes: 처음엔 단계 칩만 넣었다가 사용자 결정(설계 세션 전달)으로 배치까지 바꿈.

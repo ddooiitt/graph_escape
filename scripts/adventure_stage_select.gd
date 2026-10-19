@@ -16,7 +16,9 @@ const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-
 const RULES: GDScript = preload("res://scripts/adventure_rules.gd")
 var title: Label
 var subtitle: Label
+var steps: HBoxContainer # R3-2: 월드 › 스테이지 step chips over the cards.
 var row: HBoxContainer
+var list: VBoxContainer # R3-2 (user 2026-10-20): stages are slim rows, not big cards.
 var notice: Label
 var back_button: Button
 var close_button: Button
@@ -54,11 +56,17 @@ func _ready() -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 24)
 	center.add_child(box)
+	steps = UI.step_chips(PackedStringArray(["월드", "스테이지"])) # R3-2: which level of the picker this is.
+	box.add_child(steps)
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 30)
 	row.custom_minimum_size.y = 230
 	box.add_child(row)
+	list = VBoxContainer.new()
+	list.name = "StageList"
+	list.add_theme_constant_override("separation", 14)
+	box.add_child(list)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -150,17 +158,21 @@ func focus_default() -> void:
 
 func _show_cards() -> void:
 	for card: Button in cards:
-		row.remove_child(card)
+		card.get_parent().remove_child(card)
 		card.queue_free()
 	cards.clear()
 	card_ids.clear()
+	row.visible = world_id == 0
+	list.visible = world_id != 0
 	if world_id == 0:
 		title.text = "멀티 모험"
+		UI.set_step(steps, 0)
 		subtitle.text = "월드를 고르세요"
 		for world: int in range(1, RULES.WORLD_COUNT + 1):
 			_add_card(world)
 	else:
 		title.text = "멀티 모험 · 월드 %d" % world_id
+		UI.set_step(steps, 1)
 		subtitle.text = "스테이지를 고르세요 · 클리어하면 다음 스테이지가 열려요"
 		for stage: int in RULES.world_stages(world_id):
 			_add_card(stage)
@@ -169,12 +181,12 @@ func _show_cards() -> void:
 func _add_card(id: int) -> void:
 	var card: Button = Button.new()
 	card.name = "Card%d" % cards.size()
-	card.custom_minimum_size = Vector2(330, 220)
+	card.custom_minimum_size = Vector2(400, 240) if world_id == 0 else Vector2(680, 82)
 	card.focus_mode = Control.FOCUS_NONE
 	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.add_theme_font_size_override("font_size", 26)
 	card.pressed.connect(func() -> void: _clicked(id))
-	row.add_child(card)
+	(row if world_id == 0 else list).add_child(card)
 	cards.append(card)
 	card_ids.append(id)
 
@@ -241,24 +253,25 @@ func _paint() -> void:
 				done += 1 if stage < unlocked else 0
 			open = _world_open(id)
 			cards[i].text = "월드 %d\n\n%s" % [id, "스테이지 %d / %d 클리어" % [done, stages.size()] if open else ("잠김" if stages[0] > unlocked else "준비 중")]
+			_world_picture(cards[i], open)
 		else:
 			open = can_enter(id)
 			var zones: Array[String] = RULES.zone_ids(id)
 			var state: String = "잠김" if id > unlocked else ("클리어" if id < unlocked else ("열림" if RULES.has_content(id) else "준비 중"))
-			cards[i].text = "스테이지 %d\n%s%s\n\n%s" % [id, "%s ~ %s" % [zones[0], zones[-1]] if zones.size() > 1 else zones[0], " · 보스" if RULES.is_boss_stage(id) else "", state]
+			cards[i].text = "스테이지 %d     %s%s     %s" % [id, "%s ~ %s" % [zones[0], zones[-1]] if zones.size() > 1 else zones[0], " · 보스" if RULES.is_boss_stage(id) else "", state] # One slim row.
 		# UI redesign (S14): the chosen card is white with the yellow ring, a
 		# locked one grey with a lock, a cleared Stage gets a check.
 		var chosen: bool = id == current
 		var fill: Color = Color.WHITE if chosen else (UI.SURFACE if open else UI.DISABLED)
 		var edge: Color = UI.YELLOW if chosen else (UI.NAVY if open else UI.DISABLED_TEXT)
 		var style: StyleBoxFlat = UI.flat(fill, edge, 5 if chosen else 3, (10 if chosen else 7) if open else 3, 13)
-		style.content_margin_left = 28.0
+		style.content_margin_left = 120.0 if world_id == 0 else 28.0 # World cards: the picture on the left.
 		style.content_margin_right = 28.0
 		for state_name: String in ["normal", "hover", "pressed", "disabled"]:
 			cards[i].add_theme_stylebox_override(state_name, style)
 		cards[i].add_theme_color_override("font_color", UI.NAVY if open else UI.DISABLED_TEXT)
 		cards[i].add_theme_color_override("font_hover_color", UI.NAVY if open else UI.DISABLED_TEXT)
-		var mark: String = "lock" if not open else ("check" if world_id != 0 and id < unlocked else "")
+		var mark: String = "" if world_id == 0 else ("lock" if not open else ("check" if id < unlocked else "")) # World cards: the big picture shows the lock.
 		var old: Node = cards[i].get_node_or_null("StateIcon")
 		if old != null and String(old.get_meta("mark", "")) != mark:
 			cards[i].remove_child(old)
@@ -269,7 +282,24 @@ func _paint() -> void:
 			icon.name = "StateIcon"
 			icon.set_meta("mark", mark)
 			cards[i].add_child(icon)
-			icon.position = Vector2(cards[i].custom_minimum_size.x - 54, 18)
+			icon.position = Vector2(cards[i].custom_minimum_size.x - 54, 18 if world_id == 0 else (cards[i].custom_minimum_size.y - 32.0) * 0.5)
+
+
+## A world card's big picture (R3-2): a flag, or a lock while it is shut.
+func _world_picture(card: Button, open: bool) -> void:
+	var mark: String = "flag" if open else "lock"
+	var old: Node = card.get_node_or_null("WorldPicture")
+	if old != null and String(old.get_meta("mark", "")) == mark:
+		return
+	if old != null:
+		card.remove_child(old)
+		old.queue_free()
+	var picture: TextureRect = UI.icon_rect(mark, 64, UI.NAVY if open else UI.DISABLED_TEXT)
+	picture.name = "WorldPicture"
+	picture.set_meta("mark", mark)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(picture)
+	picture.position = Vector2(30, 36)
 
 
 func _clicked(id: int) -> void:

@@ -14,8 +14,10 @@ const DEV_COLOR: Color = Color("e6dcf7")
 var title: Label
 var subtitle: Label
 var row: HBoxContainer
+var list: GridContainer # R3-2 (user 2026-10-20): stages are slim rows, not big cards.
 var notice: Label
 var dev_switch: CheckButton
+var steps: HBoxContainer # R3-2: 월드 › 스테이지 step chips over the cards.
 var cards: Array[Button] = []
 var card_ids: Array = [] # World ids (int) or stage ids (String) of the cards shown.
 var selected: int = 0
@@ -41,11 +43,19 @@ func _ready() -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 24)
 	center.add_child(box)
+	steps = UI.step_chips(PackedStringArray(["월드", "스테이지"]))
+	box.add_child(steps)
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 30)
 	row.custom_minimum_size.y = 200
 	box.add_child(row)
+	list = GridContainer.new()
+	list.name = "StageList"
+	list.columns = 2
+	list.add_theme_constant_override("h_separation", 20)
+	list.add_theme_constant_override("v_separation", 14)
+	box.add_child(list)
 	notice = Label.new()
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice.theme_type_variation = &"SubLabel"
@@ -79,11 +89,14 @@ func _ready() -> void:
 
 func _show_cards() -> void:
 	for card: Button in cards:
-		row.remove_child(card)
+		card.get_parent().remove_child(card)
 		card.queue_free()
 	cards.clear()
 	card_ids.clear()
 	var cleared: PackedStringArray = PROGRESS.cleared_stages()
+	UI.set_step(steps, 0 if world_id == 0 else 1)
+	row.visible = world_id == 0
+	list.visible = world_id != 0
 	if world_id == 0:
 		title.text = "싱글 모험"
 		subtitle.text = "월드를 고르세요"
@@ -108,16 +121,16 @@ func _show_cards() -> void:
 				var icon: TextureRect = UI.icon_rect(mark, 32, UI.MINT_DARK if mark == "check" else UI.DISABLED_TEXT)
 				icon.name = "StateIcon"
 				cards[-1].add_child(icon)
-				icon.position = Vector2(cards[-1].custom_minimum_size.x - 50, 16)
-	row.add_theme_constant_override("separation", 16 if cards.size() > 4 else 30)
+				icon.position = Vector2(cards[-1].custom_minimum_size.x - 56, (cards[-1].custom_minimum_size.y - 32.0) * 0.5)
+	row.add_theme_constant_override("separation", 30)
 	_select(clampi(selected, 0, cards.size() - 1) if world_id == 0 else 0)
 
 
 func _add_card(id: Variant, heading: String, state: String, open: bool, dev: bool) -> void:
 	var card: Button = Button.new()
 	card.name = "Card%d" % cards.size()
-	card.text = heading + "\n\n" + state
-	card.custom_minimum_size = Vector2(250, 170) if world_id != 0 else Vector2(500, 230)
+	card.text = heading + "\n\n" + state if world_id == 0 else "%s     %s" % [heading, state] # Stage rows: one line.
+	card.custom_minimum_size = Vector2(520, 78) if world_id != 0 else Vector2(500, 230)
 	card.focus_mode = Control.FOCUS_NONE
 	card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.add_theme_font_size_override("font_size", 24)
@@ -129,7 +142,7 @@ func _add_card(id: Variant, heading: String, state: String, open: bool, dev: boo
 			activate()
 		else:
 			_select(index))
-	row.add_child(card)
+	(row if world_id == 0 else list).add_child(card)
 	cards.append(card)
 	card_ids.append(id)
 
