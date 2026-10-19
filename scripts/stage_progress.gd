@@ -33,8 +33,11 @@ static func load_progress(save_path: String = SAVE_PATH) -> Dictionary:
 			"cleared_stages",
 			PackedInt32Array()
 		)
-		if stored_cleared is PackedInt32Array:
-			for stage_index: int in stored_cleared:
+		if stored_cleared is PackedInt32Array or stored_cleared is Array: # R5-1: a hand-edited or older Array save.
+			for value: Variant in stored_cleared:
+				if not (value is int or value is float):
+					continue
+				var stage_index: int = int(value)
 				if stage_index >= 0 and stage_index < STAGE_COUNT and not cleared_stages.has(stage_index):
 					cleared_stages.append(stage_index)
 		# Unlock new content after a cleared former final stage without losing records.
@@ -72,6 +75,7 @@ static func mark_stage_cleared(
 	if stage_index < 0 or stage_index >= STAGE_COUNT:
 		return ERR_INVALID_PARAMETER
 
+	_keep_broken_save(save_path)
 	var progress: Dictionary = load_progress(save_path)
 	var highest_unlocked_stage: int = int(progress["highest_unlocked_stage"])
 	var cleared_stages: PackedInt32Array = progress["cleared_stages"] as PackedInt32Array
@@ -105,6 +109,20 @@ static func mark_stage_cleared(
 	config.set_value(SAVE_SECTION, "coin_totals_by_stage", coin_totals_by_stage)
 	config.set_value(SAVE_SECTION, "best_stars_by_stage", best_stars_by_stage)
 	return config.save(save_path)
+
+
+## R5-1: a save that exists but cannot be read is copied to "<file>.broken-<time>"
+## before this clear writes a fresh one over it, so the old records are not lost.
+static func _keep_broken_save(save_path: String) -> void:
+	if not FileAccess.file_exists(save_path):
+		return
+	var config: ConfigFile = ConfigFile.new()
+	if config.load(save_path) == OK:
+		return
+	var from: String = ProjectSettings.globalize_path(save_path)
+	var copy_error: Error = DirAccess.copy_absolute(from, "%s.broken-%d" % [from, int(Time.get_unix_time_from_system())]) # An earlier copy stays.
+	if copy_error != OK:
+		push_warning("Broken stage progress could not be kept: %s" % error_string(copy_error))
 
 
 ## Stars (B9d): 1 Clear, 2 all Coins, 3 all Coins with the recommended Graph

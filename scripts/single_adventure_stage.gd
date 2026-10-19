@@ -99,7 +99,6 @@ const TERMINAL_REACH: float = 0.25 # A wire passing this close (Graph units) to 
 const WIND_SPEED: float = OBJECT_RULES.WIND_SPEED
 const WIND_REACH: float = OBJECT_RULES.WIND_REACH
 const WIND_LIFT: Vector2 = OBJECT_RULES.WIND_LIFT
-const WIND_LEAVE_UP: float = OBJECT_RULES.WIND_LEAVE_UP
 const SPARK_SECONDS: float = 0.06 # Live wires crackle: new sparks this often.
 const EDIT_MAX_ZOOM: float = 4.0 # Wheel zoom over the whole-zone edit view.
 # SA4a devices (2026-10-14 user decisions): a coefficient dial and a function
@@ -2542,6 +2541,7 @@ func _restore_snapshot() -> void:
 		carried = null
 	_clear_arrows()
 	wind_bodies.clear()
+	thrown.clear() # R5-1: a box thrown before the flag is placed back still, not mid-throw.
 	set_gravity(_snapshot.get("gravity", Vector2.DOWN), true) # Also resets every object's gravity.
 	var places: Array = _snapshot.get("places", [])
 	var bodies: Array[RigidBody2D] = boxes + balls
@@ -2815,7 +2815,7 @@ func _step_ride(delta: float, jump: bool, steering: bool = false) -> void:
 			_end_ride(Vector2.ZERO)
 			_wind_locked = true
 			return
-		_step_wind(delta, false)
+		_step_wind(delta)
 		return
 	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
 	var u: float = ride["u"]
@@ -3414,8 +3414,9 @@ func _step_wind_objects() -> void:
 
 
 ## Floating along the wind path from the pencil end to the far end, no gravity.
-## A jump lets go; the far end pushes the body on along the path.
-func _step_wind(delta: float, jump: bool) -> void:
+## The far end pushes the body on along the path (a jump or an arrow lets go in
+## _step_ride before this is called).
+func _step_wind(delta: float) -> void:
 	var graph: GraphPlatform = edit_graphs[String(ride["id"])]
 	var u: float = ride["u"]
 	var slope: Vector2 = _graph_slope(graph, u)
@@ -3423,9 +3424,6 @@ func _step_wind(delta: float, jump: bool) -> void:
 		_end_ride(player.velocity)
 		return
 	var along: Vector2 = slope.normalized()
-	if jump:
-		_end_ride(along * WIND_SPEED + Vector2(0, -WIND_LEAVE_UP))
-		return
 	var high: float = graph.get_effective_x_max()
 	var next: float = minf(u + WIND_SPEED * delta / slope.length(), high)
 	var at: Vector2 = _graph_local(graph, next)

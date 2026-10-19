@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R5-1 싱글 작은 버그 5건 (R5 후보 P3) (Claude, 자동 진행 R5)
+
+- 싱글 모험 선택: 스테이지 목록에서 Esc로 월드 목록에 오면 방금 나온 월드 카드가 선택됨(전에는 스테이지 칸 번호로 엉뚱한 월드). 깃발로 돌아갈 때 던진 상자 표시를 지움. 바람 타기의 쓰이지 않던 점프 갈래 정리(동작 같음).
+- 수식: `()`만 넣으면 "수식이 완성되지 않았습니다."(전에는 빈 문구, SP·멀티 공용 파서지만 문구만).
+- 싱글 퍼즐 진행 파일: `cleared_stages`가 Array로 저장돼 있어도 읽음. 읽을 수 없는 파일은 클리어 저장 전에 `stage_progress.cfg.broken-<시각>`으로 복사해 둠(게임은 새 진행도로 계속).
+- 검사: static_check·parse_all·single_adventure `--only=menu`(1회 실패 "Key guide: folded…" → 재실행 PASS, known-failures에 흔들림으로 추가)·`roles`·`world1-5`·puzzle_difficulty·post_play_fix `--clear-only` PASS. `fix_validation`은 진행 기록 검사는 통과, UI 개편 기대값 1건("Stage 13 EDIT Graph Count is missing")으로 FAIL — UI 회귀 보류 대상(사용자 결정), 이번 변경과 무관.
+- 리뷰(ge-reviewer): P3 2건 — 1건 고침(백업 이름이 같아 앞 백업을 덮을 수 있음 → 시각 붙임), 1건 안 고침(손상 파일을 다시 읽어 들이지는 않음: 백업만 남기는 범위로 정함).
+
 ## 2026-10-20 — R4 도트 에셋 견본 3개 (Claude, 자동 진행 R4)
 
 - 사용자 규칙(2026-10-20): 견본 3개(코인·문·아이템)까지 만들고 멈춤. 만든 것: 코인 32 px(남색 테두리·밝은 위왼쪽/어두운 아래오른쪽 띠·안쪽 고리·포물선 돋을새김·반짝임), 출구 문 32 × 48(아치 남색 틀·민트 문짝·판넬 2개·노란 손잡이·돌 계단), 적분 아이템 32 px(민트 카드·굵은 ∫·포물선 아래 넓이). 팔레트는 `tools/pixel_icons/icons.json` 그대로.

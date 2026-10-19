@@ -261,7 +261,12 @@ func start_stage(stage_id: String) -> void:
 func go_back() -> void:
 	get_node("/root/GameAudio").play_sound(&"ui_back")
 	if world_id != 0:
+		# R5-1: back on the world card just left (the stage row index is not a world card).
+		var came_from: int = world_id
 		world_id = 0
+		for index: int in range(RULES.WORLDS.size()):
+			if int(RULES.WORLDS[index]["id"]) == came_from:
+				selected = index
 		_show_cards()
 	else:
 		get_tree().change_scene_to_file(HOME_SCENE_PATH)

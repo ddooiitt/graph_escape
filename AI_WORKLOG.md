@@ -1828,3 +1828,14 @@
 - Validation: 생성 스크립트 실행·비교 시트와 Figma 스크린샷 눈으로 확인. Godot 검사 없음(게임 변경 없음).
 - Human Verification: 견본 느낌 사용자 확인 대기.
 - Notes: Figma Starter 요금제 페이지 3개 제한으로 새 페이지 대신 기존 페이지에 프레임.
+
+## 2026-10-20 — R5-1 싱글 작은 버그 (자동 진행 R5)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1회, ge-qa(Sonnet) 1회.
+- Role: 사용자 승인 계획 R5(리팩터링·빌드 안정화) 첫 소작업, R5 후보 P3에서 네트워크와 무관한 것만 고름(Claude 판단).
+- Scope: scripts/single_adventure_select.gd, single_adventure_stage.gd, math_formula.gd, stage_progress.gd, known-failures, STATUS·CURRENT_PLAN.
+- Main Changes: 선택 화면 Esc 카드, 깃발 복원 thrown, 바람 죽은 코드, 수식 `()` 문구, 진행 파일 Array·손상 백업.
+- Validation: static·parse_all·single_adventure menu/roles/world1-5·puzzle_difficulty·post_play_fix --clear-only PASS(menu는 재실행 PASS). fix_validation UI 기대값 1건 FAIL(보류 대상).
+- Human Verification: 없음.
+- Notes: 메인이 ge-qa 뒤 남은 검사를 직접 이어 돌림.

@@ -85,6 +85,8 @@ func compile(formula: String) -> bool:
 	var output: Array = _to_rpn(tokens)
 
 	if output.is_empty():
+		if last_error.is_empty():
+			last_error = "수식이 완성되지 않았습니다." # R5-1: "()" alone gave an empty message.
 		return false
 
 	if not _validate_rpn(output):
