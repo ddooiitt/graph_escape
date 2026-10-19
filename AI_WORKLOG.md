@@ -1905,3 +1905,14 @@
 - Validation: 전체 회귀 25/26 PASS(나머지 1은 낡은 기준값), R5-3 수정 뒤 관련 검사 PASS·오류 줄 0.
 - Human Verification: 없음.
 - Notes: 싱글·멀티 모험 코드 합치기는 사용자 결정(분리 유지)과 충돌해 보류.
+
+## 2026-10-20 — R5-4 Windows 빌드 (자동 진행 R5)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(export-release)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 승인 계획 R5 빌드 안정화. 메인.
+- Scope: export_presets.cfg(exclude_filter), tests/*.uid 2개, STATUS·CURRENT_PLAN. 빌드 산출물은 build/r5(저장소 밖).
+- Main Changes: 개발 폴더를 빌드에서 뺌, 빌드·헤드리스 실행 확인.
+- Validation: export 성공, `--headless --quit-after 900` exit 0·오류 없음.
+- Human Verification: 창 모드 실행·플레이는 사용자.
+- Notes: 빌드 exe로 `--script` 검사는 끝나지 않아 중단(내가 띄운 프로세스만 종료).

@@ -3,6 +3,13 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R5-4 Windows 빌드·실행 확인 (Claude, 자동 진행 R5)
+
+- `export_presets.cfg` "Windows Desktop"(release, pck 포함)으로 `build/r5/GraphEscape.exe` 내보냄(저장소 밖 `build/`, 약 19초). 개발 폴더가 빌드에 들어가던 것을 막음: `exclude_filter = tests/*, tools/*, docs/*, UI_Imageset/*, build/*`(게임 코드는 이 폴더를 읽지 않음, grep 확인) → 148 MB → 137 MB.
+- 확인: 빌드를 `--headless --quit-after 900`으로 실행 → exit 0, 로그에 오류 없음. 빌드 실행 파일로 `--script` 검사를 돌리는 방식은 끝나지 않아(release 빌드) 쓰지 않음 — 검사는 편집기 실행 파일로 한다.
+- `tests/audio_assets_validation.gd.uid`·`tests/parse_all.gd.uid`: 빌드·가져오기 때마다 다시 생기던 파일이라 commit(static_check의 untracked `.uid` 경고 줄임).
+- 사용자 확인: `build/r5/GraphEscape.exe`를 직접 켜서 창 모드 첫 화면·설정 창 크기·한 판 플레이(헤드리스는 그림을 확인하지 못함).
+
 ## 2026-10-20 — R5-3 남은 작은 P3 4건 (Claude, 자동 진행 R5)
 
 - 레버 그림 튀는 효과(싱글·멀티 공용 `adventure_art.gd` `set_lever`): 원래 크기를 meta로 기억하고 앞 효과를 끊음 — 0.18초 안에 다시 뒤집어도 납작한 크기가 남지 않음.
