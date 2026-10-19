@@ -598,10 +598,7 @@ func _input(event: InputEvent) -> void:
 			return # The Co-op Stage owns ESC: Item cancel → Pause, EDIT → Stage Select.
 		get_viewport().set_input_as_handled()
 		if transport.phase in ["stage_fade_out", "stage_loading", "edit_fade_in"]:
-			if transport.game_mode == "adventure":
-				return # Entry or zone fade: ESC does nothing (user report 2026-10-19); the Host timeout still aborts a stuck load.
-			transport.request_lobby_return()
-			return
+			return # Entry or zone fade, adventure and puzzle alike: ESC does nothing (user report 2026-10-19); the Host timeout still aborts a stuck load.
 		# The lobby is mouse only: ESC never leaves it (BACK button does).
 
 

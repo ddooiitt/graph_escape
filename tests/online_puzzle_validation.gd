@@ -29,6 +29,10 @@ func _run() -> void:
 	transport.set("adventure_progress_path", MARKS + "missing-progress.cfg")
 	transport.set("puzzle_progress_path", MARKS + "missing-puzzle-progress.cfg") # Never the player's file.
 	transport.message.connect(func(text: String) -> void: print(text))
+	transport.changed.connect(func() -> void:
+		if phases_seen.is_empty() or phases_seen.back() != transport.phase:
+			phases_seen.append(transport.phase)
+	)
 	await process_frame
 	if "--host" in OS.get_cmdline_user_args():
 		if FileAccess.file_exists(MARKS + "missing-puzzle-progress.cfg"):
@@ -149,7 +153,12 @@ func _puzzle_host() -> void:
 	await _sync("select")
 	_check(transport.select_stage(2) == OK and transport.request_stage_enter() == ERR_UNAVAILABLE, "Fresh progress: Stage 2 is locked (MPZ-2)")
 	_check(transport.select_stage(1) == OK and transport.request_stage_enter() == OK, "Host enters puzzle Stage 1")
+	# ESC while the Stage fades in does nothing, as in the adventure (R1, 2026-10-19).
+	var seen: int = phases_seen.size()
+	_check(transport.phase == "stage_fade_out", "Puzzle entry starts with the fade-out")
+	await _key(KEY_ESCAPE)
 	await _wait(_in_edit, "Puzzle Stage 1 EDIT", 20000)
+	_check(not phases_seen.slice(seen).has("lobby"), "Host: ESC during the puzzle entry fade stays in the Stage (%s)" % [phases_seen.slice(seen)])
 	var stage: Control = _puzzle_stage()
 	await _ticks(6)
 	_check(int(transport.puzzle_limits["max_graphs"]) == 1 and transport.graph_states[1]["graphs"].is_empty() and not transport.can_start_play(), "Fresh Stage 1 EDIT: no Graphs, one Graph each, no start yet")
@@ -455,6 +464,7 @@ func _stage3_host() -> void:
 	var bounds: Rect2 = stage.get("camera_bounds")
 	_check(bool(stage.get("_overview")) and (stage.get("camera") as Camera2D).zoom.x <= view.size.x / bounds.size.x + 0.001, "The item user's view zooms out to the whole Stage (user feedback 2026-10-16)")
 	_check((stage.get("item_ui") as Control).get_global_rect().position.x >= view.get_global_rect().end.x - 1.0, "The item panel sits in the right column, not over the map (user feedback 2026-10-16)")
+	_check((stage.get("item_ui") as Control).get_global_rect().position.y >= (stage.get("coin_row") as Control).get_global_rect().end.y, "The item panel opens below the team coins (UI list 2)")
 	await _capture("puzzle-item-overview")
 	await _click((stage.get("item_targets") as Dictionary)["2:0"] as Control)
 	var c_line: LineEdit = stage.get("item_constant")

@@ -72,6 +72,7 @@ var status_labels: Dictionary[int, Label] = {}
 var edit_request_labels: Dictionary[int, Label] = {}
 var _presented_phase: String = ""
 var coin_label: Label
+var coin_row: PanelContainer # Team coins chip: the item windows open below it.
 var clear_label: Label
 var display_names: Dictionary[int, String] = {}
 var camera_target_slot: int = 0
@@ -764,6 +765,7 @@ func _layout_world() -> void:
 				panel.position = Vector2(rectangle.end.x + 16.0, 200.0)
 				panel.size = Vector2(300.0, 0.0)
 				panel.custom_minimum_size = Vector2(300.0, 0.0)
+		_place_item_panels()
 	if not _full_world:
 		editor_panel.offset_top = -editor_panel.get_combined_minimum_size().y - 16.0
 		var status_width: float = 240.0
@@ -1066,7 +1068,7 @@ func _build_status_hud() -> void:
 		inventory_label.add_theme_color_override("font_color", UI.TEXT_SUB)
 		slot_box.add_child(inventory_label)
 		inventory_labels[slot] = inventory_label
-	var coin_row: PanelContainer = PanelContainer.new()
+	coin_row = PanelContainer.new()
 	coin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coin_row.add_theme_stylebox_override("panel", UI.chip_style()) # Team coins: navy chip, yellow text (S16).
 	status_hud.add_child(coin_row)
@@ -1136,7 +1138,8 @@ func _apply_objectives() -> void:
 		if is_inside_tree():
 			get_node("/root/GameAudio").play_sound(&"clear")
 	clear_actions.visible = show_clear
-	clear_next.visible = RULES.valid_stage(stage_number + 1)
+	var last_stage: bool = not RULES.valid_stage(stage_number + 1)
+	clear_next.visible = not last_stage
 	coin_label.text = "함께 모은 코인 %d / %d" % [transport.collected_coins.size(), coins.size()]
 	if show_clear:
 		# Score like the single puzzle (coins 70 + Graph economy 30), both players together.
@@ -1144,7 +1147,7 @@ func _apply_objectives() -> void:
 		for slot: int in [1, 2]:
 			used += (transport.graph_states.get(slot, {}).get("graphs", []) as Array).size()
 		var score: Dictionary = data.calculate_score(transport.collected_coins.size(), coins.size(), used)
-		clear_label.text = "스테이지 클리어 · %d점  (코인 %d/%d · 그래프 %d개)" % [int(score["total"]), transport.collected_coins.size(), coins.size(), used]
+		clear_label.text = "%s · %d점  (코인 %d/%d · 그래프 %d개)" % ["모든 스테이지 클리어!" if last_stage else "스테이지 클리어", int(score["total"]), transport.collected_coins.size(), coins.size(), used]
 	for slot: int in [1, 2]:
 		var completed: bool = transport.exited[slot]
 		var own: int = 0
@@ -1430,6 +1433,18 @@ func _compact(button: Button) -> void:
 		button.add_theme_stylebox_override(state, style)
 
 
+## The item windows sit under the team coins chip, never over it (UI list 2,
+## 2026-10-19): its bottom is known once the HUD has been laid out.
+func _place_item_panels() -> void:
+	if status_hud == null or coin_row == null:
+		return
+	var top: float = maxf(200.0, status_hud.position.y + coin_row.position.y + coin_row.size.y + 12.0)
+	for panel: Control in [item_ui, gravity_ui]:
+		if panel != null:
+			# Many target Graphs: rather over the coins than buttons off the screen.
+			panel.position.y = maxf(24.0, minf(top, size.y - panel.get_combined_minimum_size().y - 16.0))
+
+
 func _build_item_ui() -> void:
 	# In the right column under the HUD, never over the map (user feedback 2026-10-16).
 	item_ui = PanelContainer.new()
@@ -1552,6 +1567,7 @@ func _open_item(index: int) -> void:
 	_item_kind = kinds[index]
 	_item_count_before = int(transport.inventories[owner_slot].get(_item_kind, 0))
 	if _item_kind == "gravity":
+		_place_item_panels()
 		gravity_ui.show()
 		_set_overview(true) # Only the user's view zooms out to the whole Stage (user feedback 2026-10-16).
 		return
@@ -1571,6 +1587,7 @@ func _open_item(index: int) -> void:
 		button.pressed.connect(_select_target.bind(id))
 		item_targets_box.add_child(button)
 		item_targets[id] = button
+	_place_item_panels()
 	item_ui.show()
 	_set_overview(true)
 	if _item_kind == "integrate":

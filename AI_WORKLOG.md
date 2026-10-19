@@ -1652,3 +1652,14 @@
 - Validation: 맵 수치는 single_adventure_rules.gd, 동작은 single_adventure_stage.gd와 대조. "한 번 미분한 x/4로도 건널 수 있어 보임"은 추정(코드로 확인 안 함)이라고 문서에 적음.
 - Human Verification: 사용자 결정 필요(문서 끝 4항목).
 - Notes: 코드 변경 없음.
+
+## 2026-10-20 — R1-3 미룬 UI 수정 · 멀티 퍼즐 페이드 ESC (자동 진행 R1)
+
+- Tool: Claude Code (desktop) / Python(편집 스크립트) / Godot 4.7.2 CLI(tools/godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus) 1차 1회·재리뷰 1회, ge-qa(Sonnet) 2회.
+- Role: 사용자 승인 계획 R1 소작업 3. 메인 구현.
+- Scope: scripts/coop_stage.gd, adventure_stage.gd, single_adventure_stage.gd, blink_hazard.gd, online_transport_screen.gd, tests/online_puzzle·online_adventure·single_adventure_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: UI 수정 목록 2·3·4·6·7·10·14, 멀티 퍼즐 입장 페이드 ESC 막음(STATUS 2026-10-20 R1-3).
+- Validation: static_check·parse_all·-Online puzzle·-Online adventure·single_adventure PASS, 리뷰 수정 뒤 static·parse·-Online puzzle PASS. ge-qa 전후 git status 같음.
+- Human Verification: 없음(화면 크기·겹침은 사용자 확인).
+- Notes: 소작업 2(함수 검사) 리뷰가 도는 동안 먼저 구현해 commit 순서가 1 → 5 → 3 → 2.

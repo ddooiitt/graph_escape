@@ -1349,8 +1349,17 @@ func _refresh_key_guide() -> void:
 		lines.append("Ctrl + Q W E R  그래프 역할")
 	if not levers.is_empty() or not boxes.is_empty() or not balls.is_empty():
 		lines.append("{interact}  잡기 · 레버 (누르는 동안 들기)")
-	if not dials.is_empty() or not repairs.is_empty() or not range_handles.is_empty() or not calculus.is_empty():
-		lines.append("{interact} + {left} {right}  손잡이 · 다이얼 · 수리 (↑ ↓)")
+	var adjusters: PackedStringArray = PackedStringArray() # Only the devices this zone has (UI list 7).
+	if not range_handles.is_empty():
+		adjusters.append("손잡이")
+	if not dials.is_empty():
+		adjusters.append("다이얼")
+	if not repairs.is_empty():
+		adjusters.append("수리 (↑ ↓)")
+	if not adjusters.is_empty():
+		lines.append("{interact} + {left} {right}  %s" % " · ".join(adjusters))
+	if not calculus.is_empty(): # Its own keys: F once more, F + ↓ back to the start.
+		lines.append("{interact}  미분 · 적분 한 번 더 · {interact} + ↓  처음 식")
 	if not gravity_devices.is_empty():
 		lines.append("{interact} + 방향키  중력")
 	if not cannons.is_empty(): # F fires on the lever, G at its pencil picks the function (Codex review UX-1).
@@ -3000,6 +3009,11 @@ func _refresh_chips() -> void:
 	if kind != "normal":
 		row.add_child(_chip("%s 그래프 · 역할은 단순 고정" % KIND_NAMES.get(kind, ""), KIND_COLORS.get(kind, NAVY), true))
 		return
+	# The role this Graph gets, big: it stays from the last choice, so a bridge
+	# after a wire would come out a wire unnoticed (UI list 14).
+	var banner: Label = _chip("지금: %s 그래프" % ROLE_NAMES.get(edit_role, ""), ROLE_COLORS.get(edit_role, NAVY), true)
+	banner.add_theme_font_size_override("font_size", 26)
+	row.add_child(banner)
 	for code: Key in ROLE_KEYS:
 		var role: String = ROLE_KEYS[code]
 		row.add_child(_chip("Ctrl+%s  %s" % [OS.get_keycode_string(code), ROLE_NAMES[role]], ROLE_COLORS[role], role == edit_role))

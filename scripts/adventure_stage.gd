@@ -1436,7 +1436,8 @@ func _build_clear_panel() -> void:
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(mark)
 	var title: Label = Label.new()
-	title.text = "스테이지 %s 클리어" % zone_id.get_slice("-", 0)
+	var stage: int = int(zone_id.get_slice("-", 0))
+	title.text = "모든 스테이지 클리어!" if stage == RULES.STAGE_COUNT else "스테이지 %d 클리어" % stage # The last one says so (UI list 4).
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", UI.TITLE)
@@ -1476,8 +1477,8 @@ func _build_key_guide() -> void:
 		text.text += "\n{interact}  레버"
 	if not dials.is_empty() or not repairs.is_empty():
 		text.text += "\n{interact} 누른 채 {left} {right} (↑ ↓)  장치 조절"
-	if not towers.is_empty():
-		text.text += "\nCtrl + Q W  그래프 역할(편집 중)"
+	if not towers.is_empty() or _rides_here(): # World 3 teaches the wind role too (UI list 6).
+		text.text += "\nCtrl + Q 단순 · W 전기%s  그래프 역할(편집 중)" % (" · R 바람" if _rides_here() else "")
 	if not launchers.is_empty() or boss != null:
 		text.text += "\n{defend1} {defend2} {defend3} {defend4}  방어(한 방향씩)\n{show_keys}  방어 키 표시"
 	if boss != null:
@@ -1959,16 +1960,29 @@ func _apply_zone() -> void:
 		_sound(&"respawn") # Waits for the death sound to end.
 		_clear_arrows()
 		_show_title(zone_id) # U04: same checkpoint, Graphs kept.
+	_refresh_exit_status()
+	if transport.adventure_clear and not clear_panel.visible:
+		_sound(&"clear")
+	clear_panel.visible = transport.adventure_clear
+
+
+## "One is through, both must go" — and after a boss falls, the way out with
+## the count of who is in (UI list 10).
+func _refresh_exit_status() -> void:
+	if transport == null or status_label == null:
+		return
 	var waiting: Array[int] = []
 	for slot: int in [1, 2]:
 		if transport.exited.get(slot, false):
 			waiting.append(slot)
-	status_label.visible = waiting.size() == 1 and transport.phase == "play"
-	if status_label.visible:
+	var boss_down: bool = boss != null and transport.boss_state.get("state") == "defeated"
+	status_label.visible = transport.phase == "play" and not transport.adventure_clear and (waiting.size() == 1 or (boss_down and waiting.is_empty()))
+	if not status_label.visible:
+		return
+	if boss_down:
+		status_label.text = "보스 격파 · 두 사람 모두 %s로 · 들어간 사람 %d / 2" % ["탈출구" if door_final else "문", waiting.size()]
+	else:
 		status_label.text = "P%d %s %s 통과 · 둘 다 들어가야 합니다" % [waiting[0], display_names.get(waiting[0], ""), "탈출구" if door_final else "문"]
-	if transport.adventure_clear and not clear_panel.visible:
-		_sound(&"clear")
-	clear_panel.visible = transport.adventure_clear
 
 
 func _queue_respawns() -> void:
@@ -5394,10 +5408,19 @@ func _refresh_chips() -> void:
 		return
 	if edit_role == "wind" and not _rides_here():
 		edit_role = "simple" # The wind is a World 3 role.
+	role_chips.add_child(_role_banner({"simple": "단순", "electric": "전기", "wind": "바람"}.get(edit_role, "단순"), ROLE_COLORS.get(edit_role, ROLE_COLORS["simple"])))
 	role_chips.add_child(_chip("Ctrl+Q  단순", ROLE_COLORS["simple"], edit_role == "simple"))
 	role_chips.add_child(_chip("Ctrl+W  전기", ROLE_COLORS["electric"], edit_role == "electric"))
 	if _rides_here():
 		role_chips.add_child(_chip("Ctrl+R  바람", ROLE_COLORS["wind"], edit_role == "wind"))
+
+
+## The role this Graph gets, big: it stays from the last choice, so a bridge
+## after a wire would come out a wire unnoticed (UI list 14).
+func _role_banner(role_name: String, color: Color) -> Label:
+	var banner: Label = _chip("지금: %s 그래프" % role_name, color, true)
+	banner.add_theme_font_size_override("font_size", 26)
+	return banner
 
 
 func _chip(text: String, color: Color, selected: bool) -> Label:
@@ -6351,6 +6374,7 @@ func _apply_boss() -> void:
 	elif phase_name == "fight" and _boss_seen_state == "choice":
 		_show_title(zone_id) # Restarted here.
 	_boss_seen_state = phase_name
+	_refresh_exit_status()
 	if phase_name != "fight":
 		for id: int in _boss_on_path:
 			_boss_on_path[id] = false

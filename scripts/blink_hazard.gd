@@ -97,4 +97,4 @@ func _draw() -> void:
 		draw_string(font, Vector2(-18, 37), "%.1fs" % maxf(0.0, WARNING_TIME - elapsed), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#eba672"))
 	var next_index: int = (point_index + 1) % maxi(1, spawn_points.size()) if phase == Phase.ACTIVE else point_index
 	if not spawn_points.is_empty():
-		draw_string(font, spawn_points[next_index] - position + Vector2(-24, -42), "NEXT " + String.chr(65 + next_index), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#eba672"))
+		draw_string(font, spawn_points[next_index] - position + Vector2(-24, -42), "다음 " + String.chr(65 + next_index), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#eba672"))

@@ -887,7 +887,7 @@ func _roles_flow() -> void:
 	await process_frame
 	var chips: Control = stage.get("role_chips")
 	var row: Node = chips.get_node("Row")
-	_check(chips.visible and row.get_child_count() == 4 and (row.get_child(1) as Label).text.contains("Ctrl+W") and String(stage.get("edit_role")) == "electric", "Chips over the edit window, electric in use")
+	_check(chips.visible and row.get_child_count() == 5 and (row.get_child(0) as Label).text.contains("지금: 전기") and (row.get_child(2) as Label).text.contains("Ctrl+W") and String(stage.get("edit_role")) == "electric", "Chips over the edit window: the current-role banner, electric in use")
 	var window: Control = stage.get("edit_window")
 	var field: LineEdit = window.get("formula_input")
 	field.text = "0.1x+1.9"

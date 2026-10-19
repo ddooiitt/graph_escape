@@ -1424,7 +1424,7 @@ func _w2_client() -> void:
 	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get("4-1/edit/0", 0) == 2 and _window().visible, "Client edits the wire point")
 	var chips: HBoxContainer = _stage().get("role_chips")
-	_check(chips.visible and chips.get_child_count() == 2 and String(_stage().get("edit_role")) == "simple", "Role chips over the screen, simple first")
+	_check(chips.visible and chips.get_child_count() == 3 and (chips.get_child(0) as Label).text.contains("지금: 단순") and String(_stage().get("edit_role")) == "simple", "Role chips over the screen: the current-role banner, simple first")
 	await _ctrl_key(KEY_W)
 	_check(String(_stage().get("edit_role")) == "electric" and _formula().text.is_empty(), "Ctrl+W picks electric, nothing typed")
 	await _capture("w21-chips")
