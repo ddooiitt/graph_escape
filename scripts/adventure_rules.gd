@@ -795,11 +795,13 @@ static func _zone_base(zone_id: String) -> Dictionary:
 		# 2026-10-18): three launchers fixed on the walls at y = 5 (left), 8
 		# (right), 11 (left) units above the floor fire level and fall under
 		# gravity; their dotted arcs light up while the boss is on them. Bombs
-		# reach a launcher only through its numbered door on the floor (bombs
-		# only: players walk past); thrown bombs still hit. A drawn Graph is a
+		# T1-G (user 2026-10-20): each launcher has its own bomb ("auto") and
+		# loads itself; keys 1·2·3 fire, each 5 s ("reload" ticks) after its
+		# last shot. One bomb on the floor to carry and throw at the gatekeeper
+		# (the numbered doors are gone). A drawn Graph is a
 		# reflector: a bomb bounces off it once by its slope (players can stand
 		# on it). Steps and roofs to climb on and hide under (the homing arrows
-		# stop on terrain). Three bombs, each back home after it goes off.
+		# stop on terrain). Every bomb is back home after it goes off.
 		"9-3":
 			return {"size": Vector2(1240, 700), "fixed": true, "spawn": Vector2(300, 625), "wall": 40.0,
 				"solids": [Rect2(0, 640, 1240, 60),
@@ -810,11 +812,10 @@ static func _zone_base(zone_id: String) -> Dictionary:
 				"door": {"position": Vector2(1190, 640), "final": true},
 				"edit_points": [{"id": "9-3/edit/0", "position": Vector2(330, 640), "origin": Vector2(380, 640), "x_max": 12.0}],
 				"boss": "gatekeeper",
-				"bombs": [Vector2(430, 620), Vector2(480, 620), Vector2(530, 620)],
-				"bomb_doors": [{"id": 1, "position": Vector2(150, 640)}, {"id": 2, "position": Vector2(1090, 640)}, {"id": 3, "position": Vector2(830, 640)}],
-				"bomb_launchers": [{"id": 1, "position": Vector2(80, 390), "dir": Vector2(1, 0), "fixed": true, "arc": true},
-					{"id": 2, "position": Vector2(1160, 240), "dir": Vector2(-1, 0), "fixed": true, "arc": true},
-					{"id": 3, "position": Vector2(80, 90), "dir": Vector2(1, 0), "fixed": true, "arc": true}]}
+				"bombs": [Vector2(480, 620)],
+				"bomb_launchers": [{"id": 1, "position": Vector2(80, 390), "dir": Vector2(1, 0), "fixed": true, "arc": true, "auto": true, "reload": 300},
+					{"id": 2, "position": Vector2(1160, 240), "dir": Vector2(-1, 0), "fixed": true, "arc": true, "auto": true, "reload": 300},
+					{"id": 3, "position": Vector2(80, 90), "dir": Vector2(1, 0), "fixed": true, "arc": true, "auto": true, "reload": 300}]}
 	return {}
 
 

@@ -2059,3 +2059,14 @@
 - Validation: STATUS T1-H 절.
 - Human Verification: 밝기·타이밍은 사용자.
 - Notes: 리뷰 P3 2건 고침, 1건 안 고침(이유는 STATUS). 돌 그림은 R4 후보 파일 복사(후보 파일 자체는 그대로).
+
+## 2026-10-20 — T1-G 멀티 9-3 문지기 발사대 자동 장전 (사용자 빌드 테스트 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, effort high), ge-qa(Sonnet).
+- Role: 사용자 지정 T1 피드백 묶음, 메인 구현(위험도 높음, 사용자 설계 승인).
+- Scope: adventure_rules.gd(9-3 배치), adventure_stage.gd(폭탄·발사대), tests/online_adventure_validation.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 발사대 전용 폭탄 자동 장전·5 s 재충전, 던지는 폭탄 1개, 번호 문 제거.
+- Validation: STATUS T1-G 절.
+- Human Verification: 두 PC 확인·난이도 체감은 사용자.
+- Notes: Codex 권장(Host 판정). 리뷰 P3 4건 고침. 작업 중 텍스트 치환 실수로 adventure_stage.gd 뒷부분이 잘려 HEAD 판에서 다시 만든 뒤 G 수정만 다시 넣음(같은 파일에 다른 미커밋 변경 없음을 확인, diff로 대조).

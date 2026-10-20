@@ -2634,12 +2634,21 @@ func _w34_client() -> void:
 
 
 ## W3-4b: the gatekeeper in 9-3 (developer mode: hits only flash). Rework
-## (user 2026-10-18): fixed wall launchers with falling dotted arcs, bombs
-## loaded through numbered doors, a drawn Graph bounces the arcs once.
+## (user 2026-10-18): fixed wall launchers with falling dotted arcs, a drawn
+## Graph bounces the arcs once. T1-G (user 2026-10-20): each launcher loads its
+## own bomb, 5 s after its last shot; one floor bomb to throw; no doors.
 func _w34b_host() -> void:
 	var stage: Control = _stage()
 	transport.set_dev_mode(true)
-	_check(String(stage.get("boss_kind")) == "gatekeeper" and int(transport.boss_state.get("hp", 0)) == BOSS.HP and (stage.get("bomb_launchers") as Dictionary).size() == 3 and (stage.get("boxes") as Array).size() == 3, "9-3: the gatekeeper (HP 6), three launchers, three bombs")
+	_check(String(stage.get("boss_kind")) == "gatekeeper" and int(transport.boss_state.get("hp", 0)) == BOSS.HP and (stage.get("bomb_launchers") as Dictionary).size() == 3 and (stage.get("boxes") as Array).size() == 4, "9-3: the gatekeeper (HP 6), three launchers, one floor bomb + three launcher bombs")
+	var all_boxes: Array = stage.get("boxes")
+	_check((stage.get("bomb_doors") as Dictionary).is_empty() and int(all_boxes[0].get("own", 0)) == 0 and int(all_boxes[1].get("own", 0)) == 1 and int(all_boxes[2].get("own", 0)) == 2 and int(all_boxes[3].get("own", 0)) == 3, "T1-G: no numbered doors; bombs 1..3 belong to launchers 1..3")
+	var pads: Dictionary = stage.get("bomb_launchers")
+	await _wait(func() -> bool: return int(pads[1]["loaded"]) == 1 and int(pads[2]["loaded"]) == 2 and int(pads[3]["loaded"]) == 3, "T1-G: every launcher loads its own bomb by itself")
+	var p1_at: Vector2 = _body(1).position
+	_body(1).position = stage.call("_launcher_mouth", 1) + Vector2(0, 30) # Test: right under launcher 1's bomb, same frame.
+	_check(int(stage.call("_reachable_box", _body(1))) < 0, "T1-G: a launcher's bomb cannot be picked up")
+	_body(1).position = p1_at
 	await _sync("w34b-93")
 	var arcs: Dictionary = stage.get("_arc_paths")
 	await _wait(func() -> bool: return arcs.size() == 3, "Three dotted arcs")
@@ -2675,10 +2684,10 @@ func _w34b_host() -> void:
 	await _ticks(10)
 	await _wait(func() -> bool: return int(_body(1).get("carry")) >= 0, "P1 holds a bomb")
 	await _walk_to(190.0) # Left, away from the other bombs (walking pushes them).
-	_hold(KEY_F, false) # Set down at door 1 (bombs only: P1 walks past it).
-	var pads: Dictionary = stage.get("bomb_launchers")
-	await _wait(func() -> bool: return int(pads[1]["loaded"]) >= 0, "A bomb set down at door 1 loads launcher 1")
-	_check(_body(1).position.y > 600.0, "P1 is still on the floor (the door takes only bombs)")
+	_hold(KEY_F, false) # Set down: no door takes it any more (T1-G).
+	await _ticks(30)
+	var boxes_now: Array = stage.get("boxes")
+	_check(int(boxes_now[0]["carrier"]) == 0 and int(pads[1]["loaded"]) == 1 and int(pads[2]["loaded"]) == 2 and int(pads[3]["loaded"]) == 3, "T1-G: the floor bomb stays on the floor; launchers keep their own bombs")
 	var angle_before: float = (pads[1]["dir"] as Vector2).angle()
 	_check(bool(pads[1]["fixed"]) and is_equal_approx(angle_before, 0.0), "Launcher 1 is fixed level (no turning)")
 	await _sync("w34b-loaded")
@@ -2688,15 +2697,18 @@ func _w34b_host() -> void:
 	for index: int in range(boxes.size()):
 		if int(boxes[index]["carrier"]) == 4:
 			flying = index
+	var fired: int = int(boxes[flying].get("own", 0))
+	var ready_ticks: Array = stage.get("launch_ready")
+	var wait_left: int = int(ready_ticks[fired - 1]) - transport.player_tick
+	_check(fired > 0 and int(pads[fired]["loaded"]) < 0 and wait_left > 240 and wait_left <= 300, "T1-G: launcher %d fired its own bomb; next shot about 5 s later (%d ticks)" % [fired, wait_left])
 	stage.call("_place_box", flying, (stage.get("boss") as Node2D).position, Vector2.ZERO) # Test shortcut: onto the boss.
 	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 1, "A bomb hit costs the gatekeeper 1 HP")
+	await _wait(func() -> bool: return int(pads[fired]["loaded"]) == flying, "T1-G: its bomb comes back and loads launcher %d again" % fired, 5000)
+	_check(transport.player_tick < int((stage.get("launch_ready") as Array)[fired - 1]), "T1-G: back in, but still reloading until 5 s after the shot")
 	# User feedback 2026-10-17: a thrown bomb hits too (test shortcut: a throw ends on the boss).
-	await _wait(func() -> bool: return boxes.any(func(box: Dictionary) -> bool: return int(box["carrier"]) == 0), "A bomb back in play")
-	for index: int in range(boxes.size()):
-		if int(boxes[index]["carrier"]) == 0:
-			boxes[index]["thrown"] = 60
-			stage.call("_place_box", index, (stage.get("boss") as Node2D).position, Vector2.ZERO)
-			break
+	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 0, "The floor bomb in play")
+	boxes[0]["thrown"] = 60
+	stage.call("_place_box", 0, (stage.get("boss") as Node2D).position, Vector2.ZERO)
 	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 2, "A thrown bomb hitting the gatekeeper costs 1 HP too")
 	for attempt: int in range(BOSS.HP):
 		if transport.boss_state.get("state") == "defeated":

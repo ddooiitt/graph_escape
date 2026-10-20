@@ -1504,7 +1504,7 @@ func _build_key_guide() -> void:
 	if not launchers.is_empty() or boss != null:
 		text.text += "\n{defend1} {defend2} {defend3} {defend4}  방어(한 방향씩)\n{show_keys}  방어 키 표시"
 	if boss != null:
-		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(그 탑에 전기가 오면, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)\n{interact}  절연 덮개(그 탑 밑, 3초 · 재충전 4초)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(장전됐을 때, 발사대마다 재충전 4초)\n폭탄을 번호 문에 놓거나 던지기  그 번호 발사대에 장전\n그래프  폭탄이 한 번 튕기는 반사판(밟고 설 수도 있음)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
+		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(그 탑에 전기가 오면, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)\n{interact}  절연 덮개(그 탑 밑, 3초 · 재충전 4초)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(쏜 뒤 5초면 저절로 장전)\n{interact} 폭탄 들고 점프 중 {left} {right}와 떼기  던져서 문지기에게 맞히기\n그래프  폭탄이 한 번 튕기는 반사판(밟고 설 수도 있음)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
 		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
 	text.text += "\n{guide}  키 안내 접기"
@@ -1676,6 +1676,12 @@ func bind_transport(value: Node) -> void:
 		_add_box(at)
 	for at: Vector2 in _bomb_homes:
 		_add_box(at, true)
+	for id: int in bomb_launchers: # T1-G: a self-loading launcher's own bomb, never carried.
+		if bool(bomb_launchers[id].get("auto", false)):
+			_add_box(_launcher_mouth(id), true)
+			boxes[boxes.size() - 1]["own"] = id
+			if boxes[boxes.size() - 1]["rigid"] != null:
+				(boxes[boxes.size() - 1]["rigid"] as RigidBody2D).freeze = true # Held in the mouth from the start (T1-G review).
 	if not bomb_launchers.is_empty() and boss == null:
 		transport.boss_fire_requested.connect(_try_fire) # W3-4a: keys 1·2·3 fire the launchers.
 	for at: Vector2 in _ball_homes:
@@ -3194,7 +3200,7 @@ func _reachable_box(body: CharacterBody2D) -> int:
 	var best: int = -1
 	var best_distance: float = INF
 	for index: int in range(boxes.size()):
-		if _box_carrier(index) != 0:
+		if _box_carrier(index) != 0 or int(boxes[index].get("own", 0)) > 0:
 			continue
 		var offset: Vector2 = _box_at(index) - body.position
 		if absf(offset.x) <= REACH_X and absf(offset.y) <= REACH_Y and offset.length() < best_distance:
@@ -4244,7 +4250,8 @@ func _add_launcher_pad(data: Dictionary) -> void:
 	node.add_child(label)
 	world.add_child(node)
 	bomb_launchers[id] = {"position": at, "dir": dir, "loaded": -1, "label": label, "barrel": barrel,
-		"fixed": bool(data.get("fixed", false)), "arc": bool(data.get("arc", false))}
+		"fixed": bool(data.get("fixed", false)), "arc": bool(data.get("arc", false)),
+		"auto": bool(data.get("auto", false)), "reload": int(data.get("reload", LAUNCH_RELOAD))}
 	if bool(data.get("arc", false)):
 		var dots: Node2D = Node2D.new() # 9-3: the dotted arc (user 2026-10-18).
 		dots.name = "Arc%d" % id
@@ -4287,10 +4294,16 @@ func _step_bombs() -> void:
 		if loaded >= 0 and int(boxes[loaded]["carrier"]) != 0:
 			pad["loaded"] = -1 # Taken out again.
 			loaded = -1
-		if loaded < 0:
+		if loaded < 0 and bool(pad.get("auto", false)):
+			for index: int in range(boxes.size()): # T1-G: only its own bomb, as soon as it is back.
+				if int(boxes[index].get("own", 0)) == id and int(boxes[index]["carrier"]) == 0 and int(boxes[index]["flying"]) <= 0:
+					pad["loaded"] = index
+					(boxes[index]["rigid"] as RigidBody2D).freeze = true
+					_place_box(index, _launcher_mouth(id), Vector2.ZERO)
+		elif loaded < 0:
 			for index: int in range(boxes.size()):
 				var box: Dictionary = boxes[index]
-				if not bool(box["bomb"]) or int(box["carrier"]) != 0 or int(box["flying"]) > 0 or _bomb_loaded_in(index) >= 0:
+				if not bool(box["bomb"]) or int(box["carrier"]) != 0 or int(box["flying"]) > 0 or _bomb_loaded_in(index) >= 0 or int(box.get("own", 0)) > 0:
 					continue
 				var offset: Vector2 = (box["rigid"] as RigidBody2D).position - (pad["position"] as Vector2)
 				var at_pad: bool = absf(offset.x) < 34.0 and offset.y < 0.0 and offset.y > -60.0
@@ -4311,7 +4324,7 @@ func _step_bombs() -> void:
 				box["carrier"] = 0
 				rigid.collision_layer = OBJECT_LAYER
 				rigid.collision_mask = 1 | OBJECT_LAYER | 2
-				rigid.freeze = false
+				rigid.freeze = int(box.get("own", 0)) > 0 # T1-G: a launcher's bomb goes straight back into its mouth.
 				(box["node"] as Node2D).visible = true
 				(boxes[index]["top"].get_child(0) as CollisionShape2D).disabled = false
 				_place_box(index, box["home"], Vector2.ZERO)
@@ -4381,6 +4394,11 @@ func _aim_barrel(id: int) -> void:
 		(barrel.get_node("Rim") as Line2D).points = barrel.points
 
 
+## Where a loaded bomb sits (in the launcher's mouth).
+func _launcher_mouth(id: int) -> Vector2:
+	return (bomb_launchers[id]["position"] as Vector2) + Vector2(0, -BOX_SIZE * 0.5 - 14.0)
+
+
 func _bomb_loaded_in(index: int) -> int:
 	for id: int in bomb_launchers:
 		if int(bomb_launchers[id]["loaded"]) == index:
@@ -4388,8 +4406,9 @@ func _bomb_loaded_in(index: int) -> int:
 	return -1
 
 
-# 9-3 rework (user 2026-10-18): falling arcs, numbered bomb-only doors and
-# Graph reflectors. The arc preview steps exactly as the Host's physics does
+# 9-3 rework (user 2026-10-18): falling arcs and Graph reflectors (its
+# numbered bomb-only doors were taken out in T1-G; the code stays for layouts
+# that name "bomb_doors"). The arc preview steps exactly as the Host's physics does
 # (velocity += g dt, then position += v dt, no damping), so the dots are
 # where the bomb goes; one bounce off a confirmed Graph (by its slope).
 const ARC_GRAVITY: float = 300.0 # px/s² (the world's is about 980).
@@ -4567,7 +4586,7 @@ func _fire_launcher(slot: int, id: int) -> void:
 	var index: int = int(pad["loaded"])
 	if tick < int(launch_ready[id - 1]) or index < 0:
 		return
-	launch_ready[id - 1] = tick + LAUNCH_RELOAD
+	launch_ready[id - 1] = tick + int(pad.get("reload", LAUNCH_RELOAD)) # T1-G: 9-3 5 s.
 	pad["loaded"] = -1
 	var box: Dictionary = boxes[index]
 	var rigid: RigidBody2D = box["rigid"]
@@ -4706,8 +4725,9 @@ func _show_launchers() -> void:
 # few degrees a tick, so running and the roofs ("cover") let you dodge; terrain
 # and a shield stop them). It keeps changing which launcher ledge door S leads
 # to: every 5 s, every 3 s in phase 2 (from the fight's start tick, the same on
-# both peers; the door blinks before it changes). Bombs carried through S load
-# a ledge launcher; a bomb hit costs 1 of 6 HP. Downs and the choice as in 3-3.
+# both peers; the door blinks before it changes; 9-3 has no door S since the
+# 2026-10-18 rework). The ledge launchers load their own bombs (T1-G); a bomb
+# hit costs 1 of 6 HP. Downs and the choice as in 3-3.
 
 const HOMING_SPEED: float = 280.0 # A little faster than walking: run under a roof.
 const HOMING_TURN: float = 2.2 # Degrees per tick.
@@ -6299,7 +6319,7 @@ func _draw_boss_key(id: int) -> void:
 	if boss_kind == "gatekeeper":
 		ready = launch_ready # Each launcher its own reload (user feedback 2026-10-17).
 	if ready.size() == 3:
-		var left: float = clampf(float(int(ready[id - 1]) - _boss_tick) / (LAUNCH_RELOAD if boss_kind == "gatekeeper" else BOSS.RELOAD), 0.0, 1.0)
+		var left: float = clampf(float(int(ready[id - 1]) - _boss_tick) / (float((bomb_launchers.get(id, {}) as Dictionary).get("reload", LAUNCH_RELOAD)) if boss_kind == "gatekeeper" else BOSS.RELOAD), 0.0, 1.0)
 		if left > 0.0: # Reloading: a dark sector that shrinks clockwise.
 			var fan: PackedVector2Array = PackedVector2Array([center])
 			for step: int in range(25):
