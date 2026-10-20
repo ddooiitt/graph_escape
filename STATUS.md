@@ -40,6 +40,15 @@
 - Figma "R4 에셋 견본" 프레임에 "그래프·수학 장애물 후보" 카드 추가. 이 직후 Figma MCP 무료 요금제 호출 한도에 걸려 카드 확인 스크린샷은 못 찍음(다음 카드는 한도가 풀리면 올림).
 - 게임 변경 없음 → Godot 검사·리뷰 생략.
 
+## 2026-10-20 — T1-A 위험물 판정 여유 5px (Claude, 사용자 빌드 테스트 피드백)
+
+- 사용자 결정(2026-10-20): 위험물 판정을 그림보다 5px 안쪽으로, 그림·위치는 그대로, 모든 모드.
+- 싱글·멀티 퍼즐: `hazard.gd` `_apply_hitbox_grace`(지연 호출 — 스테이지가 그림 크기를 판정 모양에서 읽은 뒤)가 자기 사각형·원 판정 모양을 복제해 월드 기준 5px 줄임(최소 절반 유지, 공유 sub-resource는 복제라 두 번 줄지 않음). 고정·왕복·회전·순차 출현·문 기둥, 멀티 `coop_hazard.gd`(자기 `_ready`에서 직접 호출) 모두. 그림은 고정 extent·`hazard_size`라 그대로.
+- 싱글·멀티 모험: 가시 띠(trap) 판정 = `adventure_defense.gd` `graced(rect.size)`, 화살이 몸에 맞는 범위 `hits_body` = 몸 가장자리에서 5px 안쪽, 3-1 창도 그림 가장자리에서 5px. 가시 그래프 발 범위(`SPIKE_HALF_FOOT` 10)는 이미 몸 가장자리에서 5px 안쪽이라 그대로(리뷰 지적으로 되돌림). 전기 그래프(감전)는 그래프에 닿는 것 자체가 판정이라 그대로. 멀티는 Host 판정·Client 화살 예측 모두 같은 함수, 메시지 변경 없음.
+- 검사(ge-qa): static_check·parse_all·puzzle_difficulty·orbit_hazard·blink_hazard·final_stage_reachability·`-Online puzzle`·single_adventure(전체)·`-Online adventure`(전체) PASS, SCRIPT ERROR 0. 리뷰 수정 뒤 parse_all·single_adventure·`-Online adventure -Only w1` PASS. world_visual은 기준값(로컬 `.godot/world-physics-before.json`)에 위험물 판정 크기가 들어 있어 FAIL → 옛 파일과 비교해 달라진 칸이 위험물 크기뿐임을 확인하고 `--baseline`으로 다시 저장(PASS).
+- 리뷰(ge-reviewer): P2 1건 고침(가시 그래프 여유가 10px로 커짐 → 되돌림), P3 3건 — 1건 고침(화살·창 여유를 정확히 5px로), 1건 위처럼 기준값 다시 저장, 1건 안 고침(puzzle_difficulty 검사 모델이 위험물을 옛 크기로 봄: 보수적이라 "막히지 않음" 판단에는 안전).
+- 사용자 확인: 살짝 닿을 때 안 죽는 체감, 너무 관대한지(특히 좁은 문 기둥 30→20px).
+
 ## 2026-10-20 — T1-B·C 메뉴 키 · 멀티 퍼즐 미리보기 색 (Claude, 사용자 빌드 테스트 피드백)
 
 - B(사용자 2026-10-20): 싱글 모험 스테이지 목록(2열)에서 ↑ ↓가 한 줄씩 이동(`single_adventure_select.gd`, 키 안내도 단계별). 멀티 퍼즐 스테이지 선택에서 양옆 미니 카드(이전/다음 제목) 제거, ◀ ▶만(`coop_stage_select.gd`). 멀티 퍼즐 일시정지 메뉴(↑ ↓)·클리어 버튼(← →)을 방향키 + Enter로(`coop_stage.gd` `_menu_input`, 클리어가 뜨면 "다음 스테이지"(마지막은 "다시 하기")에 포커스, 확인 창을 닫으면 원래 메뉴 버튼으로 포커스 복귀). 멀티 모험 스테이지 목록에서 ↑ ↓ 월드 전환 제거 → ↑ ↓도 스테이지 이동, 월드는 Esc로 월드 카드(키 안내 "Esc 월드 고르기", 월드 탭 마우스는 그대로, `adventure_stage_select.gd`).

@@ -42,7 +42,7 @@ const WIRE_OFF: Color = Color("a89c74")
 const TERMINAL_REACH: float = 0.25 # A wire this close (units) to a terminal connects it.
 const GRAPH_WIDTH: float = 6.0
 const SPIKE_COLOR: Color = Color("b8473a")
-const SPIKE_HALF_FOOT: float = 10.0
+const SPIKE_HALF_FOOT: float = 10.0 # 5 px inside the 15 px body edge: the T1-A grace already.
 var towers: Dictionary[String, Dictionary] = {} # id -> {terminal, source, powered, ring, off_when, on_when}
 var wires: Dictionary[String, Dictionary] = {} # Graph id -> {pieces, shape_piece, live}
 var fixed_wires: Dictionary[String, GraphPlatform] = {} # Map wires (no pencil).
@@ -426,7 +426,7 @@ func _step_spears(tick: int) -> void:
 func _spear_hits(body: CharacterBody2D) -> bool:
 	for spear: Dictionary in spears:
 		var top: float = spear["top"]
-		if spear.get("out", false) and absf(body.position.x - float(spear["x"])) < DEFENSE.BODY_HALF + SPEAR_WIDTH * 0.4 and body.position.y + DEFENSE.BODY_HALF > top:
+		if spear.get("out", false) and absf(body.position.x - float(spear["x"])) < DEFENSE.BODY_HALF + SPEAR_WIDTH * 0.5 - DEFENSE.HAZARD_GRACE and body.position.y + DEFENSE.BODY_HALF - DEFENSE.HAZARD_GRACE > top: # T1-A grace
 			return true
 	return false
 
@@ -1066,7 +1066,7 @@ func _add_trap(rect: Rect2) -> void:
 	area.collision_mask = 2 | 16 # Players; W3-2a boxes are lost there.
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	var box: RectangleShape2D = RectangleShape2D.new()
-	box.size = rect.size
+	box.size = DEFENSE.graced(rect.size) # T1-A: hits 5 px inside the drawn strip.
 	shape.shape = box
 	area.add_child(shape)
 	# A strip hanging under a ceiling points down and needs no pit base.

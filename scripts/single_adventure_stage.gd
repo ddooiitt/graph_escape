@@ -82,7 +82,7 @@ const RIDE_JUMP_MAX_UP: float = OBJECT_RULES.RIDE_JUMP_MAX_UP
 const RIDE_REBOARD_TICKS: int = OBJECT_RULES.RIDE_REBOARD_TICKS
 const WALK_SPEED: float = 250.0 # The player's MOVE_SPEED: axis 1 = this many px/s.
 const FLIGHT_CONTROL: float = 0.4 # ← → share while flying off an auto-move Graph.
-const SPIKE_HALF_FOOT: float = 10.0 # Feet span (px each side of the center) that counts on spikes.
+const SPIKE_HALF_FOOT: float = 10.0 # Feet span (px each side of the center) that counts on spikes: already 5 px inside the 15 px body edge (T1-A).
 const RANGE_STEP: float = 0.5
 const RANGE_REPEAT_DELAY: int = 18 # A held arrow repeats after 0.3 s ...
 const RANGE_REPEAT_EVERY: int = 6 # ... every 0.1 s.
@@ -496,7 +496,7 @@ func _add_trap(rect: Rect2) -> void:
 	area.collision_mask = 2 | OBJECT_LAYER # Spikes also take a box or a ball (lost object).
 	var shape: CollisionShape2D = CollisionShape2D.new()
 	var box: RectangleShape2D = RectangleShape2D.new()
-	box.size = rect.size
+	box.size = DEFENSE.graced(rect.size) # T1-A: hits 5 px inside the drawn strip.
 	shape.shape = box
 	area.add_child(shape)
 	# R2 (review R2-3): a strip hanging in the air points down and has no pit

@@ -12,6 +12,7 @@ func _ready() -> void:
 	collision_layer = 0
 	collision_mask = 2
 	body_entered.connect(_on_coop_body_entered)
+	_apply_hitbox_grace.call_deferred() # T1-A: hits 5 px inside the drawn strip.
 	queue_redraw()
 
 func _on_body_entered(_body: Node2D) -> void:

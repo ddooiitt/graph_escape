@@ -15,6 +15,15 @@ const SECTOR_WIDTH: float = 52.5
 # close by (user decision 2026-10-08: "주변까지").
 const SHIELD_RADIUS: float = 70.0
 const BODY_HALF: float = 15.0 # Player body 30×30 around its position.
+# T1-A (user 2026-10-20): spikes, spears and arrows hit this far inside their
+# art, so a pixel of touch is safe (same as hazard.gd HITBOX_GRACE).
+const HAZARD_GRACE: float = 5.0
+
+
+## A hazard's hit size from its drawn size: HAZARD_GRACE inside on every side,
+## at least half of it left.
+static func graced(size: Vector2) -> Vector2:
+	return Vector2(maxf(size.x - HAZARD_GRACE * 2.0, size.x * 0.5), maxf(size.y - HAZARD_GRACE * 2.0, size.y * 0.5))
 
 
 ## Sector center angle of key index 0..3 (Q=168.75° … R=11.25°).
@@ -88,4 +97,5 @@ static func blocks(mask: int, center: Vector2, _prev: Vector2, current: Vector2)
 
 ## The arrow tip is inside a player body.
 static func hits_body(center: Vector2, point: Vector2) -> bool:
-	return absf(point.x - center.x) <= BODY_HALF + 1.0 and absf(point.y - center.y) <= BODY_HALF + 1.0
+	var reach: float = BODY_HALF - HAZARD_GRACE # T1-A: the tip must be 5 px inside the body.
+	return absf(point.x - center.x) <= reach and absf(point.y - center.y) <= reach

@@ -2004,3 +2004,14 @@
 - Validation: 시트 눈으로 확인(대포 받침 바퀴 1회 고침). 게임 변경 없음 → 검사 없음.
 - Human Verification: 느낌 확인은 사용자.
 - Notes: 전기 탑은 코드가 16 px 전제라 그리지 않고 대응표에 적음.
+
+## 2026-10-20 — T1-A 위험물 판정 여유 (사용자 빌드 테스트 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지정 T1 피드백 묶음, 메인 구현.
+- Scope: hazard.gd, coop_hazard.gd, adventure_defense.gd, adventure_stage.gd, single_adventure_stage.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 위험물 판정 5px 안쪽(퍼즐 Area 모양, 모험 가시 띠·화살·창).
+- Validation: STATUS T1-A 절(전 모드 대표 검사 PASS, world_visual 기준값 다시 저장).
+- Human Verification: 판정 체감은 사용자.
+- Notes: 리뷰 P3 1건 안 고침(이유는 STATUS).
