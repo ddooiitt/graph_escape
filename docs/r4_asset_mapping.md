@@ -1,0 +1,101 @@
+# R4 에셋 → 지금 맵 그림 대응표 (교체 준비, 코드 적용 전)
+
+작성 2026-10-20(Claude, 에셋 세션). 사용자 결정: R4 후보(표 1~6) 전부 채택, 캐릭터는 **큐브만**(스킨은 논문 뒤). 이 문서는 T1(사용자 테스트 피드백) 수정이 끝난 뒤 **지금 맵의 그림을 새 에셋으로 바꿀 때** 쓰는 작업표다. 아직 게임 코드에는 아무것도 적용하지 않았다.
+
+- 근거: 그림 함수 조사(Explore 서브에이전트 Sonnet, 2026-10-20, 읽기만) + 핵심 줄 직접 확인. `file:line`은 2026-10-20 작업 트리 기준이며 T1 수정으로 줄이 밀릴 수 있다 — **함수 이름으로 찾는다**.
+- 줄임: `ART` = `scripts/adventure_art.gd`(싱글·멀티 모험 공용 그림 도우미), `SADV` = `scripts/single_adventure_stage.gd`, `ADV` = `scripts/adventure_stage.gd`(멀티 모험), `S13` = `scripts/stage_13_entity_visual.gd`(싱글 퍼즐·튜토리얼 그림), `R4/` = `assets/sprites/r4_candidates/`, `world/` = `assets/sprites/world/`.
+- 그림만 바꾼다: 충돌 모양·판정 크기·위치·네트워크 메시지는 그대로(각 표의 "판정" 칸은 참고용).
+
+## 0. 적용 원칙 (먼저 읽기)
+
+1. **같은 이름·같은 비율이면 파일만 바꿔도 된다.** `ART.sprite(picture, width)`(`ART:11`), `S13._pixel(texture, at, width)`(`S13:279`), `coop_exit.gd`·`coop_math_item.gd`의 `draw_texture_rect`는 모두 **표시 폭(또는 칸)을 코드가 정하고** 그림 크기에 맞춰 늘린다. 16 px 그림을 같은 비율의 32 px 그림으로 바꾸면 화면 크기는 그대로, 픽셀만 고와진다(예: 문 16 × 24 → 32 × 48).
+2. **PNG 내보내기 충돌 주의.** `tools/export_pixel_icons.gd`는 `icons.json`의 모든 이름을 `world/`에 다시 쓴다. R4 그림으로 `world/<이름>.png`를 덮으면 다음 내보내기 때 16 px 옛 그림으로 되돌아간다. → 적용 때 `tools/pixel_icons/r4_apply.py`(복사 목록 한 곳)를 만들고, `export_pixel_icons.gd`가 그 목록의 이름은 건너뛰게 한다(또는 `make_maps.py`에서 그 이름을 지움). `r4_tiles.py`처럼 R4 스크립트가 `world/`에 바로 쓰는 방식도 된다.
+3. **배율.** 정수배가 가장 깨끗하다(모험 카메라 기준 2·3배). 1280 × 720 창은 0.75배라 어차피 정수배가 아니므로, 퍼즐은 지금 표시 크기를 유지하고 캡처로 확인한다(graph-escape-ui 스킬 7절).
+4. **프레임 그림.** R4는 프레임을 `<이름>_0.png`, `_1` …로 둔다 → `ART.animated(picture, frames, width, fps)`(`ART:212`)에 그대로 들어간다. 가로 띠(캐릭터·사망)는 잘라서 `_0..` 파일로 쓰거나 `AtlasTexture`로 자른다.
+5. **조립 세트**(`R4/sets/`)는 `NinePatchRect` + 여백(README "크기별 조립 세트"). 지금 `ART.patch`(`ART:142`)는 네 변 여백이 같고 `TILE_FIT`이라, 변마다 여백이 다른 세트는 여백 인자를 넓힌 새 도우미가 필요하다(작은 코드 변경).
+6. 멀티에서 그림만 바꾸는 것은 네트워크 변경이 아니다(두 PC 불필요). 단 사망 연출처럼 **언제 보여 줄지**가 새로 생기면 Host 신호를 확인한다(5절).
+
+## 1. 바로 교체 가능 (파일만, 또는 숫자 한 줄)
+
+| 지금 요소 | 쓰는 곳(그림 함수) | 지금 그림 | 새 에셋 | 크기 · 기준점 | 조립·적용 방법 |
+| --- | --- | --- | --- | --- | --- |
+| 싱글 코인 | `S13:52` `_pixel(COIN, 0, 24)` (싱글 퍼즐·튜토리얼), 미리보기 `stage_map_preview.gd`, 홈 `home_graph_art.gd` | `world/coin_single.png` 16 px | `assets/sprites/r4_samples/coin.png` 32 px | 32 × 32, 가운데 | 파일 교체(표시 24 px 그대로) |
+| 싱글 출구 문 | `S13:54` `_pixel(DOOR, 0, 40)`, `SADV._add_door`(`SADV:532`, `ART.sprite("door_single", 64)`), `ADV._add_door`(`ADV:1108`) | `world/door_single.png` 16 × 24 | `r4_samples/door.png` 32 × 48 | 2:3 비율 같음, 가운데(모험은 (0, −2)) | 파일 교체. 모험은 64 px 폭 = 정확히 2배 |
+| 적분 아이템 | `S13:76`·`S13.item_icon`(인벤토리·작업창 같은 PNG), `coop_math_item.gd:27` `Rect2(-20,-20,40,40)` | `world/item_integral.png` 16 px | `r4_samples/item_integral.png` 32 px | 정사각, 가운데 | 파일 교체. 미분·중력 32 px가 아직 없어 셋이 섞여 보임 → 7절 빈 칸과 같이 |
+| 모험 땅·벽 월드 1 (싱글) | `SADV._add_solid`(`SADV:459`) → `ART.dress_solid(.., "w1")`(`ART:25`, `_dress_tiles` `ART:53`) | 이미 `world/tile_w1.png`·`tile_w1_ledge.png` | (적용됨, R4-2) | 64 × 64 나인패치(모서리 16, 가운데 32 반복), 3배 | 그대로 |
+
+## 2. 코드 몇 줄 (같은 함수 안, 그림 만드는 줄만)
+
+| 지금 요소 | 그림 함수 | 지금 | 새 에셋 | 크기 · 기준점 | 바꿀 것 |
+| --- | --- | --- | --- | --- | --- |
+| 모험 땅·벽 월드 2·3 (싱글) | `SADV:477` theme 인자 | 평면 색 + 위 띠 + 남색 테두리 | `R4/sets/block_metal.png`(월드 2) → `world/tile_w2.png`, `block_stone.png`(월드 3) → `world/tile_w3.png` | 64 × 64, 모서리 16·가운데 32(월드 1과 같은 구조) | `"w1" if stage_id.begins_with("1-")` → 월드 번호로 `"w%s"`. **얇은 발판용 `tile_w2_ledge`·`tile_w3_ledge`(48 × 10)가 없음** → 7절(없으면 `_dress_tiles`가 false → 평면 그림으로 남음, 안전) |
+| 모험 땅·벽 (멀티) | `ADV._add_solid`(`ADV:1312`) → `ART.dress_solid(body, size, color)` theme 없음 | 평면 색 | `tile_w1`·`tile_w2`·`tile_w3` | 위와 같음 | 싱글과 같은 theme 인자 한 줄. 멀티 어두운 구역 색(조명)은 타일에 `modulate`로 |
+| 캐릭터 몸 P1·P2·싱글 | `scripts/pixel_body.gd:17` `make(slot)` (싱글 모험·멀티 퍼즐·멀티 모험 공용), 싱글 퍼즐 `S13:50` `_pixel(PLAYER, (0,-1), 32)`, 홈 `home_graph_art.gd` | `player_single`·`player_p2`(대기), `p1_/p2_` `blink`·`walk_0..1`·`air` 16 px | `R4/characters/cube_p1.png`·`cube_p2.png` 띠 7프레임(0 대기, 1 깜빡, 2~5 걷기, 6 점프) | 16 × 16 프레임, 발은 아래에서 둘째 줄(지금과 같음) → 충돌 그대로. 표시 34 px(`34/16`) | 띠를 잘라 `player_single`·`player_p2`(0), `p?_blink`(1), `p?_walk_0..3`(2~5), `p?_air`(6)로 저장. **걷기가 2 → 4프레임**이라 `pixel_body.gd`의 walk 줄을 4개로(속도 8 → 10~12 fps 권장). 싱글 몸 = P1 청록 그대로 |
+| 모험 가시 띠 (싱글·멀티) | `SADV._add_trap`(`SADV:491`), `ADV._add_trap`(`ADV:1061`): `Polygon2D` 이빨 + `ART.outline_teeth` | 다각형(이빨 20 px마다) | `R4/sets/spike_strip.png` 48 × 12(가운데 8 px마다 이빨 하나) | 여백 L·R 16, 가로 TILE·세로 STRETCH, 아래가 바닥 | 이빨 다각형 대신 나인패치 1개(배율 = 띠 높이 / 12). 천장에 매달린 띠는 `flip_v`. 창 자리(3-1) 건너뛰기 로직은 그대로 |
+| 퍼즐 바닥 가시 (싱글) | `S13:55-72` 칸마다 `Sprite2D` + `region` | `world/spikes.png` 16 px | `R4/sets/spike_strip.png` 가운데 16 px 구간(또는 지금 그대로) | 높이 = 위험물 높이 | `S13`은 그림 크기를 읽어 계산하므로 32 px 가시로 바꿔도 동작. 결정 필요(지금 퍼즐 가시도 괜찮다면 유지) |
+| 멀티 퍼즐 가시 벽 | `coop_hazard.gd:25` `_draw` | `spikes.png`를 `hazard_size.y` 칸으로 반복 | 위와 같음 | | **`Rect2(0, 0, 16.0 * w / tile, 16)`에 16이 박혀 있음** → 그림 크기를 바꾸면 `spikes.get_width()/get_height()`로 바꿔야 함 |
+| 퍼즐 공중 위험물 3모양(UI 18) | `S13._draw_barrier`(`S13:169`) → `_draw_electric`(215)·`_draw_laser`(185)·`_draw_spike_column`(199), 스테이지 번호 % 3 | `_draw` 도형 | 전기: `R4/sets/barrier_v_0..1`, 레이저: `R4/hazards/laser_emitter_0..1` + `laser_beam_0..1`, 가시 기둥: `R4/hazards/spike_column.png` 또는 `R4/sets/pillar_v`+이빨 | barrier 16 × 48(여백 위아래 12, 가운데 24 반복), beam 16 × 8 가로 반복(세로는 90° 회전), column 16 × 48(8 px마다 반복) | 그 함수 안에서 도형 대신 `NinePatchRect`/반복 `Sprite2D`. 가로로 긴 위험물은 지금처럼 90° 회전. 깜빡임 타이머(`S13:92`)로 프레임 교대 |
+| 움직이는 위험물 · 궤도 위험물 | `S13:74` `_pixel(MOVING, 0, 40)`, 궤도 `stage.gd:42`, 멀티 퍼즐 5 `coop_orbit_hazard`는 **팔각형 `Polygon2D` 그대로**(그림 없음) | `world/moving_hazard.png` 16 px | `R4/hazards/saw_0..3`(32 px 회전 4프레임) 또는 `spiked_ball_0..1`(24 px) | 가운데, 판정 원 반지름 19 | `_pixel` → `AnimatedSprite2D`(프레임 4, 8 fps). 멀티 퍼즐 궤도 위험물은 `S13`을 안 붙여서 새로 그림 붙이는 코드 필요(그림만, Host 판정 그대로) |
+| 깜빡 위험물(A/B/C) | `blink_hazard.gd:19` 그림 + `:87` 겹침 표시 (싱글·멀티 공용) | `moving_hazard.png` | `R4/hazards/electric_orb_0..1`(20 px) 또는 톱니 | 가운데 | 그림 줄만. 경고 고리·카운트다운 표시는 그대로 |
+| 폭발(폭탄 터짐) | `ADV._show_blast`(`ADV:4589`, `_explode` `ADV:4573`에서 부름) 별 `Polygon2D` | 주황 별 다각형 | `R4/fuse/explosion_0..3` 32 px | 가운데, 반지름 34 → 표시 약 80 px(2.5배) | `ART.animated("explosion", 4, 80, 16)` 한 번 재생 후 지우기(반복 끄기) |
+| 멀티 퍼즐 코인 | `coop_coin.gd:20` `_draw` **코드로 그린 픽셀 동전**(주인 색) | 그림 파일 없음 | P1·P2 32 px 코인 **아직 없음**(R4 견본은 싱글 노랑) → 7절 | 가운데, 약 25 px | 그림이 생기면 `_draw`를 `draw_texture_rect`로(지금 `coin_p1/p2.png`는 선택 카드 미리보기만 씀) |
+
+## 3. 새 그림을 붙이는 곳 (지금은 도형뿐)
+
+| 지금 요소 | 그림 함수 | 지금 | 새 에셋 | 메모 |
+| --- | --- | --- | --- | --- |
+| 기둥·들보·발판(맵 장식, 얇은 땅) | `_dress_tiles` 얇은 띠(높이 < 40) | 월드 1만 발판 그림 | `R4/sets/girder_h`(월드 2), `platform_wood`(떠 있는 발판), `pillar_v`(세로 기둥) | 월드별 `_ledge`로 쓰려면 높이 10 px 판이 필요(지금 세트는 12 px) → 7절 또는 `_dress_tiles`의 `/ 10.0`을 그림 높이로 |
+| 3-1 창 | `ADV._add_spears`(`ADV:369`) `ColorRect` 자루 + `Polygon2D` 머리 | 도형(`world/spear.png`는 안 쓰임) | 없음 → 7절 | |
+| 대포 과녁 · 폭탄 과녁 | `SADV._add_target`(`SADV:4817`), `ADV._add_bomb_target`(`ADV:4236`) | 원 `Polygon2D` 두 겹(`target.png` 안 쓰임) | 없음 → 7절 | |
+| 6-3 유도 화살 | `ADV` ~4778 `Line2D` + `Polygon2D` | 도형 | `world/arrow.png` 재사용 또는 새 화살 | |
+| 보스 3종 | `ADV.make_boss`(`ADV:1009`) `ART.animated("boss", 4, …)` | `boss_0..3` 32 px | 없음(R4에서 안 그림) | 보스는 PLAN 에셋 메모 "보스: 3-3 마왕 성, 6-3 발전기" — 별도 소작업 |
+| 도화선 그래프 | `SADV` ~3128 `Line2D` 폭 4, 갈색 | 선 | `R4/fuse/rope.png`(Line2D `texture`, `texture_mode = TILE`, 폭 12 = 2배) | 점화·연소는 사용자가 나중에 넣을 기능(`docs/r4_new_devices.md` 4절). 그림만 먼저 입혀도 됨 |
+
+## 4. 옮겨 갈 새 에셋이 아직 없는 요소 (7절 빈 칸)
+
+지금 그림을 유지한다. 시간이 남으면 아래 우선순위로 같은 규칙(32 px 기본, 16 px 그림의 2배 비율 유지)으로 그려 채운다.
+
+| 우선 | 요소 | 지금 파일(16 px 기준) | 새로 그릴 것 | 이유 |
+| --- | --- | --- | --- | --- |
+| 1 | 미분·중력 아이템 | `item_derivative`, `item_gravity` | 32 px 2개 | 적분만 32 px면 셋이 섞여 보임 |
+| 1 | 문 3종 | `door_shared`, `door_portal`, `door_p1`, `door_p2` (16 × 24) | 32 × 48 4개(견본 문과 같은 틀, 색만) | 출구 문 견본과 짝 |
+| 1 | 팀 코인 | `coin_p1`, `coin_p2` | 32 px 2개(견본 코인과 같은 모양, 청록·주황) | 멀티 퍼즐 코인 그림 교체 |
+| 2 | 깃발 | `flag` | 32 px(또는 깃발 펄럭 2프레임) | 모험 모든 맵 |
+| 2 | 레버 켜짐·꺼짐 | `lever_on`, `lever_off` | 32 px 2개 | 모험 장치 핵심 |
+| 2 | 상자 · 공 | `box`, `ball` | 32 px 2개 | |
+| 2 | 압력판 · 차단막 조각 | `plate_tile`(16 × 8), `gate_tile` | 같은 크기 다듬기 또는 `sets/barrier_v` 사용 결정 | `ART.patch` 여백 규칙 유지 |
+| 3 | 화살 · 발사기 | `arrow`, `launcher` | 32 px | |
+| 3 | 전기 탑 · 다이얼 · 수리 · 분신 장치 · 대포 · 폭탄 · 발사대 | `tower_*`, `dial`, `repair`, `clone_*`, `cannon_*`, `bomb_*`, `launcher_pad` | 32 px | 수가 많음 |
+| 3 | 월드 2·3 얇은 발판 | 없음 | `tile_w2_ledge`·`tile_w3_ledge` 48 × 10 | 월드 2·3 타일 적용 때 필요 |
+| 4 | 창 · 과녁 · 보스 | `spear`, `target`, `boss_*` | | 쓰이는 곳이 적음 |
+
+## 5. 플레이어 사망 연출 (R4-9 → 새로 붙임)
+
+지금 모든 모드에서 죽어도 그림 효과가 없다(소리 + 부활 위치로 이동). 멀티 모험은 맞을 때 흰 번쩍(`ADV:831` `_flash_hit`)만 있다.
+
+| 모드 | 죽음 처리 | 붙일 그림 | 메모 |
+| --- | --- | --- | --- |
+| 싱글 퍼즐·튜토리얼 | `player.gd:266` `die()` → `graph_editor.gd` ~2321 | 퍼즐 위험물 = 가시 → `R4/death/spike_p1.png` | 퍼즐 몸은 `player_single` 32 px라 프레임도 32/16 = 2배 |
+| 싱글 모험 | `SADV._die`(`SADV:904`, `_reason` 문자열 있음) | 가시·화살·낙사 = `spike_p1`, 전선 = `shock_p1` | `_reason`으로 고름. 낙사는 그림 없이 |
+| 멀티 퍼즐 | `coop_stage.gd` ~1205 Host 판정 → 둘 다 이동 | `spike_p1/p2` | 그림은 각 화면에서 재생, Host 신호에 사망 종류가 없으면 가시 하나로 |
+| 멀티 모험 | `ADV._apply_respawns`(`ADV:2004`) | 전선 = `shock_*`, 나머지 = `spike_*` | 공동 죽음 신호에 사망 종류가 들어 있는지 확인 — 없으면 종류 값 1개 추가(네트워크 작음, 두 PC 확인 목록) 또는 한 가지 그림만 |
+
+적용 방법: 몸 그림을 숨기고 같은 자리(가운데 맞춤)에 `AnimatedSprite2D` 1회 재생(감전 32 px 프레임 6, 가시 48 px 프레임 5, 표시 배율은 몸과 같은 34/16), 끝나면 지우고 기존 부활 처리. 부활 지연을 늘리지 않으려면 연출이 부활 위치 이동과 동시에(시체 자리에 남는 효과)여도 된다 — 사용자 결정.
+
+## 6. 지금 맵 교체 대상이 아닌 R4 에셋 (새 기능용)
+
+- `R4/hazards/` 13종 중 2절에 쓴 것(톱니·레이저·가시 기둥·전기 구슬) 외: 떨어지는 돌·불꽃 분사구·가시 공·고드름·독 웅덩이·누르개·튀어나오는 가시·회전 불꽃 막대 → 새 장애물을 넣을 때.
+- `R4/graph_hazards/` 9종(R4-7) → 새 그래프 장애물 기능.
+- `R4/devices/` 8종(R4-6) → `docs/r4_new_devices.md` 1~3절.
+- `R4/fuse/`(R4-8) → 도화선 기능(줄 그림만은 3절에서 먼저 가능).
+- `R4/characters/` 큐브 외 5종 → 스킨 고르기(논문 뒤).
+- `R4/sets/` 중 `saw_rail`(톱니 레일), `girder_h`·`pillar_v`(장식) → 맵 꾸밀 때.
+
+## 7. 적용 순서 제안 (T1이 끝난 뒤, 메인 세션 지시로)
+
+1. `r4_apply.py` 복사 목록 + `export_pixel_icons.gd` 건너뛰기(0절 2) — 이것부터.
+2. 1절(파일 교체) → 싱글 퍼즐·싱글 모험·멀티 캡처 한 번씩.
+3. 캐릭터 큐브(`pixel_body.gd` 걷기 4프레임) — 모든 모드에 보이니 캡처로 확인.
+4. 2절 땅(월드 2·3, 멀티) → 가시 띠 → 퍼즐 위험물 → 폭발.
+5. 5절 사망 연출(멀티는 사망 종류 신호 확인 뒤).
+6. 검사: 그림만 바뀌므로 `static_check`·`parse_all` + 바뀐 모드 한 판씩(`godot-test` 스킬), 창 모드 캡처. UI 회귀는 보류 규칙대로.

@@ -1971,3 +1971,14 @@
 - Validation: 시트 눈으로 확인(불꽃·별 테두리 1회 다듬음). 게임 변경 없음 → 검사 없음.
 - Human Verification: 느낌 확인은 사용자(death_preview.gif).
 - Notes: 사용자 결정 기록 — 캐릭터는 큐브만, 스킨은 논문 뒤.
+
+## 2026-10-20 — R4-10 에셋 교체 대응표 (에셋 세션)
+
+- Tool: Claude Code (desktop)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: Explore(Sonnet) — 모드별 그림 함수·PNG·기준점 조사, 읽기만.
+- Role: 사용자 지정 R4 교체 준비 문서, 메인.
+- Scope: docs/r4_asset_mapping.md(새), STATUS·CURRENT_PLAN.
+- Main Changes: 지금 맵 그림 요소 → R4 에셋 대응표(경로·크기·기준점·조립·바뀌는 함수·적용 순서·빈 칸).
+- Validation: 서브에이전트 결과 중 그림 도우미·퍼즐 그림·멀티 퍼즐 문/아이템/가시·폭발·몸 함수는 파일로 직접 대조(폭발 함수 이름 1건 고침).
+- Human Verification: 없음(문서).
+- Notes: 줄 번호는 T1 진행 중 작업 트리 기준 — 함수 이름으로 찾도록 적음.
