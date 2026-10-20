@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-12C 퍼즐 위험물·멀티 코인 그림 (Claude, 에셋 세션)
+
+- 퍼즐 공중 위험물(`S13._draw_barrier`, 스테이지 번호 % 3): 전기 막(0) = `barrier_red_0/1`(R4 `sets/barrier_v`를 퍼즐 위험 빨강으로 색만 바꿈 — 퍼즐 위험물은 모두 빨강, 청록은 P1 색), 가시 기둥(2) = `spike_column.png`. 16 px 폭 그림을 위험물 두께에 맞춰 길이 방향으로 반복(양 끝 12줄 한 번). 세로·가로 모두. 레이저(1)와 주기 레이저는 T1-H 결정대로 그대로.
+- 움직이는·궤도·깜빡 위험물(싱글·멀티 공용 `S13` moving_hazard) = 톱니 4프레임(8 fps, 40 px). 멀티 퍼즐 5 궤도 위험물은 팔각형을 숨기고 같은 톱니(`coop_orbit_hazard`, 그림만). 스테이지 미리보기도 톱니 첫 프레임(리뷰 R1).
+- 멀티 퍼즐 코인(`coop_coin`): 코드로 찍던 픽셀 동전 → `coin_p1/p2.png`(같은 25 px). `_draw` 안에서 처음 load한 텍스처가 흰 네모로 나와 preload로 바꿈(캡처로 확인).
+- 검사(ge-qa): static_check·parse_all·world_visual·current_fix·`-Online puzzle` PASS, SCRIPT ERROR 0. 리뷰 수정 뒤 parse_all·orbit_hazard·blink_hazard PASS. 캡처: 퍼즐 1~16, 멀티 코인·궤도 위험물, 미리보기.
+- 리뷰(ge-reviewer) P3 2건 모두 고침: R1 미리보기 톱니, R2 두께 0 위험물 무한 반복 방지.
+- 사용자 확인: 빨간 전기 막·가시 기둥이 위험해 보이는지, 톱니(움직이는·궤도·깜빡) 느낌, 멀티 코인 색. 퍼즐 바닥 가시(`spikes.png`)·멀티 가시 벽은 결정 전이라 그대로.
+
 ## 2026-10-20 — R4-12B 멀티 모험 땅·모험 가시 띠·폭발 그림 (Claude, 에셋 세션)
 
 - 멀티 모험 땅(`ADV._add_solid`): 스테이지의 월드(1~3)에 맞는 `tile_w1/w2/w3`(+ `_ledge`) 타일. 어두운 구역은 타일을 `world_color`로 어둡게. 몸·충돌 크기 그대로.

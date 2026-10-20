@@ -38,6 +38,22 @@ for name in ("tile_w2", "tile_w3", "tile_w2_ledge", "tile_w3_ledge"):
 FILES["spike_strip"] = os.path.join(R4, "sets", "spike_strip.png")
 for index in range(4):
     FILES["explosion_%d" % index] = os.path.join(R4, "fuse", "explosion_%d.png" % index)
+# R4-12C: puzzle hazards (saw for moving / orbit / blink, spike column).
+for index in range(4):
+    FILES["saw_%d" % index] = os.path.join(R4, "hazards", "saw_%d.png" % index)
+FILES["spike_column"] = os.path.join(R4, "hazards", "spike_column.png")
+
+# The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
+# instead of teal (every puzzle hazard is red; teal is player 1's colour).
+RECOLOURS = {
+    "barrier_red_%d" % index: os.path.join(R4, "sets", "barrier_v_%d.png" % index) for index in range(2)
+}
+TEAL_TO_RED = {
+    (0x19, 0x5D, 0x5A): (0x9E, 0x35, 0x27),
+    (0x2B, 0xA1, 0x9C): (0xE0, 0x60, 0x4F),
+    (0x5B, 0xD8, 0xD2): (0xF5, 0xAA, 0xA0),
+    (0xB9, 0xEE, 0xEC): (0xFF, 0xDA, 0xCB),
+}
 
 
 # Character strips (user 2026-10-20: the cube, skins after the thesis). A strip
@@ -55,13 +71,18 @@ def strip_names(prefix, idle):
 def main():
     from PIL import Image
 
-    sources = list(FILES.values()) + [source for source, _idle in STRIPS.values()]
+    sources = list(FILES.values()) + list(RECOLOURS.values()) + [source for source, _idle in STRIPS.values()]
     missing = [source for source in sources if not os.path.exists(source)]
     if missing:  # Check every source first: copy all or nothing (review A).
         raise SystemExit("missing R4 pictures: %s" % ", ".join(missing))
     for name, source in FILES.items():
         shutil.copyfile(source, os.path.join(WORLD, name + ".png"))
     names = list(FILES)
+    for name, source in RECOLOURS.items():
+        picture = Image.open(source).convert("RGBA")
+        picture.putdata([TEAL_TO_RED.get(pixel[:3], pixel[:3]) + (pixel[3],) for pixel in picture.getdata()])
+        picture.save(os.path.join(WORLD, name + ".png"))
+        names.append(name)
     for prefix, (source, idle) in STRIPS.items():
         strip = Image.open(source)
         frames = strip_names(prefix, idle)

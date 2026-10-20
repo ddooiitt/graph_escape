@@ -2103,3 +2103,14 @@
 - Validation: STATUS R4-12B.
 - Human Verification: 월드 2·3 땅, 어두운 구역, 가시 크기, 폭발은 사용자 플레이.
 - Notes: 리뷰 P3 R1 안 고침(이유 STATUS).
+
+## 2026-10-20 — R4-12C 퍼즐 위험물·멀티 코인 그림 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지시 R4 게임 적용, 메인.
+- Scope: scripts/stage_13_entity_visual.gd, scripts/coop_orbit_hazard.gd, scripts/coop_coin.gd, scripts/stage_map_preview.gd, tools/pixel_icons/r4_apply.py·r4_applied.json, assets/sprites/world/ 새 PNG 7개(+.import), STATUS·CURRENT_PLAN.
+- Main Changes: 그림만. 충돌·판정·네트워크 그대로.
+- Validation: STATUS R4-12C.
+- Human Verification: 위험물 그림·코인 색은 사용자 플레이.
+- Notes: 전기 막은 R4 barrier_v를 빨강으로 바꿔 씀(선택 이유 STATUS).

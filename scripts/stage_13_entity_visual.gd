@@ -8,7 +8,11 @@ const PLAYER: Texture2D = preload("res://assets/sprites/world/player_single.png"
 const COIN: Texture2D = preload("res://assets/sprites/world/coin_single.png")
 const DOOR: Texture2D = preload("res://assets/sprites/world/door_single.png")
 const SPIKES: Texture2D = preload("res://assets/sprites/world/spikes.png")
-const MOVING: Texture2D = preload("res://assets/sprites/world/moving_hazard.png")
+const ART: GDScript = preload("res://scripts/adventure_art.gd")
+# R4-12C (2026-10-20): the electric barrier (sets/barrier_v in red, two frames)
+# and the spike column, 16 px wide pictures run along a floating hazard.
+const BARRIER_FRAMES: Array[Texture2D] = [preload("res://assets/sprites/world/barrier_red_0.png"), preload("res://assets/sprites/world/barrier_red_1.png")]
+const SPIKE_COLUMN: Texture2D = preload("res://assets/sprites/world/spike_column.png")
 const TILE: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Tiles/Blue tiles/tileBlue_17.png")
 const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/sprites/world/item_derivative.png")
 const INTEGRATE_ICON: Texture2D = preload("res://assets/sprites/world/item_integral.png")
@@ -56,6 +60,7 @@ func _ready() -> void:
 		_find_hazard_support()
 		if not hazard_grounded:
 			barrier_style = _stage_style()
+			texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # Sharp barrier / column pictures.
 			set_process(true) # Barrier flicker only; no spike sprites in the air.
 			queue_redraw()
 			return
@@ -71,7 +76,10 @@ func _ready() -> void:
 			sprite.region_rect = Rect2(0, 0, width / factor, SPIKES.get_height())
 			left += width
 	elif kind == &"moving_hazard":
-		_pixel(MOVING, Vector2.ZERO, 40.0)
+		# R4-12C: a spinning saw (4 frames) over the 19 px hit circle.
+		var saw: AnimatedSprite2D = ART.animated("saw", 4, 40.0, 8.0)
+		saw.show_behind_parent = true
+		add_child(saw)
 	elif kind in [&"differentiate", &"integrate", &"gravity"]:
 		_pixel(item_icon(kind), Vector2.ZERO, 32.0) # Same PNG as the inventory and Item Workspace.
 	elif kind == &"ground":
@@ -196,43 +204,39 @@ func _draw_laser(span: Vector2) -> void:
 		draw_rect(Rect2(at + (cap - 3.0 if side < 0.0 else 0.0), -2.5, 3.0, 5.0), BARRIER_GLOW)
 
 
-## A spike column: a dark rail with teeth pointing out on both sides (still).
+## A spike column (R4-12C picture): a rail with teeth out on both sides (still).
 func _draw_spike_column(span: Vector2) -> void:
-	var half: Vector2 = span * 0.5
-	var rail: float = minf(8.0, span.y * 0.4)
-	draw_rect(Rect2(-half.x, -rail * 0.5, span.x, rail), BARRIER_POST)
-	var tooth: float = maxf(2.0, half.y - rail * 0.5)
-	var step: float = 12.0
-	var x: float = -half.x
-	while x < half.x - 0.5:
-		var width: float = minf(step, half.x - x)
-		for side: float in [-1.0, 1.0]:
-			var base: float = side * rail * 0.5
-			draw_colored_polygon(PackedVector2Array([Vector2(x, base), Vector2(x + width * 0.5, base + side * tooth), Vector2(x + width, base)]), HAZARD)
-		x += step
+	_draw_upright_art(SPIKE_COLUMN, span, 0)
 
 
-## Two emitter posts with a flickering electric band between (the original look).
+## Emitter posts with a flickering electric beam between (R4-12C picture, its
+## two frames taking turns on the flicker timer).
 func _draw_electric(span: Vector2) -> void:
-	var half: Vector2 = span * 0.5
-	var post_width: float = minf(10.0, span.x * 0.2)
-	var inner_left: float = -half.x + post_width
-	var inner_right: float = half.x - post_width
-	draw_rect(Rect2(inner_left, -half.y + 3.0, inner_right - inner_left, span.y - 6.0), Color(HAZARD, 0.32))
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = hash(barrier_frame) ^ hash(get_instance_id())
-	for strand: int in range(2):
-		var points: PackedVector2Array = PackedVector2Array([Vector2(inner_left, 0.0)])
-		var steps: int = maxi(3, int((inner_right - inner_left) / 12.0))
-		for step: int in range(1, steps):
-			var x: float = lerpf(inner_left, inner_right, float(step) / float(steps))
-			points.append(Vector2(x, rng.randf_range(-half.y + 5.0, half.y - 5.0)))
-		points.append(Vector2(inner_right, 0.0))
-		draw_polyline(points, HAZARD if strand == 0 else BARRIER_GLOW, 3.0 if strand == 0 else 1.5, true)
-	for side: float in [-1.0, 1.0]:
-		var post: Rect2 = Rect2(Vector2(side * half.x - (0.0 if side < 0.0 else post_width), -half.y), Vector2(post_width, span.y))
-		draw_rect(post, BARRIER_POST)
-		draw_circle(Vector2(post.get_center().x, 0.0), post_width * 0.3, BARRIER_GLOW)
+	_draw_upright_art(BARRIER_FRAMES[barrier_frame % 2], span, 12)
+
+
+## A 16 px wide upright picture laid along the span's length (x), as wide as the
+## span's thickness: `cap` rows at each end once, the rows between repeated.
+## Sets its own transform (the tall turn included); _draw_barrier resets it.
+func _draw_upright_art(texture: Texture2D, span: Vector2, cap: int) -> void:
+	var pixel: float = span.y / float(texture.get_width())
+	if pixel <= 0.0 or span.x <= 0.0:
+		return # A flat hazard draws nothing (no endless repeat; review R4-12C R2).
+	var turn: float = (PI * 0.5 if extent.y > extent.x else 0.0) - PI * 0.5 # The picture's y onto the span's x.
+	draw_set_transform(Vector2.ZERO, turn, Vector2.ONE * pixel)
+	var half_width: float = texture.get_width() * 0.5
+	var height: float = float(texture.get_height())
+	var length: float = span.x / pixel
+	var end: float = minf(float(cap), length * 0.5)
+	if end > 0.0:
+		draw_texture_rect_region(texture, Rect2(-half_width, -length * 0.5, half_width * 2.0, end), Rect2(0, 0, half_width * 2.0, end))
+		draw_texture_rect_region(texture, Rect2(-half_width, length * 0.5 - end, half_width * 2.0, end), Rect2(0, height - end, half_width * 2.0, end))
+	var middle: float = height - cap * 2.0
+	var y: float = -length * 0.5 + end
+	while y < length * 0.5 - end - 0.01:
+		var piece: float = minf(middle, length * 0.5 - end - y)
+		draw_texture_rect_region(texture, Rect2(-half_width, y, half_width * 2.0, piece), Rect2(0, cap, half_width * 2.0, piece))
+		y += piece
 
 
 func _draw_item() -> void:

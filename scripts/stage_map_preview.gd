@@ -209,9 +209,9 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 			var item: String = {"differentiate": "item_derivative", "integrate": "item_integral", "gravity": "item_gravity"}[kind]
 			_draw_art(item, at, Vector2(20, 20))
 			return
-		"moving_hazard":
+		"moving_hazard": # The world's saw picture, first frame (R4-12C, review R1).
 			var hazard_side: float = maxf(16.0, extent.x)
-			_draw_art("moving_hazard", at, Vector2(hazard_side, hazard_side))
+			_draw_art("saw_0", at, Vector2(hazard_side, hazard_side))
 			return
 	match kind:
 		"blink_point":
@@ -219,7 +219,7 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 		"hazard":
 			if circle:
 				var round_side: float = maxf(16.0, extent.x)
-				_draw_art("moving_hazard", at, Vector2(round_side, round_side))
+				_draw_art("saw_0", at, Vector2(round_side, round_side))
 				return
 			var rect: Rect2 = Rect2(at - extent.max(Vector2(10, 8)) * 0.5, extent.max(Vector2(10, 8)))
 			if rect.size.y > rect.size.x * 2.0: # An upright spike wall: red bar, navy edge.

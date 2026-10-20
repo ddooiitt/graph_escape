@@ -10,6 +10,15 @@ func _ready() -> void:
 	super._ready()
 	collision_layer = 0
 	collision_mask = 2
+	# R4-12C: the single puzzle's saw picture over the octagon (drawing only).
+	var polygon: Polygon2D = get_node_or_null("Polygon2D") as Polygon2D
+	if polygon != null:
+		polygon.visible = false
+	var visual: Node2D = (load("res://scripts/stage_13_entity_visual.gd") as GDScript).new() as Node2D
+	visual.name = "WorldVisual"
+	visual.set("kind", &"moving_hazard")
+	visual.set("extent", Vector2(38, 38))
+	add_child(visual)
 
 
 func _physics_process(delta: float) -> void:
