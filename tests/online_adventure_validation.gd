@@ -140,6 +140,18 @@ func _sync(value: String) -> void:
 	var other: String = "client" if transport.role == "host" else "host"
 	await _wait(func() -> bool: return FileAccess.file_exists(MARKS + value + "-" + other), "Both peers reached " + value)
 
+## A key press and release in one frame (GUI buttons act on Enter's release).
+func _tap_key(code: Key) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	root.push_input(event, true)
+	event = event.duplicate() as InputEventKey
+	event.pressed = false
+	root.push_input(event, true)
+
+
 func _key(code: Key) -> void:
 	var event: InputEventKey = InputEventKey.new()
 	event.keycode = code
@@ -1174,15 +1186,23 @@ func _b6a_client() -> void:
 	await _sync("b6-3-2")
 	var point: String = "3-2/cannon/1"
 	await _wait(func() -> bool: return _body(2).position.y < 165.0 and _body(2).is_on_floor(), "Client: P2 on the catwalk", 20000)
-	await _walk_to(360.0) # Cannon 1 edit icon (on the catwalk).
-	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible, "Cannon edit hint")
-	await _key(KEY_G)
+	await _walk_to(420.0) # T2-D4: at cannon 1 itself (on the catwalk, no pencil).
+	await _wait(func() -> bool: return (_stage().get("edit_hints")[point] as Label).visible and (_stage().get("edit_hints")[point] as Label).text == "F  대포 함수", "Cannon hint: F  대포 함수")
 	var window: Control = _stage().get("cannon_window") as Control
-	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == 2 and window.visible, "E opens the cannon window")
-	for button: Button in window.find_children("*", "Button", true, false):
-		if button.text == "y = x²":
-			await _click(button)
-	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2" and not window.visible and ((_stage().get("cannons") as Dictionary)[1]["path"] as Line2D).visible, "A function button confirms at once; the blue path shows")
+	await _key(KEY_G)
+	await _ticks(10)
+	_check(not transport.edit_owners.has(point) and not window.visible, "T2-D4: the edit key no longer opens a cannon")
+	_tap_key(KEY_F)
+	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == 2 and window.visible and root.gui_get_focus_owner() is Button and (root.gui_get_focus_owner() as Button).text == "y = x", "T2-D4: F at the cannon opens its window, y = x focused")
+	_tap_key(KEY_RIGHT)
+	await _ticks(2)
+	_tap_key(KEY_ENTER)
+	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2" and not window.visible and ((_stage().get("cannons") as Dictionary)[1]["path"] as Line2D).visible, "T2-D4: → then Enter confirms y = x²; the blue path shows")
+	_check(root.gui_get_focus_owner() == null or not window.is_ancestor_of(root.gui_get_focus_owner()), "T2-D4: the closed window keeps no focus")
+	_tap_key(KEY_F)
+	await _wait(func() -> bool: return window.visible and (root.gui_get_focus_owner() as Button).text == "y = x²", "T2-D4: reopened on the current function")
+	_tap_key(KEY_ESCAPE)
+	await _wait(func() -> bool: return not window.visible and not transport.edit_owners.has(point) and transport.cannon_settings[1]["fn"] == "x^2", "T2-D4: ESC cancels, the function stays")
 	await _sync("b6-fn")
 	await _walk_to(480.0) # The lever.
 	var x: float = _body(2).position.x

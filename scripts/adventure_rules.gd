@@ -491,7 +491,7 @@ static func _zone_base(zone_id: String) -> Dictionary:
 					{"x": 1950.0, "count": 3, "height": 3.0, "phase": 50}]}
 		# 3-2: inside the castle, one fixed screen (U31). The three cannons hang
 		# under a high catwalk and aim down (user decision 2026-10-09); their
-		# edit icon (E, button window) and lever (Shift+←/→) are on the catwalk,
+		# spot (F at the cannon, button window) and lever (Shift+←/→) are on the catwalk,
 		# reached by five zigzag steps on the left (80px rises, jump ≈ 103px).
 		# "position" = the catwalk top above the cannon.
 		"3-2":

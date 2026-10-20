@@ -233,7 +233,7 @@ var tangents: Dictionary[String, Dictionary] = {} # R2: id -> {curve, bridge, pr
 var lifts: Dictionary[String, Dictionary] = {} # R2: range id -> {body, sensor, rest, per_unit, shade, label, whole, area}
 var extremums: Dictionary[String, Dictionary] = {} # R2: id -> {dial, point, x, mark, plate, tag, on, flat}
 # SA4c
-var cannons: Dictionary[String, Dictionary] = {} # id -> {pencil, lever, barrel, pivot, path, label, fn, angle}
+var cannons: Dictionary[String, Dictionary] = {} # id -> {spot, lever, barrel, pivot, path, label, fn, angle}
 var targets: Dictionary[String, Dictionary] = {} # id -> {position, ring, on}
 var shots: Array[Dictionary] = [] # {points, travelled, node}
 var portals: Dictionary[String, Dictionary] = {} # id -> {area, pair, dir}
@@ -1287,10 +1287,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			open_edit(id)
 			return
-		for cannon_id: String in cannons:
-			if (cannons[cannon_id]["pencil"] as Area2D).overlaps_body(player):
-				get_viewport().set_input_as_handled()
-				open_cannon(cannon_id)
 
 
 # ==========================================
@@ -1404,9 +1400,9 @@ func _refresh_key_guide() -> void:
 		lines.append("손잡이로 구간 → 넓이만큼 승강기")
 	if not gravity_devices.is_empty():
 		lines.append("{interact} + 방향키  중력")
-	if not cannons.is_empty(): # F fires on the lever, G at its pencil picks the function (Codex review UX-1).
+	if not cannons.is_empty(): # F fires on the lever, F at the cannon picks the function (T2-D4).
 		lines.append("{interact}  대포 발사 · {aim} + {left} {right}  각도")
-		lines.append("{edit}  대포 함수 (연필 앞)")
+		lines.append("대포 앞 {interact}  대포 함수")
 	if not clone_devices.is_empty():
 		lines.append("{interact}  분신 만들기 · {clone}  몸 바꾸기")
 	if not portals.is_empty():
@@ -1987,8 +1983,13 @@ func _step_interaction(axis: float, jump: bool) -> void:
 				_enter_portal(id, player)
 				return
 		for id: String in cannons:
-			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
+			# Review T2-D4: where the spot and the lever meet, F fires only once a function is set.
+			if (cannons[id]["lever"] as Area2D).overlaps_body(player) and (not String(cannons[id]["fn"]).is_empty() or not (cannons[id]["spot"] as Area2D).overlaps_body(player)):
 				_fire(id)
+				return
+		for id: String in cannons:
+			if (cannons[id]["spot"] as Area2D).overlaps_body(player):
+				open_cannon(id) # T2-D4: F at the cannon itself picks its function.
 				return
 		for index: int in range(gravity_devices.size()):
 			if (gravity_devices[index]["area"] as Area2D).overlaps_body(player):
@@ -2492,12 +2493,12 @@ func _update_world_ui() -> void:
 				target = device["button"]
 				text = "{interact}  분신 만들기" if clone == null else "분신이 이미 있음 · {clone}로 바꾸기"
 		for id: String in cannons:
-			if (cannons[id]["lever"] as Area2D).overlaps_body(player):
+			if (cannons[id]["lever"] as Area2D).overlaps_body(player) and (not String(cannons[id]["fn"]).is_empty() or not (cannons[id]["spot"] as Area2D).overlaps_body(player)):
 				target = cannons[id]["lever"]
-				text = "{interact}  발사 · {aim} + {left} {right}  각도" if not String(cannons[id]["fn"]).is_empty() else "{edit}  대포 함수부터 (왼쪽 연필)"
-			elif (cannons[id]["pencil"] as Area2D).overlaps_body(player):
-				target = cannons[id]["pencil"]
-				text = "{edit}  대포 함수"
+				text = "{interact}  발사 · {aim} + {left} {right}  각도" if not String(cannons[id]["fn"]).is_empty() else "대포 앞에서 {interact}로 함수부터"
+			elif (cannons[id]["spot"] as Area2D).overlaps_body(player):
+				target = cannons[id]["spot"]
+				text = "{interact}  대포 함수"
 		for id: String in calculus:
 			if (calculus[id]["area"] as Area2D).overlaps_body(player):
 				target = calculus[id]["area"]
@@ -4687,11 +4688,7 @@ func _step_extremums() -> void:
 func _add_cannon(data: Dictionary) -> void:
 	var id: String = data["id"]
 	var base: Vector2 = data["position"]
-	var pencil: Area2D = _small_area(base + Vector2(-70, -30))
-	var icon: Node2D = _kind_icon("normal")
-	for part: Node in icon.get_node("Pencil").get_children():
-		(part as Polygon2D).color = CANNON_BLUE if part.get_index() == 0 else NAVY # The cannon pencil, as in multiplayer.
-	pencil.add_child(icon)
+	var spot: Area2D = _small_area(base + Vector2(0, -30)) # T2-D4: F here (at the cannon, no pencil) picks the function.
 	var lever: Area2D = _small_area(base + Vector2(70, -30))
 	_icon_line(lever, [Vector2(-16, 30), Vector2(16, 30)], 6.0, NAVY)
 	var stick: Node2D = Node2D.new()
@@ -4734,7 +4731,7 @@ func _add_cannon(data: Dictionary) -> void:
 	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", NAVY)
 	world.add_child(label)
-	cannons[id] = {"pencil": pencil, "lever": lever, "barrel": barrel, "pivot": pivot, "path": path, "label": label,
+	cannons[id] = {"spot": spot, "lever": lever, "barrel": barrel, "pivot": pivot, "path": path, "label": label,
 		"fn": String(data.get("fn", "")), "angle": float(data.get("angle", 0.0))}
 	_show_cannon(id)
 

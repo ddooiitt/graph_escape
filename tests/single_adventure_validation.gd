@@ -1534,7 +1534,7 @@ func _r2_devices_flow() -> void:
 	finished_steps += 1
 
 
-## SA4c (2026-10-14): developer zone 7 — the cannon (G: function buttons,
+## SA4c (2026-10-14): developer zone 7 — the cannon (F at it: function buttons (T2-D4),
 ## Shift + ← → on the lever turns it, F fires; the shot lights the target and
 ## the gate opens; terrain cuts the path; a flag return resets both) and the
 ## linked doors (F: out of the pair facing its way, at least walking speed; a
@@ -1548,12 +1548,17 @@ func _cannon_flow() -> void:
 	var targets: Dictionary = stage.get("targets")
 	var gates: Array = stage.get("gates")
 	var player: CharacterBody2D = stage.get("player")
-	player.position = Vector2(330, 610)
+	player.position = Vector2(400, 610) # T2-D4: at the cannon itself (no pencil).
 	await _frames(4)
-	_key(KEY_G)
-	await process_frame
 	var window: Control = stage.get("cannon_window")
-	_check(window.visible and root.gui_get_focus_owner() is Button, "G at the cannon pencil opens the function buttons, focused")
+	_key(KEY_G)
+	await _frames(2)
+	_check(not window.visible, "T2-D4: the edit key no longer opens the cannon")
+	Input.action_press("adv_interact")
+	await _frames(2)
+	Input.action_release("adv_interact")
+	await process_frame
+	_check(window.visible and root.gui_get_focus_owner() is Button, "T2-D4: F at the cannon opens the function buttons, focused")
 	await _capture("sa4c-window")
 	_key(KEY_ENTER) # The first button: y = x.
 	await process_frame
@@ -2263,8 +2268,8 @@ func _w1_5(stage: Control) -> void:
 
 func _w1_6(stage: Control) -> void:
 	# Zone 1: y = x, aim with Shift + ←, fire at the target; a bridge after the gate.
-	await _walk_to(stage, 330.0)
-	_key(KEY_G)
+	await _walk_to(stage, 400.0) # T2-D4: F at the cannon itself.
+	await _tap_f()
 	await process_frame
 	_key(KEY_ENTER)
 	await _frames(2)

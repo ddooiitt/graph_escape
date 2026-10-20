@@ -2268,3 +2268,14 @@
 - Validation: static_check·parse_all·world_visual PASS. 임시 캡처(지움)로 7번 확인.
 - Human Verification: 사용자 플레이 확인 필요.
 - Notes: 리뷰 P3 2건 유지/다음 소작업에서 처리.
+
+## 2026-10-20 — T2-D4 대포 앞 F로 함수 고르기 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium ×2), ge-qa(Sonnet ×2).
+- Role: 메인 세션 지시(T2 D4) 구현, 1 개발·검증.
+- Scope: scripts/single_adventure_stage.gd, scripts/adventure_stage.gd, scripts/adventure_rules.gd(주석), tests/single_adventure_validation.gd, tests/online_adventure_validation.gd, STATUS.
+- Main Changes: 대포 연필 삭제, 대포 앞 F로 창, 멀티 창 키 조작(← → Enter ESC). 새 네트워크 메시지 없음.
+- Validation: static·parse_all·single cannon·world1-6·-Online adventure 전체 PASS, 수정 뒤 single 쪽 PASS.
+- Human Verification: 키 조작·안내는 사용자 플레이.
+- Notes: 리뷰 P3 3건 고침.

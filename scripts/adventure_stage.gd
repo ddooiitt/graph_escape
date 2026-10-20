@@ -148,7 +148,7 @@ const SPEAR_WIDTH: float = 20.0 # = one pit spike: the head is the same triangle
 const SPEAR_GAP: float = 20.0 # Spears of a group sit side by side, like the spikes.
 var _spear_slots: Array[float] = [] # Pit spike centers taken by spears.
 var cannons: Dictionary[int, Dictionary] = {} # id -> nodes and pivots
-var cannon_edit_areas: Dictionary[String, Area2D] = {} # cannon point id -> edit icon
+var cannon_edit_areas: Dictionary[String, Area2D] = {} # cannon point id -> its spot (F at the cannon, T2-D4)
 var cannon_window: PanelContainer
 var door_lock_note: Label # 3-2: why the door stays shut.
 var door_needs: PackedStringArray = PackedStringArray() # W2-3a: switches (towers…) that must all be on.
@@ -446,27 +446,16 @@ func _spear_hits(body: CharacterBody2D) -> bool:
 	return false
 
 
-## 3-2 cannon: edit icon (E → button window, instant confirm), a lever (thin
+## 3-2 cannon: its spot (F at the cannon → button window, T2-D4), a lever (thin
 ## stick + small knob) turned with Shift+←/→ while standing on it, a barrel and
 ## its always-shown blue path (U32/U33, user decisions 2026-10-09).
 func _add_cannon(data: Dictionary) -> void:
 	var id: int = data["id"]
 	var base: Vector2 = data["position"]
 	var point: String = RULES.cannon_point(zone_id, id)
-	var edit_area: Area2D = _cannon_area(base + Vector2(-60, -30))
-	# The edit-point pencil in cannon blue (user decision 2026-10-09).
-	var pencil: Polygon2D = Polygon2D.new()
-	pencil.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, 16), Vector2(0, 28), Vector2(-6, 16)])
-	pencil.name = "Pencil"
-	pencil.color = Color("5aa0ff")
-	pencil.set_meta("free_color", pencil.color)
-	pencil.rotation = 0.5
-	edit_area.add_child(pencil)
-	var cap: Polygon2D = Polygon2D.new()
-	cap.polygon = PackedVector2Array([Vector2(-6, -26), Vector2(6, -26), Vector2(6, -18), Vector2(-6, -18)])
-	cap.color = Color("21384f")
-	cap.rotation = 0.5
-	edit_area.add_child(cap)
+	# T2-D4 (user 2026-10-20): no pencil; F standing at the cannon (over its
+	# bracket) opens the function window through the same edit point.
+	var edit_area: Area2D = _cannon_area(base + Vector2(0, -30))
 	var hint: Label = Label.new()
 	hint.z_index = 20 # Edit-point hint in front of the players (2026-10-18).
 	hint.add_theme_color_override("font_outline_color", Color("fdf3e1"))
@@ -571,6 +560,20 @@ func _disc(at: Vector2, radius: float, color: Color) -> Polygon2D:
 	disc.position = at
 	disc.color = color
 	return disc
+
+
+## T2-D4: the open cannon window starts on the cannon's current function
+## (else the first), so ← → / Enter work at once.
+func _focus_cannon_button(point: String) -> void:
+	var row: Node = cannon_window.find_child("Row", true, false)
+	var focus: int = 0
+	for id: int in cannons:
+		if String(cannons[id]["point"]) == point:
+			var current: String = str(transport.cannon_settings.get(id, {}).get("fn", ""))
+			for index: int in range(RULES.CANNON_FUNCTIONS.size()):
+				if RULES.CANNON_FUNCTIONS[index][1] == current:
+					focus = index
+	(row.get_child(focus) as Button).grab_focus()
 
 
 func _cannon_area(at: Vector2) -> Area2D:
@@ -692,17 +695,17 @@ func _build_cannon_window() -> void:
 	box.add_child(head)
 	head.add_child(UI.icon_rect("pencil", 32))
 	var title: Label = Label.new()
-	title.text = "대포 함수 · 누르면 바로 확정 (x ≥ 0, 포구에서 시작)"
+	title.text = "대포 함수 · ← → 고르기 · Enter 확정 · ESC 취소 (x ≥ 0, 포구에서 시작)"
 	title.add_theme_font_size_override("font_size", 24)
 	head.add_child(title)
 	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "Row"
 	row.add_theme_constant_override("separation", 10)
 	box.add_child(row)
 	for entry: Array in RULES.CANNON_FUNCTIONS:
 		var button: Button = Button.new()
 		button.text = "y = " + String(entry[0])
-		button.custom_minimum_size = Vector2(120, 60)
-		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(120, 60) # Focusable: ← → pick, Enter confirms (T2-D4, as in single play).
 		button.add_theme_font_size_override("font_size", 22)
 		var formula: String = entry[1]
 		button.pressed.connect(func() -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
@@ -1535,7 +1538,7 @@ func _build_key_guide() -> void:
 	if boss != null:
 		text.text += "\n{fire1} {fire2} {fire3}  공격 탑 전자기파(그 탑에 전기가 오면, 재충전 4초)\n{interact} 연타  끊긴 전선 복구(그 탑 밑에서)\n{interact}  절연 덮개(그 탑 밑, 3초 · 재충전 4초)" if boss_kind == "generator" else ("\n{fire1} {fire2} {fire3}  폭탄 발사대(쏜 뒤 5초면 저절로 장전)\n{interact} 폭탄 들고 점프 중 {left} {right}와 떼기  던져서 문지기에게 맞히기\n그래프  폭탄이 한 번 튕기는 반사판(밟고 설 수도 있음)" if boss_kind == "gatekeeper" else "\n{fire1} {fire2} {fire3}  대포 발사(재장전 4초)")
 	if not cannons.is_empty():
-		text.text += "\n{aim} + {left} {right}  대포 회전(레버 위)"
+		text.text += "\n대포 앞 {interact}  대포 함수\n{aim} + {left} {right}  대포 회전(레버 위)"
 	text.text += "\n{guide}  키 안내 접기"
 	text.name = "Text" # R3-3: ART.show_guide swaps it for the folded tab.
 	kb.bind_text(text, text.text)
@@ -1827,6 +1830,11 @@ func _apply_edit() -> void:
 	var cannon_mine: bool = cannon_edit_areas.has(my_point)
 	if cannon_mine != cannon_window.visible:
 		cannon_window.visible = cannon_mine
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if cannon_mine:
+			_focus_cannon_button(my_point)
+		elif focused != null and cannon_window.is_ancestor_of(focused):
+			focused.release_focus()
 		if _overview:
 			_apply_overview()
 	_refresh_power()
@@ -2485,7 +2493,7 @@ func _update_edit_hints() -> void:
 	for id: String in edit_hints:
 		var hint: Label = edit_hints[id]
 		hint.visible = id == standing and not transport.is_editing(owner_slot)
-		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else kb.fmt("{edit} 수정하기")
+		hint.text = "편집 사용 중입니다" if transport.edit_owners.has(id) else kb.fmt("{interact}  대포 함수" if cannon_edit_areas.has(id) else "{edit} 수정하기")
 
 
 ## "Shift + ←→ 방향 조절" while our player stands on a lever (not editing).
@@ -2493,7 +2501,7 @@ func _update_lever_hints() -> void:
 	door_lock_note.visible = not _door_open() and players.has(owner_slot) and _active(owner_slot) and door_area.overlaps_body(players[owner_slot])
 	for id: int in cannons:
 		var hint: Label = cannons[id]["lever_hint"]
-		hint.visible = players.has(owner_slot) and _active(owner_slot) and not transport.is_editing(owner_slot) and (cannons[id]["lever"] as Area2D).overlaps_body(players[owner_slot])
+		hint.visible = players.has(owner_slot) and _active(owner_slot) and not transport.is_editing(owner_slot) and (cannons[id]["lever"] as Area2D).overlaps_body(players[owner_slot]) and not (cannon_edit_areas[String(cannons[id]["point"])] as Area2D).overlaps_body(players[owner_slot]) # Review T2-D4: one hint where the spot and the lever meet.
 
 
 func _standing_point() -> String:
@@ -2590,6 +2598,12 @@ func _input(event: InputEvent) -> void:
 		_door_request = true # Goes out with this tick's input; the shared step moves the body.
 		return
 	if event.is_action_pressed("adv_interact") and not menu.visible and not transport.is_editing(owner_slot):
+		var cannon_point: String = _standing_point()
+		if cannon_edit_areas.has(cannon_point):
+			get_viewport().set_input_as_handled()
+			if not transport.edit_owners.has(cannon_point):
+				transport.request_adventure_edit("open", cannon_point) # T2-D4: F at the cannon.
+			return
 		var lever: String = _standing_lever()
 		if not lever.is_empty():
 			get_viewport().set_input_as_handled()
@@ -2597,7 +2611,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("adv_edit") and not menu.visible:
 		var point: String = _standing_point()
-		if not point.is_empty():
+		if not point.is_empty() and not cannon_edit_areas.has(point): # Cannons open with F (T2-D4).
 			get_viewport().set_input_as_handled()
 			if not transport.edit_owners.has(point) and not transport.is_editing(owner_slot):
 				transport.request_adventure_edit("open", point)

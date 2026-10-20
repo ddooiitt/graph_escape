@@ -3,6 +3,17 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-D4 대포 연필 없애고 대포 앞 F로 함수 고르기 (Claude, 개발 세션)
+
+- 사용자 결정(방향 확정): 대포용 연필 편집점을 없애고 대포 가까이에서 상호작용 키(F)로 바로 함수 창. 싱글·멀티 둘 다, 멀티 창은 싱글처럼 키로.
+- 싱글(`single_adventure_stage.gd`): 연필 영역(base−70)·그림 삭제 → 대포 받침 자리(`"spot"`, base, 56×60)에서 F → `open_cannon`(창은 그대로 ← → Enter, ESC). G 편집 키로는 안 열림. 레버(base+70) F 발사·Shift 각도 그대로, 두 영역에 걸치면 함수가 없을 때만 창(리뷰). 안내 "F  대포 함수", 함수 없을 때 레버 "대포 앞에서 F로 함수부터", 키 안내 "대포 앞 F  대포 함수".
+- 멀티(`adventure_stage.gd`): `cannon_edit_areas` 영역을 base−60 → base(매단 대포 위 발판)로, 연필 그림 삭제. F(adv_interact)로 기존 `request_adventure_edit("open")`(편집점 id·Host `_edit_contact` 그대로), G는 대포에서 무시. 창 버튼 포커스 가능 — 열 때 현재 함수(없으면 첫 번째)에 포커스, ← → 고르기, Enter 확정(기존 confirm), ESC·취소 버튼 취소, 닫히면 포커스 해제. 안내 "F  대포 함수"(사용 중이면 기존 문구), 대포 자리에 걸치면 레버 안내 숨김(리뷰). **새 네트워크 메시지·필드 없음.** 3-3은 대포 편집 없음(3-2 설정 사용).
+- 판정·궤적·각도·발사·저장 그대로.
+- 검사: `single_adventure` `--only=cannon`(G로 안 열림, 대포 앞 F로 열림·포커스)·`--only=world1-6`(1-6 경로를 F로), `online_adventure` B6a(Client 3-2: 안내 "F  대포 함수", G 무반응, F → y = x 포커스, → + Enter로 x², 닫힌 창 포커스 없음, 다시 열면 x² 포커스, ESC 취소).
+- 검사(ge-qa): static_check·parse_all·cannon·world1-6·`-Online adventure` 전체 PASS(SCRIPT ERROR 0). 리뷰 수정 뒤 static·parse_all·cannon·world1-6 PASS — 멀티 레버 안내 숨김(표시만)은 전체 온라인 재실행 생략, **미검증**.
+- 리뷰(ge-reviewer): 1차 P3 3건 모두 고침(멀티 두 안내 겹침, 싱글 걸침 시 F 무반응, 낡은 주석), 재리뷰 지적 없음.
+- 사용자 확인: 1-6·3-2에서 대포 앞 F, 멀티 창 키 조작, 3-2에서 레버와 대포 자리 사이에 섰을 때 안내.
+
 ## 2026-10-20 — T2-A4 퍼즐 분홍 기둥 → 가시 덩굴 (Claude, 도트 에셋 세션)
 
 - 싱글 퍼즐 1·4·7·10·13·16(스테이지 % 3 == 1)의 공중 위험물을 분홍 레이저(코드 그림) 대신 가시 덩굴 그림(`world/thorn_pillar.png`, 16 × 48, 끝 12)으로 그린다. `_draw_upright_art` 경로(전기 막과 같음), 움직이지 않으므로 다시 그리기 멈춤. 판정·위치는 그대로.
