@@ -1960,3 +1960,14 @@
 - Validation: 시트 눈으로 확인(불꽃·연기 1회 다듬음). 게임 변경 없음 → 검사 없음.
 - Human Verification: 그림 느낌·규칙 후보 고르기는 사용자.
 - Notes: Figma 카드는 MCP 호출 한도로 미룸.
+
+## 2026-10-20 — R4-9 플레이어 사망 표현 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 지정 R4 추가 에셋, 메인.
+- Scope: tools/pixel_icons/r4_death.py(새), assets/sprites/r4_candidates/death/·death_sheet.png·death_preview.gif(새), README, STATUS·CURRENT_PLAN.
+- Main Changes: 큐브 몸 감전사·가시 사망 프레임(P1·P2), 공용 오버레이.
+- Validation: 시트 눈으로 확인(불꽃·별 테두리 1회 다듬음). 게임 변경 없음 → 검사 없음.
+- Human Verification: 느낌 확인은 사용자(death_preview.gif).
+- Notes: 사용자 결정 기록 — 캐릭터는 큐브만, 스킨은 논문 뒤.
