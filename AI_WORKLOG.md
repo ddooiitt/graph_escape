@@ -1927,3 +1927,14 @@
 - Validation: 저장 경로는 코드 grep으로 대조. 검사 없음(코드 변경 없음).
 - Human Verification: 시연 PC 확인은 사용자.
 - Notes: 없음.
+
+## 2026-10-20 — T1-B·C 메뉴 키 · 미리보기 색 (사용자 빌드 테스트 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지정 T1 피드백 묶음, 메인 구현.
+- Scope: single_adventure_select.gd, coop_stage_select.gd, coop_stage.gd, adventure_stage_select.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 메뉴 방향키·Enter, 멀티 퍼즐 미니 카드 제거, 멀티 모험 ↑↓ 월드 전환 제거, 미리보기 선 색 = 그래프 주인.
+- Validation: STATUS T1-B·C 절(관련 검사 PASS, SCRIPT ERROR 0).
+- Human Verification: 메뉴 키 체감·화면 폭은 사용자.
+- Notes: 리뷰 P3 1건 안 고침(이유는 STATUS).

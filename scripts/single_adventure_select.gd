@@ -1,7 +1,7 @@
 extends Control
 ## Single Adventure select (SA0, 2026-10-13): world cards, then that world's
 ## stage cards. Developer mode (switch at the bottom) opens every stage and
-## shows the hidden "개발자 스테이지" card. ← → choose, Enter start, ESC back
+## shows the hidden "개발자 스테이지" card. ← → (and ↑ ↓ in the stage grid) choose, Enter start, ESC back
 ## (stages → worlds → Home); cards also work with the mouse.
 
 const RULES: GDScript = preload("res://scripts/single_adventure_rules.gd")
@@ -18,6 +18,7 @@ var list: GridContainer # R3-2 (user 2026-10-20): stages are slim rows, not big 
 var notice: Label
 var dev_switch: CheckButton
 var steps: HBoxContainer # R3-2: 월드 › 스테이지 step chips over the cards.
+var hints: Control # T1-B: rebuilt per step (the stage list also takes ↑ ↓).
 var cards: Array[Button] = []
 var card_ids: Array = [] # World ids (int) or stage ids (String) of the cards shown.
 var selected: int = 0
@@ -78,7 +79,6 @@ func _ready() -> void:
 	dev_switch.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dev_switch.offset_right = -64
 	dev_switch.offset_bottom = -40
-	UI.bottom_hints(self, [[["←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
 	# Back from a stage: open on its world and card.
 	if not PROGRESS.last_stage.is_empty() and PROGRESS.last_stage != RULES.DEV_STAGE:
 		world_id = PROGRESS.last_world
@@ -95,6 +95,9 @@ func _show_cards() -> void:
 	card_ids.clear()
 	var cleared: PackedStringArray = PROGRESS.cleared_stages()
 	UI.set_step(steps, 0 if world_id == 0 else 1)
+	if hints != null:
+		hints.queue_free()
+	hints = UI.bottom_hints(self, [[["←", "→"] if world_id == 0 else ["↑", "↓", "←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
 	row.visible = world_id == 0
 	list.visible = world_id != 0
 	if world_id == 0:
@@ -281,6 +284,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var before: int = selected
 		_select(selected + (1 if key.keycode == KEY_RIGHT else -1))
 		if selected != before:
+			get_node("/root/GameAudio").play_sound(&"ui_move")
+	elif key.keycode in [KEY_UP, KEY_DOWN] and world_id != 0:
+		# T1-B (user 2026-10-20): the stage list is a grid; ↑ ↓ move a row.
+		get_viewport().set_input_as_handled()
+		var target: int = selected + (list.columns if key.keycode == KEY_DOWN else -list.columns)
+		if target >= 0 and target < cards.size():
+			_select(target)
 			get_node("/root/GameAudio").play_sound(&"ui_move")
 	elif key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
 		get_viewport().set_input_as_handled()

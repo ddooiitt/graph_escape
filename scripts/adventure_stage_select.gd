@@ -98,7 +98,7 @@ func _ready() -> void:
 	world_tabs.position = Vector2(64, 150)
 	add_child(world_tabs)
 	hints_worlds = UI.bottom_hints(self, [[["←", "→"], "고르기"], [["Enter"], "선택"], [["Esc"], "뒤로"]])
-	hints_stages = UI.bottom_hints(self, [[["↑", "↓"], "월드"], [["←", "→"], "스테이지"], [["Enter"], "시작"], [["Esc"], "월드 카드"]])
+	hints_stages = UI.bottom_hints(self, [[["↑", "↓", "←", "→"], "스테이지"], [["Enter"], "시작"], [["Esc"], "월드 고르기"]])
 	refresh(false, 1, false, 1)
 
 
@@ -353,17 +353,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if not _active or not _host:
 		return # The Client only watches.
-	if key.keycode in [KEY_UP, KEY_DOWN]:
-		# ↑ ↓ on the Stage cards: the previous / next open world (UX-3).
-		var step: int = -1 if key.keycode == KEY_UP else 1
-		var world: int = world_id + step
-		while world >= 1 and world <= RULES.WORLD_COUNT and not _world_open(world):
-			world += step
-		if world >= 1 and world <= RULES.WORLD_COUNT:
-			_switch_world(world)
-	elif key.keycode in [KEY_LEFT, KEY_RIGHT]:
+	if key.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
+		# T1-B (user 2026-10-20): ↑ ↓ no longer switch worlds (Esc → world cards);
+		# on the slim Stage rows they move like ← →.
 		var current: int = RULES.world_of(selected) if world_id == 0 else selected
-		var index: int = card_ids.find(current) + (1 if key.keycode == KEY_RIGHT else -1)
+		var index: int = card_ids.find(current) + (1 if key.keycode in [KEY_RIGHT, KEY_DOWN] else -1)
 		if index >= 0 and index < card_ids.size():
 			_choose(card_ids[index])
 	elif key.keycode == KEY_ESCAPE:

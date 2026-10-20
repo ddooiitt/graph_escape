@@ -444,6 +444,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if confirm_overlay.visible:
 		return # Dialog buttons keep their own GUI activation.
+	if transport.phase == "play" and _menu_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if transport.phase == "play" and _item_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1143,6 +1146,9 @@ func _apply_objectives() -> void:
 	clear_actions.visible = show_clear
 	var last_stage: bool = not RULES.valid_stage(stage_number + 1)
 	clear_next.visible = not last_stage
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null # Built before it joins the tree.
+	if show_clear and is_inside_tree() and (focus == null or not clear_actions.is_ancestor_of(focus)):
+		(clear_retry if last_stage else clear_next).grab_focus.call_deferred() # T1-B: ← → and Enter.
 	coin_label.text = "함께 모은 코인 %d / %d" % [transport.collected_coins.size(), coins.size()]
 	if show_clear:
 		# Score like the single puzzle (coins 70 + Graph economy 30), both players together.
@@ -1280,8 +1286,9 @@ func _apply_world() -> void:
 	pause_overlay.visible = playing and transport.coop_paused and not transport.coop_clear
 	if not pause_overlay.visible and settings_panel != null and settings_panel.visible:
 		settings_panel.call("close_panel") # The partner resumed: the game runs again.
-	if pause_overlay.visible and not pause_resume.has_focus() and not confirm_overlay.visible and not settings_panel.visible:
-		pause_resume.grab_focus.call_deferred()
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null # Built before it joins the tree.
+	if pause_overlay.visible and is_inside_tree() and (focus == null or not pause_overlay.is_ancestor_of(focus)) and not confirm_overlay.visible and not settings_panel.visible:
+		pause_resume.grab_focus.call_deferred() # Only when the menu has no focus: ↑ ↓ keep their choice (T1-B).
 	_sync_item_ui()
 
 
@@ -1293,7 +1300,8 @@ func _set_terrain(id: String, formula: String) -> void:
 	_show_graph(graph_nodes[id], entry, formula)
 
 
-## Both screens draw every open preview: requester color, half alpha, no collision.
+## Both screens draw every open preview: the target Graph owner's color (T1-C,
+## user 2026-10-20: a change to the partner's Graph shows in the partner's color), half alpha, no collision.
 func _draw_previews() -> void:
 	for slot: int in [1, 2]:
 		var graph: GraphPlatform = preview_graphs.get(slot)
@@ -1310,7 +1318,7 @@ func _draw_previews() -> void:
 		graph.try_set_formula(formula)
 		graph.set_domain(bool(entry["domain"]), float(entry["min"]), float(entry["max"]))
 		graph.set_preview_mode()
-		var color: Color = PALETTE.owner_color(slot)
+		var color: Color = PALETTE.owner_color(RULES.graph_owner(target))
 		color.a = 0.5
 		graph.graph_line.default_color = color
 		for line: Line2D in graph.extra_lines:
@@ -1741,6 +1749,35 @@ func _escape() -> void:
 			_ask("진행을 그만두고 스테이지 선택으로 돌아갈까요?", _flow.bind("stage_select"))
 
 
+## T1-B (user 2026-10-20): the pause menu and the clear buttons take the arrows
+## (gameplay keeps them otherwise) and Enter. True when the key was used here.
+func _menu_input(event: InputEvent) -> bool:
+	var holder: Control = pause_overlay if pause_overlay.visible else (clear_actions if clear_actions.visible else null)
+	if holder == null or not event is InputEventKey or not (event as InputEventKey).pressed:
+		return false
+	var key: InputEventKey = event as InputEventKey
+	var step: int = -1 if key.keycode in [KEY_UP, KEY_LEFT] else (1 if key.keycode in [KEY_DOWN, KEY_RIGHT] else 0)
+	if step == 0 and key.keycode not in [KEY_ENTER, KEY_KP_ENTER]:
+		return false
+	var buttons: Array[Button] = []
+	for node: Node in holder.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button.is_visible_in_tree() and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
+			buttons.append(button)
+	if buttons.is_empty() or key.echo and step == 0:
+		return true
+	var at: int = buttons.find(get_viewport().gui_get_focus_owner())
+	if step == 0:
+		if at >= 0:
+			buttons[at].pressed.emit()
+		return true
+	var target: int = 0 if at < 0 else clampi(at + step, 0, buttons.size() - 1)
+	if target != at:
+		buttons[target].grab_focus()
+		get_node("/root/GameAudio").play_sound(&"ui_move")
+	return true
+
+
 func _build_pause_ui() -> void:
 	pause_overlay = ColorRect.new()
 	pause_overlay.color = UI.DIM
@@ -1812,10 +1849,14 @@ func _build_confirm_ui() -> void:
 	confirm_overlay.hide()
 
 
+var _confirm_return: Control
+
+
 ## Confirm a progress-abandoning action; the safe choice (cancel) has focus.
 func _ask(text: String, action: Callable) -> void:
 	confirm_label.text = text
 	_confirm_action = action
+	_confirm_return = get_viewport().gui_get_focus_owner() # Back to this menu button after (T1-B review).
 	confirm_overlay.show()
 	(confirm_ok.get_parent().get_child(1) as Button).grab_focus()
 
@@ -1823,6 +1864,9 @@ func _ask(text: String, action: Callable) -> void:
 func _close_confirm() -> void:
 	confirm_overlay.hide()
 	_confirm_action = Callable()
+	if is_instance_valid(_confirm_return) and _confirm_return.is_visible_in_tree():
+		_confirm_return.grab_focus()
+	_confirm_return = null
 
 
 # ---------- developer mode (Host): jump between Stages ----------

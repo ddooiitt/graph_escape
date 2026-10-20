@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T1-B·C 메뉴 키 · 멀티 퍼즐 미리보기 색 (Claude, 사용자 빌드 테스트 피드백)
+
+- B(사용자 2026-10-20): 싱글 모험 스테이지 목록(2열)에서 ↑ ↓가 한 줄씩 이동(`single_adventure_select.gd`, 키 안내도 단계별). 멀티 퍼즐 스테이지 선택에서 양옆 미니 카드(이전/다음 제목) 제거, ◀ ▶만(`coop_stage_select.gd`). 멀티 퍼즐 일시정지 메뉴(↑ ↓)·클리어 버튼(← →)을 방향키 + Enter로(`coop_stage.gd` `_menu_input`, 클리어가 뜨면 "다음 스테이지"(마지막은 "다시 하기")에 포커스, 확인 창을 닫으면 원래 메뉴 버튼으로 포커스 복귀). 멀티 모험 스테이지 목록에서 ↑ ↓ 월드 전환 제거 → ↑ ↓도 스테이지 이동, 월드는 Esc로 월드 카드(키 안내 "Esc 월드 고르기", 월드 탭 마우스는 그대로, `adventure_stage_select.gd`).
+- C: 멀티 퍼즐 미분·적분 미리보기 선 = 대상 그래프 주인의 색(`_draw_previews`, 두 화면 같은 transport 값이라 메시지 변경 없음).
+- 검사(ge-qa): static_check·parse_all·`-Online puzzle`·single_adventure `--only=menu`·`-Online adventure -Only w1` PASS. 1차에 `-Online puzzle` .err에 `gui_get_focus_owner` SCRIPT ERROR 6+6 → 트리 밖일 때 건너뛰게 고친 뒤 parse_all·`-Online puzzle` PASS, SCRIPT ERROR 0.
+- 리뷰(ge-reviewer): P3 2건 — 1건 고침(확인 창 뒤 포커스 사라짐), 1건 안 고침(지연 포커스가 숨겨진 버튼에 걸릴 수 있음: 원래 있던 패턴, 실제 경로 미확인).
+- 사용자 확인: 1280×720에서 멀티 퍼즐 선택 카드 폭(최소 980), 메뉴 키 체감.
+
 ## 2026-10-20 — R5-6 플레이 테스트 설문 2판 · 논문 노트 (Claude, 자동 진행 R5)
 
 - `thesis/notes/playtest.md`(로컬 전용, git 제외) 2판: 8명 = 2인 4조, 1조 약 45분(튜토리얼 → 싱글 퍼즐 1~3 → 싱글 모험 1-1·1-2 → 멀티 모험 1-1), 관찰표, 사전 A1~A3, 사후 B1~B12(재미·동기·함수 이해 체감·장치·협동·난이도), 자유 의견, 선택 그림 고르기(R4 캐릭터). 교육 효과를 증명했다고 쓰지 않는 원칙 유지. 실제 일정·모집은 사용자.
@@ -438,7 +446,7 @@ UI/UX 세션(UI-0~UI-7, UX-1~)은 그림·화면만 바꾸는 것이 원칙이�
 - **멀티 퍼즐** `coop_exit.gd`·`coop_hazard.gd`(`_draw`가 도트 문·가시 타일), `coop_math_item.gd`(`_draw` 도트 아이템 + `_process`에서 다시 그림, 둥둥 뜸 — Area 위치는 그대로), `coop_stage.gd` `_layout_world`(규칙·힌트 줄이 길면 맵 표시 영역 위쪽을 내림, 그림 영역만), `_stage_theme`.
 - **미리보기** `stage_map_preview.gd` `_draw_entity`(싱글 퍼즐 선택), `coop_stage_preview.gd`(멀티 퍼즐 선택) — 도트 그림으로 그림만.
 - **대기실** `online_transport_screen.gd` `_plain`: 전송 코드의 메시지는 그대로, 화면 표시만 쉬운 말로. `online_transport.gd`는 안 건드림.
-- **멀티 모험 선택** `adventure_stage_select.gd`: 스테이지 카드 화면에 월드 탭·↑↓(기존 `world_requested` 신호와 `select_world` 사용, 새 네트워크 메시지 없음).
+- **멀티 모험 선택** `adventure_stage_select.gd`: 스테이지 카드 화면에 월드 탭(기존 `world_requested` 신호와 `select_world` 사용, 새 네트워크 메시지 없음). ↑↓ 월드 전환은 T1-B(2026-10-20)에서 빼고 스테이지 이동으로.
 - **키 안내 흐려짐** `adventure_stage.gd`·`single_adventure_stage.gd` `_process` 첫 줄 `ART.fade_guide(...)`: 몸이 안내 근처면 흐려짐(UX-4).
 
 ## 2026-10-18 — UX-4 마무리 점검 (Claude, Codex Review 전)
