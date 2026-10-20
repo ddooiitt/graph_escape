@@ -35,6 +35,7 @@ var strip: HBoxContainer
 var _active: bool = false
 var mode_button: Button
 var dev_toggle: CheckButton
+var cleared_below: int = 1 # T2-D1b: Stages below this are really cleared (developer mode opens more).
 
 func _ready() -> void:
 	theme = UI.theme()
@@ -107,6 +108,10 @@ func _ready() -> void:
 		var lock: TextureRect = UI.icon_rect("lock", 24, UI.DISABLED_TEXT)
 		lock.name = "Lock"
 		cell_row.add_child(lock)
+		var check: TextureRect = UI.icon_rect("check", 24, UI.MINT_DARK) # T2-D1b: a cleared Stage.
+		check.name = "Check"
+		check.hide()
+		cell_row.add_child(check)
 		var number: Label = Label.new()
 		number.name = "Number"
 		number.text = "%02d" % stage
@@ -248,7 +253,8 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
-func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: String = "", unlocked: int = 1) -> void:
+func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: String = "", unlocked: int = 1, cleared_stage: int = -1) -> void:
+	cleared_below = unlocked if cleared_stage < 0 else cleared_stage
 	var moved: bool = selected != stage
 	selected = stage
 	_active = active
@@ -261,9 +267,10 @@ func refresh(is_host: bool, stage: int, active: bool, _presses: int, error: Stri
 	labels[0].text = data.stage_title if data != null else "스테이지 %d" % selected
 	labels[0].add_theme_color_override("font_color", UI.DISABLED_TEXT if locked else UI.NAVY)
 	number_label.text = "스테이지 %d / %d" % [selected, RULES.STAGE_COUNT]
-	UI.set_chip_text(state_chip, "잠김" if locked else "열림")
-	state_chip.add_theme_stylebox_override("panel", UI.chip_style(UI.DISABLED if locked else UI.MINT))
-	(state_chip.find_child("Text", true, false) as Label).add_theme_color_override("font_color", UI.DISABLED_TEXT if locked else UI.NAVY)
+	var cleared: bool = selected < cleared_below # T2-D1b: the saved progress, even in developer mode.
+	UI.set_chip_text(state_chip, "잠김" if locked else ("클리어" if cleared else "열림"))
+	state_chip.add_theme_stylebox_override("panel", UI.chip_style(UI.DISABLED if locked else (UI.MINT_DARK if cleared else UI.MINT)))
+	(state_chip.find_child("Text", true, false) as Label).add_theme_color_override("font_color", UI.DISABLED_TEXT if locked else (Color.WHITE if cleared else UI.NAVY))
 	fact_values[0].text = "각자 %d개" % (data.max_graph_count if data != null else 1)
 	fact_values[1].text = "%d (각자 자기 색)" % preview.call("count_kind", ["coin"] as Array[String])
 	fact_values[2].text = "2 (각자)"
@@ -295,6 +302,7 @@ func _paint_strip(unlocked: int) -> void:
 		var edge: Color = UI.YELLOW if chosen else (UI.NAVY if open else UI.DISABLED_TEXT)
 		cell.add_theme_stylebox_override("panel", UI.flat(fill, edge, 4 if chosen else 3, 6 if chosen else 5, 8))
 		(cell.find_child("Lock", true, false) as Control).visible = not open
+		(cell.find_child("Check", true, false) as Control).visible = open and stage < cleared_below
 		(cell.find_child("Number", true, false) as Label).add_theme_color_override("font_color", UI.NAVY if open else UI.DISABLED_TEXT)
 
 

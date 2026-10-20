@@ -281,6 +281,13 @@ func _play_host(stage: Control) -> void:
 	await _ticks(6)
 	await _click(select.get("dev_toggle") as Control)
 	await _wait(func() -> bool: return transport.dev_mode, "The puzzle Stage Select turns developer mode on")
+	# T2-D1b: developer mode opens every Stage, but only saved clears get a check / "클리어".
+	await _wait(func() -> bool: return int(select.get("cleared_below")) == transport.adventure_unlocked, "T2-D1b: developer mode keeps the saved clears")
+	var strip_cells: Array = (select.get("strip") as Node).get_children()
+	var checks_right: bool = true
+	for index: int in range(strip_cells.size()):
+		checks_right = checks_right and ((strip_cells[index] as Node).find_child("Check", true, false) as Control).visible == (index + 1 < transport.adventure_unlocked) and not ((strip_cells[index] as Node).find_child("Lock", true, false) as Control).visible
+	_check(checks_right, "T2-D1b: every Stage open, checks only on the saved clears (progress %d)" % transport.adventure_unlocked)
 	await _click(select.get("dev_toggle") as Control)
 	await _wait(func() -> bool: return not transport.dev_mode, "…and off")
 	await _key(KEY_ESCAPE)

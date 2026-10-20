@@ -2279,3 +2279,14 @@
 - Validation: static·parse_all·single cannon·world1-6·-Online adventure 전체 PASS, 수정 뒤 single 쪽 PASS.
 - Human Verification: 키 조작·안내는 사용자 플레이.
 - Notes: 리뷰 P3 3건 고침.
+
+## 2026-10-20 — T2-D1b 멀티 퍼즐 선택 클리어 표시 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium), ge-qa(Sonnet).
+- Role: 메인 세션 지시(T2 D1b) 구현, 1 개발·검증.
+- Scope: scripts/coop_stage_select.gd, scripts/online_transport_screen.gd, tests/online_puzzle_validation.gd, STATUS.
+- Main Changes: 저장값 기준 클리어 칩·띠 체크(개발자 모드와 분리).
+- Validation: static·parse_all·-Online puzzle PASS.
+- Human Verification: 화면 모양은 사용자.
+- Notes: 리뷰 지적 없음.

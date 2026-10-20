@@ -508,7 +508,7 @@ func _refresh() -> void:
 	ready_button.disabled = locked or transport.phase != "lobby" or not transport.lobby.has(_local_id()) or not transport.player_names.has(_local_id())
 	ready_button.text = "준비 취소" if transport.lobby.get(_local_id(), false) else "준비"
 	_refresh_slots(idle)
-	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error, RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked)
+	stage_select_screen.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", transport.enter_count, transport.load_error, RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.adventure_unlocked) # T2-D1b: clears stay real.
 	var client_id: int = transport.remote_id if transport.role == "host" else _local_id()
 	stage_select_screen.call("set_participants", transport.player_names.get(1, ""), transport.lobby.get(1, false), transport.player_names.get(client_id, ""), transport.lobby.get(client_id, false))
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:

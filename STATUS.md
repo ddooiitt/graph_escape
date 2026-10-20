@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-D1b 멀티 퍼즐 선택 화면 클리어 표시 (Claude, 개발 세션)
+
+- 메인 지시(D1 후속): 멀티 퍼즐 선택(`coop_stage_select.gd`, U2 새 구조)에도 D1과 같은 문제(개발자 모드에서 열린 끝 = STAGE_COUNT). U2는 그래서 클리어 표시를 안 넣었음 → 저장값 기준으로 추가.
+- 고침: `refresh`에 마지막 선택 인자 `cleared_stage` → `cleared_below`(기본 = unlocked). 정보 패널 상태 칩 "잠김 / 클리어(진한 민트, 흰 글자) / 열림", 스테이지 띠 칸에 체크 아이콘(클리어한 칸만, 잠금과 반대). `online_transport_screen.gd`가 진짜 진행도(`adventure_unlocked` — 퍼즐 모드에선 퍼즐 진행도)를 넘김. 저장·네트워크 그대로.
+- 검사 `online_puzzle_validation.gd`(선택 화면 개발자 모드 켠 직후): cleared_below = 저장값, 모든 칸 열림·체크는 저장된 클리어에만. 그 시점 테스트 진행도가 1이면 "거짓 체크 없음"만 확인됨.
+- 검사(ge-qa): static_check·parse_all·`-Online puzzle` PASS(SCRIPT ERROR 0). 리뷰(ge-reviewer): 지적 없음.
+- 사용자 확인: 멀티 퍼즐 선택 화면의 칩·체크 모양(1280×720·1900×960 겹침은 UI 회귀 생략 정책으로 미확인).
+
 ## 2026-10-20 — T2-D4 대포 연필 없애고 대포 앞 F로 함수 고르기 (Claude, 개발 세션)
 
 - 사용자 결정(방향 확정): 대포용 연필 편집점을 없애고 대포 가까이에서 상호작용 키(F)로 바로 함수 창. 싱글·멀티 둘 다, 멀티 창은 싱글처럼 키로.
