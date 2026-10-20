@@ -3,6 +3,17 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T1-G2 9-3 귀환 전용 폭탄의 입구 점유 처리 (Claude, 개발 세션)
+
+- 메인 지시(CURRENT_PLAN T1 표 G2, T1-G Codex 리뷰 P3). 사용자 승인 설계(위험도 높음): 터진 전용 폭탄이 1.5 s 뒤 돌아올 때 발사대 입구에 몸·다른 상자/폭탄(들고 있는 것 포함)·공이 겹쳐 있으면 **돌아오지 않고 기다림**(안 보임·충돌 꺼짐, 시간 제한 없음). 비면 지금처럼 얼린 채 입구에 놓이고 장전.
+- 구현(`adventure_stage.gd`): `_step_bombs` BOMB_AWAY 귀환 분기에서 `"own"` 폭탄만 `_launcher_mouth_free(id, index)`로 확인(기하 판정 — 몸·든 물체는 collision_layer 0일 수 있어 물리 질의 대신). `away`는 0 아래로 내려가지 않게. 일반 폭탄(9-2 등)은 그대로 바로 귀환.
+- 네트워크: 새 메시지·필드 없음. 기다리는 동안 Client는 carrier 3(BOMB_AWAY)을 그대로 받아 숨김·발사대 미장전 표시.
+- 검사 `online_adventure_validation.gd` `_w34b_host`: 명중 직전 바닥 폭탄을 그 발사대 입구에 얼려 두면 130틱 뒤에도 전용 폭탄이 BOMB_AWAY·미장전 → 바닥 폭탄을 치우면 장전(이후 5 s 재충전 검사 그대로).
+- 검사(ge-qa): static_check·parse_all·`-Online adventure -Only w3` PASS(SCRIPT ERROR 0). 리뷰 수정 뒤 static_check·parse_all 다시 PASS(9-3에는 공이 없어 w3 재실행 생략).
+- 리뷰(ge-reviewer, effort high): P1·P2 없음, P3 1건 고침 — 공 판정이 점 거리라 입구 사각형 모서리 겹침을 놓침 → 사각형-원 겹침으로.
+- **Codex 권장**(Host 판정). 두 PC: 입구가 막혀 기다리는 동안 Client에서 폭탄이 안 보이고 발사대 표시가 Host와 맞는지.
+- 사용자 확인: 받침대 위에 서서 입구를 막으면 장전이 안 되는 체감.
+
 ## 2026-10-20 — R4-13 남은 빈 칸 후보 · 가시 고르기 시트 (그림만) (Claude, 도트 에셋 세션)
 
 - 메인 지시(CURRENT_PLAN R4 표 13). `python tools/pixel_icons/r4_gaps.py` → `assets/sprites/r4_candidates/gaps/` 후보 PNG + 8배 시트 3장(`gaps_sheet.png`, `boss_sheet.png`, `spikes_choice.png`). 게임 파일·코드는 바꾸지 않음(후보 폴더는 `.gdignore`).

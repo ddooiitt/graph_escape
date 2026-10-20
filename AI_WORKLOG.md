@@ -2147,3 +2147,14 @@
 - Validation: 게임 변경 없음 → Godot 검사·리뷰 생략. 시트 눈 확인.
 - Human Verification: 사용자가 시트에서 고르기(가시 A/B/C, 압력판·차단막 A/B, 탑·창·과녁·보스 채택 여부).
 - Notes: Figma 사용 안 함(메인 지시).
+
+## 2026-10-20 — T1-G2 9-3 귀환 전용 폭탄 입구 점유 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, effort high 1차·medium 재리뷰), ge-qa(Sonnet).
+- Role: 메인 세션 지시(T1-G2) 구현, 1 개발·검증.
+- Scope: scripts/adventure_stage.gd(`_step_bombs` 귀환 분기, `_launcher_mouth_free`), tests/online_adventure_validation.gd(`_w34b_host`), STATUS, thesis/notes/design_decisions.md.
+- Main Changes: 입구가 차 있으면 전용 폭탄 귀환을 미룸(Host만, 네트워크 형식 그대로).
+- Validation: static_check·parse_all·-Online adventure -Only w3 PASS, 수정 뒤 static·parse PASS.
+- Human Verification: 두 PC 표시 일치, 체감은 사용자.
+- Notes: 리뷰 P3 1건 고침. Codex 권장.

@@ -4339,8 +4339,10 @@ func _step_bombs() -> void:
 			continue
 		var rigid: RigidBody2D = box["rigid"]
 		if int(box["carrier"]) == BOMB_AWAY:
-			box["away"] = int(box["away"]) - 1
+			box["away"] = maxi(0, int(box["away"]) - 1)
 			if int(box["away"]) <= 0:
+				if int(box.get("own", 0)) > 0 and not _launcher_mouth_free(int(box["own"]), index):
+					continue # T1-G2 (Codex P3): wait out of play while a body or object is in its mouth.
 				box["carrier"] = 0
 				rigid.collision_layer = OBJECT_LAYER
 				rigid.collision_mask = 1 | OBJECT_LAYER | 2
@@ -4417,6 +4419,30 @@ func _aim_barrel(id: int) -> void:
 ## Where a loaded bomb sits (in the launcher's mouth).
 func _launcher_mouth(id: int) -> Vector2:
 	return (bomb_launchers[id]["position"] as Vector2) + Vector2(0, -BOX_SIZE * 0.5 - 14.0)
+
+
+## Host, T1-G2: nothing overlaps the bomb-sized spot in launcher id's mouth
+## (a live body, another box or bomb in play, held ones too, or a ball).
+func _launcher_mouth_free(id: int, own_index: int) -> bool:
+	var mouth: Vector2 = _launcher_mouth(id)
+	for slot: int in players:
+		var offset: Vector2 = (players[slot] as CharacterBody2D).position - mouth
+		if _active(slot) and absf(offset.x) < BOX_SIZE * 0.5 + BODY_HALF - 1.0 and absf(offset.y) < BOX_SIZE * 0.5 + BODY_HALF - 1.0:
+			return false
+	for index: int in range(boxes.size()):
+		if index == own_index or int(boxes[index]["carrier"]) >= BOMB_AWAY:
+			continue
+		var offset: Vector2 = (boxes[index]["rigid"] as RigidBody2D).position - mouth
+		if absf(offset.x) < BOX_SIZE - 1.0 and absf(offset.y) < BOX_SIZE - 1.0:
+			return false
+	var half: Vector2 = Vector2.ONE * BOX_SIZE * 0.5
+	for ball: Dictionary in balls:
+		if ball["rigid"] == null:
+			continue
+		var at: Vector2 = (ball["rigid"] as RigidBody2D).position # Review T1-G2: circle against the square, corners too.
+		if at.distance_to(at.clamp(mouth - half, mouth + half)) < BALL_RADIUS - 1.0:
+			return false
+	return true
 
 
 func _bomb_loaded_in(index: int) -> int:

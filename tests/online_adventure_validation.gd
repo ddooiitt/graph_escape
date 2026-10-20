@@ -2701,8 +2701,17 @@ func _w34b_host() -> void:
 	var ready_ticks: Array = stage.get("launch_ready")
 	var wait_left: int = int(ready_ticks[fired - 1]) - transport.player_tick
 	_check(fired > 0 and int(pads[fired]["loaded"]) < 0 and wait_left > 240 and wait_left <= 300, "T1-G: launcher %d fired its own bomb; next shot about 5 s later (%d ticks)" % [fired, wait_left])
+	# T1-G2: the floor bomb parked in that launcher's mouth (test: frozen there) keeps its own bomb away.
+	var floor_rigid: RigidBody2D = boxes[0]["rigid"]
+	var floor_at: Vector2 = floor_rigid.position
+	floor_rigid.freeze = true
+	stage.call("_place_box", 0, stage.call("_launcher_mouth", fired), Vector2.ZERO)
 	stage.call("_place_box", flying, (stage.get("boss") as Node2D).position, Vector2.ZERO) # Test shortcut: onto the boss.
 	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 1, "A bomb hit costs the gatekeeper 1 HP")
+	await _ticks(130) # Past its 90-tick way home.
+	_check(int(boxes[flying]["carrier"]) == 3 and int(pads[fired]["loaded"]) < 0, "T1-G2: its bomb waits out of play while the mouth is taken")
+	stage.call("_place_box", 0, floor_at, Vector2.ZERO)
+	floor_rigid.freeze = false
 	await _wait(func() -> bool: return int(pads[fired]["loaded"]) == flying, "T1-G: its bomb comes back and loads launcher %d again" % fired, 5000)
 	_check(transport.player_tick < int((stage.get("launch_ready") as Array)[fired - 1]), "T1-G: back in, but still reloading until 5 s after the shot")
 	# User feedback 2026-10-17: a thrown bomb hits too (test shortcut: a throw ends on the boss).
