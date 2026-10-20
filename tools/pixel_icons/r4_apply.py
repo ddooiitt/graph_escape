@@ -53,6 +53,11 @@ for name in ("tower_top", "tower_on_0", "tower_on_1", "tower_mid", "tower_base")
     FILES[name] = os.path.join(R4, "gaps", name + ".png")
 # R4-13C: 3-1 spear set 16 x 48 (head / shaft / butt), drawn by _add_spears.
 FILES["spear"] = os.path.join(R4, "gaps", "spear.png")
+# R4-13D: a 48 px picture per boss kind (make_boss picks by boss_kind); the
+# old shared boss_0..3 stay in world/ but are no longer drawn.
+for kind in ("castle", "generator", "gatekeeper"):
+    for index in range(4):
+        FILES["boss_%s_%d" % (kind, index)] = os.path.join(R4, "gaps", "boss_%s_%d.png" % (kind, index))
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).

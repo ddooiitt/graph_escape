@@ -1055,7 +1055,11 @@ func make_boss(radius: float) -> Node2D:
 		boss.add_child(ring)
 	# Pixel body: four frames, aura sparks turning (UI-7). Flash, fade and the
 	# perspective scale act on `boss`, so they reach the animation too.
-	boss.add_child(ART.animated("boss", 4, radius * 2.9, 6.0))
+	# R4-13D: one 48 px picture per boss (castle 3-3, generator 6-3,
+	# gatekeeper); 3.2 r wide keeps the dark core (13.5 of 48 px) as large as
+	# the old 32 px body under the eye drawn below.
+	var picture: String = {"generator": "boss_generator", "gatekeeper": "boss_gatekeeper"}.get(boss_kind, "boss_castle")
+	boss.add_child(ART.animated(picture, 4, radius * 3.2, 6.0))
 	var eye: Polygon2D = _disc(Vector2(0, -radius * 0.05), radius * 0.48, Color("f3eee2"))
 	eye.name = "Eye" # Glows red before an arrow (3-3).
 	boss.add_child(eye)

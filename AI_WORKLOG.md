@@ -2191,3 +2191,14 @@
 - Validation: STATUS R4-13C(창 모드 흔들림 1건 → 헤드리스 재실행 PASS).
 - Human Verification: 3-1 창 모양은 사용자 플레이.
 - Notes: 리뷰 P3 1건 고침.
+
+## 2026-10-20 — R4-13D 보스 3종 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 직접 지시 게임 그림 적용, 3 도트 에셋.
+- Scope: scripts/adventure_stage.gd(make_boss), assets/sprites/world/boss_{castle,generator,gatekeeper}_0..3.png(+.import), tools/pixel_icons/r4_apply.py·r4_applied.json, docs/r4_asset_mapping.md, STATUS.
+- Main Changes: 종류별 그림 고르기, 폭 3.2r. 판정·네트워크 그대로.
+- Validation: STATUS R4-13D.
+- Human Verification: 보스 세 모습은 사용자 플레이.
+- Notes: 리뷰 P3 2건 고침.

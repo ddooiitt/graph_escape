@@ -2,7 +2,7 @@
 
 작성 2026-10-20(Claude, 에셋 세션). 사용자 결정: R4 후보(표 1~6) 전부 채택, 캐릭터는 **큐브만**(스킨은 논문 뒤). 이 문서는 T1(사용자 테스트 피드백) 수정이 끝난 뒤 **지금 맵의 그림을 새 에셋으로 바꿀 때** 쓰는 작업표다. 아직 게임 코드에는 아무것도 적용하지 않았다.
 
-> **적용 결과(2026-10-20, R4-12A~D, STATUS 각 절):** 1절 파일 교체·큐브 몸·멀티 모험 땅(월드 1~3)·모험 가시 띠·폭발·퍼즐 전기 막(빨강으로 바꾼 barrier_v)·가시 기둥·톱니(움직이는·궤도·깜빡, 멀티 궤도 포함)·멀티 코인·죽음 연출(모든 모드, 멀티는 가시 하나) 적용. **R4-13A(사용자 고름):** 퍼즐 바닥 가시·멀티 가시 벽 = 가시 C(32 px), 압력판·차단막 조각 = A(같은 크기). **그대로 둔 것:** 퍼즐 레이저·주기 레이저(T1-H), 과녁(이번에 안 넣음). **R4-13B:** 전기 탑 32 px(`ART.tower`·`_tower_cap`이 그림 폭으로 배율 계산). **R4-13C:** 3-1 창(`spear.png` 세로 세트). 보스는 R4-13D.
+> **적용 결과(2026-10-20, R4-12A~D, STATUS 각 절):** 1절 파일 교체·큐브 몸·멀티 모험 땅(월드 1~3)·모험 가시 띠·폭발·퍼즐 전기 막(빨강으로 바꾼 barrier_v)·가시 기둥·톱니(움직이는·궤도·깜빡, 멀티 궤도 포함)·멀티 코인·죽음 연출(모든 모드, 멀티는 가시 하나) 적용. **R4-13A(사용자 고름):** 퍼즐 바닥 가시·멀티 가시 벽 = 가시 C(32 px), 압력판·차단막 조각 = A(같은 크기). **그대로 둔 것:** 퍼즐 레이저·주기 레이저(T1-H), 과녁(이번에 안 넣음). **R4-13B:** 전기 탑 32 px(`ART.tower`·`_tower_cap`이 그림 폭으로 배율 계산). **R4-13C:** 3-1 창(`spear.png` 세로 세트). **R4-13D:** 보스 3종 48 px(`make_boss`가 `boss_kind`로 그림을 고름).
 
 - 근거: 그림 함수 조사(Explore 서브에이전트 Sonnet, 2026-10-20, 읽기만) + 핵심 줄 직접 확인. `file:line`은 2026-10-20 작업 트리 기준이며 T1 수정으로 줄이 밀릴 수 있다 — **함수 이름으로 찾는다**.
 - 줄임: `ART` = `scripts/adventure_art.gd`(싱글·멀티 모험 공용 그림 도우미), `SADV` = `scripts/single_adventure_stage.gd`, `ADV` = `scripts/adventure_stage.gd`(멀티 모험), `S13` = `scripts/stage_13_entity_visual.gd`(싱글 퍼즐·튜토리얼 그림), `R4/` = `assets/sprites/r4_candidates/`, `world/` = `assets/sprites/world/`.
@@ -59,7 +59,7 @@
 | 3-1 창 | `ADV._add_spears`(`ADV:369`) `ColorRect` 자루 + `Polygon2D` 머리 | 도형(`world/spear.png`는 안 쓰임) | 없음 → 7절 | |
 | 대포 과녁 · 폭탄 과녁 | `SADV._add_target`(`SADV:4817`), `ADV._add_bomb_target`(`ADV:4236`) | 원 `Polygon2D` 두 겹(`target.png` 안 쓰임) | 없음 → 7절 | |
 | 6-3 유도 화살 | `ADV` ~4778 `Line2D` + `Polygon2D` | 도형 | `world/arrow.png` 재사용 또는 새 화살 | |
-| 보스 3종 | `ADV.make_boss`(`ADV:1009`) `ART.animated("boss", 4, …)` | `boss_0..3` 32 px | 없음(R4에서 안 그림) | 보스는 PLAN 에셋 메모 "보스: 3-3 마왕 성, 6-3 발전기" — 별도 소작업 |
+| 보스 3종 | `ADV.make_boss` `ART.animated(<종류별 이름>, 4, r × 3.2)` | (전) 공용 `boss_0..3` 32 px | **R4-13D 적용**: `boss_castle`·`boss_generator`·`boss_gatekeeper` `_0..3` 48 px(`boss_kind`로 고름, 창 너머 보스는 마왕 성) | 옛 `boss_0..3`은 남아 있으나 안 쓰임 |
 | 도화선 그래프 | `SADV` ~3128 `Line2D` 폭 4, 갈색 | 선 | `R4/fuse/rope.png`(Line2D `texture`, `texture_mode = TILE`, 폭 12 = 2배) | 점화·연소는 사용자가 나중에 넣을 기능(`docs/r4_new_devices.md` 4절). 그림만 먼저 입혀도 됨 |
 
 ## 4. 옮겨 갈 새 에셋이 아직 없는 요소 (7절 빈 칸)
