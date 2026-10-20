@@ -2257,3 +2257,14 @@
 - Validation: static·parse_all·-Online adventure -Only w3 PASS. 2장치 section B는 미검증.
 - Human Verification: section B 문구는 사용자 플레이.
 - Notes: 리뷰 P3 1건 안 고침(경로 없음).
+
+## 2026-10-20 — T2-A4 퍼즐 가시 덩굴 적용 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 메인 지시 T2 적용(A4), 3 도트 에셋.
+- Scope: scripts/stage_13_entity_visual.gd, tools/pixel_icons/r4_apply.py·r4_applied.json, assets/sprites/world/thorn_pillar·column_socket.
+- Main Changes: % 3 == 1 공중 위험물 그림을 가시 덩굴로. 판정 변경 없음.
+- Validation: static_check·parse_all·world_visual PASS. 임시 캡처(지움)로 7번 확인.
+- Human Verification: 사용자 플레이 확인 필요.
+- Notes: 리뷰 P3 2건 유지/다음 소작업에서 처리.

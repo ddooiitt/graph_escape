@@ -59,6 +59,12 @@ for kind in ("castle", "generator", "gatekeeper"):
     for index in range(4):
         FILES["boss_%s_%d" % (kind, index)] = os.path.join(R4, "gaps", "boss_%s_%d.png" % (kind, index))
 
+# T2 (user picks 2026-10-20): puzzle laser stages get the thorn pillar (16 x 48,
+# 12-row caps, drawn like the spike column); multiplayer puzzle spike walls get
+# a socket where they meet the ground or ceiling.
+for name in ("thorn_pillar", "column_socket"):
+    FILES[name] = os.path.join(R4, "t2", name + ".png")
+
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).
 RECOLOURS = {

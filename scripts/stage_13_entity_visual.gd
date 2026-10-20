@@ -13,6 +13,7 @@ const ART: GDScript = preload("res://scripts/adventure_art.gd")
 # and the spike column, 16 px wide pictures run along a floating hazard.
 const BARRIER_FRAMES: Array[Texture2D] = [preload("res://assets/sprites/world/barrier_red_0.png"), preload("res://assets/sprites/world/barrier_red_1.png")]
 const SPIKE_COLUMN: Texture2D = preload("res://assets/sprites/world/spike_column.png")
+const THORN_PILLAR: Texture2D = preload("res://assets/sprites/world/thorn_pillar.png")
 const TILE: Texture2D = preload("res://assets/world/kenney_abstract_platformer/PNG/Tiles/Blue tiles/tileBlue_17.png")
 const DIFFERENTIATE_ICON: Texture2D = preload("res://assets/sprites/world/item_derivative.png")
 const INTEGRATE_ICON: Texture2D = preload("res://assets/sprites/world/item_integral.png")
@@ -27,7 +28,6 @@ const HAZARD: Color = Color("#e0604f")
 const COIN_COLOR: Color = Color("#edc76b")
 
 const BARRIER_POST: Color = Color("#21384f")
-const BARRIER_GLOW: Color = Color("#f5aaa0")
 const ITEM_LABELS: Dictionary = {&"differentiate": "미분", &"integrate": "적분", &"gravity": "중력"}
 
 var kind: StringName = &"player"
@@ -40,7 +40,7 @@ var hazard_base_gap: float = 0.0
 var barrier_time: float = 0.0
 var barrier_frame: int = 0
 # R3-5 (UI list 18, user 2026-10-19): floating hazards look different per Stage —
-# 0 electric barrier, 1 laser, 2 spike column — and a tall one runs along its
+# 0 electric barrier, 1 thorn pillar (laser until T2-A4), 2 spike column — and a tall one runs along its
 # length (its crackle jitters sideways, not up and down).
 var barrier_style: int = 0
 
@@ -98,8 +98,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if kind != &"hazard" or hazard_grounded or barrier_style == 2:
-		set_process(false) # Spike columns stand still: no redraws (review R3-5).
+	if kind != &"hazard" or hazard_grounded or barrier_style != 0:
+		set_process(false) # Thorn pillars and spike columns stand still: no redraws (review R3-5).
 		return
 	barrier_time += delta
 	if barrier_time >= 0.12:
@@ -189,19 +189,10 @@ func _draw_barrier() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## A laser: emitter caps at both ends and a soft beam that pulses slowly.
+## A thorn pillar (T2-A4, user 2026-10-20: the pink laser beam was replaced by
+## a picture): a vine with thorns, end caps once and the middle repeated (still).
 func _draw_laser(span: Vector2) -> void:
-	var half: Vector2 = span * 0.5
-	var cap: float = minf(10.0, span.x * 0.2)
-	var glow: float = maxf(4.0, span.y - 2.0) # The whole hit width glows (review R3-5).
-	# T1-H (user 2026-10-20: it glared): dimmer, a small slow pulse, a pale core.
-	var pulse: float = 0.3 if int(barrier_frame / 3.0) % 2 == 0 else 0.36
-	draw_rect(Rect2(-half.x + cap, -glow * 0.5, span.x - cap * 2.0, glow), Color(HAZARD, pulse))
-	draw_rect(Rect2(-half.x + cap, -1.0, span.x - cap * 2.0, 2.0), Color(BARRIER_GLOW, 0.8))
-	for side: float in [-1.0, 1.0]:
-		var at: float = side * half.x - (0.0 if side < 0.0 else cap)
-		draw_rect(Rect2(at, -half.y, cap, span.y), BARRIER_POST)
-		draw_rect(Rect2(at + (cap - 3.0 if side < 0.0 else 0.0), -2.5, 3.0, 5.0), BARRIER_GLOW)
+	_draw_upright_art(THORN_PILLAR, span, 12)
 
 
 ## A spike column (R4-12C picture): a rail with teeth out on both sides (still).

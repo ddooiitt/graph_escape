@@ -3,6 +3,13 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-A4 퍼즐 분홍 기둥 → 가시 덩굴 (Claude, 도트 에셋 세션)
+
+- 싱글 퍼즐 1·4·7·10·13·16(스테이지 % 3 == 1)의 공중 위험물을 분홍 레이저(코드 그림) 대신 가시 덩굴 그림(`world/thorn_pillar.png`, 16 × 48, 끝 12)으로 그린다. `_draw_upright_art` 경로(전기 막과 같음), 움직이지 않으므로 다시 그리기 멈춤. 판정·위치는 그대로.
+- `r4_apply.py`에 T2 그림(`thorn_pillar`, A5용 `column_socket`) 추가.
+- 검사: static_check·parse_all·world_visual PASS(ge-qa, Sonnet). 리뷰 ge-reviewer(Opus): P1·P2 없음, P3 2건(A5용 그림 함께 복사 — 유지, 미리보기 주석 — A3에서 바꿈). 7번 화면 캡처로 확인.
+- 추후 검증 필요: 사용자 플레이에서 가시 덩굴이 위험물로 읽히는지.
+
 ## 2026-10-20 — T2-D3 분신 장치 두 개일 때 안내 "새로 분신 불러오기" (Claude, 개발 세션)
 
 - 사용자 요청: 분신이 있을 때 다른 장치의 버튼에서 "분신이 이미 있음 · C로 바꾸기"가 나오지만, 실제로 F를 누르면 있던 분신이 사라지고 이 장치에서 새로 생김(`_make_clone` D4 규칙).
