@@ -1,6 +1,7 @@
 """R4-11 (2026-10-20, user decision "fill the gaps if time is left"): 32 px
 redraws of map pictures that had no R4 replacement yet — docs/r4_asset_mapping.md
-section 4, priority 1 and 2. Each file uses the SAME NAME as the game file in
+section 4, priority 1 to 3 (not the electric tower: ART.tower sizes its
+parts from 16 px art). World 2 / 3 blocks are also saved as tile_w2 / tile_w3. Each file uses the SAME NAME as the game file in
 assets/sprites/world/ and the same aspect ratio, so applying it is a copy (the
 game code sets the display size). Drawing only, not copied into the game.
 
@@ -13,6 +14,7 @@ import os
 
 from r4_samples import Grid, ROOT, coin, current, door
 from r4_hazards import disc, poly
+from r4_sets import block
 from r4_sheet import save_frames, sheet
 
 OUT = os.path.join(ROOT, "assets", "sprites", "r4_candidates", "fill")
@@ -216,15 +218,244 @@ ENTRIES = [
 ]
 
 
+# ------------------------------------------------------------ priority 3
+
+def arrow():
+    """32 px arrow pointing right: brown shaft, metal head, white fletching."""
+    g = Grid(32, 32)
+    g.rect(5, 15, 22, 16, "B")
+    g.rect(5, 16, 22, 16, "b")
+    poly(g, [(21, 10), (31.5, 15.5), (21, 21)], "G")
+    poly(g, [(21, 10), (31.5, 15.5), (21, 15.5)], "g")
+    poly(g, [(1, 10), (8, 14.5), (5, 14.5)], "W")
+    poly(g, [(1, 21), (8, 16.5), (5, 16.5)], "W")
+    g.put(2, 11, "l")
+    g.put(2, 20, "l")
+    g.outline("K")
+    return g
+
+
+def launcher():
+    """32 px wall launcher: metal block, a nozzle to the right with a coral
+    rim and the arrow's tip inside, a small red lamp."""
+    g = Grid(32, 32)
+    g.rect(1, 6, 20, 26, "G")
+    g.rect(1, 6, 20, 8, "g")
+    g.rect(1, 24, 20, 26, "K")
+    for y in (12, 18):
+        g.rect(3, y, 16, y, "K")
+    g.rect(20, 12, 28, 19, "K")
+    g.rect(21, 13, 28, 18, "G")
+    g.rect(28, 12, 30, 19, "C")
+    g.rect(28, 12, 30, 12, "l")
+    g.rect(22, 15, 29, 16, "b")
+    disc(g, 6, 15, 1.8, "R")
+    g.put(5, 14, "W")
+    g.outline("K")
+    return g
+
+
+def dial():
+    """32 px dial with its post below (as now): cream face, tick marks, a
+    coral pointer; the game draws its moving pointer on top."""
+    g = Grid(32, 32)
+    g.rect(14, 22, 17, 31, "K")
+    disc(g, 16, 12, 11.5, "E")
+    disc(g, 16, 12, 9, "w")
+    for k in range(8):
+        a = k * math.pi / 4
+        g.put(round(16 + 7.5 * math.cos(a)), round(12 + 7.5 * math.sin(a)), "K")
+    g.line(16, 12, 21, 7, "C", 2)
+    disc(g, 16, 12, 1.6, "K")
+    g.put(12, 4, "W")
+    g.outline("K")
+    return g
+
+
+def repair():
+    """32 px repair device: teal screen on a post with a mint bar on top and
+    a white graph whose gap is being mended (a spark in the gap)."""
+    g = Grid(32, 32)
+    g.rect(14, 24, 17, 31, "K")
+    g.rect(2, 3, 29, 24, "T")
+    g.rect(2, 3, 29, 6, "M")
+    g.rect(2, 22, 29, 24, "t")
+    for path in (((5, 19), (10, 15), (14, 16)), ((18, 12), (22, 9), (26, 10))):
+        for (ax, ay), (bx, by) in zip(path, path[1:]):
+            g.line(ax, ay, bx, by, "W", 2)
+    g.put(16, 13, "Y")
+    g.put(15, 14, "L")
+    g.put(17, 12, "L")
+    g.outline("K")
+    return g
+
+
+def bomb(frame):
+    """32 px bomb: navy ball with a grey shine, cord to the upper right; the
+    spark grows on frame 1."""
+    g = Grid(32, 32)
+    disc(g, 14, 19, 10.5, "K")
+    disc(g, 10, 15, 3.2, "G")
+    disc(g, 9, 14, 1.4, "g")
+    g.rect(18, 7, 22, 10, "K")
+    g.line(21, 7, 25, 3, "b", 2)
+    if frame == 0:
+        disc(g, 27, 2, 1.8, "C")
+        g.put(27, 2, "Y")
+    else:
+        disc(g, 27, 2, 2.6, "O")
+        g.put(27, 2, "W")
+        for x, y in ((30, 0), (31, 4), (24, 0), (29, 6)):
+            g.put(x, y, "Y")
+    return g
+
+
+def cannon_stand():
+    """32 px cannon carriage: wooden wedge, a wheel, metal socket on top."""
+    g = Grid(32, 32)
+    poly(g, [(4, 28), (28, 28), (24, 14), (8, 14)], "B")
+    g.rect(8, 14, 24, 15, "E")
+    g.rect(11, 9, 20, 14, "G")
+    g.rect(11, 9, 20, 10, "g")
+    disc(g, 16, 22, 4.5, "b")
+    disc(g, 16, 22, 3.2, "h")
+    disc(g, 16, 22, 1.5, "G")
+    g.rect(4, 27, 28, 28, "b")
+    g.outline("K")
+    return g
+
+
+def cannon_barrel():
+    """32 x 16 barrel pointing right: metal tube, light top, dark mouth."""
+    g = Grid(32, 16)
+    g.rect(1, 3, 26, 12, "G")
+    g.rect(1, 3, 26, 5, "g")
+    g.rect(1, 11, 26, 12, "K")
+    g.rect(26, 1, 30, 14, "G")
+    g.rect(26, 1, 30, 2, "g")
+    g.rect(28, 5, 30, 10, "D")
+    g.outline("K")
+    return g
+
+
+def launcher_pad():
+    """32 x 16 bomb launcher pad: metal base, coral cup on top."""
+    g = Grid(32, 16)
+    g.rect(8, 1, 23, 5, "C")
+    g.rect(8, 1, 23, 1, "l")
+    g.rect(10, 4, 21, 5, "c")
+    g.rect(1, 6, 30, 14, "G")
+    g.rect(1, 6, 30, 7, "g")
+    for x in (6, 16, 25):
+        g.put(x, 11, "K")
+    g.outline("K")
+    return g
+
+
+def clone_button():
+    """32 x 48 clone button on a post (same layout as the 16 x 24 one)."""
+    g = Grid(32, 48)
+    g.rect(14, 24, 17, 47, "K")
+    g.rect(6, 2, 25, 23, "G")
+    g.rect(6, 2, 25, 4, "g")
+    disc(g, 16, 13, 6.5, "C")
+    disc(g, 14, 11, 2.2, "l")
+    g.put(13, 10, "W")
+    g.outline("K")
+    return g
+
+
+def clone_booth(frame):
+    """32 x 48 clone booth: navy frame, mint caps, light glass, a white scan
+    line that moves up over the 3 frames."""
+    g = Grid(32, 48)
+    g.rect(2, 2, 29, 47, "K")
+    g.rect(5, 8, 26, 41, "n")
+    g.rect(5, 5, 26, 7, "M")
+    g.rect(5, 42, 26, 47, "M")
+    g.rect(5, 42, 26, 42, "m")
+    scan = (34, 23, 12)[frame]
+    g.rect(6, scan, 25, scan, "W")
+    g.rect(6, scan + 1, 25, scan + 1, "f")
+    g.rect(6, 9, 6, 40, "W")
+    g.rect(0, 0, 31, 1, "K")
+    return g
+
+
+def tile_ledge(theme):
+    """48 x 10 thin ledge for World 2 (metal girder) / World 3 (stone slab):
+    16 px caps and a 16 px middle that repeats, like tile_w1_ledge."""
+    g = Grid(48, 10)
+    mid = Grid(16, 10)
+    if theme == "w2":
+        mid.rect(0, 0, 15, 9, "G")
+        mid.rect(0, 1, 15, 2, "Y")
+        for x in range(16):
+            if (x // 4) % 2 == 0:
+                mid.put(x, 2, "K")
+        mid.rect(0, 3, 15, 3, "K")
+        mid.put(4, 6, "W")
+        mid.put(12, 6, "W")
+        mid.rect(0, 8, 15, 8, "K")
+    else:
+        mid.rect(0, 0, 15, 9, "g")
+        mid.rect(0, 1, 15, 2, "W")
+        mid.rect(0, 3, 15, 3, "G")
+        mid.rect(15, 4, 15, 8, "G")
+        mid.put(5, 6, "G")
+        mid.put(10, 5, "G")
+        mid.rect(0, 8, 15, 8, "b")
+        for x in (3, 9):
+            mid.put(x, 1, "m")  # Moss on the old stone.
+        mid.put(4, 1, "M")
+    for y in range(10):
+        for x in range(48):
+            g.c[y][x] = mid.c[y][x % 16]
+    g.rect(0, 0, 47, 0, "K")
+    g.rect(0, 9, 47, 9, "K")
+    for y in range(10):
+        g.put(0, y, "K")
+        g.put(47, y, "K")
+    for (x, y, ox, oy) in ((0, 0, 1, 1), (47, 0, 46, 1), (0, 9, 1, 8), (47, 9, 46, 8)):
+        g.put(x, y, ".")
+        g.put(ox, oy, "K")
+    return g
+
+
+ENTRIES_3 = [
+    ("arrow", "화살", "오른쪽을 가리킴(게임이 돌림)", [arrow()]),
+    ("launcher", "화살 발사기", "벽에 붙는 상자 + 오른쪽 구멍", [launcher()]),
+    ("dial", "다이얼", "얼굴 + 아래 기둥. 움직이는 바늘은 게임이 위에 그림", [dial()]),
+    ("repair", "수리 장치", "화면 속 끊긴 그래프를 잇는 불꽃", [repair()]),
+    ("bomb", "폭탄 · 2프레임", "심지 불꽃이 커짐(bomb_0·bomb_1)", [bomb(f) for f in range(2)]),
+    ("cannon_stand", "대포 받침", "나무 받침 + 바퀴", [cannon_stand()]),
+    ("cannon_barrel", "대포 포신 32 × 16", "오른쪽이 포구(게임이 돌림)", [cannon_barrel()]),
+    ("launcher_pad", "폭탄 발사대 32 × 16", "쇠 받침 + 산호 컵", [launcher_pad()]),
+    ("clone_button", "분신 버튼 32 × 48", "기둥 위 버튼", [clone_button()]),
+    ("clone_booth", "분신 칸 32 × 48 · 3프레임", "흰 훑는 줄이 위로", [clone_booth(f) for f in range(3)]),
+    ("tile_w2_ledge", "월드 2 얇은 발판 48 × 10", "금속 들보, 노랑 줄무늬(월드 2 블록과 짝)", [tile_ledge("w2")]),
+    ("tile_w3_ledge", "월드 3 얇은 발판 48 × 10", "돌 판 + 이끼(월드 3 블록과 짝)", [tile_ledge("w3")]),
+]
+
+
 def main():
-    for key, _label, _idea, grids in ENTRIES:
+    for key, _label, _idea, grids in ENTRIES + ENTRIES_3:
         save_frames(OUT, key, grids)
     flag(0).image().save(os.path.join(OUT, "flag.png"))  # Still picture for ART.sprite("flag").
+    # World 2 / 3 blocks under the names _dress_tiles loads (tile_<theme>.png).
+    for theme, name in (("metal", "tile_w2"), ("stone", "tile_w3")):
+        block(theme)[0].image().save(os.path.join(OUT, name + ".png"))
     rows = []
     for key, label, idea, grids in ENTRIES:
         rows.append((label + " · 지금 16 | 새 32", idea, [current(key)] + grids))
+    for key, label, idea, grids in ENTRIES_3:
+        if key.startswith("tile_"):
+            rows.append((label + " (새로)", idea, grids))
+        else:
+            now = current(key + "_0" if key in ("bomb", "clone_booth") else key)
+            rows.append((label + " · 지금 | 새", idea, [now] + grids))
     sheet(SHEET, rows, title="빈 칸 채우기 (R4-11): 지금 16 px → 새 32 px, 파일 이름 = 게임 파일 이름")
-    print("ok", len(ENTRIES), "pictures")
+    print("ok", len(ENTRIES) + len(ENTRIES_3), "pictures")
 
 
 if __name__ == "__main__":

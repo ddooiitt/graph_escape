@@ -98,7 +98,7 @@
 
 ## 빈 칸 채우기 (`fill/`, 만든 스크립트 `tools/pixel_icons/r4_fill.py`)
 
-대응표([docs/r4_asset_mapping.md](../../../docs/r4_asset_mapping.md) 4절)에서 새 에셋이 없던 것 중 우선순위 1·2를 32 px로 다시 그렸다. **파일 이름 = `assets/sprites/world/`의 게임 파일 이름**, 비율도 같아서 적용은 복사만 하면 된다(표시 크기는 코드가 정함). 모아 보기 `fill_sheet.png`(지금 16 px | 새 32 px).
+대응표([docs/r4_asset_mapping.md](../../../docs/r4_asset_mapping.md) 4절)에서 새 에셋이 없던 것 중 우선순위 1~3을 32 px로 다시 그렸다. **파일 이름 = `assets/sprites/world/`의 게임 파일 이름**, 비율도 같아서 적용은 복사만 하면 된다(표시 크기는 코드가 정함). 모아 보기 `fill_sheet.png`(지금 16 px | 새 32 px).
 
 | 파일 | 크기(px) | 메모 |
 | --- | --- | --- |
@@ -108,3 +108,11 @@
 | `flag` (+ `flag_0..1`) | 32 × 32 | 정지 그림 `flag.png` = 0번. 펄럭임은 `ART.animated("flag", 2, …)`로 바꿀 때 |
 | `lever_on`, `lever_off` | 32 × 32 | |
 | `box`, `ball` | 32 × 32 | |
+| `arrow`, `launcher`, `dial`, `repair`, `cannon_stand` | 32 × 32 | 우선 3. 다이얼 바늘은 게임이 위에 따로 그림 |
+| `bomb_0..1` | 32 × 32 | 심지 불꽃 2프레임(`ART.animated("bomb", 2, …)` 그대로) |
+| `cannon_barrel`, `launcher_pad` | 32 × 16 | 지금 16 × 8과 같은 비율 |
+| `clone_button`, `clone_booth_0..2` | 32 × 48 | 지금 16 × 24와 같은 비율 |
+| `tile_w2`, `tile_w3` | 64 × 64 | `sets/block_metal`·`block_stone`을 `_dress_tiles`가 읽는 이름으로 저장 |
+| `tile_w2_ledge`, `tile_w3_ledge` | 48 × 10 | 월드 2·3 얇은 발판(모서리 16, 가운데 16 반복 — `tile_w1_ledge`와 같은 구조) |
+
+전기 탑(`tower_*`)은 다시 그리지 않았다: `ART.tower`가 그림을 16 px로 보고 크기·타일 칸을 계산해서, 32 px 그림을 넣으면 코드도 바꿔야 한다(대응표 4절).
