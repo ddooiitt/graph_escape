@@ -26,9 +26,9 @@ static func make(slot: int) -> AnimatedSprite2D:
 		frames.add_frame(&"idle", base)
 	frames.add_frame(&"idle", load(DIR + prefix + "_blink.png") as Texture2D)
 	frames.add_animation(&"walk")
-	frames.set_animation_speed(&"walk", 8.0)
-	frames.add_frame(&"walk", load(DIR + prefix + "_walk_0.png") as Texture2D)
-	frames.add_frame(&"walk", load(DIR + prefix + "_walk_1.png") as Texture2D)
+	frames.set_animation_speed(&"walk", 12.0) # R4 cube (2026-10-20): 4 walk frames (was 2 at 8 fps).
+	for index: int in range(4):
+		frames.add_frame(&"walk", load(DIR + prefix + "_walk_%d.png" % index) as Texture2D)
 	frames.add_animation(&"air")
 	frames.add_frame(&"air", load(DIR + prefix + "_air.png") as Texture2D)
 	frames.remove_animation(&"default")

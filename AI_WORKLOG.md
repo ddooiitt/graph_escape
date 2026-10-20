@@ -2081,3 +2081,14 @@
 - Validation: STATUS R4-12A(6개 PASS, SCRIPT ERROR 0), 창 모드 임시 캡처 확인.
 - Human Verification: 그림 느낌은 사용자 플레이.
 - Notes: 리뷰 지적 0.
+
+## 2026-10-20 — R4-12A2 캐릭터 몸 큐브 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지시 R4 게임 적용, 메인.
+- Scope: scripts/pixel_body.gd, tools/pixel_icons/r4_apply.py·r4_applied.json, assets/sprites/world/ 몸 PNG 10개 교체 + 4개 새로(.import 포함), known-failures 경고 1줄, STATUS·CURRENT_PLAN.
+- Main Changes: 큐브 몸, 걷기 4프레임.
+- Validation: STATUS R4-12A2(6개 PASS).
+- Human Verification: 걷기 느낌·분신 색은 사용자 플레이.
+- Notes: 리뷰 P3 1건 안 고침(이유 STATUS).

@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-12A2 캐릭터 몸을 큐브로 (Claude, 에셋 세션)
+
+- 사용자 결정(2026-10-20, 에셋 세션에서 직접 답): 캐릭터는 큐브 후보로 교체(스킨 고르기는 논문 뒤).
+- `r4_apply.py`가 `R4/characters/cube_p1.png`·`cube_p2.png` 띠(7프레임)를 잘라 `player_single`·`player_p2`(대기)·`p?_blink`·`p?_walk_0..3`·`p?_air`로 저장(띠 크기 확인 포함). `scripts/pixel_body.gd` 걷기 2 → 4프레임(8 → 12 fps). 16 × 16·발 위치 같음 → 충돌 그대로. 싱글 퍼즐·홈·미리보기도 같은 PNG라 함께 바뀜.
+- 검사(ge-qa): static_check·parse_all·world_visual·home·single_adventure `--only=carry`·`-Online adventure -Only w1` PASS, SCRIPT ERROR 0. 창 모드 캡처(퍼즐 5·모험 1-3) 확인.
+- 리뷰(ge-reviewer): P3 2건 — 1건 고침(띠 크기가 다르면 빈 프레임 저장 → 크기 검사), 1건 안 고침(apply가 PIL 필요: R4 스크립트 모두 PIL 사용).
+- 사용자 확인: 걷기 4프레임 속도 체감, 분신 색이 큐브에 잘 보이는지.
+
 ## 2026-10-20 — R4-12A R4 그림 게임 적용 1: 32 px 그림 29장 (Claude, 에셋 세션)
 
 - 사용자 지시(2026-10-20): T1이 끝나면 대응표([docs/r4_asset_mapping.md](docs/r4_asset_mapping.md))대로 지금 맵에 그림 적용, 그림만. 대응표에 T1 변경(낙석 적용됨·주기 레이저와 퍼즐 레이저는 T1-H 결정대로 유지·1-5 구역 문·단단한 발사기)과 "싱글 모험은 월드 1만" 정정을 반영.

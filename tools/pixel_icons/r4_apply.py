@@ -34,16 +34,40 @@ for name in (
     FILES[name] = os.path.join(R4, "fill", name + ".png")
 
 
+# Character strips (user 2026-10-20: the cube, skins after the thesis). A strip
+# is 7 frames of 16 x 16: 0 idle, 1 blink, 2..5 walk, 6 jump (r4_characters.py).
+STRIPS = {
+    "p1": (os.path.join(R4, "characters", "cube_p1.png"), "player_single"),
+    "p2": (os.path.join(R4, "characters", "cube_p2.png"), "player_p2"),
+}
+
+
+def strip_names(prefix, idle):
+    return [idle, prefix + "_blink"] + ["%s_walk_%d" % (prefix, k) for k in range(4)] + [prefix + "_air"]
+
+
 def main():
-    missing = [source for source in FILES.values() if not os.path.exists(source)]
+    from PIL import Image
+
+    sources = list(FILES.values()) + [source for source, _idle in STRIPS.values()]
+    missing = [source for source in sources if not os.path.exists(source)]
     if missing:  # Check every source first: copy all or nothing (review A).
         raise SystemExit("missing R4 pictures: %s" % ", ".join(missing))
     for name, source in FILES.items():
         shutil.copyfile(source, os.path.join(WORLD, name + ".png"))
+    names = list(FILES)
+    for prefix, (source, idle) in STRIPS.items():
+        strip = Image.open(source)
+        frames = strip_names(prefix, idle)
+        if strip.size != (16 * len(frames), 16):  # A changed strip must not save empty frames (review A2).
+            raise SystemExit("unexpected strip size %s in %s" % (strip.size, source))
+        for index, name in enumerate(frames):
+            strip.crop((16 * index, 0, 16 * index + 16, 16)).save(os.path.join(WORLD, name + ".png"))
+            names.append(name)
     with open(APPLIED, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(sorted(FILES), handle, indent=1)
+        json.dump(sorted(names), handle, indent=1)
         handle.write("\n")
-    print("applied", len(FILES), "pictures")
+    print("applied", len(names), "pictures")
 
 
 if __name__ == "__main__":
