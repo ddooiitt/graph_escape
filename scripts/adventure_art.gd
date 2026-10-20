@@ -87,27 +87,66 @@ static func _dress_tiles(body: Node2D, size: Vector2, theme: String) -> bool:
 ## the trap. Standing: the 12-row strip fills the trap, teeth in its top half as
 ## the old polygon teeth were. Hanging: only the teeth and one base row, upside
 ## down, tips at the bottom edge as before. Drawing only; the hit box stays.
-static func spike_strip(size: Vector2, hanging: bool) -> Node2D:
+## T2-A1 (user 2026-10-20: a "||" seam): the width in picture pixels is snapped
+## to whole 8 px teeth and the middle tiles unsqueezed; the leftover goes into
+## the horizontal scale. T2-A2: a hanging strip with `world` > 0 gets that
+## world's earth clump above it (outside the trap), so it hangs from something.
+static func spike_strip(size: Vector2, hanging: bool, world: int = 0) -> Node2D:
 	var holder: Node2D = Node2D.new()
 	holder.name = "Art_spike_strip"
-	holder.scale.y = -1.0 if hanging else 1.0
-	var strip: NinePatchRect = NinePatchRect.new()
-	strip.texture = load(DIR + "spike_strip.png") as Texture2D
-	strip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.region_rect = Rect2(0, 1, 48, 6) if hanging else Rect2(0, 0, 48, 12)
-	var pixel: float = size.y / strip.region_rect.size.y
-	var texels: Vector2 = size / pixel
-	var side: int = mini(16, floori(texels.x * 0.5))
-	strip.patch_margin_left = side
-	strip.patch_margin_right = side
-	strip.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
-	strip.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
+	var teeth: Node2D = Node2D.new()
+	teeth.scale.y = -1.0 if hanging else 1.0
+	holder.add_child(teeth)
+	var region: Rect2 = Rect2(0, 1, 48, 6) if hanging else Rect2(0, 0, 48, 12)
+	var pixel: float = size.y / region.size.y
+	var width: int = _whole_teeth(size.x / pixel)
+	var stretch: Vector2 = Vector2(size.x / float(width), pixel)
+	var strip: NinePatchRect = _strip_patch("spike_strip", region, width)
 	strip.position = -size * 0.5
-	strip.size = texels
-	strip.scale = Vector2.ONE * pixel
-	holder.add_child(strip)
+	strip.size = Vector2(width, region.size.y)
+	strip.scale = stretch
+	teeth.add_child(strip)
+	if hanging and world > 0:
+		var clump: NinePatchRect = _strip_patch("spike_clump_w%d" % clampi(world, 1, 3), Rect2(0, 0, 48, 8), width)
+		clump.position = Vector2(-size.x * 0.5, -size.y * 0.5 - 8.0 * pixel)
+		clump.size = Vector2(width, 8)
+		clump.scale = stretch
+		holder.add_child(clump)
 	return holder
+
+
+## The clump world for a hanging strip: 0 (no clump) when a solid's bottom
+## already meets the strip's top, so the clump does not cover a ceiling (review R1).
+static func clump_world(rect: Rect2, solids: Array, world: int) -> int:
+	for solid: Rect2 in solids:
+		var overlap: float = minf(rect.end.x, solid.end.x) - maxf(rect.position.x, solid.position.x)
+		if overlap > 0.0 and absf(solid.end.y - rect.position.y) <= 2.0:
+			return 0
+	return world
+
+
+## A 48 px wide strip picture region as a 9-patch `width` picture pixels long:
+## 16 px ends (or half the width) and the middle tiled whole.
+static func _strip_patch(picture: String, region: Rect2, width: int) -> NinePatchRect:
+	var patch: NinePatchRect = NinePatchRect.new()
+	patch.texture = load(DIR + picture + ".png") as Texture2D
+	patch.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	patch.region_rect = region
+	var side: int = mini(16, width / 2)
+	patch.patch_margin_left = side
+	patch.patch_margin_right = side
+	patch.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE
+	patch.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
+	return patch
+
+
+## Picture width snapped to whole teeth: 16 px ends plus 8 px teeth between
+## (the picture's middle tile is two teeth), at least the two ends.
+static func _whole_teeth(texels: float) -> int:
+	if texels < 32.0:
+		return maxi(16, 8 * roundi(texels / 8.0))
+	return 32 + 8 * maxi(0, roundi((texels - 32.0) / 8.0))
 
 
 ## Spike strip: a navy outline along the red teeth (child of the teeth, so a

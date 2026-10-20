@@ -511,7 +511,7 @@ func _add_trap(rect: Rect2) -> void:
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(base)
 	if rect.size.x >= rect.size.y: # R4-12B: the pixel strip; a tall strip keeps the polygon teeth.
-		area.add_child(ART.spike_strip(rect.size, hanging))
+		area.add_child(ART.spike_strip(rect.size, hanging, ART.clump_world(rect, zone["solids"], 1))) # T2-A2: world 1's clump above a floating hanging strip.
 	else:
 		var spikes: Polygon2D = Polygon2D.new()
 		var points: PackedVector2Array = PackedVector2Array()

@@ -1123,7 +1123,8 @@ func _add_trap(rect: Rect2) -> void:
 	for slot: float in ([] if hanging else _spear_slots):
 		speared = speared or (slot > rect.position.x and slot < rect.end.x)
 	if rect.size.x >= rect.size.y and not speared: # The pixel strip; a tall strip keeps the polygon teeth too.
-		area.add_child(ART.spike_strip(rect.size, hanging))
+		var clump: int = ART.clump_world(rect, RULES.zone_layout(zone_id).get("solids", []), RULES.world_of(int(zone_id.get_slice("-", 0))))
+		area.add_child(ART.spike_strip(rect.size, hanging, clump)) # T2-A2: the world's clump above a floating hanging strip.
 	else:
 		var spikes: Polygon2D = Polygon2D.new()
 		var points: PackedVector2Array = PackedVector2Array()

@@ -64,6 +64,9 @@ for kind in ("castle", "generator", "gatekeeper"):
 # a socket where they meet the ground or ceiling.
 for name in ("thorn_pillar", "column_socket"):
     FILES[name] = os.path.join(R4, "t2", name + ".png")
+# T2-A2: a ragged earth clump above a floating hanging spike strip, per world.
+for name in ("spike_clump_w1", "spike_clump_w2", "spike_clump_w3"):
+    FILES[name] = os.path.join(R4, "t2", name + ".png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).

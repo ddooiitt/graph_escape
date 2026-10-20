@@ -2312,3 +2312,14 @@
 - Validation: static_check·parse_all·-Online puzzle PASS. 임시 캡처(지움)로 1~6 확인.
 - Human Verification: 멀티 플레이 눈 확인 필요.
 - Notes: 리뷰 지적 없음.
+
+## 2026-10-20 — T2-A1·A2 모험 가시 띠 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 메인 지시 T2 적용(A1·A2), 3 도트 에셋.
+- Scope: scripts/adventure_art.gd, adventure_stage.gd·single_adventure_stage.gd(호출), tools/pixel_icons/r4_apply.py·r4_applied.json, assets/sprites/world/spike_clump_w1..3.
+- Main Changes: 가시 띠 폭을 이빨 단위로(이음새 제거), 떠 있는 매달린 띠에 월드별 흙덩이. 판정 변경 없음.
+- Validation: static_check·parse_all·single_adventure world1-5/1-6·Online adventure w1/w3 PASS, 고친 뒤 parse_all·world1-5·w1 재PASS. 임시 캡처(지움).
+- Human Verification: 실제 화면 눈 확인 필요.
+- Notes: 리뷰 P3 2건 처리.

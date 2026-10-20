@@ -3,6 +3,13 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-A1·A2 모험 가시 띠 이음새·흙덩이 받침 (Claude, 도트 에셋 세션)
+
+- A1: `ART.spike_strip`(`scripts/adventure_art.gd`)의 그림 폭을 8 px 이빨 단위(16 + 16 끝, 가운데 8의 배수)로 맞추고 가운데를 `TILE`로(눌러 넣던 `TILE_FIT` 대신), 남는 폭은 가로 배율로. "||" 이음새 없어짐(바닥·매달린 띠, 100~500 px 임시 캡처로 확인).
+- A2(사용자 선택 B): 떠 있는 매달린 띠 위(판정 칸 밖)에 월드별 흙덩이(`world/spike_clump_w1..3`, 48 × 8, 이빨과 같은 픽셀 크기·폭). 천장 블록 아랫변이 이미 닿은 띠는 그리지 않음(`ART.clump_world`, 리뷰 R1). 싱글은 월드 1, 멀티는 `RULES.world_of`. 판정·위치 변경 없음. 호출 두 줄(`adventure_stage.gd`·`single_adventure_stage.gd` `_add_trap`).
+- 검사: static_check·parse_all·single_adventure world1-5·world1-6·`-Online adventure -Only w1`·`-Only w3` PASS(ge-qa, Sonnet). 리뷰 ge-reviewer(Opus): P3 2건 — 천장에 붙은 띠의 흙덩이 고침(재검사 parse_all·world1-5·w1 PASS), 임시 파일은 지움.
+- 추후 검증 필요: 싱글 1-5·1-6, 멀티 월드 1·3 매달린 가시를 실제 화면에서 눈 확인.
+
 ## 2026-10-20 — T2-A5 멀티 퍼즐 가시 → 박힌 가시 기둥 (Claude, 도트 에셋 세션)
 
 - `scripts/coop_hazard.gd` 그리기만: 세로로 긴 가시 벽(|sin(회전)| > 0.5, 길이 > 두께 × 2)은 싱글 퍼즐 가시 기둥 그림(`spike_column`)으로 그리고, 맵 위·아래 끝이나 다른 고정 가시에 4 px 안으로 닿는 끝에 금속 받침(`column_socket`, 두께의 1.4배 폭)을 박는다(`_ready`에서 deferred 1회, 고정 가시만). 가로 띠는 기존 가시 C에 금속 받침판(두께의 1/6)을 더함. 판정(`hazard_size`·T1-A 은혜)·Host 판정·네트워크 변경 없음.
