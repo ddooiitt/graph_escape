@@ -212,10 +212,10 @@ item_key = "puzzle6/item/gravity"
 shape = SubResource("ItemShape")
 
 [node name="BlinkHazard" parent="WorldView/Viewport/World" instance=ExtResource("10")]
-position = Vector2(600, 100)
+position = Vector2(620, 395)
 monitoring = false
 script = ExtResource("11")
-spawn_points = PackedVector2Array(600, 100, 800, 100, 1000, 100)
+spawn_points = PackedVector2Array(620, 395, 1000, 529, 370, 395)
 
 [node name="GateWall1" type="Area2D" parent="WorldView/Viewport/World"]
 position = Vector2(770.0, 462.5)

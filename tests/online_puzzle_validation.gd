@@ -331,6 +331,21 @@ func _wait_ball_top(stage: Control) -> void:
 	await _wait(func() -> bool: return ball.position.y < 235.0, "The spike ball rises", 10000)
 
 
+## T1-D (user 2026-10-20): Stage 5's orbit sits on P2's climb. Waits until it
+## has just gone past this spot (screen degrees on its circle, clockwise).
+func _wait_orbit_past(stage: Control, spot_degrees: float) -> void:
+	var orbit: Node2D = stage.get_node("WorldView/Viewport/World/OrbitHazard")
+	await _wait(func() -> bool:
+		var gone: float = fposmod(rad_to_deg((orbit.position - (orbit.get("orbit_center") as Vector2)).angle()) - spot_degrees, 360.0)
+		return gone > 40.0 and gone < 70.0, "The orbit hazard goes past %d°" % roundi(spot_degrees), 12000)
+
+
+## T1-D: Stage 6's blink points A·B·C sit on the routes; waits for this point.
+func _wait_blink_at(stage: Control, index: int) -> void:
+	var blink: Node = stage.get_node("WorldView/Viewport/World/BlinkHazard")
+	await _wait(func() -> bool: return int(blink.get("point_index")) == index, "The blink hazard moves to point %d" % index, 15000)
+
+
 func _stage4_host() -> void:
 	await _wait(func() -> bool: return _in_stage(4), "Stage 4 EDIT", 20000)
 	var stage: Control = _puzzle_stage()
@@ -391,6 +406,8 @@ func _stage6_host() -> void:
 	await _start_again(stage, "s6-start")
 	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(1).position.x >= 400.0, 300)
 	await _wait_ball_top(stage)
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(1).position.x >= 545.0, 300) # ∫, short of A.
+	await _wait_blink_at(stage, 1) # A just went out.
 	await _walk_until(KEY_RIGHT, func() -> bool: return int(transport.inventories[1].get("gravity", 0)) == 1, 600)
 	_check(int(transport.inventories[1].get("integrate", 0)) == 1 and int(transport.inventories[1].get("gravity", 0)) == 1 and int(transport.attempt_id) == 0, "Stage 6: P1 passes the spike ball and picks up ∫ and G")
 	await _sync("s6-items")
@@ -400,8 +417,12 @@ func _stage6_host() -> void:
 	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2, "Stage 6: P1's ∫ lifts P2")
 	await _sync("s6-lifted")
 	await _wait(func() -> bool: return transport.exited[2], "Stage 6: P2 out first", 20000)
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 665.0, 300)
+	await _wait_blink_at(stage, 1) # Past A while it waits for its turn again.
 	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 560.0, 300)
 	await _wait_ball_top(stage)
+	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 430.0, 300) # Past the ball, short of C.
+	await _wait_blink_at(stage, 0) # C just went out.
 	await _walk_until(KEY_LEFT, func() -> bool: return _puzzle_body(1).position.x <= 325.0, 300)
 	await _ticks(10)
 	_check(int(transport.attempt_id) == 0, "Stage 6: P1 back under its spike cup")
@@ -616,6 +637,10 @@ func _puzzle_client() -> void:
 	await _use_item(stage, KEY_1, "1:0")
 	await _wait(func() -> bool: return transport.terrain.get("1:0", "") != S5_P1, "Client: P2's d/dx applied to P1's Graph")
 	await _sync("s5-p1-lowered")
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(2).position.x >= 320.0, 300)
+	await _wait_orbit_past(stage, 141.4) # Its lower crossing of the climb (body path through the center).
+	await _walk_until(KEY_RIGHT, func() -> bool: return _puzzle_body(2).position.x >= 405.0, 300) # The middle by the coin: safe.
+	await _wait_orbit_past(stage, 321.4) # Its upper crossing.
 	await _walk_until(KEY_RIGHT, func() -> bool: return transport.exited[2], 600)
 	_check(transport.exited[2], "Client: P2 walks up its lifted Graph to its exit")
 	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 5 Clear", 20000)
@@ -634,6 +659,7 @@ func _puzzle_client() -> void:
 	await _wait(func() -> bool: return transport.terrain.get("2:0", "") != S3_P2, "Client: Stage 6 P2 lifted")
 	await _sync("s6-lifted")
 	await _ticks(20)
+	await _wait_blink_at(stage, 2) # B on the climb just went out.
 	await _walk_until(KEY_LEFT, func() -> bool: return transport.exited[2], 900)
 	_check(transport.exited[2], "Client: Stage 6 P2 out")
 	await _wait(func() -> bool: return transport.coop_clear, "Client: Stage 6 Clear", 30000)

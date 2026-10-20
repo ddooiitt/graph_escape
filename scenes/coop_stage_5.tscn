@@ -15,7 +15,7 @@
 [sub_resource type="Resource" id="GridData"]
 script = ExtResource("3")
 stage_title = "주고받기"
-hint = "둘 다 왼쪽 끝(x ≈ 2)까지 가서 기다려요. P1(위, 가시 바닥 위 y = 0.1*x + 6.5)은 ∫, P2(아래, 가시 천장 밑 y = 0.8)는 d/dx를 먹어요. P2가 d/dx를 P1 그래프에 쓰면 P1이 내려가고, P1이 ∫를 P2 그래프에 쓰면(C ≈ -1.1) P2가 올라가요"
+hint = "둘 다 왼쪽 끝(x ≈ 2)까지 가서 기다려요. P1(위, 가시 바닥 위 y = 0.1*x + 6.5)은 ∫, P2(아래, 가시 천장 밑 y = 0.8)는 d/dx를 먹어요. P2가 d/dx를 P1 그래프에 쓰면 P1이 내려가고, P1이 ∫를 P2 그래프에 쓰면(C ≈ -1.1) P2가 올라가요. 오르막의 회전 가시공은 가운데 코인 자리에서 기다렸다 지나가요"
 max_graph_count = 1
 recommended_graph_count = 2
 allowed_items = PackedStringArray("integrate", "differentiate")
@@ -171,10 +171,10 @@ item_key = "puzzle5/item/differentiate"
 shape = SubResource("ItemShape")
 
 [node name="OrbitHazard" parent="WorldView/Viewport/World" instance=ExtResource("10")]
-position = Vector2(620, 420)
+position = Vector2(405, 420)
 monitoring = false
 script = ExtResource("11")
-orbit_center = Vector2(620, 360)
+orbit_center = Vector2(405, 360)
 orbit_radius = 60.0
 orbit_period = 5.0
 
