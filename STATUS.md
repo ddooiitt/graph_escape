@@ -14,6 +14,15 @@
 - **Codex 권장**(Host 판정). 두 PC: 입구가 막혀 기다리는 동안 Client에서 폭탄이 안 보이고 발사대 표시가 Host와 맞는지.
 - 사용자 확인: 받침대 위에 서서 입구를 막으면 장전이 안 되는 체감.
 
+## 2026-10-20 — R4-13B 전기 탑 32 px (Claude, 도트 에셋 세션)
+
+- 사용자 고름(2026-10-20 "32px"). `r4_apply.py`에 `tower_top`·`tower_on_0..1`·`tower_mid`·`tower_base`(← `gaps/`, 32 × 32) 추가.
+- 화면: 싱글·멀티 모험의 전기 탑이 32 px 그림(꺼짐 = 어두운 램프, 켜짐 = 노란 램프 + 불꽃 2프레임, 격자 기둥, 콘크리트 받침). 화면 폭 48 px·단자 위치·판정 그대로.
+- 코드(그림만): `scripts/adventure_art.gd` `tower`(가운데 격자의 배율·칸을 그림 폭에서 계산)·`_tower_cap`(배율 = 48 / 그림 폭).
+- 검사(ge-qa): static_check·parse_all·single_adventure(전체)·`-Online adventure -Only w1` PASS, SCRIPT ERROR 0. 임시 캡처: 높이 100·210·15 px 탑 꺼짐·켜짐 — 높은 탑은 램프가 단자에 맞음.
+- 리뷰(ge-reviewer) P3 2건 모두 고침: r4_apply 상단 주석, README·대응표의 "탑 미적용" 문구.
+- 후보(안 고침): 단자가 땅 위 15 px뿐인 낮은 탑(싱글 1-4 `tw`, 멀티 4-3 `ts2`)은 덮개가 땅 아래까지 겹쳐 그려진다. 위치 계산은 이번에 바꾸지 않아 전에도 같은 배치였음(추정). 고친다면 낮은 탑만 덮개를 받침 위에 올리는 그림 배치 변경.
+
 ## 2026-10-20 — R4-13A 가시 C · 압력판·차단막 A 적용 (Claude, 도트 에셋 세션)
 
 - 사용자 고름(2026-10-20): 가시 C, 압력판·차단막 A. `r4_apply.py`에 `spikes`(← `gaps/spikes_c.png` 32 × 32)·`plate_tile`·`gate_tile`(같은 크기) 추가, `r4_applied.json` 갱신.

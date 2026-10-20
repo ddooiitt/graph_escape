@@ -185,7 +185,8 @@ static func patch(picture: String, rect: Rect2, margin: int) -> NinePatchRect:
 
 
 ## Electric tower of any height: feet at `ground`, cap at `top`, the lattice
-## tiled between (all pictures, 48 px wide).
+## tiled between (all pictures, 48 px wide; the art may be any width — R4-13B
+## uses 32 px pictures, so the scale comes from the picture).
 static func tower(parent: Node, ground: Vector2, top: Vector2) -> void:
 	var width: float = 16.0 * PIXEL
 	var cap: AnimatedSprite2D = _tower_cap(width, top + Vector2(0, 12))
@@ -200,9 +201,10 @@ static func tower(parent: Node, ground: Vector2, top: Vector2) -> void:
 		lattice.stretch_mode = TextureRect.STRETCH_TILE
 		lattice.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lattice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lattice.scale = Vector2.ONE * PIXEL
+		var art: float = float(lattice.texture.get_width())
+		lattice.scale = Vector2.ONE * width / art
 		lattice.position = Vector2(ground.x - width * 0.5, from_y)
-		lattice.size = Vector2(16.0, (to_y - from_y) / PIXEL)
+		lattice.size = Vector2(art, (to_y - from_y) * art / width)
 		parent.add_child(lattice)
 	parent.add_child(feet)
 	parent.add_child(cap)
@@ -286,7 +288,7 @@ static func _tower_cap(width: float, at: Vector2) -> AnimatedSprite2D:
 	node.name = "Art_tower_cap"
 	node.sprite_frames = frames
 	node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	node.scale = Vector2.ONE * width / 16.0
+	node.scale = Vector2.ONE * width / float(frames.get_frame_texture(&"off", 0).get_width())
 	node.position = at
 	node.play(&"off")
 	return node

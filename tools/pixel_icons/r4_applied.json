@@ -82,5 +82,10 @@
  "tile_w2",
  "tile_w2_ledge",
  "tile_w3",
- "tile_w3_ledge"
+ "tile_w3_ledge",
+ "tower_base",
+ "tower_mid",
+ "tower_on_0",
+ "tower_on_1",
+ "tower_top"
 ]

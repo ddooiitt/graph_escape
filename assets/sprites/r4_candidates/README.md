@@ -115,7 +115,7 @@
 | `tile_w2`, `tile_w3` | 64 × 64 | `sets/block_metal`·`block_stone`을 `_dress_tiles`가 읽는 이름으로 저장 |
 | `tile_w2_ledge`, `tile_w3_ledge` | 48 × 10 | 월드 2·3 얇은 발판(모서리 16, 가운데 16 반복 — `tile_w1_ledge`와 같은 구조) |
 
-전기 탑(`tower_*`)은 다시 그리지 않았다: `ART.tower`가 그림을 16 px로 보고 크기·타일 칸을 계산해서, 32 px 그림을 넣으면 코드도 바꿔야 한다(대응표 4절).
+전기 탑(`tower_*`)은 여기서 다시 그리지 않았다(`ART.tower`가 16 px 전제였음). R4-13에서 `gaps/`에 32 px로 그려 R4-13B에서 적용했다(코드가 그림 폭을 읽도록 바꿈).
 
 ## 남은 빈 칸 후보 · 가시 고르기 (`gaps/`, 만든 스크립트 `tools/pixel_icons/r4_gaps.py`, R4-13)
 

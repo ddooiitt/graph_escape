@@ -19,7 +19,8 @@ SAMPLES = os.path.join(ROOT, "assets", "sprites", "r4_samples")
 APPLIED = os.path.join(HERE, "r4_applied.json")
 
 # Game file name -> R4 source. Same aspect ratio as the old picture, so the
-# game code (which sets the display size) needs no change.
+# game code (which sets the display size) needs no change — except where a
+# group below says the code now reads the picture size (spikes, tower).
 FILES = {
     "coin_single": os.path.join(SAMPLES, "coin.png"),
     "door_single": os.path.join(SAMPLES, "door.png"),
@@ -46,6 +47,9 @@ FILES["spike_column"] = os.path.join(R4, "hazards", "spike_column.png")
 # same square ratio), plate and gate pieces A (same size and 9-patch margins).
 FILES["spikes"] = os.path.join(R4, "gaps", "spikes_c.png")
 for name in ("plate_tile", "gate_tile"):
+    FILES[name] = os.path.join(R4, "gaps", name + ".png")
+# R4-13B: 32 px electric tower (ART.tower reads the picture width for its scale).
+for name in ("tower_top", "tower_on_0", "tower_on_1", "tower_mid", "tower_base"):
     FILES[name] = os.path.join(R4, "gaps", name + ".png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
