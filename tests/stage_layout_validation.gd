@@ -84,6 +84,27 @@ func _jump(direction: float = 0.0, moving_ticks: int = 0) -> void:
 	await _ticks(65)
 
 
+## T1-H (user 2026-10-20): the rock over Stage 3's low path drops when the
+## player comes near; stand back until it has fallen and broken.
+func _let_rock_fall(rock_name: String) -> void:
+	var rock: Node = (editor.get("current_stage") as Node).get_node(rock_name)
+	for tick: int in range(240):
+		await physics_frame
+		if int(rock.get("state")) == 3: # GONE
+			break
+	_check(int(rock.get("state")) == 3, rock_name + " fell and broke while the player waited")
+
+
+## T1-H: Stage 4's periodic laser; waits until it has just gone off.
+func _wait_laser_off(laser_name: String) -> void:
+	var laser: Node = (editor.get("current_stage") as Node).get_node(laser_name)
+	for tick: int in range(300):
+		await physics_frame
+		if not bool(laser.call("is_on")) and float(laser.call("cycle_time")) < 0.3:
+			break
+	_check(not bool(laser.call("is_on")), laser_name + " is off")
+
+
 func _finish(label: String, total: int) -> void:
 	# A route can leave the Graph endpoint above the Exit and land on GoalGround.
 	await _ticks(65)
@@ -106,6 +127,8 @@ func _finish(label: String, total: int) -> void:
 
 func _stage_three() -> void:
 	await _open(3, ["0", "0.65*(x-14.6)"])
+	await _move_to(270) # Near enough to shake the rock, clear of where it lands.
+	await _let_rock_fall("FallingRock1")
 	await _move_to(1000)
 	await _jump(-1.0, 25)
 	await _move_to(320)

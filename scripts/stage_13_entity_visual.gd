@@ -181,14 +181,15 @@ func _draw_barrier() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## A laser: emitter caps at both ends and a bright beam that flickers.
+## A laser: emitter caps at both ends and a soft beam that pulses slowly.
 func _draw_laser(span: Vector2) -> void:
 	var half: Vector2 = span * 0.5
 	var cap: float = minf(10.0, span.x * 0.2)
 	var glow: float = maxf(4.0, span.y - 2.0) # The whole hit width glows (review R3-5).
-	var pulse: float = 0.45 if barrier_frame % 2 == 0 else 0.7
+	# T1-H (user 2026-10-20: it glared): dimmer, a small slow pulse, a pale core.
+	var pulse: float = 0.3 if int(barrier_frame / 3.0) % 2 == 0 else 0.36
 	draw_rect(Rect2(-half.x + cap, -glow * 0.5, span.x - cap * 2.0, glow), Color(HAZARD, pulse))
-	draw_rect(Rect2(-half.x + cap, -2.0, span.x - cap * 2.0, 4.0), Color("#fff3df"))
+	draw_rect(Rect2(-half.x + cap, -1.0, span.x - cap * 2.0, 2.0), Color(BARRIER_GLOW, 0.8))
 	for side: float in [-1.0, 1.0]:
 		var at: float = side * half.x - (0.0 if side < 0.0 else cap)
 		draw_rect(Rect2(at, -half.y, cap, span.y), BARRIER_POST)

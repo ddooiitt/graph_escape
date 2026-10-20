@@ -24,6 +24,8 @@ func _stage_four() -> void:
 	_safe_slopes()
 	await _move_to(260)
 	await _jump()
+	await _move_to(520) # Short of the valley laser (T1-H).
+	await _wait_laser_off("PeriodicLaser1")
 	await _move_to(980)
 	await _jump()
 	await _move_to(1080)

@@ -5,6 +5,7 @@
 [ext_resource type="Resource" path="res://stages/stage_4.tres" id="Data"]
 [ext_resource type="PackedScene" uid="uid://dbh6jciytjnam" path="res://scenes/exit.tscn" id="Exit"]
 [ext_resource type="Script" uid="uid://d4dt6varka1sp" path="res://scripts/stage.gd" id="Stage"]
+[ext_resource type="PackedScene" path="res://scenes/periodic_laser.tscn" id="PeriodicLaser"]
 
 [sub_resource type="RectangleShape2D" id="GroundShape"]
 size = Vector2(160, 40)
@@ -80,3 +81,8 @@ scale = Vector2(0.2500, 10.1090)
 [node name="FillWall7" parent="." instance=ExtResource("FillHazard")]
 position = Vector2(995.0, 167.5)
 scale = Vector2(0.2500, 3.8333)
+
+[node name="PeriodicLaser1" parent="." instance=ExtResource("PeriodicLaser")]
+position = Vector2(560, 555)
+beam_length = 190.0
+vertical = true

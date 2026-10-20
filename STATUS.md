@@ -3,6 +3,19 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T1-H 싱글 퍼즐 레이저 차분하게 + 주기 레이저·떨어지는 돌 (Claude, 사용자 빌드 테스트 피드백)
+
+- 사용자 결정(2026-10-20): 레이저 눈부심을 줄이고, 다르게 움직이는 새 장애물 **주기 레이저·떨어지는 돌**.
+- 레이저 그림(`stage_13_entity_visual.gd` `_draw_laser`): 깜빡임 폭 줄임(0.3 ↔ 0.36), 가운데 선 2 px·흐리게. 판정·위치 그대로.
+- 주기 레이저 `scripts/periodic_laser.gd`·`scenes/periodic_laser.tscn`(moving_hazard 상속): 꺼짐 1.5 s → 켜짐 1.5 s 반복(시도마다 꺼짐부터), 켜지기 0.5 s 전 발사기 노란 깜빡임·점선이 밝아짐. 켜졌을 때만 판정(이미 빔 안에 있던 몸도). 꺼진 동안·EDIT·클리어 화면에서는 흐린 점선으로 길만 보임.
+- 떨어지는 돌 `scripts/falling_rock.gd`·`scenes/falling_rock.tscn`: 플레이어가 아래쪽 좌우 `trigger_half` 안에 오면 0.4 s 흔들리고 떨어져(중력 1200) 땅·그래프에서 부서짐, 2.5 s 뒤 다시 매달림. 그림은 R4 후보 `falling_rock_0/1.png`를 `assets/sprites/world/`로 복사(48 × 56).
+- 배치: 스테이지 3 선반 아래 돌 (450, 463, 감지 ±200), 스테이지 4 골짜기 세로 주기 레이저 (560, 555, 길이 190). 두 힌트에 한 줄씩 설명. 판정 여유 5px(T1-A)도 적용됨.
+- 미리보기(`stage_map_preview.gd`): 두 장애물의 모양이 `_ready`에서 만들어지므로 export 값으로 따로 그림. `stage_preview_grid` 기준값은 이 두 칸만 늘어난 것을 확인하고 다시 저장.
+- 검사 `stage_layout_validation.gd`(3: 270에서 돌을 떨어뜨린 뒤 지나감)·`stage_curve_layout_validation.gd`(4: 520에서 레이저가 막 꺼질 때 지나감).
+- 검사(ge-qa): static_check·parse_all·stage_layout·stage_curve_layout·puzzle_difficulty·stage_preview_grid `--compare-baseline`·world_visual·blink_hazard PASS. 리뷰 수정 뒤 static_check·parse_all·stage_layout·stage_curve_layout PASS, stage_preview_grid는 위 기준값 갱신 뒤 PASS. SCRIPT ERROR 0.
+- 리뷰(ge-reviewer): P3 3건 — 미리보기에 안 나옴(고침), 클리어 순간 빔이 사라짐(꺼진 점선으로 고침), 매달린 돌 판정이 선반 아래를 약 41 px 낮춤(안 고침: 감지 ±200이라 다가가면 먼저 떨어지고, 매달린 돌에 닿으면 죽는 것이 장애물 뜻과 맞음). 클리어 순간 떨어지던 돌이 공중에 멈춰 보이는 것도 그대로(클리어 창이 덮음).
+- 사용자 확인: 새 레이저 밝기, 돌·주기 레이저 타이밍 난이도.
+
 ## 2026-10-20 — T1-F 싱글 1-5 넓이 승강기 목표 넓이·문 (Claude, 사용자 빌드 테스트 피드백)
 
 - 사용자 승인 설계(2026-10-20): 1-5 구역 3 넓이 승강기에 목표 넓이 7(정답 범위 [1.5, 5.5]). 넓이가 목표 ±0.1(`AREA_MATCH`)일 때만 문이 열리고 승강기가 문 높이(윗면 290 = 언덕 윗면)에 멈춤. 틀린 넓이는 예전처럼 넓이만큼 오르지만 문(2160, 194, 48 × 96)과 그 위 벽(2160, 0, 48 × 194)이 길을 막음. 라벨 "넓이 X / 목표 넓이 7 · 문 열림|문 잠김", 열릴 때 문 소리.

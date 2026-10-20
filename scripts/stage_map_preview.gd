@@ -46,6 +46,13 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 			shapes.append({"position": parent_transform * points[index], "size": Vector2(38, 38) * parent_transform.get_scale().abs(), "color": Color("#eba672"), "circle": true, "kind": "blink_point", "label": String.chr(65 + index), "source": String(node.name)})
 		# Snapshot all configured locations, not a duplicate body at its authored position.
 		return
+	var own_path: String = (node.get_script() as Script).resource_path if node is Node2D and node.get_script() != null else ""
+	if own_path.ends_with("periodic_laser.gd") or own_path.ends_with("falling_rock.gd"):
+		# T1-H: their shapes are made in _ready from the exports.
+		var length: float = float(node.get("beam_length")) if own_path.ends_with("periodic_laser.gd") else 0.0
+		var size: Vector2 = Vector2(40, 46) if length <= 0.0 else (Vector2(12, length) if bool(node.get("vertical")) else Vector2(length, 12))
+		shapes.append({"position": transform.origin, "size": size * transform.get_scale().abs(), "color": Color("#ee7a78"), "circle": false, "kind": "moving_hazard", "source": String(node.name)})
+		return
 	if node is CollisionShape2D:
 		var shape: Shape2D = (node as CollisionShape2D).shape
 		if not (shape is RectangleShape2D or shape is CircleShape2D):

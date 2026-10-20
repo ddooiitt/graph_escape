@@ -2048,3 +2048,14 @@
 - Validation: STATUS T1-F 절.
 - Human Verification: 그림·퍼즐 체감은 사용자.
 - Notes: 리뷰 P3 2건 고침.
+
+## 2026-10-20 — T1-H 싱글 퍼즐 주기 레이저·떨어지는 돌 (사용자 빌드 테스트 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지정 T1 피드백 묶음, 메인 구현.
+- Scope: stage_13_entity_visual.gd, periodic_laser.gd·falling_rock.gd(+tscn), stage_map_preview.gd, stages/stage_3·4(.tscn·.tres), tests/stage_layout·stage_curve_layout, assets/sprites/world/falling_rock_*.png, STATUS·CURRENT_PLAN.
+- Main Changes: 레이저 눈부심 줄임, 새 장애물 2종 구현·배치·미리보기.
+- Validation: STATUS T1-H 절.
+- Human Verification: 밝기·타이밍은 사용자.
+- Notes: 리뷰 P3 2건 고침, 1건 안 고침(이유는 STATUS). 돌 그림은 R4 후보 파일 복사(후보 파일 자체는 그대로).
