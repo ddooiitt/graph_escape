@@ -143,6 +143,7 @@ const SPEAR_WARN: int = 40 # Peek and shake before the thrust.
 const SPEAR_RISE: int = 6
 const SPEAR_HOLD: int = 60
 const SPEAR_FALL: int = 20
+const LAUNCHER_SIZE: Vector2 = Vector2(40, 28) # T1-E: the solid launcher block.
 const SPEAR_WIDTH: float = 20.0 # = one pit spike: the head is the same triangle.
 const SPEAR_GAP: float = 20.0 # Spears of a group sit side by side, like the spikes.
 var _spear_slots: Array[float] = [] # Pit spike centers taken by spears.
@@ -720,8 +721,24 @@ func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
 	box.hide() # Pixel launcher below (UI-5).
 	node.add_child(box)
 	node.add_child(ART.sprite("launcher", 40, Vector2(2, 0)))
+	# T1-E (user 2026-10-20): a solid block (stand on it, bump into it), and a
+	# wall-tile mount so it does not float: a ceiling slab behind one at the top
+	# edge, a small ledge under one at a side edge. Its own arrows pass both.
+	var solid: StaticBody2D = StaticBody2D.new()
+	solid.name = "Solid"
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var block: RectangleShape2D = RectangleShape2D.new()
+	block.size = LAUNCHER_SIZE
+	shape.shape = block
+	shape.position = Vector2(2, 0) # Under the picture.
+	solid.add_child(shape)
+	node.add_child(solid)
 	world.add_child(node)
-	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node, "aimed": data.has("aim")})
+	var rids: Array = [solid.get_rid()]
+	var mount: Rect2 = Rect2(at.x - 32.0, 0.0, 64.0, 20.0) if at.y <= 20.0 else Rect2(at.x - 20.0, at.y + LAUNCHER_SIZE.y * 0.5, 40.0, 20.0)
+	_add_solid("LauncherMount%d" % launchers.size(), mount, ground_color)
+	rids.append((world.get_child(-1) as StaticBody2D).get_rid())
+	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node, "aimed": data.has("aim"), "rids": rids})
 
 
 ## Every arrow at this Host tick (both peers, same timetable, I11). A position
@@ -769,8 +786,11 @@ func _step_arrows(tick: int) -> void:
 		var previous: Vector2 = origin + travel * maxi(age - 1, 0)
 		var next: Vector2 = origin + travel * age
 		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, 1)
+		var skip: Array[RID] = []
+		skip.assign(arrow.get("exclude", [])) # Not its own launcher and mount (T1-E).
 		if arrow.get("aimed", false):
-			query.exclude = _graph_rids() # Shots at the editor are not stopped by Graphs (user decision 2026-10-09).
+			skip.append_array(_graph_rids()) # Shots at the editor are not stopped by Graphs (user decision 2026-10-09).
+		query.exclude = skip
 		if not bounds.has_point(next) or (age > 0 and not space.intersect_ray(query).is_empty()):
 			_remove_arrow(id)
 			continue
@@ -824,7 +844,7 @@ func _spawn_arrow(id: int, launcher: Dictionary, fired: int) -> void:
 	head.hide()
 	node.add_child(ART.sprite("arrow", ARROW_LENGTH + 12.0, Vector2(-ARROW_LENGTH * 0.5 + 2.0, 0)))
 	world.add_child(node)
-	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node, "aimed": launcher.get("aimed", false)}
+	arrows[id] = {"origin": launcher["position"], "fired": fired, "position": launcher["position"], "previous": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node, "aimed": launcher.get("aimed", false), "exclude": launcher.get("rids", [])}
 
 
 ## Developer-mode hit: a short white flash instead of a death.

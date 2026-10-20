@@ -2026,3 +2026,14 @@
 - Validation: STATUS T1-D 절.
 - Human Verification: 타이밍 난이도는 사용자.
 - Notes: 없음.
+
+## 2026-10-20 — T1-E 단단한 화살 발사기 (사용자 빌드 테스트 피드백)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지정 T1 피드백 묶음, 메인 구현.
+- Scope: adventure_stage.gd, single_adventure_stage.gd, STATUS·CURRENT_PLAN.
+- Main Changes: 발사기 충돌 상자, 멀티 받침 블록, 화살이 자기 발사기를 지나감.
+- Validation: STATUS T1-E 절.
+- Human Verification: 모양·턱 체감은 사용자.
+- Notes: 리뷰 P3 2건 안 고침(이유는 STATUS).

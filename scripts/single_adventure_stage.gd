@@ -42,6 +42,7 @@ const DEFENSE: GDScript = preload("res://scripts/adventure_defense.gd")
 const OBJECT_LAYER: int = 16
 const TOP_LAYER: int = 8
 const ARROW_MASK: int = 1 | OBJECT_LAYER
+const LAUNCHER_SIZE: Vector2 = Vector2(40, 28) # T1-E: the solid launcher block.
 # SA3 electric Graphs are wires on their own layer, found by queries only:
 # the player, boxes and balls all pass through (user feedback 2026-10-14).
 const WIRE_LAYER: int = 32
@@ -1798,9 +1799,25 @@ func _add_launcher(data: Dictionary) -> void:
 	body.hide() # Pixel launcher below (UI-5).
 	node.add_child(body)
 	node.add_child(ART.sprite("launcher", 40, Vector2(2, 0)))
+	var solid: StaticBody2D = _launcher_solid(node)
 	world.add_child(node)
 	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]),
-		"speed": float(data["speed"]), "node": node, "off_when": PackedStringArray(data.get("off_when", []))})
+		"speed": float(data["speed"]), "node": node, "off_when": PackedStringArray(data.get("off_when", [])), "rids": [solid.get_rid()]})
+
+
+## T1-E (user 2026-10-20): a launcher is a solid block (stand on it, bump
+## into it), turned with its picture; its own arrows pass out of it.
+func _launcher_solid(node: Node2D) -> StaticBody2D:
+	var solid: StaticBody2D = StaticBody2D.new()
+	solid.name = "Solid"
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = LAUNCHER_SIZE
+	shape.shape = box
+	shape.position = Vector2(2, 0) # Under the picture.
+	solid.add_child(shape)
+	node.add_child(solid)
+	return solid
 
 
 ## Box or ball (both held overhead): real rigid bodies on their own
@@ -2341,6 +2358,9 @@ func _step_arrows() -> void:
 		var next: Vector2 = previous + (arrow["direction"] as Vector2) * float(arrow["speed"]) / float(Engine.physics_ticks_per_second)
 		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(previous, next, ARROW_MASK)
 		query.hit_from_inside = true # A box or ball moved over the arrow still stops it (Codex review SA1).
+		var skip: Array[RID] = []
+		skip.assign(arrow.get("exclude", []))
+		query.exclude = skip # Not its own launcher (T1-E).
 		if not bounds.has_point(next) or not space.intersect_ray(query).is_empty():
 			_remove_arrow(index)
 			continue
@@ -2382,7 +2402,7 @@ func _spawn_arrow(launcher: Dictionary) -> void:
 	head.hide()
 	node.add_child(ART.sprite("arrow", ARROW_LENGTH + 12.0, Vector2(-ARROW_LENGTH * 0.5 + 2.0, 0)))
 	world.add_child(node)
-	arrows.append({"position": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node})
+	arrows.append({"position": launcher["position"], "direction": launcher["direction"], "speed": launcher["speed"], "node": node, "exclude": launcher.get("rids", [])})
 
 
 func _remove_arrow(index: int) -> void:
