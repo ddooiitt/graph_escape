@@ -254,6 +254,24 @@ static func animated(picture: String, frames: int, width: float, fps: float = 6.
 
 
 
+## Death picture (R4-12D, 2026-10-20) left where a body died: the cube
+## breaking on spikes ("spike", 5 frames of 48 px) or shocked ("shock", 6 of
+## 32 px), played once, then gone. `body_scale` = screen px per art px of that
+## body (the frame centre is the body centre). Drawing only: the respawn is not
+## delayed, the body is already back at its start.
+static func death_burst(parent: Node, at: Vector2, kind: String, slot: int, body_scale: float) -> void:
+	if parent == null:
+		return
+	var shock: bool = kind == "shock"
+	var picture: AnimatedSprite2D = animated("death_%s_p%d" % ["shock" if shock else "spike", clampi(slot, 1, 2)], 6 if shock else 5, (32.0 if shock else 48.0) * body_scale, 12.0)
+	picture.name = "DeathBurst"
+	picture.sprite_frames.set_animation_loop(&"default", false)
+	picture.animation_finished.connect(picture.queue_free)
+	picture.position = at
+	picture.z_index = 3
+	parent.add_child(picture)
+
+
 ## Tower cap: still while unpowered, sparking while powered (UI-7).
 static func _tower_cap(width: float, at: Vector2) -> AnimatedSprite2D:
 	var frames: SpriteFrames = SpriteFrames.new()

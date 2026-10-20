@@ -2114,3 +2114,14 @@
 - Validation: STATUS R4-12C.
 - Human Verification: 위험물 그림·코인 색은 사용자 플레이.
 - Notes: 전기 막은 R4 barrier_v를 빨강으로 바꿔 씀(선택 이유 STATUS).
+
+## 2026-10-20 — R4-12D 죽음 연출 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지시 R4 게임 적용, 메인.
+- Scope: scripts/adventure_art.gd(death_burst), graph_editor.gd, single_adventure_stage.gd, coop_stage.gd, adventure_stage.gd, tools/pixel_icons/r4_apply.py·r4_applied.json, assets/sprites/world/death_* 22개(+.import), docs/r4_asset_mapping.md(적용 결과), known-failures, STATUS·CURRENT_PLAN.
+- Main Changes: 그림 노드만 추가. 부활 시각·입력·물리·네트워크 메시지 그대로.
+- Validation: STATUS R4-12D. fix 검사 실패는 무관한 기존 실패로 기록.
+- Human Verification: 효과는 사용자 플레이, Client 쪽 자리 어긋남은 두 PC.
+- Notes: 리뷰 P3 3건 안 고침(이유 STATUS).

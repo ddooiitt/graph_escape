@@ -16,6 +16,7 @@ const RULES: GDScript = preload("res://scripts/coop_graph_rules.gd")
 const PLAYER: PackedScene = preload("res://scenes/coop_player.tscn")
 const PALETTE: GDScript = preload("res://scripts/coop_palette.gd")
 const UI: GDScript = preload("res://scripts/ui_style.gd") # UI redesign 2026-10-17 (S16).
+const ART: GDScript = preload("res://scripts/adventure_art.gd") # R4-12D death picture.
 const EDIT_VIEW: Rect2 = Rect2(120, 110, 700, 500)
 const COOP_ITEM: GDScript = preload("res://scripts/coop_math_item.gd")
 const COOP_HAZARD: GDScript = preload("res://scripts/coop_hazard.gd")
@@ -1241,6 +1242,12 @@ func _on_attempt_reset() -> void:
 		var audio: Node = get_node("/root/GameAudio")
 		audio.play_sound(&"death") # Every death is a joint reset.
 		audio.play_sound(&"respawn") # Waits for the death sound to end.
+		# R4-12D: both bodies break where they stood (the reset carries no death
+		# kind, so spikes); on both screens before the respawns move them.
+		for slot: int in players:
+			var body: CharacterBody2D = players[slot]
+			if is_instance_valid(body) and body.is_visible_in_tree():
+				ART.death_burst(body.get_parent(), body.position, "spike", slot, 34.0 / 16.0)
 	_close_item_ui(false)
 	_death_pending = false
 	for hazard: Area2D in hazards:

@@ -911,6 +911,11 @@ func _die(_reason: String) -> void:
 	deaths += 1
 	_death_pending = true
 	get_node("/root/GameAudio").play_sound(&"death")
+	# R4-12D: a shocked or broken cube where it died (none for a fall off the
+	# map); a clone's death shows at the clone (review R4-12D R1).
+	var dead: CharacterBody2D = clone if _reason == "clone" and clone != null else player
+	if _reason != "fall" and dead != null:
+		ART.death_burst(dead.get_parent(), dead.position, "shock" if _reason == "shock" else "spike", 1, 34.0 / 16.0)
 	_close_edit()
 
 

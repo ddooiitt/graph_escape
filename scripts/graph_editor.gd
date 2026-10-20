@@ -9,6 +9,7 @@ const ATTEMPT_RESET_GROUP: StringName = &"attempt_resettable"
 const STAGE_SELECT_SCENE_PATH: String = "res://scenes/stage_select.tscn"
 const TUTORIAL_PROGRESS: GDScript = preload("res://scripts/tutorial_progress.gd")
 const PASS_MARKERS: GDScript = preload("res://scripts/tutorial_pass_points.gd")
+const ART: GDScript = preload("res://scripts/adventure_art.gd") # R4-12D death picture.
 ## Where "스테이지 선택" leads: the puzzle Stage Select, or the tutorial cards
 ## when the tutorial launches its practice steps here (T2, 2026-10-11).
 var stage_select_scene_path: String = STAGE_SELECT_SCENE_PATH
@@ -2322,6 +2323,9 @@ func respawn_player() -> void:
 	if not is_play_active():
 		return
 	get_node("/root/GameAudio").play_sound(&"death")
+	# R4-12D: the cube breaks on spikes where it died (32 px body = 2x art).
+	if player is Node2D:
+		ART.death_burst(player.get_parent(), (player as Node2D).position, "spike", 1, 2.0)
 	# Block all remaining contacts in this physics frame before deferring mutation.
 	transition_pending = true
 	_set_player_gameplay_enabled(false)

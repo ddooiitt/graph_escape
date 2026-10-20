@@ -63,6 +63,13 @@ STRIPS = {
     "p2": (os.path.join(R4, "characters", "cube_p2.png"), "player_p2"),
 }
 
+# R4-12D death pictures (death/, r4_death.py): square frames in a row, saved
+# as death_<kind>_<slot>_<n> for ART.death_burst.
+DEATHS = {
+    "death_%s_%s" % (kind, slot): os.path.join(R4, "death", "%s_%s.png" % (kind, slot))
+    for kind in ("shock", "spike") for slot in ("p1", "p2")
+}
+
 
 def strip_names(prefix, idle):
     return [idle, prefix + "_blink"] + ["%s_walk_%d" % (prefix, k) for k in range(4)] + [prefix + "_air"]
@@ -71,7 +78,7 @@ def strip_names(prefix, idle):
 def main():
     from PIL import Image
 
-    sources = list(FILES.values()) + list(RECOLOURS.values()) + [source for source, _idle in STRIPS.values()]
+    sources = list(FILES.values()) + list(RECOLOURS.values()) + list(DEATHS.values()) + [source for source, _idle in STRIPS.values()]
     missing = [source for source in sources if not os.path.exists(source)]
     if missing:  # Check every source first: copy all or nothing (review A).
         raise SystemExit("missing R4 pictures: %s" % ", ".join(missing))
@@ -83,6 +90,14 @@ def main():
         picture.putdata([TEAL_TO_RED.get(pixel[:3], pixel[:3]) + (pixel[3],) for pixel in picture.getdata()])
         picture.save(os.path.join(WORLD, name + ".png"))
         names.append(name)
+    for prefix, source in DEATHS.items():
+        strip = Image.open(source)
+        side = strip.size[1]
+        if strip.size[0] % side:  # Whole square frames only.
+            raise SystemExit("unexpected strip size %s in %s" % (strip.size, source))
+        for index in range(strip.size[0] // side):
+            strip.crop((side * index, 0, side * index + side, side)).save(os.path.join(WORLD, "%s_%d.png" % (prefix, index)))
+            names.append("%s_%d" % (prefix, index))
     for prefix, (source, idle) in STRIPS.items():
         strip = Image.open(source)
         frames = strip_names(prefix, idle)

@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-12D 죽음 연출 (Claude, 에셋 세션)
+
+- `ART.death_burst`: 죽은 자리에 큐브가 부서지는(가시, 48 px 5프레임) 또는 감전되는(32 px 6프레임) 그림을 12 fps로 한 번 재생하고 사라짐. 부활은 늦추지 않음(몸은 지금처럼 바로 시작점으로). 몸과 같은 배율(퍼즐 2배, 나머지 34/16).
+- 싱글 퍼즐·튜토리얼(`graph_editor.respawn_player`): 가시. 싱글 모험(`SADV._die`): 전선 = 감전, 낙사 = 없음, 나머지 = 가시, 분신이 죽으면 분신 자리(리뷰 R1). 멀티 퍼즐(`_on_attempt_reset`)·멀티 모험(Host `_respawn_slot`, Client `_apply_respawns`): 함께 부활하는 두 몸 자리에 가시(Host 신호에 죽음 종류가 없어 새 메시지 없이 한 가지). 출구를 지난(숨은) 몸은 없음.
+- 검사(ge-qa): static_check·parse_all·current_fix·single_adventure(전체)·`-Online puzzle`·`-Online adventure -Only w1` PASS, SCRIPT ERROR 0. `fix`는 FAIL(`Stage 13 EDIT Graph Count is missing`) — graph_editor.gd를 HEAD로 돌려도 같은 실패라 이번 변경과 무관, known-failures에 기록(추후 확인 필요). R1 수정 뒤 parse_all·single_adventure `--only=clone` PASS. 캡처: P1·P2 가시·감전 효과, 1초 뒤 모두 사라짐.
+- 리뷰(ge-reviewer) P3 4건: R1 고침(분신 자리). 안 고침 — R2 멀티·퍼즐 낙사도 효과(화면 밖이라 안 보임, 이유를 모름), R3 Client 화면의 효과 자리가 예측·보간만큼 몇 px 어긋날 수 있음(새 메시지 없음 방침, 그림만), R4 죽자마자 ESC 멈춤 동안 효과가 중간 그림으로 남음(풀면 사라짐).
+- 사용자 확인: 효과 크기·속도, 멀티에서 둘 다 부서지는 표현이 괜찮은지. 두 PC: 효과 자리 어긋남(R3) 정도.
+
 ## 2026-10-20 — R4-12C 퍼즐 위험물·멀티 코인 그림 (Claude, 에셋 세션)
 
 - 퍼즐 공중 위험물(`S13._draw_barrier`, 스테이지 번호 % 3): 전기 막(0) = `barrier_red_0/1`(R4 `sets/barrier_v`를 퍼즐 위험 빨강으로 색만 바꿈 — 퍼즐 위험물은 모두 빨강, 청록은 P1 색), 가시 기둥(2) = `spike_column.png`. 16 px 폭 그림을 위험물 두께에 맞춰 길이 방향으로 반복(양 끝 12줄 한 번). 세로·가로 모두. 레이저(1)와 주기 레이저는 T1-H 결정대로 그대로.

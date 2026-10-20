@@ -2046,6 +2046,7 @@ func _apply_respawns() -> void:
 			continue
 		var packet: Dictionary = _pending_respawns[slot]
 		var state: Dictionary = packet["state"]
+		_show_death(slot)
 		players[slot].call("reset_for_respawn", Vector2(state["position"][0], state["position"][1]), int(packet["generation"]), int(packet["tick"]))
 	_pending_respawns.clear()
 
@@ -2053,10 +2054,19 @@ func _apply_respawns() -> void:
 ## Host: both bodies back to this zone's start with a new generation.
 func _respawn_slot(slot: int, at: Vector2 = Vector2.INF) -> void:
 	var generation: int = transport.respawn_generations[slot] + 1
+	_show_death(slot)
 	players[slot].call("reset_for_respawn", _spawn_of(slot) if at == Vector2.INF else at, generation, transport.player_tick + 1)
 	var state: Dictionary = players[slot].call("physical_state", 0 if slot == 2 else transport.player_tick + 1)
 	state["grounded"] = false # Airborne reset, whatever the old floor cache says.
 	transport.publish_respawn(slot, state)
+
+
+## R4-12D: the body breaks where it stood before a respawn moves it (Host and
+## Client alike). The respawn carries no death kind, so always spikes.
+func _show_death(slot: int) -> void:
+	var body: CharacterBody2D = players.get(slot) as CharacterBody2D
+	if is_instance_valid(body) and body.is_visible_in_tree():
+		ART.death_burst(body.get_parent(), body.position, "spike", slot, 34.0 / 16.0)
 
 
 func _active(slot: int) -> bool:
