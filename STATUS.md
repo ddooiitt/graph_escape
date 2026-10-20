@@ -3,6 +3,16 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-D1 멀티 모험 개발자 모드에서 9-3 클리어 표시 (Claude, 개발 세션)
+
+- 사용자 보고: 멀티 9-3을 클리어했는데 스테이지 선택에 클리어 표시가 없음. 원인(확인): 저장은 정상(`adventure_progress.cfg` highest_unlocked_stage=10). 개발자 모드에서 `online_transport_screen.gd`가 선택 화면에 "열린 끝 = 9"를 넘기고 화면은 `id < unlocked`를 클리어로 봐서, 9는 클리어로 안 보이고 1~8은 안 깨도 클리어로 보였음.
+- 고침: `adventure_stage_select.gd` `refresh`에 마지막 선택 인자 `cleared_stage`(기본 = unlocked) → `cleared_below`. 클리어 표시(카드 ✓·"클리어"·월드 탭 ✓·월드 카드 "n/3 클리어")는 저장값, 열림·잠김은 지금처럼 개발자 모드 값. 저장·네트워크 그대로.
+- 검사 `online_adventure_validation.gd` `_w30_host` 끝(9-3 클리어 뒤): 저장값 10, 개발자 모드에서 unlocked 9·cleared_below 10, 월드 3 카드 9 "클리어", 월드 3 전 진행도(7)면 7은 클리어 아님·8은 잠김 아님.
+- 검사(ge-qa): static_check·parse_all·`-Online adventure -Only w3` PASS(SCRIPT ERROR 0). 처음엔 같은 검사를 `_w3_only_host` 시작에 넣었더니 8-3 "C twice quickly" 분신 검사가 2회 연속 실패(블록을 빼면 PASS) → 개발자 모드 켜고 끄는 몇 프레임이 그 타이밍 검사를 흔드는 것으로 보고 위치를 옮김. 원인 미확인(게임에 남는 상태는 없음).
+- 리뷰(ge-reviewer): 1차 지적 없음, 재리뷰 P3 1건 안 고침(앞 조건이 깨졌을 때 실패 메시지가 둘로 나뉨 — 다른 실패가 이미 난 경우만).
+- 남은 것: 멀티 퍼즐 선택(`coop_stage_select.gd`)의 같은 문제는 D1b(메인 큐).
+- 사용자 확인: 개발자 모드에서 멀티 모험 선택 화면의 클리어 표시.
+
 ## 2026-10-20 — T2 U2 멀티 퍼즐 스테이지 선택 화면을 새 UI로 (Claude, UXUI 세션)
 
 - 메인 지시(CURRENT_PLAN T2 U2, 위험도 낮음). 사용자 피드백: 편집 들어가기 전 멀티 퍼즐 스테이지 선택 화면을 싱글 퍼즐 스테이지 선택 수준으로.

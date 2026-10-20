@@ -2002,6 +2002,17 @@ func _w30_host() -> void:
 	await _w34b_host()
 	await _wait(func() -> bool: return transport.adventure_clear, "Both out of the 9-3 exit: Stage 9 Clear, World 3 done", 20000)
 	await _wait(func() -> bool: return transport.phase == "stage_select", "Back on Stage Select after Stage 9", 10000)
+	# T2-D1 (user report 2026-10-20): developer mode opens every Stage but the
+	# cards show only real clears, Stage 9 too.
+	_check(transport.adventure_unlocked == 10 and transport.set_dev_mode(true) == OK, "Stage 9 cleared is saved (10); developer mode on")
+	await _wait(func() -> bool: return int(select.get("unlocked")) == 9 and int(select.get("cleared_below")) == 10, "T2-D1: developer mode opens every Stage; clears stay the saved ones")
+	select.call("refresh", true, 9, false, 9, "", 3, 10) # Test: World 3's cards in developer mode.
+	var w3_cards: Array = select.get("cards")
+	_check((w3_cards[2] as Button).text.contains("클리어") and (w3_cards[0] as Button).text.contains("클리어"), "T2-D1: Stage 9 shows cleared in developer mode")
+	select.call("refresh", true, 9, false, 9, "", 3, 7) # ...and on progress before World 3.
+	_check(not (w3_cards[0] as Button).text.contains("클리어") and not (w3_cards[1] as Button).text.contains("잠김"), "T2-D1: an open but uncleared Stage is not shown cleared")
+	transport.set_dev_mode(false)
+	await _wait(func() -> bool: return int(select.get("unlocked")) == 10, "Developer mode off: the real progress again")
 	await _sync("w34-done")
 
 

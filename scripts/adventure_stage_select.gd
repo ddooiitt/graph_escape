@@ -30,6 +30,7 @@ var hints_stages: Control
 var card_ids: Array[int] = [] # World ids on the world cards, else Stage numbers.
 var selected: int = 1 # Host-confirmed Stage.
 var unlocked: int = 1
+var cleared_below: int = 1 # D1: Stages below this are really cleared (developer mode opens more).
 var world_id: int = 0 # Host-confirmed view: 0 = the world cards.
 var _host: bool = false
 var _active: bool = false
@@ -103,11 +104,12 @@ func _ready() -> void:
 
 
 ## Host-confirmed state from the Transport (every change on both peers).
-func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error: String = "", world: int = 0) -> void:
+func refresh(is_host: bool, stage: int, active: bool, unlocked_stage: int, error: String = "", world: int = 0, cleared_stage: int = -1) -> void:
 	_host = is_host
 	_active = active
 	selected = stage
 	unlocked = unlocked_stage
+	cleared_below = unlocked_stage if cleared_stage < 0 else cleared_stage
 	if world != world_id or cards.is_empty():
 		world_id = world
 		_show_cards()
@@ -220,7 +222,7 @@ func _paint_tabs() -> void:
 		tab.set_pressed_no_signal(world == world_id)
 		tab.disabled = not open or not (_active and _host)
 		var stages: Array[int] = RULES.world_stages(world)
-		var cleared: bool = not stages.is_empty() and stages[-1] < unlocked
+		var cleared: bool = not stages.is_empty() and stages[-1] < cleared_below
 		tab.text = "월드 %d%s" % [world, "  ✓" if cleared else ("" if open else "  (잠김)")]
 		if world == world_id:
 			tab.disabled = false # The shown world stays readable even for the Client.
@@ -250,14 +252,14 @@ func _paint() -> void:
 			var stages: Array[int] = RULES.world_stages(id)
 			var done: int = 0
 			for stage: int in stages:
-				done += 1 if stage < unlocked else 0
+				done += 1 if stage < cleared_below else 0
 			open = _world_open(id)
 			cards[i].text = "월드 %d\n\n%s" % [id, "스테이지 %d / %d 클리어" % [done, stages.size()] if open else ("잠김" if stages[0] > unlocked else "준비 중")]
 			_world_picture(cards[i], open)
 		else:
 			open = can_enter(id)
 			var zones: Array[String] = RULES.zone_ids(id)
-			var state: String = "잠김" if id > unlocked else ("클리어" if id < unlocked else ("열림" if RULES.has_content(id) else "준비 중"))
+			var state: String = "잠김" if id > unlocked else ("클리어" if id < cleared_below else ("열림" if RULES.has_content(id) else "준비 중"))
 			cards[i].text = "스테이지 %d     %s%s     %s" % [id, "%s ~ %s" % [zones[0], zones[-1]] if zones.size() > 1 else zones[0], " · 보스" if RULES.is_boss_stage(id) else "", state] # One slim row.
 		# UI redesign (S14): the chosen card is white with the yellow ring, a
 		# locked one grey with a lock, a cleared Stage gets a check.
@@ -271,7 +273,7 @@ func _paint() -> void:
 			cards[i].add_theme_stylebox_override(state_name, style)
 		cards[i].add_theme_color_override("font_color", UI.NAVY if open else UI.DISABLED_TEXT)
 		cards[i].add_theme_color_override("font_hover_color", UI.NAVY if open else UI.DISABLED_TEXT)
-		var mark: String = "" if world_id == 0 else ("lock" if not open else ("check" if id < unlocked else "")) # World cards: the big picture shows the lock.
+		var mark: String = "" if world_id == 0 else ("lock" if not open else ("check" if id < cleared_below else "")) # World cards: the big picture shows the lock.
 		var old: Node = cards[i].get_node_or_null("StateIcon")
 		if old != null and String(old.get_meta("mark", "")) != mark:
 			cards[i].remove_child(old)

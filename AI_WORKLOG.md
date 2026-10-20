@@ -2224,3 +2224,14 @@
 - Validation: STATUS T2 U2.
 - Human Verification: 실제 화면 읽기 쉬움.
 - Notes: Figma 사용 안 함. 리뷰 지적 없음.
+
+## 2026-10-20 — T2-D1 멀티 모험 클리어 표시 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium), ge-qa(Sonnet).
+- Role: 메인 세션 지시(T2 D1) 원인 조사·구현, 1 개발·검증.
+- Scope: scripts/adventure_stage_select.gd, scripts/online_transport_screen.gd, tests/online_adventure_validation.gd, STATUS.
+- Main Changes: 개발자 모드에서도 클리어 표시는 저장값 기준(열림 판정과 분리).
+- Validation: static·parse_all·-Online adventure -Only w3 PASS.
+- Human Verification: 선택 화면 표시는 사용자.
+- Notes: 검사 위치를 w3 시작에서 끝으로 옮김(시작에서 8-3 분신 타이밍 검사를 흔듦).

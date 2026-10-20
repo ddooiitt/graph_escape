@@ -514,7 +514,7 @@ func _refresh() -> void:
 	if transport.phase in ["stage_select", "select_loading", "fade_in", "stage_fade_out"]:
 		mode_screen.call("refresh", transport.role == "host", transport.phase == "stage_select")
 		# Developer mode opens every Stage (user decision 2026-10-09).
-		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error, transport.adventure_world)
+		adventure_select.call("refresh", transport.role == "host", transport.selected_stage, transport.phase == "stage_select", ADVENTURE_RULES.STAGE_COUNT if transport.dev_mode else transport.adventure_unlocked, transport.load_error, transport.adventure_world, transport.adventure_unlocked) # D1: clears stay real.
 	adventure_select.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	stage_select_screen.call("show_dev_mode", transport.dev_mode, transport.role == "host")
 	_update_phase()
