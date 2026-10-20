@@ -56,7 +56,7 @@ static func _dress_tiles(body: Node2D, size: Vector2, theme: String) -> bool:
 	if texture == null:
 		return false
 	var tiles: NinePatchRect = NinePatchRect.new()
-	tiles.name = "Tiles"
+	tiles.name = "Tiles" # The multiplayer stage dims it in dark zones (R4-12B).
 	tiles.texture = texture
 	tiles.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,6 +81,33 @@ static func _dress_tiles(body: Node2D, size: Vector2, theme: String) -> bool:
 			(plain as ColorRect).visible = false # The rounded tile corners show the world, not the flat fill (review R4-2).
 	body.add_child(tiles)
 	return true
+
+
+## Spike strip picture (R4-12B, 2026-10-20) over a trap of `size`, centred on
+## the trap. Standing: the 12-row strip fills the trap, teeth in its top half as
+## the old polygon teeth were. Hanging: only the teeth and one base row, upside
+## down, tips at the bottom edge as before. Drawing only; the hit box stays.
+static func spike_strip(size: Vector2, hanging: bool) -> Node2D:
+	var holder: Node2D = Node2D.new()
+	holder.name = "Art_spike_strip"
+	holder.scale.y = -1.0 if hanging else 1.0
+	var strip: NinePatchRect = NinePatchRect.new()
+	strip.texture = load(DIR + "spike_strip.png") as Texture2D
+	strip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.region_rect = Rect2(0, 1, 48, 6) if hanging else Rect2(0, 0, 48, 12)
+	var pixel: float = size.y / strip.region_rect.size.y
+	var texels: Vector2 = size / pixel
+	var side: int = mini(16, floori(texels.x * 0.5))
+	strip.patch_margin_left = side
+	strip.patch_margin_right = side
+	strip.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	strip.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
+	strip.position = -size * 0.5
+	strip.size = texels
+	strip.scale = Vector2.ONE * pixel
+	holder.add_child(strip)
+	return holder
 
 
 ## Spike strip: a navy outline along the red teeth (child of the teeth, so a

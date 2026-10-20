@@ -32,6 +32,12 @@ for name in (
     "launcher_pad", "clone_button", "clone_booth_0", "clone_booth_1", "clone_booth_2",
 ):
     FILES[name] = os.path.join(R4, "fill", name + ".png")
+# R4-12B: multiplayer ground for worlds 2 and 3, the spike strip, the explosion.
+for name in ("tile_w2", "tile_w3", "tile_w2_ledge", "tile_w3_ledge"):
+    FILES[name] = os.path.join(R4, "fill", name + ".png")
+FILES["spike_strip"] = os.path.join(R4, "sets", "spike_strip.png")
+for index in range(4):
+    FILES["explosion_%d" % index] = os.path.join(R4, "fuse", "explosion_%d.png" % index)
 
 
 # Character strips (user 2026-10-20: the cube, skins after the thesis). A strip

@@ -510,22 +510,25 @@ func _add_trap(rect: Rect2) -> void:
 	base.color = Color("5a3a35")
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(base)
-	var spikes: Polygon2D = Polygon2D.new()
-	var points: PackedVector2Array = PackedVector2Array()
-	var left: float = -rect.size.x * 0.5
-	var count: int = maxi(1, roundi(rect.size.x / 20.0))
-	var step: float = rect.size.x / count
-	points.append(Vector2(left, 0))
-	for spike: int in range(count):
-		points.append(Vector2(left + step * (spike + 0.5), -rect.size.y * 0.5))
-		points.append(Vector2(left + step * (spike + 1), 0))
-	spikes.polygon = points
-	if hanging:
-		spikes.position.y = -rect.size.y * 0.5
-		spikes.scale.y = -2.0 # Tips point down from the strip's top edge.
-	spikes.color = Color("b8473a")
-	ART.outline_teeth(spikes)
-	area.add_child(spikes)
+	if rect.size.x >= rect.size.y: # R4-12B: the pixel strip; a tall strip keeps the polygon teeth.
+		area.add_child(ART.spike_strip(rect.size, hanging))
+	else:
+		var spikes: Polygon2D = Polygon2D.new()
+		var points: PackedVector2Array = PackedVector2Array()
+		var left: float = -rect.size.x * 0.5
+		var count: int = maxi(1, roundi(rect.size.x / 20.0))
+		var step: float = rect.size.x / count
+		points.append(Vector2(left, 0))
+		for spike: int in range(count):
+			points.append(Vector2(left + step * (spike + 0.5), -rect.size.y * 0.5))
+			points.append(Vector2(left + step * (spike + 1), 0))
+		spikes.polygon = points
+		if hanging:
+			spikes.position.y = -rect.size.y * 0.5
+			spikes.scale.y = -2.0 # Tips point down from the strip's top edge.
+		spikes.color = Color("b8473a")
+		ART.outline_teeth(spikes)
+		area.add_child(spikes)
 	world.add_child(area)
 	trap_areas.append(area)
 

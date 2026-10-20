@@ -1098,27 +1098,33 @@ func _add_trap(rect: Rect2) -> void:
 	base.color = Color("5a3a35")
 	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	area.add_child(base)
-	var spikes: Polygon2D = Polygon2D.new()
-	var points: PackedVector2Array = PackedVector2Array()
-	var left: float = -rect.size.x * 0.5
-	var count: int = maxi(1, roundi(rect.size.x / 20.0))
-	var step: float = rect.size.x / count
-	points.append(Vector2(left, 0))
-	for spike: int in range(count):
-		var center: float = rect.get_center().x + left + step * (spike + 0.5)
-		var spear_slot: bool = false
-		for slot: float in ([] if hanging else _spear_slots):
-			spear_slot = spear_slot or absf(slot - center) < 1.0
-		# A spear's own head stands in its slot (drawn by _step_spears).
-		points.append(Vector2(left + step * (spike + 0.5), 0.0 if spear_slot else -rect.size.y * 0.5))
-		points.append(Vector2(left + step * (spike + 1), 0))
-	spikes.polygon = points
-	if hanging:
-		spikes.position.y = -rect.size.y * 0.5
-		spikes.scale.y = -2.0 # Tips point down from the ceiling edge.
-	spikes.color = Color("b8473a")
-	ART.outline_teeth(spikes)
-	area.add_child(spikes)
+	var speared: bool = false # R4-12B: a strip with spear slots keeps the polygon teeth (a spear's head stands in its slot).
+	for slot: float in ([] if hanging else _spear_slots):
+		speared = speared or (slot > rect.position.x and slot < rect.end.x)
+	if rect.size.x >= rect.size.y and not speared: # The pixel strip; a tall strip keeps the polygon teeth too.
+		area.add_child(ART.spike_strip(rect.size, hanging))
+	else:
+		var spikes: Polygon2D = Polygon2D.new()
+		var points: PackedVector2Array = PackedVector2Array()
+		var left: float = -rect.size.x * 0.5
+		var count: int = maxi(1, roundi(rect.size.x / 20.0))
+		var step: float = rect.size.x / count
+		points.append(Vector2(left, 0))
+		for spike: int in range(count):
+			var center: float = rect.get_center().x + left + step * (spike + 0.5)
+			var spear_slot: bool = false
+			for slot: float in ([] if hanging else _spear_slots):
+				spear_slot = spear_slot or absf(slot - center) < 1.0
+			# A spear's own head stands in its slot (drawn by _step_spears).
+			points.append(Vector2(left + step * (spike + 0.5), 0.0 if spear_slot else -rect.size.y * 0.5))
+			points.append(Vector2(left + step * (spike + 1), 0))
+		spikes.polygon = points
+		if hanging:
+			spikes.position.y = -rect.size.y * 0.5
+			spikes.scale.y = -2.0 # Tips point down from the ceiling edge.
+		spikes.color = Color("b8473a")
+		ART.outline_teeth(spikes)
+		area.add_child(spikes)
 	world.add_child(area)
 	trap_areas.append(area)
 
@@ -1345,7 +1351,12 @@ func _add_solid(node_name: String, rect: Rect2, color: Color) -> void:
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(visual)
 	if color.a > 0.0 and not color.is_equal_approx(OUTSIDE_COLOR):
-		ART.dress_solid(body, rect.size, color) # Not on the hidden boundary walls.
+		# R4-12B (user 2026-10-20): the world's pixel tiles (worlds 1-3), dimmed in the dark zones.
+		var world_number: int = RULES.world_of(int(zone_id.get_slice("-", 0)))
+		ART.dress_solid(body, rect.size, color, "w%d" % world_number if world_number >= 1 and world_number <= 3 else "") # Not on the hidden boundary walls.
+		var tiles: CanvasItem = body.get_node_or_null("Tiles") as CanvasItem
+		if tiles != null and not world_color.is_equal_approx(PALETTE.WORLD):
+			tiles.modulate = world_color
 	world.add_child(body)
 
 
@@ -4203,7 +4214,6 @@ var bomb_targets: Dictionary[String, Dictionary] = {} # id -> {position, radius,
 # Host tick from which each launcher fires again: its own reload (user
 # feedback 2026-10-17; the 3-3 and 6-3 keys keep one shared reload).
 var launch_ready: Array = [0, 0, 0]
-var _blasts: Array = [] # [Node2D, ticks left] (rendering only).
 
 
 func _draw_bomb(picture: Node2D) -> void:
@@ -4626,16 +4636,18 @@ func _explode(index: int) -> void:
 
 
 func _show_blast(at: Vector2) -> void:
-	var flash: Polygon2D = Polygon2D.new()
-	var points: PackedVector2Array = PackedVector2Array()
-	for step: int in range(16):
-		points.append(Vector2.from_angle(TAU * step / 16.0) * (34.0 if step % 2 == 0 else 18.0))
-	flash.polygon = points
-	flash.color = Color("f2a33a")
+	# R4-12B: the 4-frame pixel explosion once (flash, fireball, smoke, dust),
+	# growing as the old star did; freed when it ends, so a fast screen still
+	# shows every frame (review R4-12B R2).
+	var flash: Node2D = Node2D.new()
+	var picture: AnimatedSprite2D = ART.animated("explosion", 4, 68.0, 13.0)
+	picture.sprite_frames.set_animation_loop(&"default", false)
+	picture.animation_finished.connect(flash.queue_free)
+	flash.add_child(picture)
 	flash.position = at
 	flash.z_index = 2
 	world.add_child(flash)
-	_blasts.append([flash, 18])
+	flash.create_tween().tween_property(flash, "scale", Vector2.ONE * 1.85, 0.3)
 	_shake_screen(5.0, 0.2)
 	get_node("/root/GameAudio").play_sound(&"bomb")
 
@@ -4711,12 +4723,6 @@ func _show_launchers() -> void:
 		label.add_theme_color_override("font_color", Color("c78a12") if loaded and ready_now else Color("21384f"))
 	for target: String in bomb_targets:
 		(bomb_targets[target]["node"] as Node2D).modulate.a = 0.25 if bool(bomb_targets[target]["broken"]) else 1.0
-	for blast: Array in _blasts:
-		blast[1] = int(blast[1]) - 1
-		(blast[0] as Node2D).scale = Vector2.ONE * (1.0 + (18 - int(blast[1])) * 0.05)
-		if int(blast[1]) <= 0:
-			(blast[0] as Node2D).queue_free()
-	_blasts = _blasts.filter(func(blast: Array) -> bool: return int(blast[1]) > 0)
 
 
 # ------------------------------------------ W3-4b the gatekeeper (9-3)

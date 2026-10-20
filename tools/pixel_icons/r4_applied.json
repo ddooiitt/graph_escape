@@ -19,6 +19,10 @@
  "door_portal",
  "door_shared",
  "door_single",
+ "explosion_0",
+ "explosion_1",
+ "explosion_2",
+ "explosion_3",
  "flag",
  "item_derivative",
  "item_gravity",
@@ -41,5 +45,10 @@
  "p2_walk_3",
  "player_p2",
  "player_single",
- "repair"
+ "repair",
+ "spike_strip",
+ "tile_w2",
+ "tile_w2_ledge",
+ "tile_w3",
+ "tile_w3_ledge"
 ]
