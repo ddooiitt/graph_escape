@@ -1949,3 +1949,14 @@
 - Validation: 시트 눈으로 확인(가시·화살 모양 2회 다듬음). 게임 변경 없음 → 검사 없음.
 - Human Verification: 그림 느낌·쓸 장애물 고르기는 사용자.
 - Notes: Figma MCP 무료 요금제 호출 한도에 걸림(카드 1장은 올라감, 확인 스크린샷 못 찍음).
+
+## 2026-10-20 — R4-8 도화선 그래프 세트 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 지정 R4 추가 에셋, 메인.
+- Scope: tools/pixel_icons/r4_fuse.py(새), assets/sprites/r4_candidates/fuse/·fuse_sheet.png(새), README, docs/r4_new_devices.md 4절, STATUS·CURRENT_PLAN.
+- Main Changes: 도화선 줄·불꽃·탄 자국·점화 장치·폭탄·폭약통·폭파 문·폭발 그림, 상호작용 규칙 후보.
+- Validation: 시트 눈으로 확인(불꽃·연기 1회 다듬음). 게임 변경 없음 → 검사 없음.
+- Human Verification: 그림 느낌·규칙 후보 고르기는 사용자.
+- Notes: Figma 카드는 MCP 호출 한도로 미룸.
