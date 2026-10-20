@@ -1938,3 +1938,14 @@
 - Validation: STATUS T1-B·C 절(관련 검사 PASS, SCRIPT ERROR 0).
 - Human Verification: 메뉴 키 체감·화면 폭은 사용자.
 - Notes: 리뷰 P3 1건 안 고침(이유는 STATUS).
+
+## 2026-10-20 — R4-7 그래프·수학 장애물 후보 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Figma MCP
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: Explore(Sonnet, 대응표용 그림 함수 조사 — 읽기만).
+- Role: 사용자 지정 R4 추가 에셋(메인 세션이 시작한 에셋 세션, T1 세션과 파일 겹치지 않게 assets/·tools/·docs/만).
+- Scope: tools/pixel_icons/r4_graph_hazards.py·r4_sheet.py(새), assets/sprites/r4_candidates/graph_hazards/·graph_hazards_sheet.png(새), README, STATUS·CURRENT_PLAN.
+- Main Changes: 그래프 느낌 장애물 9종 그림 + 작동 아이디어 한 줄. R4 후보 1~6 채택 기록.
+- Validation: 시트 눈으로 확인(가시·화살 모양 2회 다듬음). 게임 변경 없음 → 검사 없음.
+- Human Verification: 그림 느낌·쓸 장애물 고르기는 사용자.
+- Notes: Figma MCP 무료 요금제 호출 한도에 걸림(카드 1장은 올라감, 확인 스크린샷 못 찍음).

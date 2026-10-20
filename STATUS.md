@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-7 그래프·수학 장애물 후보 9종 (그림만) (Claude, 에셋 세션)
+
+- 사용자 결정(2026-10-20): R4 후보 1~6 전부 채택, 추가로 그래프와 관련지을 장애물을 그림 + 작동 아이디어 한 줄로(게임에 아직 안 씀).
+- `python tools/pixel_icons/r4_graph_hazards.py` → `assets/sprites/r4_candidates/graph_hazards/`: 함수 곡선 톱니(4프레임 + 레일 점·맵 모습), 점근선 벽 x = a(2프레임 + 끝 표지), 사인파 가시(4프레임, 한 주기 48 px 가로 반복), 좌표 격자 레이저(빛 꺼짐·경고·켜짐, 교점, 맵 모습), 장미 곡선 칼날 r = cos 3θ(3프레임), 넓이 물(채움·표면·맵 모습), 열린/닫힌 점 발판(○ 경고 2프레임), 기울기 화살(2프레임), 절댓값 집게 y = a|x|(3프레임) + `graph_hazards_sheet.png`. 공용 도우미 `tools/pixel_icons/r4_sheet.py`(3 × 5 글꼴·이름표 + 아이디어 시트).
+- 목록·크기·작동 아이디어: [assets/sprites/r4_candidates/README.md](assets/sprites/r4_candidates/README.md) "그래프·수학 장애물".
+- Figma "R4 에셋 견본" 프레임에 "그래프·수학 장애물 후보" 카드 추가. 이 직후 Figma MCP 무료 요금제 호출 한도에 걸려 카드 확인 스크린샷은 못 찍음(다음 카드는 한도가 풀리면 올림).
+- 게임 변경 없음 → Godot 검사·리뷰 생략.
+
 ## 2026-10-20 — T1-B·C 메뉴 키 · 멀티 퍼즐 미리보기 색 (Claude, 사용자 빌드 테스트 피드백)
 
 - B(사용자 2026-10-20): 싱글 모험 스테이지 목록(2열)에서 ↑ ↓가 한 줄씩 이동(`single_adventure_select.gd`, 키 안내도 단계별). 멀티 퍼즐 스테이지 선택에서 양옆 미니 카드(이전/다음 제목) 제거, ◀ ▶만(`coop_stage_select.gd`). 멀티 퍼즐 일시정지 메뉴(↑ ↓)·클리어 버튼(← →)을 방향키 + Enter로(`coop_stage.gd` `_menu_input`, 클리어가 뜨면 "다음 스테이지"(마지막은 "다시 하기")에 포커스, 확인 창을 닫으면 원래 메뉴 버튼으로 포커스 복귀). 멀티 모험 스테이지 목록에서 ↑ ↓ 월드 전환 제거 → ↑ ↓도 스테이지 이동, 월드는 Esc로 월드 카드(키 안내 "Esc 월드 고르기", 월드 탭 마우스는 그대로, `adventure_stage_select.gd`).
