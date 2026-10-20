@@ -191,6 +191,9 @@ static func theme() -> Theme:
 	# Check button: a pixel switch.
 	t.set_icon("checked", "CheckButton", _switch_texture(true))
 	t.set_icon("unchecked", "CheckButton", _switch_texture(false))
+	# U2: same size when disabled — the engine's smaller default cut the label short.
+	t.set_icon("checked_disabled", "CheckButton", _switch_texture(true, true))
+	t.set_icon("unchecked_disabled", "CheckButton", _switch_texture(false, true))
 	t.set_stylebox("focus", "CheckButton", focus_ring())
 	for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		t.set_color(state, "CheckButton", NAVY)
@@ -213,13 +216,14 @@ static func _block_texture(size: Vector2i, fill: Color) -> ImageTexture:
 
 
 ## 64x32 pixel switch: mint with the knob right when on, grey with it left when off.
-static func _switch_texture(on: bool) -> ImageTexture:
+static func _switch_texture(on: bool, disabled: bool = false) -> ImageTexture:
 	var image: Image = Image.create_empty(64, 32, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
-	image.fill_rect(Rect2i(2, 2, 60, 28), NAVY)
-	image.fill_rect(Rect2i(5, 5, 54, 22), MINT if on else DISABLED)
+	var edge: Color = DISABLED_TEXT if disabled else NAVY
+	image.fill_rect(Rect2i(2, 2, 60, 28), edge)
+	image.fill_rect(Rect2i(5, 5, 54, 22), MINT if on and not disabled else DISABLED)
 	var knob_x: int = 37 if on else 9
-	image.fill_rect(Rect2i(knob_x, 7, 18, 18), NAVY)
+	image.fill_rect(Rect2i(knob_x, 7, 18, 18), edge)
 	image.fill_rect(Rect2i(knob_x + 3, 10, 12, 12), Color.WHITE)
 	return ImageTexture.create_from_image(image)
 

@@ -2213,3 +2213,14 @@
 - Validation: 임시 캡처로 A1 재현. 시트 눈 확인.
 - Human Verification: 사용자가 A2(A/B)·A4(A/B/C) 고르기.
 - Notes: Figma 사용 안 함.
+
+## 2026-10-20 — T2 U2 멀티 퍼즐 스테이지 선택 새 UI (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 스크립트 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 메인 지시 T2 U2, 2 UXUI.
+- Scope: scripts/coop_stage_select.gd, scripts/ui_style.gd(CheckButton 비활성 아이콘), STATUS.
+- Main Changes: 맵 카드 + 번호 칩 줄 + 오른쪽 정보 패널, 개발자 모드 줄 분리. 키·네트워크 그대로.
+- Validation: STATUS T2 U2.
+- Human Verification: 실제 화면 읽기 쉬움.
+- Notes: Figma 사용 안 함. 리뷰 지적 없음.
