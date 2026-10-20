@@ -28,10 +28,11 @@ func _draw() -> void:
 	var spikes: Texture2D = load("res://assets/sprites/world/spikes.png") as Texture2D
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var tile: float = hazard_size.y
+	var side: float = float(spikes.get_height()) # Square picture of any size (R4-13A: 32 px).
 	var x: float = -half.x
 	while x < half.x - 0.5:
 		var w: float = minf(tile, half.x - x)
-		draw_texture_rect_region(spikes, Rect2(Vector2(x, -half.y), Vector2(w, tile)), Rect2(0, 0, 16.0 * w / tile, 16))
+		draw_texture_rect_region(spikes, Rect2(Vector2(x, -half.y), Vector2(w, tile)), Rect2(0, 0, side * w / tile, side))
 		x += tile
 
 

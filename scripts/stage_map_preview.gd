@@ -229,10 +229,12 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 			# Spike tiles along the strip (the World's spike picture).
 			texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			var tile: float = clampf(minf(rect.size.x, rect.size.y), 8.0, 16.0)
+			var spikes: Texture2D = _art("spikes")
+			var side: float = float(spikes.get_height()) # Square picture of any size (R4-13A: 32 px).
 			var x: float = rect.position.x
 			while x < rect.end.x - 0.5:
 				var w: float = minf(tile, rect.end.x - x)
-				draw_texture_rect_region(_art("spikes"), Rect2(Vector2(x, rect.end.y - tile), Vector2(w, tile)), Rect2(0, 0, 16.0 * w / tile, 16))
+				draw_texture_rect_region(spikes, Rect2(Vector2(x, rect.end.y - tile), Vector2(w, tile)), Rect2(0, 0, side * w / tile, side))
 				x += tile
 		_:
 			extent = extent.max(Vector2(2, 2))

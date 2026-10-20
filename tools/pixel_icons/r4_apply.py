@@ -42,6 +42,11 @@ for index in range(4):
 for index in range(4):
     FILES["saw_%d" % index] = os.path.join(R4, "hazards", "saw_%d.png" % index)
 FILES["spike_column"] = os.path.join(R4, "hazards", "spike_column.png")
+# R4-13A (user picks 2026-10-20): puzzle floor / multiplayer wall spikes C (32 px,
+# same square ratio), plate and gate pieces A (same size and 9-patch margins).
+FILES["spikes"] = os.path.join(R4, "gaps", "spikes_c.png")
+for name in ("plate_tile", "gate_tile"):
+    FILES[name] = os.path.join(R4, "gaps", name + ".png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).

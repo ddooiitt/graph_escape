@@ -16,7 +16,7 @@ import os
 
 from PIL import Image, ImageDraw
 
-from r4_samples import Grid, ROOT
+from r4_samples import SOURCE, Grid, ROOT, current
 from r4_hazards import disc
 from r4_sheet import CREAM, NAVY, _font, save_frames, sheet
 
@@ -26,10 +26,16 @@ WORLD = os.path.join(ROOT, "assets", "sprites", "world")
 
 
 class Png:
-    """A game PNG shown next to the candidates (same interface as Grid)."""
+    """The old game picture shown next to the candidates (same interface as
+    Grid). Read from icons.json when it is there, so the "now" column stays
+    the old picture after r4_apply.py has copied a candidate over the game
+    file (review R4-13A R2)."""
 
     def __init__(self, name):
-        self.img = Image.open(os.path.join(WORLD, name + ".png")).convert("RGBA")
+        if name in SOURCE["icons"]:
+            self.img = current(name).image()
+        else:
+            self.img = Image.open(os.path.join(WORLD, name + ".png")).convert("RGBA")
         self.w, self.h = self.img.size
 
     def image(self):

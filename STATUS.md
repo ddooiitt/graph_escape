@@ -14,6 +14,14 @@
 - **Codex 권장**(Host 판정). 두 PC: 입구가 막혀 기다리는 동안 Client에서 폭탄이 안 보이고 발사대 표시가 Host와 맞는지.
 - 사용자 확인: 받침대 위에 서서 입구를 막으면 장전이 안 되는 체감.
 
+## 2026-10-20 — R4-13A 가시 C · 압력판·차단막 A 적용 (Claude, 도트 에셋 세션)
+
+- 사용자 고름(2026-10-20): 가시 C, 압력판·차단막 A. `r4_apply.py`에 `spikes`(← `gaps/spikes_c.png` 32 × 32)·`plate_tile`·`gate_tile`(같은 크기) 추가, `r4_applied.json` 갱신.
+- 화면: 싱글 퍼즐 바닥 가시(지금은 스테이지 16에 1개)·멀티 퍼즐 가시 벽(1~6)·스테이지 미리보기 가시가 32 px 그림으로, 모험(싱글·멀티) 압력판·차단막이 새 16 px 조각으로. 판정·크기 그대로.
+- 코드(그림 크기만): `scripts/coop_hazard.gd` `_draw`, `scripts/stage_map_preview.gd` 가시 줄 — 원본 영역의 16을 그림 높이로(정사각 그림). `stage_13_entity_visual.gd`는 이미 그림 크기를 읽어 그대로.
+- 검사(ge-qa): static_check·Import·parse_all·world_visual(`--render-world`)·stage_preview_grid(`--render`)·`-Online puzzle`·single_adventure `--only=devices` PASS, SCRIPT ERROR 0. 임시 캡처(지움): 퍼즐 16 바닥 가시, 멀티 1~6 가시 벽 확대 — 끊김 없음.
+- 리뷰(ge-reviewer) P3 2건: R2 고침(`r4_gaps.py` 시트의 "지금" 칸이 적용 뒤 새 그림을 읽던 것 → icons.json의 옛 그림). R1 안 고침(32 px를 정수배가 아닌 크기로 줄여 그림 — 옛 16 px도 24 px 칸에서 1.5배라 같은 사정, 캡처에서 이상 없음, 사용자 플레이로 확인).
+
 ## 2026-10-20 — R4-13 남은 빈 칸 후보 · 가시 고르기 시트 (그림만) (Claude, 도트 에셋 세션)
 
 - 메인 지시(CURRENT_PLAN R4 표 13). `python tools/pixel_icons/r4_gaps.py` → `assets/sprites/r4_candidates/gaps/` 후보 PNG + 8배 시트 3장(`gaps_sheet.png`, `boss_sheet.png`, `spikes_choice.png`). 게임 파일·코드는 바꾸지 않음(후보 폴더는 `.gdignore`).
