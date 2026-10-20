@@ -2136,3 +2136,14 @@
 - Validation: fix PASS.
 - Human Verification: 없음(테스트만).
 - Notes: 리뷰 생략(1줄).
+
+## 2026-10-20 — R4-13 남은 빈 칸 후보 · 가시 고르기 시트 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 세션 지시(R4-13) 후보 그림, 3 도트 에셋.
+- Scope: tools/pixel_icons/r4_gaps.py, assets/sprites/r4_candidates/gaps/·gaps_sheet.png·boss_sheet.png·spikes_choice.png·README.md, docs/r4_asset_mapping.md(4절 한 줄), STATUS.
+- Main Changes: 후보 PNG만(압력판·차단막 A/B, 전기 탑 32 px, 창, 과녁 2종, 보스 3종, 가시 B/C). 게임 적용 없음.
+- Validation: 게임 변경 없음 → Godot 검사·리뷰 생략. 시트 눈 확인.
+- Human Verification: 사용자가 시트에서 고르기(가시 A/B/C, 압력판·차단막 A/B, 탑·창·과녁·보스 채택 여부).
+- Notes: Figma 사용 안 함(메인 지시).

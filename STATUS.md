@@ -3,6 +3,13 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-13 남은 빈 칸 후보 · 가시 고르기 시트 (그림만) (Claude, 도트 에셋 세션)
+
+- 메인 지시(CURRENT_PLAN R4 표 13). `python tools/pixel_icons/r4_gaps.py` → `assets/sprites/r4_candidates/gaps/` 후보 PNG + 8배 시트 3장(`gaps_sheet.png`, `boss_sheet.png`, `spikes_choice.png`). 게임 파일·코드는 바꾸지 않음(후보 폴더는 `.gdignore`).
+- 후보: 압력판·차단막 조각 A(지금 크기, 파일만 교체)·B(2배, `ART.patch` 배율 변경 필요), 전기 탑 32 px 5장(`ART.tower`·`_tower_cap`의 16 전제를 바꿔야 함), 창 16 × 48 세로 세트, 대포 과녁 꺼짐·맞음, 폭탄 과녁 보통·금 감, 보스 3종(3-3 마왕 성·6-3 발전기·문지기) 48 px 4프레임(가운데는 코드 눈 자리).
+- 결정 대기 가시(싱글 퍼즐 바닥·멀티 가시 벽, 같은 `spikes.png`): A 지금 / B 모험 가시 띠 이빨 16 px(파일만) / C 32 px(멀티는 `coop_hazard.gd` 16 한 줄). 사용자가 고르기 전에는 적용 안 함.
+- 적용 메모: `assets/sprites/r4_candidates/README.md` "남은 빈 칸 후보", `docs/r4_asset_mapping.md` 4절. 검사: 게임 변경 없음 → Godot 검사·리뷰 생략, 시트 눈 확인(왕관 톱니·과녁 체크·시트 잘림 고침).
+
 ## 2026-10-20 — `fix` 검사 "Stage 13 EDIT Graph Count" 실패 원인·수정 (Claude, 에셋 세션)
 
 - 원인: 게임 코드가 아니라 낡은 검사 기대값. EDIT 화면 개수 줄(`context_status_label`, `stage_13_ui.gd:325`)은 "그래프 0 / 만점 그래프 수(`recommended_graph_count`)"인데, 퍼즐 난이도 작업(568b9e8, 2026-10-19)이 스테이지 13의 만점 그래프 수를 1 → 2로 바꿨고 `tests/fix_validation.gd`는 "그래프 0 / 1"을 그대로 기대했음. 그 뒤 "UI 회귀 보류"로 묶여 원인이 확인되지 않았음(STATUS R5-1 기록).
