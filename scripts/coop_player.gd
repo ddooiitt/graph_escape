@@ -137,8 +137,22 @@ func _physics_process(delta: float) -> void:
 func _movement_grounded() -> bool:
 	return snapshot_grounded if _restored_contact else super._movement_grounded()
 
+## T2-D2 (user report 2026-10-20): a body wedged against a clone keeps
+## "jumping" every tick while the key is held; only the first of jumps on
+## back-to-back physics ticks sounds (a real jump is ~30 ticks in the air;
+## a stuck body re-jumps within a few ticks, review T2-D2).
+const JUMP_SOUND_REPEAT_TICKS: int = 8
+var _jump_frame: int = -100
+var _jump_sounds: int = 0 # Heard jump sounds (tests).
+
 func _play_jump_sound() -> void:
-	if not _replaying:
+	if _replaying:
+		return
+	var frame: int = Engine.get_physics_frames()
+	var repeat: bool = frame - _jump_frame <= JUMP_SOUND_REPEAT_TICKS
+	_jump_frame = frame
+	if not repeat:
+		_jump_sounds += 1
 		super._play_jump_sound()
 
 ## jump_requested = the press edge, jump_held = the key still down (both from

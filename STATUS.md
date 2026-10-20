@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-D2 끼인 채 점프 키 → 점프 소리 여러 번 (Claude, 개발 세션)
+
+- 사용자 보고: 멀티 모험에서 분신에 끼인 채 점프 키를 누르면 소리가 여러 번. 원인: 끼인 몸은 매 틱 받침(`wedged_support`)이 있어 키를 누르고 있는 동안 매 틱 다시 "점프"(`player.gd` `_sp_jump_now`·`_step_movement`)하고 그때마다 소리.
+- 고침(`coop_player.gd` `_play_jump_sound`, 소리만·물리 그대로): 앞 점프에서 8 물리 틱(`JUMP_SOUND_REPEAT_TICKS`) 안에 이어지는 점프는 소리 없음. 보통 점프는 공중 약 30틱이라 그대로 남. 재생(`_replaying`) 중엔 전처럼 소리·기록 없음. 싱글 모험도 같은 몸 코드를 써서 같이 적용.
+- 검사 새 `tests/jump_sound_validation.gd`(godot-test 표에 추가): 첫 점프 소리 1, 30틱 연속 점프 무음, 4틱 뒤 재점프 무음, 재생 무음, 쉰 뒤 다시 소리.
+- 검사(ge-qa): static_check·parse_all·jump_sound·`online_prediction_replay` PASS(1차·수정 뒤 모두).
+- 리뷰(ge-reviewer): 1차 P3 고침(250 ms 간격이라 누르고 있으면 초당 4번 남 → 연속 틱 기준), 재리뷰 P3 고침(3틱 이상 간격으로 다시 끼이는 경우 → 창을 2틱에서 8틱으로).
+- 사용자 확인: 분신에 끼인 채 점프 키를 누르고 있을 때 소리 1번, 보통 점프 소리가 빠지지 않는지.
+
 ## 2026-10-20 — T2-D1 멀티 모험 개발자 모드에서 9-3 클리어 표시 (Claude, 개발 세션)
 
 - 사용자 보고: 멀티 9-3을 클리어했는데 스테이지 선택에 클리어 표시가 없음. 원인(확인): 저장은 정상(`adventure_progress.cfg` highest_unlocked_stage=10). 개발자 모드에서 `online_transport_screen.gd`가 선택 화면에 "열린 끝 = 9"를 넘기고 화면은 `id < unlocked`를 클리어로 봐서, 9는 클리어로 안 보이고 1~8은 안 깨도 클리어로 보였음.

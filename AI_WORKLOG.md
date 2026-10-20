@@ -2235,3 +2235,14 @@
 - Validation: static·parse_all·-Online adventure -Only w3 PASS.
 - Human Verification: 선택 화면 표시는 사용자.
 - Notes: 검사 위치를 w3 시작에서 끝으로 옮김(시작에서 8-3 분신 타이밍 검사를 흔듦).
+
+## 2026-10-20 — T2-D2 끼인 채 점프 소리 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium ×2), ge-qa(Sonnet ×3).
+- Role: 메인 세션 지시(T2 D2) 구현, 1 개발·검증.
+- Scope: scripts/coop_player.gd, tests/jump_sound_validation.gd(새), .claude/skills/godot-test/SKILL.md, STATUS.
+- Main Changes: 연속 틱 점프의 소리를 첫 번만.
+- Validation: static·parse_all·jump_sound·online_prediction_replay PASS.
+- Human Verification: 소리 체감은 사용자.
+- Notes: 리뷰 P3 2건 모두 고침.

@@ -64,6 +64,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Import
 | 오디오 설정·복원 | `audio` | `--restore-only` |
 | 그래프에 낀 몸 점프(공용 Player) | `wedged_jump` | `--valley-only` |
 | 모험 점프 예측·재생 | `online_prediction_replay` | 없음 |
+| 모험 점프 소리 간격(공용 coop_player) | `tests/jump_sound_validation.gd` | 없음 |
 | 싱글 모험 | `single_adventure` | `--only=kinds\|roles\|carry\|devices\|menu\|calculus\|cannon\|clone` 또는 `--only=world1-2`~`world1-6`, 그림 `--render-ui` |
 | 멀티 모험 | `-Online adventure` | `-Only w1`(월드 1 새 부분·깃발), `-Only w3`(월드 3만). 전체는 5~6분 |
 | 멀티 퍼즐 | `-Online puzzle` | 없음 |
