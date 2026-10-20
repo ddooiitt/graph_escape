@@ -203,8 +203,11 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 		# to hold the gate, then the repair bridge; zone 2 gravity over a tall
 		# wall and an A/B bridge; zone 3 the tangent bridge (stand at x0 = 3 …
 		# 3.75 on 1.5 − 3(x − 4)²/32, ends 37°: further left hits the spiked
-		# strip, further right meets the ledge's face too low) and the area lift (0.5x: [0, 5] … [0, 5.5] reach the exit
-		# ledge, [0, 6] = 9 units hits the spikes above it).
+		# strip, further right meets the ledge's face too low) and the area lift
+		# (T1-F, user 2026-10-20: target area 7 — under 0.5x only [1.5, 5.5] with
+		# half-unit handles — stops the lift at the door's sill and opens the
+		# door in the wall on the ledge; a wrong area rises by itself, [0, 6] = 9
+		# units into the spikes above, a small one falls short).
 		"1-5":
 			return [
 				{"spawn": Vector2(200, 560),
@@ -234,14 +237,15 @@ static func zones(stage_id: String) -> Array[Dictionary]:
 						{"origin": Vector2(1500, 640), "x_max": 8.0, "formula": "0", "group": "B", "lever": "ab"}],
 					"flags": [Vector2(1330, 640)]},
 				{"spawn": Vector2(150, 560),
-					"solids": [Rect2(0, 640, 700, 60), Rect2(1100, 465, 300, 235), Rect2(1400, 640, 750, 60), Rect2(2150, 290, 650, 410)],
+					"solids": [Rect2(0, 640, 700, 60), Rect2(1100, 465, 300, 235), Rect2(1400, 640, 750, 60), Rect2(2150, 290, 650, 410), Rect2(2160, 0, 48, 194)], # The last: the wall over the area door.
 					"voids": [Rect2(700, 640, 400, 60)],
 					"traps": [Rect2(700, 660, 400, 40), Rect2(850, 380, 250, 20), Rect2(2040, 180, 120, 20)],
 					"door": {"position": Vector2(2700, 290), "final": true},
 					"edit_points": [],
 					"tangents": [{"id": "t1", "origin": Vector2(300, 640), "x_max": 8.0, "formula": "1.5-3*(x-4)^2/32", "shown": "1.5 − 3(x − 4)²/32", "reach": 16.0}],
 					"area_lifts": [{"id": "a1", "origin": Vector2(1550, 640), "x_max": 6.0, "formula": "0.5x", "shown": "0.5x", "range": Vector2(0, 1),
-						"handles": [Vector2(1440, 640), Vector2(1520, 640)], "lift": Rect2(2050, 640, 100, 20)}],
+						"handles": [Vector2(1440, 640), Vector2(1520, 640)], "lift": Rect2(2050, 640, 100, 20),
+						"target": 7.0, "door": Rect2(2160, 194, 48, 96)}],
 					"flags": [Vector2(240, 640), Vector2(1250, 465)]}, # Flag 1 on the floor before the hill (review R2-3).
 			]
 		# 1-6 All together (difficulty 6: two cannon targets at different angles,

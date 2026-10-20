@@ -946,6 +946,34 @@ for _f in range(2):
     add("bomb_%d" % _f, g)
 
 
+# T1-F (user 2026-10-20): the area-lift door, 16x32 (shown 48x96): a grey
+# steel door with a yellow padlock while the area is wrong, open (dark gap,
+# the leaf swung to the left) once the area matches.
+g = Grid(16, 32)
+g.rect(0, 0, 15, 31, "K")
+g.rect(1, 1, 14, 30, "G")
+g.rect(2, 1, 2, 30, "g")
+for _y in (9, 22):
+    g.rect(1, _y, 14, _y, "K")
+for _x, _y in ((4, 4), (11, 4), (4, 27), (11, 27)):
+    g.put(_x, _y, "K")
+g.rect(6, 11, 9, 11, "K")  # Padlock shackle.
+for _y in (12, 13, 14):
+    g.put(5, _y, "K"); g.put(10, _y, "K")
+g.rect(4, 15, 11, 20, "K")  # Padlock body.
+g.rect(5, 16, 10, 19, "Y")
+g.rect(5, 19, 10, 19, "y")
+g.rect(7, 17, 8, 18, "K")  # Keyhole.
+add("area_door_locked", g)
+g = Grid(16, 32)
+g.rect(0, 0, 15, 31, "K")
+g.rect(1, 1, 14, 30, "D")
+g.rect(1, 1, 3, 30, "G")  # The leaf seen edge-on.
+g.rect(4, 1, 4, 30, "K")
+g.rect(5, 29, 14, 30, "M")  # Mint sill: open.
+add("area_door_open", g)
+
+
 def main(out_dir):
     data = {"palette": PALETTE, "icons": {}}
     for name, g in ICONS.items():

@@ -2578,9 +2578,11 @@ func _restore_snapshot() -> void:
 		if levers.has(id):
 			_set_lever(id, bool(lever_states[id]))
 	var spans: Dictionary = _snapshot.get("ranges", {})
+	_quiet_area = true # No door sound on a respawn (T1-F review).
 	for id: String in spans:
 		if ranges.has(id):
 			_set_range(id, (spans[id] as Vector2).x, (spans[id] as Vector2).y)
+	_quiet_area = false
 	_restore_crumbles() # Back at a flag, every crumbled cell is whole again.
 	_clear_shots()
 	var aims: Dictionary = _snapshot.get("cannons", {})
@@ -4300,7 +4302,9 @@ func _polynomial_fit(parser: MathFormula) -> Array[float]:
 # x_max, formula, range, handles, lift (Rect2 at rest), per_unit (px one unit
 # of area lifts)}]: the curve is a picture, the two range handles pick
 # [low, high] and the lift rises by ∫ f dx over it while something stands on
-# it. "extremum_switches" [{id, dial | point (edit point id), x}]: a plate on
+# it; with "target" (an area) and "door" (Rect2) the area is matched
+# against the target (±AREA_MATCH): a match opens the door and stops the lift
+# at the target's height (T1-F). "extremum_switches" [{id, dial | point (edit point id), x}]: a plate on
 # that Graph at x, on only while the Graph is flat there (f′ = 0: a top or a
 # bottom) and something stands on it; gates may need its id.
 # ==========================================
@@ -4309,6 +4313,8 @@ const TANGENT_COLOR: Color = Color("8a4fbf")
 const TANGENT_SNAP: float = 0.25 # Where you stand, in quarter units (readable numbers).
 const AREA_COLOR: Color = Color("3f7fbf")
 const LIFT_SPEED: float = 140.0 # px/s
+const AREA_MATCH: float = 0.1 # T1-F: |area − target| within this opens the area door.
+var _quiet_area: bool = false # Set while a flag restore puts the ranges back.
 const FLAT_SLOPE: float = 0.01 # |f′| below this is a top or a bottom (a dial step away is not: review R2-2).
 
 
@@ -4503,12 +4509,35 @@ func _add_area_lift(data: Dictionary) -> void:
 	world.add_child(body)
 	ranges[id] = {"graph": graph, "low": 0.0, "high": x_max, "x_max": x_max, "bars": bars, "lift": true}
 	lifts[id] = {"body": body, "sensor": sensor, "rest": rect.get_center().y, "per_unit": float(data.get("per_unit", RULES.PIXELS_PER_UNIT)),
-		"shade": shade, "label": _formula_label(), "whole": whole, "area": 0.0, "shown": String(data.get("shown", _readable(formula)))}
+		"shade": shade, "label": _formula_label(), "whole": whole, "area": 0.0, "shown": String(data.get("shown", _readable(formula))),
+		"target": float(data.get("target", NAN)), "matched": false, "door": _add_area_door(data.get("door", Rect2()))}
 	var span: Vector2 = data.get("range", Vector2(0, x_max))
 	_set_range(id, span.x, span.y)
 	var handles: Array = data.get("handles", [])
 	for end: int in range(mini(handles.size(), 2)):
 		_add_range_handle(id, end, handles[end])
+
+
+## T1-F (user 2026-10-20): the door an area lift with a "target" opens: a steel
+## door with a padlock (new pixel art) that blocks until the area matches.
+func _add_area_door(rect: Rect2) -> Dictionary:
+	if rect.size == Vector2.ZERO:
+		return {}
+	var body: StaticBody2D = StaticBody2D.new()
+	body.name = "AreaDoor"
+	body.position = rect.get_center()
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	body.add_child(shape)
+	var locked: Sprite2D = ART.sprite("area_door_locked", rect.size.x)
+	var open: Sprite2D = ART.sprite("area_door_open", rect.size.x)
+	open.hide()
+	body.add_child(locked)
+	body.add_child(open)
+	world.add_child(body)
+	return {"shape": shape, "locked": locked, "open": open}
 
 
 ## ∫ f dx over [low, high] (Simpson, 64 steps); NAN where f is undefined.
@@ -4543,7 +4572,22 @@ func _refresh_area(id: String) -> void:
 	points.append(graph.position + graph.math_to_local(high, 0.0))
 	(lift["shade"] as Polygon2D).polygon = points
 	var rise: float = maxf(float(lift["area"]), 0.0) * float(lift["per_unit"]) / RULES.PIXELS_PER_UNIT
-	_place_over(lift["label"], lift["whole"], "y = %s  ·  넓이 %s → 승강기 %s칸" % [String(lift["shown"]), _paint(_shown(float(lift["area"])), COEF_COLOR), _shown(rise)], 60.0)
+	var target: float = lift["target"]
+	if is_nan(target):
+		_place_over(lift["label"], lift["whole"], "y = %s  ·  넓이 %s → 승강기 %s칸" % [String(lift["shown"]), _paint(_shown(float(lift["area"])), COEF_COLOR), _shown(rise)], 60.0)
+		return
+	# T1-F: the target is on screen; only a match (±AREA_MATCH) opens the door.
+	var matched: bool = absf(float(lift["area"]) - target) <= AREA_MATCH
+	if matched and not bool(lift["matched"]) and is_inside_tree() and not _quiet_area:
+		get_node("/root/GameAudio").play_sound(&"door_open")
+	lift["matched"] = matched
+	var door: Dictionary = lift["door"]
+	if not door.is_empty():
+		(door["shape"] as CollisionShape2D).set_deferred("disabled", matched)
+		(door["locked"] as Sprite2D).visible = not matched
+		(door["open"] as Sprite2D).visible = matched
+	_place_over(lift["label"], lift["whole"], "y = %s  ·  넓이 %s  /  목표 넓이 %s  ·  %s" % [String(lift["shown"]), _paint(_shown(float(lift["area"])), COEF_COLOR), _shown(target),
+		"[color=#247b72]문 열림[/color]" if matched else "문 잠김"], 60.0)
 
 
 ## A lift rises by the area while a body stands on it, and comes back down.
@@ -4553,7 +4597,8 @@ func _step_lifts(delta: float) -> void:
 		var on: bool = false
 		for body: Node2D in (lift["sensor"] as Area2D).get_overlapping_bodies():
 			on = on or body is CharacterBody2D or body is RigidBody2D
-		var target: float = float(lift["rest"]) - (maxf(float(lift["area"]), 0.0) * float(lift["per_unit"]) if on else 0.0)
+		var area: float = float(lift["target"]) if bool(lift["matched"]) else maxf(float(lift["area"]), 0.0) # A match stops right at the sill (T1-F).
+		var target: float = float(lift["rest"]) - (area * float(lift["per_unit"]) if on else 0.0)
 		var body: AnimatableBody2D = lift["body"]
 		body.position.y = move_toward(body.position.y, target, LIFT_SPEED * delta)
 

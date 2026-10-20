@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T1-F 싱글 1-5 넓이 승강기 목표 넓이·문 (Claude, 사용자 빌드 테스트 피드백)
+
+- 사용자 승인 설계(2026-10-20): 1-5 구역 3 넓이 승강기에 목표 넓이 7(정답 범위 [1.5, 5.5]). 넓이가 목표 ±0.1(`AREA_MATCH`)일 때만 문이 열리고 승강기가 문 높이(윗면 290 = 언덕 윗면)에 멈춤. 틀린 넓이는 예전처럼 넓이만큼 오르지만 문(2160, 194, 48 × 96)과 그 위 벽(2160, 0, 48 × 194)이 길을 막음. 라벨 "넓이 X / 목표 넓이 7 · 문 열림|문 잠김", 열릴 때 문 소리.
+- 그림: `tools/pixel_icons/make_maps.py`에 `area_door_locked`(회색 철문·노란 자물쇠)·`area_door_open`(어두운 안쪽·열린 문짝) 16 × 32 → `assets/sprites/world/`. 문 그림·충돌은 `single_adventure_stage.gd` `_add_area_door`. target이 없는 배치(개발자 스테이지 al)는 예전 그대로.
+- 검사 `single_adventure_validation.gd` `_w1_5`: 5.5까지 넓이 7.5625 잠김 → 왼쪽 손잡이 1.5에서 넓이 7 열림 → 승강기 300에 멈춤 → 문 지나 출구.
+- 검사(ge-qa): static_check·parse_all·single_adventure `--only=world1-5`·`--only=devices` PASS, 리뷰 수정 뒤 parse_all·world1-5 PASS, SCRIPT ERROR 0.
+- 리뷰(ge-reviewer): P3 2건 고침 — 깃발 되돌리기로 범위가 돌아올 때 문 소리가 나지 않게(`_quiet_area`), 배치 설명 주석에 target·door 추가.
+- 사용자 확인: 문·자물쇠 그림 모양, 목표 넓이 찾기 퍼즐 체감.
+
 ## 2026-10-20 — R4-11 빈 칸 채우기 우선 1~3 (그림만) (Claude, 에셋 세션)
 
 - 사용자 결정(2026-10-20): 대응표에서 새 에셋이 없는 요소는 시간이 남으면 그려 채움.

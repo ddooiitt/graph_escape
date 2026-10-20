@@ -2221,7 +2221,7 @@ func _w1_5(stage: Control) -> void:
 	await _walk_to(stage, 2250.0)
 	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
-	# Zone 3 (R2): the tangent at x0 = 3 up to the ledge, the area lift with [0, 5.5].
+	# Zone 3 (R2): the tangent at x0 = 3 up to the ledge; the area lift (T1-F) needs area 7: [1.5, 5.5].
 	await _walk_to(stage, 450.0)
 	await _tap_f()
 	var tangent: Dictionary = (stage.get("tangents") as Dictionary)["t1"]
@@ -2241,10 +2241,23 @@ func _w1_5(stage: Control) -> void:
 	Input.action_release("adv_interact")
 	await _frames(2)
 	var lift: Dictionary = (stage.get("lifts") as Dictionary)["a1"]
-	_check(absf(float(lift["area"]) - 7.5625) < 0.001, "1-5: [0, 5.5] under 0.5x is 7.5625 (%.4f)" % float(lift["area"]))
+	_check(absf(float(lift["area"]) - 7.5625) < 0.001 and not bool(lift["matched"]), "1-5: [0, 5.5] under 0.5x is 7.5625, not the target 7: the door stays locked (%.4f)" % float(lift["area"]))
+	await _walk_to(stage, 1440.0)
+	await _wait_until(func() -> bool: return bool((stage.get("player") as CharacterBody2D).is_on_floor()), 90)
+	Input.action_press("adv_interact")
+	await _frames(2)
+	for press: int in range(3):
+		Input.action_press("adv_right")
+		await _frames(1)
+		Input.action_release("adv_right")
+		await _frames(1)
+	Input.action_release("adv_interact")
+	await _frames(2)
+	_check(absf(float(lift["area"]) - 7.0) < 0.001 and bool(lift["matched"]), "1-5: [1.5, 5.5] is area 7, the target: the door opens (%.4f)" % float(lift["area"]))
 	await _walk_to(stage, 2100.0)
 	var lift_body: AnimatableBody2D = lift["body"]
-	await _wait_until(func() -> bool: return lift_body.position.y < 300.0, 240)
+	await _wait_until(func() -> bool: return lift_body.position.y <= 300.5, 240)
+	_check(absf(lift_body.position.y - 300.0) < 0.5, "1-5: the lift stops at the door's sill (center %.1f)" % lift_body.position.y)
 	await _exit(stage)
 
 
