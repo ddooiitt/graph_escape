@@ -205,7 +205,9 @@ func _validate_stage_13(failures: Array[String]) -> void:
 	# EDIT now includes the approved Graph Count row in the existing context.
 	var count_label: Label = editor.get("context_status_label") as Label
 	var count_row_height: float = count_label.get_combined_minimum_size().y + 12.0
-	if count_label.text != "그래프 0 / 1" or not count_label.is_visible_in_tree():
+	# The count is out of the full-score graph count, which the puzzle
+	# difficulty pass raised to 2 for Stage 13 (568b9e8): read it from the data.
+	if count_label.text != "그래프 0 / %d" % maxi(1, stage.data.recommended_graph_count) or not count_label.is_visible_in_tree():
 		failures.append("Stage 13 EDIT Graph Count is missing")
 	# B9d adds the star goals and the hint bulb to the EDIT context.
 	var hint_height: float = (editor.get("hint_box") as Control).get_combined_minimum_size().y + 12.0

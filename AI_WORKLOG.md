@@ -2125,3 +2125,14 @@
 - Validation: STATUS R4-12D. fix 검사 실패는 무관한 기존 실패로 기록.
 - Human Verification: 효과는 사용자 플레이, Client 쪽 자리 어긋남은 두 PC.
 - Notes: 리뷰 P3 3건 안 고침(이유 STATUS).
+
+## 2026-10-20 — fix 검사 Stage 13 Graph Count 실패 원인 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 지시(“이 세션에서 진행”) 원인 조사·검사 수정, 메인.
+- Scope: tests/fix_validation.gd, .claude/skills/godot-test/known-failures.md, STATUS.
+- Main Changes: 기대값을 stage.data.recommended_graph_count로(568b9e8에서 1 → 2).
+- Validation: fix PASS.
+- Human Verification: 없음(테스트만).
+- Notes: 리뷰 생략(1줄).

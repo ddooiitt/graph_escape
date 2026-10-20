@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — `fix` 검사 "Stage 13 EDIT Graph Count" 실패 원인·수정 (Claude, 에셋 세션)
+
+- 원인: 게임 코드가 아니라 낡은 검사 기대값. EDIT 화면 개수 줄(`context_status_label`, `stage_13_ui.gd:325`)은 "그래프 0 / 만점 그래프 수(`recommended_graph_count`)"인데, 퍼즐 난이도 작업(568b9e8, 2026-10-19)이 스테이지 13의 만점 그래프 수를 1 → 2로 바꿨고 `tests/fix_validation.gd`는 "그래프 0 / 1"을 그대로 기대했음. 그 뒤 "UI 회귀 보류"로 묶여 원인이 확인되지 않았음(STATUS R5-1 기록).
+- 수정: 검사가 스테이지 데이터의 `recommended_graph_count`를 읽어 비교(테스트만, 게임 변경 없음). known-failures에서 해당 줄 지움.
+- 검사: `fix` PASS, SCRIPT ERROR 0. 리뷰는 생략(테스트 기대값 1줄).
+
 ## 2026-10-20 — R4-12D 죽음 연출 (Claude, 에셋 세션)
 
 - `ART.death_burst`: 죽은 자리에 큐브가 부서지는(가시, 48 px 5프레임) 또는 감전되는(32 px 6프레임) 그림을 12 fps로 한 번 재생하고 사라짐. 부활은 늦추지 않음(몸은 지금처럼 바로 시작점으로). 몸과 같은 배율(퍼즐 2배, 나머지 34/16).

@@ -15,6 +15,5 @@
 - 모든 headless 실행 끝의 `WARNING: N ObjectDB instances were leaked at exit` — 기존부터 있음, 종료 코드에 영향 없음.
 - PASS라도 `.err`에 `SCRIPT ERROR`가 있으면 그 함수가 중간에 멈춰 뒤 검사가 안 돌았을 수 있다(2026-10-20 `online_lobby` `_screen`이 이 상태로 PASS를 찍고 있었음). 고친 검사는 `.err`의 `SCRIPT ERROR` 수도 본다.
 - `late_stage_cycle --bypass-only` 끝의 `ERROR: Resumed function '_finish_respawn()' after await, but class instance is gone` 12줄 — PASS·SCRIPT ERROR 0, 검사가 편집기를 지우는 동안 부활 대기 중이던 함수가 깨어나는 종료 시점 줄로 보임. 2026-10-20 R2-5에서 처음 기록(이 검사가 도는 10~16은 바꾸지 않음, 원인 미확인). 실패가 아님.
-- `fix`(tests/fix_validation.gd)의 `Stage 13 EDIT Graph Count is missing` — 2026-10-20 R4-12D에서 ge-qa가 처음 봄(재실행도 FAIL). graph_editor.gd를 HEAD(c1a9a44)로 돌려도 같은 실패라 R4 그림 변경과 무관. 원인 미확인(EDIT 화면 그래프 개수 표시 쪽 — 다른 세션의 UI 변경 의심), 추후 확인 필요.
 - 여러 headless 실행 끝의 `ERROR: N resources still in use at exit` — 종료 코드 0·SCRIPT ERROR 0. 2026-10-20 R4-12(그림 적용)에서 ge-qa가 처음 적음(world_visual·single_adventure·온라인 검사). 그림만 바꾼 변경이라 원인으로 보지 않으나 이전부터 있었는지는 미확인. 실패가 아님.
 - `static_check`의 untracked `.uid` WARN — 원본 스크립트와 함께 commit하면 사라짐(2026-10-19 기준 6개).
