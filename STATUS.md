@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-A5 멀티 퍼즐 가시 → 박힌 가시 기둥 (Claude, 도트 에셋 세션)
+
+- `scripts/coop_hazard.gd` 그리기만: 세로로 긴 가시 벽(|sin(회전)| > 0.5, 길이 > 두께 × 2)은 싱글 퍼즐 가시 기둥 그림(`spike_column`)으로 그리고, 맵 위·아래 끝이나 다른 고정 가시에 4 px 안으로 닿는 끝에 금속 받침(`column_socket`, 두께의 1.4배 폭)을 박는다(`_ready`에서 deferred 1회, 고정 가시만). 가로 띠는 기존 가시 C에 금속 받침판(두께의 1/6)을 더함. 판정(`hazard_size`·T1-A 은혜)·Host 판정·네트워크 변경 없음.
+- 검사: static_check·parse_all·`-Online puzzle` PASS(ge-qa, Sonnet). 리뷰 ge-reviewer(Opus): 지적 없음. 멀티 퍼즐 1~6 월드 화면 임시 캡처로 받침 위치·방향 확인(1·2·4·6 위아래, 4·6 컵 벽은 지붕에).
+- 추후 검증 필요: 실제 멀티 플레이 화면 눈 확인(두 PC는 필요 없음: 그리기만).
+
 ## 2026-10-20 — T2-A3 싱글 퍼즐 미리보기 그림 맞춤 (Claude, 도트 에셋 세션)
 
 - `scripts/stage_map_preview.gd`: 공중 위험물을 게임과 같은 스테이지별 그림으로(% 3: 0 전기 막 첫 프레임, 1 가시 덩굴, 2 가시 기둥, 게임의 `_draw_upright_art`와 같은 배치), 세로 가시 벽은 가시 기둥 그림, 땅 위에 밝은 선. 멀티 퍼즐 미리보기(상속)는 세로 가시 벽만 가시 기둥으로 바뀜(A5와 맞춤).
