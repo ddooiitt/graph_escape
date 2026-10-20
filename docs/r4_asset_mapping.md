@@ -166,8 +166,8 @@
 
 ### T2-D5 반블록 땅 그림 (2026-10-20, 그림만 — 충돌·연결은 1 개발·검증)
 
-- 파일: `assets/sprites/world/half_block_w1.png`·`half_block_w2.png`·`half_block_w3.png`, 각 **48 × 12** px(만든 스크립트 `tools/pixel_icons/r4_halfblock.py`, 미리보기 `r4_candidates/t2_half_block_sheet.png`).
-- 월드 테마: w1 풀 + 흙, w2 노랑·남색 줄무늬 윗면 + 리벳 금속, w3 눈 덮인 돌. 윗면(밟는 면)은 1~3행, 테두리 남색 1 px, 네 모서리 둥금.
+- 파일: `assets/sprites/world/half_block_w1.png`·`half_block_w2.png`·`half_block_w3.png`, 각 **48 × 8** px(만든 스크립트 `tools/pixel_icons/r4_halfblock.py`, 미리보기 `r4_candidates/t2_half_block_sheet.png`).
+- 월드 테마: w1 풀 + 흙, w2 노랑·남색 줄무늬 윗면 + 리벳 금속, w3 눈 덮인 돌. 윗면(밟는 면)은 1~2행, 테두리 남색 1 px, 네 모서리 둥금.
 - 조각: x 0~15 왼끝, 16~31 가운데(반복), 32~47 오른끝. `NinePatchRect`로 `patch_margin_left/right = 16`, 위아래 0, `axis_stretch_horizontal = TILE`, `texture_filter = NEAREST`. 블록 폭이 32 px(텍셀) 미만이면 여백을 폭의 절반으로.
-- 크기·기준: 3배(`ART.TILE_SCALE`)로 그리면 높이 36 px, 옆 땅 타일과 픽셀 크기가 같다. 높이를 다르게 정하면 배율 = 높이 / 12(가로도 같은 배율, 폭 텍셀 = 블록 폭 / 배율). 그림 윗변 = 충돌 윗면(밟는 면), 기준점은 블록 사각형 왼쪽 위(`position = -size * 0.5`, 기존 `_dress_tiles`와 같음).
+- 크기·기준: 3배(`ART.TILE_SCALE`)로 그리면 높이 24 px(48 px 타일의 반, 충돌 높이와 같음), 옆 땅 타일과 픽셀 크기가 같다. 높이를 다르게 정하면 배율 = 높이 / 8(가로도 같은 배율, 폭 텍셀 = 블록 폭 / 배율). 그림 윗변 = 충돌 윗면(밟는 면), 기준점은 블록 사각형 왼쪽 위(`position = -size * 0.5`, 기존 `_dress_tiles`와 같음).
 - 가운데가 16의 배수가 아니면 마지막 칸이 잘린다(무늬만 끊기고 테두리는 그대로).
