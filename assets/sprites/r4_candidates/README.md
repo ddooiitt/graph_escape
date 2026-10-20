@@ -134,3 +134,14 @@
 | `boss_castle_0..3`, `boss_generator_0..3`, `boss_gatekeeper_0..3` | 48 × 48 | 3-3 마왕 성 · 6-3 발전기 · 문지기. 가운데 검은 원(반지름 13)은 코드가 눈을 그리는 자리. `make_boss`가 지금 한 그림(`boss`)을 3종 공용으로 쓰므로 `boss_kind`별 이름을 고르는 줄 필요 |
 | `spikes_b` | 16 × 16 | 가시 B(모험 가시 띠와 같은 이빨). `spikes.png`로 바꿔 넣으면 싱글·멀티 코드 그대로 |
 | `spikes_c` | 32 × 32 | 가시 C(고해상도). 싱글(`S13`)은 그림 크기를 읽어 그대로, 멀티 가시 벽 `coop_hazard.gd`는 `Rect2(0, 0, 16.0 * w / tile, 16)`의 16을 그림 크기로 |
+
+## T2 후보 (`t2/`, 만든 스크립트 `tools/pixel_icons/r4_t2.py`, 2026-10-20)
+
+사용자 플레이 피드백 A1~A5. 모아 보기 `t2_sheet.png`. 설명과 적용 방법은 [docs/r4_asset_mapping.md](../../../docs/r4_asset_mapping.md) 8절.
+
+| 파일 | 크기(px) | 쓰임 |
+| --- | --- | --- |
+| `spike_clump_w1..3` | 48 × 8 | A2-B 매달린 가시 위 흙덩이(끝 16·가운데 16 반복) |
+| `laser_gate_0..1` | 16 × 48 | A4-A 픽셀 레이저 문(끝 12, 2프레임) |
+| `thorn_pillar` | 16 × 48 | A4-B 가시 덩굴 기둥(끝 12) |
+| `column_socket` | 16 × 8 | A5 가시 기둥이 땅·천장에 박히는 받침 |

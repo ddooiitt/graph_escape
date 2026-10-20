@@ -2202,3 +2202,14 @@
 - Validation: STATUS R4-13D.
 - Human Verification: 보스 세 모습은 사용자 플레이.
 - Notes: 리뷰 P3 2건 고침.
+
+## 2026-10-20 — T2 A1~A5 그림 후보·원인 조사 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Godot 4.7.2 CLI(임시 조사 스크립트, 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T2 A1~A5 후보, 3 도트 에셋.
+- Scope: tools/pixel_icons/r4_t2.py, assets/sprites/r4_candidates/t2/·t2_sheet.png·README.md, docs/r4_asset_mapping.md 8절, STATUS.
+- Main Changes: 후보 그림·시안·원인 정리만. 게임 변경 없음.
+- Validation: 임시 캡처로 A1 재현. 시트 눈 확인.
+- Human Verification: 사용자가 A2(A/B)·A4(A/B/C) 고르기.
+- Notes: Figma 사용 안 함.
