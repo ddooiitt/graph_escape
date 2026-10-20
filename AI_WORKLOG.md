@@ -2323,3 +2323,14 @@
 - Validation: static_check·parse_all·single_adventure world1-5/1-6·Online adventure w1/w3 PASS, 고친 뒤 parse_all·world1-5·w1 재PASS. 임시 캡처(지움).
 - Human Verification: 실제 화면 눈 확인 필요.
 - Notes: 리뷰 P3 2건 처리.
+
+## 2026-10-20 — T2-D5 반블록 땅 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 급한 지시 T2-D5 ①(그림만), 3 도트 에셋.
+- Scope: tools/pixel_icons/r4_halfblock.py·r4_apply.py·r4_applied.json, assets/sprites/world/half_block_w1..3(48 × 12), r4_candidates/t2, docs/r4_asset_mapping.md.
+- Main Changes: 월드 1~3 반블록 9-patch 그림(끝 16·가운데 16 반복). 게임 코드 변경 없음(충돌·연결은 1 개발·검증).
+- Validation: -Import PASS, 8배 미리보기 눈 확인. 게임 코드가 아직 쓰지 않아 리뷰·회귀 생략.
+- Human Verification: 연결 뒤 화면 확인.
+- Notes: 기본안으로 바로(시트 선택 없음, 메인 지시).

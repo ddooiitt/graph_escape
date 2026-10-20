@@ -67,6 +67,9 @@ for name in ("thorn_pillar", "column_socket"):
 # T2-A2: a ragged earth clump above a floating hanging spike strip, per world.
 for name in ("spike_clump_w1", "spike_clump_w2", "spike_clump_w3"):
     FILES[name] = os.path.join(R4, "t2", name + ".png")
+# T2-D5: standable half block per world (48 x 12, r4_halfblock.py; drawn at 3x = 36 px).
+for name in ("half_block_w1", "half_block_w2", "half_block_w3"):
+    FILES[name] = os.path.join(R4, "t2", name + ".png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).
