@@ -2345,3 +2345,14 @@
 - Validation: static·parse_all·spike_ledge·world1-5·world1-6·-Online adventure -Only w1 PASS. 멀티 2-2·5-1·8-2 미검증.
 - Human Verification: 반블록 위 플레이·모양은 사용자.
 - Notes: 그림 경로 실수 1회(수정 2회째에 고침). 장식 목록은 Explore 결과를 메인이 2건 코드로 확인.
+
+## 2026-10-21 — JXJI 그림 모음 문서 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 경유 사용자 지시(설치본 JXJI로 우리 그림 보기), 3 도트 에셋.
+- Scope: JXJI/(README.md, .gdignore, 게임_그림.jxji.json, 후보_그림.jxji.json), tools/pixel_icons/jxji_catalog.py.
+- Main Changes: world·ui 그림 8페이지, r4_candidates·r4_samples 12페이지를 JXJI 픽셀 에셋(공용 41색 팔레트, 번호 그림은 프레임으로 묶음)과 이름표로 정리. 원본 PNG·게임 코드 변경 없음.
+- Validation: JXJI 앱 번들의 문서 검사 규칙을 옮긴 스크립트로 두 파일 통과, 페이지 그림으로 배치 눈 확인. 앱에서 직접 열어 보기는 못 함(디버그 포트 실행이 권한 검사에서 막힘).
+- Human Verification: 설치본 JXJI에서 두 파일 열기.
+- Notes: 두 파일 합계 약 0.8 MB라 git에 넣음.
