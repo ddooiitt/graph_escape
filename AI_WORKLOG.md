@@ -1982,3 +1982,14 @@
 - Validation: 서브에이전트 결과 중 그림 도우미·퍼즐 그림·멀티 퍼즐 문/아이템/가시·폭발·몸 함수는 파일로 직접 대조(폭발 함수 이름 1건 고침).
 - Human Verification: 없음(문서).
 - Notes: 줄 번호는 T1 진행 중 작업 트리 기준 — 함수 이름으로 찾도록 적음.
+
+## 2026-10-20 — R4-11 빈 칸 채우기 우선 1·2 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 사용자 지정(시간 남으면) R4 빈 칸 채우기, 메인.
+- Scope: tools/pixel_icons/r4_fill.py(새), assets/sprites/r4_candidates/fill/·fill_sheet.png(새), README, docs/r4_asset_mapping.md 4절, STATUS·CURRENT_PLAN.
+- Main Changes: 게임 파일과 같은 이름의 32 px 다시 그리기 13장.
+- Validation: 시트 눈으로 확인(미분 아이템 1회 다시 그림). 게임 변경 없음 → 검사 없음.
+- Human Verification: 느낌 확인은 사용자.
+- Notes: 없음.

@@ -95,3 +95,16 @@
 | `overlay_burst_0..1` | 48 × 48 | 2 | 공용 터짐 별(조각 뒤에 겹침) |
 
 게임에 넣을 때(대응표 [docs/r4_asset_mapping.md](../../../docs/r4_asset_mapping.md)): 지금은 죽어도 그림 효과가 없다(소리 + 제자리로 이동). 몸을 숨기고 이 띠를 `AnimatedSprite2D`(SpriteFrames 가로 띠 자르기)로 한 번 재생한 뒤 기존 부활 처리를 하면 된다. 멀티는 Host가 이미 보내는 죽음 신호에 그림만 붙인다(메시지 추가 없음 — 단, 지금 죽음 처리에 사망 종류 값이 있는지는 적용 때 확인).
+
+## 빈 칸 채우기 (`fill/`, 만든 스크립트 `tools/pixel_icons/r4_fill.py`)
+
+대응표([docs/r4_asset_mapping.md](../../../docs/r4_asset_mapping.md) 4절)에서 새 에셋이 없던 것 중 우선순위 1·2를 32 px로 다시 그렸다. **파일 이름 = `assets/sprites/world/`의 게임 파일 이름**, 비율도 같아서 적용은 복사만 하면 된다(표시 크기는 코드가 정함). 모아 보기 `fill_sheet.png`(지금 16 px | 새 32 px).
+
+| 파일 | 크기(px) | 메모 |
+| --- | --- | --- |
+| `item_derivative`, `item_gravity` | 32 × 32 | 적분 견본과 같은 카드(미분 = 볼록 곡선 + 접선, 중력 = 아래 화살표) |
+| `door_p1`, `door_p2`, `door_shared`, `door_portal` | 32 × 48 | 출구 문 견본 틀에 색만(공용 = 두 사람 점, 연결 = 고리) |
+| `coin_p1`, `coin_p2` | 32 × 32 | 코인 견본 모양, 청록·주황(멀티 퍼즐 코인은 지금 코드 그림이라 `coop_coin.gd` 변경 필요) |
+| `flag` (+ `flag_0..1`) | 32 × 32 | 정지 그림 `flag.png` = 0번. 펄럭임은 `ART.animated("flag", 2, …)`로 바꿀 때 |
+| `lever_on`, `lever_off` | 32 × 32 | |
+| `box`, `ball` | 32 × 32 | |
