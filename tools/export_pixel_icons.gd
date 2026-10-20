@@ -5,6 +5,7 @@ extends SceneTree
 ## Edit the icons in tools/pixel_icons/make_maps.py, then run `python make_maps.py .` there first.
 
 const SOURCE: String = "res://tools/pixel_icons/icons.json"
+const APPLIED: String = "res://tools/pixel_icons/r4_applied.json"
 const UI_DIR: String = "res://assets/sprites/ui/"
 const WORLD_DIR: String = "res://assets/sprites/world/"
 const UI_ICONS: Array[String] = [
@@ -23,8 +24,12 @@ func _initialize() -> void:
 		return
 	var palette: Dictionary = (data as Dictionary)["palette"]
 	var icons: Dictionary = (data as Dictionary)["icons"]
+	# R4 pictures copied over these names by tools/pixel_icons/r4_apply.py: keep them.
+	var applied: Variant = JSON.parse_string(FileAccess.get_file_as_string(APPLIED)) if FileAccess.file_exists(APPLIED) else []
 	var written: int = 0
 	for name: String in icons.keys():
+		if applied is Array and name in (applied as Array):
+			continue
 		var entry: Dictionary = icons[name]
 		var rows: Array = entry["rows"]
 		var image: Image = Image.create_empty(int(entry["w"]), int(entry["h"]), false, Image.FORMAT_RGBA8)

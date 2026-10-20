@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — R4-12A R4 그림 게임 적용 1: 32 px 그림 29장 (Claude, 에셋 세션)
+
+- 사용자 지시(2026-10-20): T1이 끝나면 대응표([docs/r4_asset_mapping.md](docs/r4_asset_mapping.md))대로 지금 맵에 그림 적용, 그림만. 대응표에 T1 변경(낙석 적용됨·주기 레이저와 퍼즐 레이저는 T1-H 결정대로 유지·1-5 구역 문·단단한 발사기)과 "싱글 모험은 월드 1만" 정정을 반영.
+- `python tools/pixel_icons/r4_apply.py`: R4 그림을 같은 이름으로 `assets/sprites/world/`에 복사(코인·출구 문·적분 견본 + `fill/` 26장: 미분·중력 아이템, 문 P1·P2·공용·연결, 팀 코인, 깃발, 레버, 상자, 공, 화살, 발사기, 다이얼, 수리, 폭탄 2, 대포 받침·포신, 폭탄 발사대, 분신 버튼·칸 3). 같은 비율이라 코드 변경 없음(표시 크기는 그림 도우미가 정함). 이름 목록 `tools/pixel_icons/r4_applied.json` → `tools/export_pixel_icons.gd`가 이 이름은 다시 쓰지 않음.
+- `tools/godot_test.ps1 -Import`: 잠금 안에서 `--headless --import`(바꾼 PNG를 Godot이 다시 가져옴). PNG를 바꾼 뒤 검사·실행 전에 한 번.
+- 검사(ge-qa): static_check·parse_all·world_visual·single_adventure `--only=devices`·`--only=clone`·`-Online puzzle` PASS, SCRIPT ERROR 0. 창 모드 임시 캡처(싱글 퍼즐 5·13, 싱글 모험 1-3·개발자 구역 1~10)로 그림 확인 — 임시 스크립트는 저장소에 남기지 않음.
+- 리뷰(ge-reviewer): 지적 0. 참고 1건(복사 전 원본 모두 확인) 반영.
+- 사용자 확인: 실제 플레이에서 새 문·코인·아이템·장치 그림 느낌, 1280 × 720에서 픽셀 고르기.
+
 ## 2026-10-20 — T1-G 멀티 9-3 문지기 발사대 자동 장전 (Claude, 사용자 빌드 테스트 피드백)
 
 - 사용자 승인 설계(2026-10-20, 위험도 높음): 발사대 1·2·3마다 **전용 폭탄**(들 수 없음)이 처음부터 장전. 키 1·2·3으로 쏘면(Host 판정, 싸움 중에만) 날아가 터지고 1.5 s 뒤 발사대 입구로 돌아와 다시 장전. 다시 쏠 수 있는 때는 **쏜 뒤 5 s**(배치 `"reload": 300`, 9-2 등 다른 발사대는 4 s 그대로). 바닥의 던지는 폭탄은 1개(480, 620) — 점프 중 던져 문지기에게 맞히면 1 피해(기존 규칙). 번호 문 1·2·3은 9-3 배치에서 뺌(문 코드는 `"bomb_doors"`를 쓰는 배치용으로 그대로).

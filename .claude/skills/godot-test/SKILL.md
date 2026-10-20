@@ -22,6 +22,7 @@ description: Graph Escape(Godot 4.7.2) 자동 검사 실행 규칙 — 정적 �
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Test <이름> [-UserArgs '--only=x'] [-Window] [-Fps 60] [-TimeoutSec 900] [-Full]
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Online adventure [-Only w1|w3] [-Capture]
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Online puzzle
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Import   # PNG 등 에셋을 바꾼 뒤 한 번(다시 가져오기)
 ```
 
 - `-Test`는 `parse_all`, `puzzle_difficulty`(→ `tests/puzzle_difficulty_validation.gd`), 또는 `tests/x.gd` 경로.

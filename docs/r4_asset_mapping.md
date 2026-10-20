@@ -28,8 +28,8 @@
 
 | 지금 요소 | 그림 함수 | 지금 | 새 에셋 | 크기 · 기준점 | 바꿀 것 |
 | --- | --- | --- | --- | --- | --- |
-| 모험 땅·벽 월드 2·3 (싱글) | `SADV:477` theme 인자 | 평면 색 + 위 띠 + 남색 테두리 | `R4/fill/tile_w2.png`(= `sets/block_metal`), `tile_w3.png`(= `sets/block_stone`), 얇은 발판 `tile_w2_ledge`·`tile_w3_ledge` → `world/`로 복사 | 64 × 64, 모서리 16·가운데 32(월드 1과 같은 구조), 발판 48 × 10 | `"w1" if stage_id.begins_with("1-")` → 월드 번호로 `"w%s"`(그림이 없는 월드는 `_dress_tiles`가 false → 평면 그림으로 남음, 안전) |
-| 모험 땅·벽 (멀티) | `ADV._add_solid`(`ADV:1312`) → `ART.dress_solid(body, size, color)` theme 없음 | 평면 색 | `tile_w1`·`tile_w2`·`tile_w3` | 위와 같음 | 싱글과 같은 theme 인자 한 줄. 멀티 어두운 구역 색(조명)은 타일에 `modulate`로 |
+| 모험 땅·벽 월드 2·3 (싱글) | — | — | — | — | **해당 없음**: 싱글 모험은 월드 1만 있다(`single_adventure_rules.gd` `WORLDS`, 월드 2는 빈 목록). 월드 2·3 타일은 멀티 모험에서 쓴다(아래 줄) |
+| 모험 땅·벽 (멀티) | `ADV._add_solid`(`ADV:1312`) → `ART.dress_solid(body, size, color)` theme 없음 | 평면 색 | `tile_w1`, `R4/fill/tile_w2.png`(= `sets/block_metal`)·`tile_w3.png`(= `sets/block_stone`), 얇은 발판 `tile_w2_ledge`·`tile_w3_ledge` → `world/`로 복사 | 64 × 64, 모서리 16·가운데 32, 발판 48 × 10 | theme = `"w%d" % RULES.world_of(스테이지 번호)`(스테이지 1~3 = 월드 1, 4~6 = 2, 7~9 = 3). 어두운 구역 색(조명)은 타일에 `modulate`로 |
 | 캐릭터 몸 P1·P2·싱글 | `scripts/pixel_body.gd:17` `make(slot)` (싱글 모험·멀티 퍼즐·멀티 모험 공용), 싱글 퍼즐 `S13:50` `_pixel(PLAYER, (0,-1), 32)`, 홈 `home_graph_art.gd` | `player_single`·`player_p2`(대기), `p1_/p2_` `blink`·`walk_0..1`·`air` 16 px | `R4/characters/cube_p1.png`·`cube_p2.png` 띠 7프레임(0 대기, 1 깜빡, 2~5 걷기, 6 점프) | 16 × 16 프레임, 발은 아래에서 둘째 줄(지금과 같음) → 충돌 그대로. 표시 34 px(`34/16`) | 띠를 잘라 `player_single`·`player_p2`(0), `p?_blink`(1), `p?_walk_0..3`(2~5), `p?_air`(6)로 저장. **걷기가 2 → 4프레임**이라 `pixel_body.gd`의 walk 줄을 4개로(속도 8 → 10~12 fps 권장). 싱글 몸 = P1 청록 그대로 |
 | 모험 가시 띠 (싱글·멀티) | `SADV._add_trap`(`SADV:491`), `ADV._add_trap`(`ADV:1061`): `Polygon2D` 이빨 + `ART.outline_teeth` | 다각형(이빨 20 px마다) | `R4/sets/spike_strip.png` 48 × 12(가운데 8 px마다 이빨 하나) | 여백 L·R 16, 가로 TILE·세로 STRETCH, 아래가 바닥 | 이빨 다각형 대신 나인패치 1개(배율 = 띠 높이 / 12). 천장에 매달린 띠는 `flip_v`. 창 자리(3-1) 건너뛰기 로직은 그대로 |
 | 퍼즐 바닥 가시 (싱글) | `S13:55-72` 칸마다 `Sprite2D` + `region` | `world/spikes.png` 16 px | `R4/sets/spike_strip.png` 가운데 16 px 구간(또는 지금 그대로) | 높이 = 위험물 높이 | `S13`은 그림 크기를 읽어 계산하므로 32 px 가시로 바꿔도 동작. 결정 필요(지금 퍼즐 가시도 괜찮다면 유지) |
@@ -39,6 +39,15 @@
 | 깜빡 위험물(A/B/C) | `blink_hazard.gd:19` 그림 + `:87` 겹침 표시 (싱글·멀티 공용) | `moving_hazard.png` | `R4/hazards/electric_orb_0..1`(20 px) 또는 톱니 | 가운데 | 그림 줄만. 경고 고리·카운트다운 표시는 그대로 |
 | 폭발(폭탄 터짐) | `ADV._show_blast`(`ADV:4589`, `_explode` `ADV:4573`에서 부름) 별 `Polygon2D` | 주황 별 다각형 | `R4/fuse/explosion_0..3` 32 px | 가운데, 반지름 34 → 표시 약 80 px(2.5배) | `ART.animated("explosion", 4, 80, 16)` 한 번 재생 후 지우기(반복 끄기) |
 | 멀티 퍼즐 코인 | `coop_coin.gd:20` `_draw` **코드로 그린 픽셀 동전**(주인 색) | 그림 파일 없음 | P1·P2 32 px 코인 **아직 없음**(R4 견본은 싱글 노랑) → 7절 | 가운데, 약 25 px | 그림이 생기면 `_draw`를 `draw_texture_rect`로(지금 `coin_p1/p2.png`는 선택 카드 미리보기만 씀) |
+
+### T1(2026-10-20 사용자 테스트 수정)에서 생긴·바뀐 그림
+
+| 요소 | 그림 함수 | 지금 | 판단 |
+| --- | --- | --- | --- |
+| 싱글 퍼즐 낙석(3·4) | `scripts/falling_rock.gd` (`HANG_ART`/`FALL_ART`) | 이미 R4 `hazards/falling_rock_0..1`을 `world/`에 복사해 씀 | 적용됨 |
+| 싱글 퍼즐 주기 레이저 | `scripts/periodic_laser.gd` `_draw` | 차분한 빛 + 남색 발사기(T1-H, 사용자: 눈부심) | **그대로** — 사용자 피드백으로 방금 정한 모양. 퍼즐 레이저 모양(`S13._draw_laser`)도 같은 이유로 그대로 |
+| 1-5 넓이 승강기 구역 문 | `SADV._add_area_door` `ART.sprite("area_door_locked/open", 폭)` | 16 × 32 새 그림(`make_maps.py`) | 그대로(T1 세션 담당 그림) |
+| 화살 발사기 | `SADV._add_launcher`·`ADV._add_launcher` 40 × 28 단단한 블록 | `launcher` 그림 40 px | 32 px 발사기로 교체(몸통이 블록 높이와 비슷) |
 
 ## 3. 새 그림을 붙이는 곳 (지금은 도형뿐)
 

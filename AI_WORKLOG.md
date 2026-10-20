@@ -2070,3 +2070,14 @@
 - Validation: STATUS T1-G 절.
 - Human Verification: 두 PC 확인·난이도 체감은 사용자.
 - Notes: Codex 권장(Host 판정). 리뷰 P3 4건 고침. 작업 중 텍스트 치환 실수로 adventure_stage.gd 뒷부분이 잘려 HEAD 판에서 다시 만든 뒤 G 수정만 다시 넣음(같은 파일에 다른 미커밋 변경 없음을 확인, diff로 대조).
+
+## 2026-10-20 — R4-12A R4 그림 게임 적용 1 (에셋 세션)
+
+- Tool: Claude Code (desktop) / Python / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 지시 R4 게임 적용(Implementation Owner Claude), 메인.
+- Scope: assets/sprites/world/ PNG 29장, tools/pixel_icons/r4_apply.py·r4_applied.json(새), tools/export_pixel_icons.gd, tools/godot_test.ps1(-Import), godot-test 스킬 한 줄, docs/r4_asset_mapping.md, STATUS·CURRENT_PLAN.
+- Main Changes: 같은 이름·같은 비율 32 px 그림으로 교체, 내보내기 덮어쓰기 방지, 다시 가져오기 명령.
+- Validation: STATUS R4-12A(6개 PASS, SCRIPT ERROR 0), 창 모드 임시 캡처 확인.
+- Human Verification: 그림 느낌은 사용자 플레이.
+- Notes: 리뷰 지적 0.

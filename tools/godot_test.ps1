@@ -5,6 +5,7 @@
 #   tools/godot_test.ps1 -Test single_adventure -UserArgs '--only=devices'
 #   tools/godot_test.ps1 -Online adventure -Only w3
 #   tools/godot_test.ps1 -Online puzzle
+#   tools/godot_test.ps1 -Import        (re-import changed PNGs etc. before tests)
 # Exit codes: 0 pass, 1 fail, 2 usage, 3 lock wait timed out, 124 test timed out.
 param(
     [string]$Test = '',
@@ -16,7 +17,8 @@ param(
     [switch]$Capture,
     [int]$TimeoutSec = 900,
     [int]$WaitSec = 1200,
-    [switch]$Full
+    [switch]$Full,
+    [switch]$Import
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -24,13 +26,14 @@ $godot = if ($env:GODOT_CONSOLE) { $env:GODOT_CONSOLE } else { 'C:\Users\USER\Do
 $logDir = Join-Path $root '.godot\test-logs'
 $lock = Join-Path $root '.godot\godot_test.lock'
 
-if (($Test -eq '') -eq ($Online -eq '')) { Write-Output 'USAGE: give exactly one of -Test <name> or -Online adventure|puzzle'; exit 2 }
+if ($Import) { if ($Test -or $Online) { Write-Output 'USAGE: -Import runs alone'; exit 2 }; $Test = 'import' }
+elseif (($Test -eq '') -eq ($Online -eq '')) { Write-Output 'USAGE: give exactly one of -Test <name> or -Online adventure|puzzle'; exit 2 }
 if ($Only -and $Online -ne 'adventure') { Write-Output 'USAGE: -Only is for -Online adventure (w1 or w3)'; exit 2 }
 if (!(Test-Path -LiteralPath $godot)) { Write-Output "Godot not found: $godot (set GODOT_CONSOLE)"; exit 2 }
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 
 $scriptPath = ''
-if ($Test) {
+if ($Test -and !$Import) {
     foreach ($candidate in @($Test, "$Test.gd", "tests/$Test", "tests/$Test.gd", "tests/${Test}_validation.gd")) {
         if ($candidate -like '*.gd' -and (Test-Path -LiteralPath (Join-Path $root $candidate))) { $scriptPath = $candidate.Replace('\', '/'); break }
     }
@@ -85,13 +88,13 @@ try {
         } catch { "RUNNER ERROR: $_" | Add-Content -LiteralPath $log -Encoding utf8; $code = 1 }
         $logs = @($log, (Join-Path $root ".godot\adventure\$label-host.out"), (Join-Path $root ".godot\adventure\$label-client.out"))
     } else {
-        $name = [IO.Path]::GetFileNameWithoutExtension($scriptPath)
+        $name = if ($Import) { 'import' } else { [IO.Path]::GetFileNameWithoutExtension($scriptPath) }
         $out = Join-Path $logDir "$name-$stamp.out"
         $err = Join-Path $logDir "$name-$stamp.err"
         $godotArgs = @('--path', "`"$root`"")
         if (!$Window) { $godotArgs += '--headless' }
         if ($Fps -gt 0) { $godotArgs += @('--fixed-fps', "$Fps") }
-        $godotArgs += @('-s', "res://$scriptPath")
+        if ($Import) { $godotArgs += '--import' } else { $godotArgs += @('-s', "res://$scriptPath") }
         if ($UserArgs.Count -gt 0) { $godotArgs += '--'; $godotArgs += $UserArgs }
         $process = Start-Process -FilePath $godot -ArgumentList $godotArgs -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
         $null = $process.Handle # Cache the handle so ExitCode is available (PowerShell 5.1).
