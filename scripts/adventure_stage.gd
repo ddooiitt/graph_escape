@@ -372,15 +372,29 @@ func _add_spears(group: Dictionary) -> void:
 		var x: float = float(group["x"]) + index * SPEAR_GAP
 		var node: Node2D = Node2D.new()
 		node.position = Vector2(x, 680.0) # Pit strip center line (spike bases).
-		var shaft: ColorRect = ColorRect.new()
-		shaft.color = Color("c4895a") # Wooden shaft (UI-6).
+		# R4-13C: spear.png is a 16 x 48 set (head 16, shaft 16 tiled, butt 16),
+		# drawn SPEAR_WIDTH wide: the head fills the old 20 x 20 triangle.
+		var picture: Texture2D = load(ART.DIR + "spear.png") as Texture2D
+		var art: float = SPEAR_WIDTH / 16.0
+		var shaft: NinePatchRect = NinePatchRect.new() # Tiles the shaft rows (review R1).
+		shaft.texture = picture
+		shaft.region_rect = Rect2(0, 16, 16, 16)
+		shaft.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE
+		shaft.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		shaft.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shaft.scale = Vector2.ONE * art
 		shaft.name = "Shaft"
 		node.add_child(shaft)
-		var head: Polygon2D = Polygon2D.new()
-		head.polygon = PackedVector2Array([Vector2(-SPEAR_WIDTH * 0.5, 0), Vector2(0, -20), Vector2(SPEAR_WIDTH * 0.5, 0)])
-		head.color = Color("b8473a") # Same as the pit spikes.
-		ART.outline_teeth(head, true) # Navy rim (UI-6).
+		var head: Node2D = Node2D.new() # Origin = the head's base, as the old triangle.
+		var tip: Sprite2D = Sprite2D.new()
+		tip.texture = picture
+		tip.region_enabled = true
+		tip.region_rect = Rect2(0, 0, 16, 16)
+		tip.centered = false
+		tip.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tip.scale = Vector2.ONE * art
+		tip.position = Vector2(-SPEAR_WIDTH * 0.5, -SPEAR_WIDTH)
+		head.add_child(tip)
 		head.name = "Head"
 		node.add_child(head)
 		world.add_child(node)
@@ -414,12 +428,12 @@ func _step_spears(tick: int) -> void:
 		spear["top"] = 660.0 - lift
 		spear["out"] = extension > 0.5 # The warning peek never kills.
 		var node: Node2D = spear["node"]
-		var head: Polygon2D = node.get_node("Head") as Polygon2D
+		var head: Node2D = node.get_node("Head") as Node2D
 		head.position.y = -lift
 		head.rotation = sin(tick * 1.7) * 0.06 if extension > 0.0 and extension < 0.3 else 0.0 # Peek shake.
-		var shaft: ColorRect = node.get_node("Shaft") as ColorRect
-		shaft.position = Vector2(-3, -lift)
-		shaft.size = Vector2(6, lift + 20)
+		var shaft: NinePatchRect = node.get_node("Shaft") as NinePatchRect
+		shaft.position = Vector2(-SPEAR_WIDTH * 0.5, -lift)
+		shaft.size = Vector2(16.0, (lift + 20.0) * 16.0 / SPEAR_WIDTH)
 
 
 ## Host: a spear out of the pit touching a body kills (developer mode does

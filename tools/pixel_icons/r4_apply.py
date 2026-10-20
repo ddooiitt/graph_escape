@@ -51,6 +51,8 @@ for name in ("plate_tile", "gate_tile"):
 # R4-13B: 32 px electric tower (ART.tower reads the picture width for its scale).
 for name in ("tower_top", "tower_on_0", "tower_on_1", "tower_mid", "tower_base"):
     FILES[name] = os.path.join(R4, "gaps", name + ".png")
+# R4-13C: 3-1 spear set 16 x 48 (head / shaft / butt), drawn by _add_spears.
+FILES["spear"] = os.path.join(R4, "gaps", "spear.png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).

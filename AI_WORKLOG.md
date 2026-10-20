@@ -2180,3 +2180,14 @@
 - Validation: STATUS R4-13B.
 - Human Verification: 탑 모양은 사용자 플레이. 낮은 탑 겹침은 후보로 기록.
 - Notes: 리뷰 P3 2건 고침.
+
+## 2026-10-20 — R4-13C 멀티 모험 3-1 창 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 사용자 직접 지시 게임 그림 적용, 3 도트 에셋.
+- Scope: scripts/adventure_stage.gd(_add_spears, _step_spears), assets/sprites/world/spear.png, tools/pixel_icons/r4_apply.py·r4_applied.json, docs/r4_asset_mapping.md, known-failures, STATUS.
+- Main Changes: 도형 → 그림 노드. 판정·시간표·네트워크 그대로.
+- Validation: STATUS R4-13C(창 모드 흔들림 1건 → 헤드리스 재실행 PASS).
+- Human Verification: 3-1 창 모양은 사용자 플레이.
+- Notes: 리뷰 P3 1건 고침.

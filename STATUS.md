@@ -14,6 +14,14 @@
 - **Codex 권장**(Host 판정). 두 PC: 입구가 막혀 기다리는 동안 Client에서 폭탄이 안 보이고 발사대 표시가 Host와 맞는지.
 - 사용자 확인: 받침대 위에 서서 입구를 막으면 장전이 안 되는 체감.
 
+## 2026-10-20 — R4-13C 멀티 모험 3-1 창 그림 (Claude, 도트 에셋 세션)
+
+- 사용자 지시(2026-10-20 "창 만들어"). `r4_apply.py`에 `spear`(← `gaps/spear.png` 16 × 48: 머리 16 · 자루 16 반복 · 끝 16) 추가. 전에는 `spear.png`(16 px)가 쓰이지 않았음.
+- 화면: 3-1 창이 빨간 삼각형 + 나무 막대 → 금속 창끝(노란 테) + 감기 줄이 있는 나무 자루. 들어가 있을 때는 구덩이 칸에 창끝만 보임(전과 같은 자리).
+- 코드(그림만): `scripts/adventure_stage.gd` `_add_spears`(머리 = 그림 위 16줄을 20 × 20으로, 자루 = `NinePatchRect`로 자루 16줄을 세로 반복), `_step_spears`(노드 타입만). 머리 기준점(밑변)·흔들림·자루 위치·판정(`spear["top"]`·`_spear_hits`)·시간표 그대로.
+- 검사(ge-qa): static_check·Import·parse_all PASS. `-Online adventure -Capture`(전체, 창 모드)는 월드 2 스테이지 5 걷기 대기 1건 실패 → 헤드리스 전체 재실행 PASS(SCRIPT ERROR 0) → 흔들림으로 [known-failures](.claude/skills/godot-test/known-failures.md)에 추가. 3-1 캡처(창이 들어간 순간)와 임시 확대 캡처(창이 다 나온 모습, 지움) 확인.
+- 리뷰(ge-reviewer) P3 1건 고침: `AtlasTexture`를 `TextureRect` 반복에 넣으면 늘어날 수 있음 → `NinePatchRect`(region + 세로 TILE)로.
+
 ## 2026-10-20 — R4-13B 전기 탑 32 px (Claude, 도트 에셋 세션)
 
 - 사용자 고름(2026-10-20 "32px"). `r4_apply.py`에 `tower_top`·`tower_on_0..1`·`tower_mid`·`tower_base`(← `gaps/`, 32 × 32) 추가.
