@@ -3,6 +3,15 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-D3 분신 장치 두 개일 때 안내 "새로 분신 불러오기" (Claude, 개발 세션)
+
+- 사용자 요청: 분신이 있을 때 다른 장치의 버튼에서 "분신이 이미 있음 · C로 바꾸기"가 나오지만, 실제로 F를 누르면 있던 분신이 사라지고 이 장치에서 새로 생김(`_make_clone` D4 규칙).
+- 고침(`adventure_stage.gd` `_update_lever_hint`): 내 분신을 만든 장치의 버튼이면 그대로 "분신이 이미 있음 · C로 바꾸기", 다른 장치의 버튼이면 "F  새로 분신 불러오기 · 있던 분신은 사라짐". Host는 `_clone_device`(기존), Client는 분신이 새로 나타난 자리에서 가장 가까운 장치로 추정(`_nearest_clone_machine`, `_apply_clones`) — 새 네트워크 메시지·필드 없음. 싱글 모험은 구역마다 장치 1개라 그대로.
+- 검사 `online_adventure_validation.gd` `_w33_client`: 8-3 버튼에서 Client 추정 장치 0, 같은 장치면 기존 문구, 추정값을 다른 장치로 바꾸면 새 문구. 2장치 구역(8-3·9-1 section B) 실제 경로는 `-Only w3`가 section A만 돌려 **미검증**.
+- 검사(ge-qa): static_check·parse_all·`-Online adventure -Only w3` PASS(SCRIPT ERROR 0).
+- 리뷰(ge-reviewer): P3 1건 안 고침 — Client 분신이 C 교환 말고 600 px 넘게 순간이동해 다른 장치 근처에 놓이면 추정이 틀릴 수 있음(그런 경로는 지금 코드에 없음, 표시만).
+- 사용자 확인: 8-3·9-1 뒤쪽(두 번째 장치)에서 문구, 긴 문구 잘림 여부(UI 회귀 생략 정책).
+
 ## 2026-10-20 — T2-D2 끼인 채 점프 키 → 점프 소리 여러 번 (Claude, 개발 세션)
 
 - 사용자 보고: 멀티 모험에서 분신에 끼인 채 점프 키를 누르면 소리가 여러 번. 원인: 끼인 몸은 매 틱 받침(`wedged_support`)이 있어 키를 누르고 있는 동안 매 틱 다시 "점프"(`player.gd` `_sp_jump_now`·`_step_movement`)하고 그때마다 소리.

@@ -3926,7 +3926,7 @@ const CLONE_POP_UP: float = OBJECT_RULES.CLONE_POP_UP
 const CLONE_MOVED_AWAY: float = 600.0 # Client: a clone this far from its last spot is drawn anew (not slid there).
 var clone_devices: Array[Dictionary] = [] # {button (floor point), machine (floor point), area}
 var clones: Dictionary[int, CharacterBody2D] = {} # Slot -> its resting body.
-var _clone_device: Dictionary[int, int] = {} # Host: slot -> the machine that made its clone.
+var _clone_device: Dictionary[int, int] = {} # Host: slot -> the machine that made its clone (Client: nearest machine where it appeared).
 var _clone_passing: Dictionary[int, bool] = {} # Just made inside its maker: no collision until apart.
 var _swap_request: bool = false # Our C, sent with the next input.
 var _clone_hold: Dictionary = {} # Client: {seq, pos} our clone stays here until the Host has our swap.
@@ -3967,6 +3967,15 @@ func _add_clone_device(data: Dictionary) -> void:
 	booth.position = machine_at + Vector2(0, -42)
 	world.add_child(booth)
 	clone_devices.append({"button": button_at, "machine": machine_at, "area": area})
+
+
+## T2-D3: the machine a clone that just appeared at `at` came out of.
+func _nearest_clone_machine(at: Vector2) -> int:
+	var best: int = -1
+	for index: int in range(clone_devices.size()):
+		if best < 0 or at.distance_to(clone_devices[index]["machine"]) < at.distance_to(clone_devices[best]["machine"]):
+			best = index
+	return best
 
 
 ## The clone button this body stands at, or -1.
@@ -4135,6 +4144,7 @@ func _apply_clones() -> void:
 			moved.queue_free()
 		if not clones.has(slot):
 			clones[slot] = _new_clone_body(slot, at)
+			_clone_device[slot] = _nearest_clone_machine(at) # T2-D3: the Client's guess for the hint.
 		var clone: CharacterBody2D = clones[slot]
 		if slot == owner_slot and not _clone_hold.is_empty():
 			if int(transport.last_ack) < int(_clone_hold["seq"]):
@@ -5148,7 +5158,11 @@ func _update_lever_hint() -> void:
 		lever_hint.text = kb.fmt("{interact}  연결 문")
 		lever_hint.position = (portals[portal]["center"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -110)
 	elif clone_button >= 0:
-		lever_hint.text = kb.fmt("{interact}  분신 만들기" if not clones.has(owner_slot) else "분신이 이미 있음 · {clone}로 바꾸기")
+		var text: String = "{interact}  분신 만들기"
+		if clones.has(owner_slot):
+			# T2-D3 (user 2026-10-20): another machine's button makes your one clone anew there.
+			text = "분신이 이미 있음 · {clone}로 바꾸기" if int(_clone_device.get(owner_slot, clone_button)) == clone_button else "{interact}  새로 분신 불러오기 · 있던 분신은 사라짐"
+		lever_hint.text = kb.fmt(text)
 		lever_hint.position = (clone_devices[clone_button]["button"] as Vector2) + Vector2(-lever_hint.size.x * 0.5, -120)
 	elif not lever.is_empty():
 		lever_hint.text = kb.fmt("{interact}  레버")

@@ -2520,6 +2520,15 @@ func _w33_client() -> void:
 	await _tap(KEY_C)
 	await _wait(func() -> bool: return absf(_body(2).position.x - 300.0) < 10.0, "Client: C again, back at the button")
 	await _wait(func() -> bool: return absf(clones[2].position.x - 1350.0) < 12.0, "Client: our clone stays on plate 2")
+	# T2-D3: at the machine that made our clone the hint stays; at another
+	# machine's button (two-machine zones, test: pretend ours came from one) F makes it anew.
+	var guessed: Dictionary = stage.get("_clone_device")
+	var hint: Label = stage.get("lever_hint")
+	await _wait(func() -> bool: return hint.visible and hint.text == "분신이 이미 있음 · C로 바꾸기", "Client: at our clone's own machine the hint says C trades")
+	_check(int(guessed.get(2, -1)) == 0, "T2-D3: the Client knows which machine made our clone")
+	guessed[2] = 1
+	await _wait(func() -> bool: return hint.text == "F  새로 분신 불러오기 · 있던 분신은 사라짐", "T2-D3: another machine's button offers a new clone there")
+	guessed[2] = 0
 	await _walk_to(600.0) # Off the button for P1.
 	await _sync("w33-p2-placed")
 	await _sync("w33-open")

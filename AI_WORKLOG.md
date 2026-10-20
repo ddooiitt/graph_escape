@@ -2246,3 +2246,14 @@
 - Validation: static·parse_all·jump_sound·online_prediction_replay PASS.
 - Human Verification: 소리 체감은 사용자.
 - Notes: 리뷰 P3 2건 모두 고침.
+
+## 2026-10-20 — T2-D3 분신 두 번째 장치 안내 문구 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium), ge-qa(Sonnet).
+- Role: 메인 세션 지시(T2 D3) 구현, 1 개발·검증.
+- Scope: scripts/adventure_stage.gd, tests/online_adventure_validation.gd, STATUS.
+- Main Changes: 다른 장치 버튼에서는 "새로 분신 불러오기 · 있던 분신은 사라짐"(Client는 가장 가까운 장치로 추정).
+- Validation: static·parse_all·-Online adventure -Only w3 PASS. 2장치 section B는 미검증.
+- Human Verification: section B 문구는 사용자 플레이.
+- Notes: 리뷰 P3 1건 안 고침(경로 없음).
