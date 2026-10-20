@@ -1124,7 +1124,14 @@ func _add_trap(rect: Rect2) -> void:
 		speared = speared or (slot > rect.position.x and slot < rect.end.x)
 	if rect.size.x >= rect.size.y and not speared: # The pixel strip; a tall strip keeps the polygon teeth too.
 		var clump: int = ART.clump_world(rect, RULES.zone_layout(zone_id).get("solids", []), RULES.world_of(int(zone_id.get_slice("-", 0))))
-		area.add_child(ART.spike_strip(rect.size, hanging, clump)) # T2-A2: the world's clump above a floating hanging strip.
+		area.add_child(ART.spike_strip(rect.size, hanging, 0)) # T2-D5: no clump; the half block below replaces it.
+		if hanging and clump > 0:
+			var ledge: StaticBody2D = ART.spike_ledge(rect, clump) # T2-D5: solid half-block ground above a floating strip (both peers build it from the layout).
+			ledge.name = "SpikeLedge%d" % trap_areas.size()
+			var picture: CanvasItem = ledge.get_node_or_null("HalfBlock") as CanvasItem
+			if picture != null and not world_color.is_equal_approx(PALETTE.WORLD):
+				picture.modulate = world_color # Dimmed in the dark zones, like the ground tiles.
+			world.add_child(ledge)
 	else:
 		var spikes: Polygon2D = Polygon2D.new()
 		var points: PackedVector2Array = PackedVector2Array()

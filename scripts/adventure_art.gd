@@ -115,6 +115,42 @@ static func spike_strip(size: Vector2, hanging: bool, world: int = 0) -> Node2D:
 	return holder
 
 
+## T2-D5 (user 2026-10-20): the earth above a floating hanging strip is a
+## real half block (24 px = half a 48 px tile) the players can stand on.
+const SPIKE_LEDGE_HEIGHT: float = 24.0
+
+
+## Drawn with the world's half-block picture (`world/half_block_w1..3`, a
+## 48 x 8 strip: 16 px ends, the middle tiled), its top = the collision top.
+static func spike_ledge(rect: Rect2, world: int) -> StaticBody2D:
+	var body: StaticBody2D = StaticBody2D.new()
+	body.position = Vector2(rect.get_center().x, rect.position.y - SPIKE_LEDGE_HEIGHT * 0.5)
+	var size: Vector2 = Vector2(rect.size.x, SPIKE_LEDGE_HEIGHT)
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	var texture: Texture2D = load(DIR + "half_block_w%d.png" % clampi(world, 1, 3)) as Texture2D
+	if texture == null:
+		return body
+	var pixel: float = SPIKE_LEDGE_HEIGHT / float(texture.get_height()) # 3 for the 8 px picture, like the ground tiles.
+	var width: int = maxi(1, roundi(size.x / pixel))
+	var picture: NinePatchRect = NinePatchRect.new()
+	picture.name = "HalfBlock"
+	picture.texture = texture
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.patch_margin_left = mini(16, width / 2)
+	picture.patch_margin_right = mini(16, width / 2)
+	picture.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE
+	picture.position = -size * 0.5
+	picture.size = Vector2(width, texture.get_height())
+	picture.scale = Vector2(size.x / float(width), pixel)
+	body.add_child(picture)
+	return body
+
+
 ## The clump world for a hanging strip: 0 (no clump) when a solid's bottom
 ## already meets the strip's top, so the clump does not cover a ceiling (review R1).
 static func clump_world(rect: Rect2, solids: Array, world: int) -> int:

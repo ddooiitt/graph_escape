@@ -2226,6 +2226,8 @@ func _w1_5(stage: Control) -> void:
 	await _walk_to(stage, 2250.0)
 	await _jump_right(stage)
 	await _next_zone(stage, 2, 2700.0)
+	var ledges: Array[Node] = (stage.get("world") as Node).find_children("SpikeLedge*", "StaticBody2D", false, false)
+	_check(ledges.size() == 2 and ledges.all(func(ledge: Node) -> bool: return ledge.has_node("HalfBlock")), "T2-D5: zone 3's two floating spike strips stand under solid half blocks (%d)" % ledges.size())
 	# Zone 3 (R2): the tangent at x0 = 3 up to the ledge; the area lift (T1-F) needs area 7: [1.5, 5.5].
 	await _walk_to(stage, 450.0)
 	await _tap_f()

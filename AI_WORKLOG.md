@@ -2334,3 +2334,14 @@
 - Validation: -Import PASS, 8배 미리보기 눈 확인. 게임 코드가 아직 쓰지 않아 리뷰·회귀 생략.
 - Human Verification: 연결 뒤 화면 확인.
 - Notes: 기본안으로 바로(시트 선택 없음, 메인 지시).
+
+## 2026-10-20 — T2-D5 ② 매달린 가시 위 반블록 땅 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, medium ×2), ge-qa(Sonnet ×3), Explore(Sonnet, 판정 없는 장식 목록).
+- Role: 메인 세션 지시(T2-D5 ②) 구현, 1 개발·검증.
+- Scope: scripts/adventure_art.gd, scripts/adventure_stage.gd, scripts/single_adventure_stage.gd, tests/spike_ledge_validation.gd(새), tests/single_adventure_validation.gd, .claude/skills/godot-test/SKILL.md, STATUS.
+- Main Changes: 떠 있는 매달린 가시 띠 9개 위에 24 px 단단한 반블록(3 도트 그림), 흙덩이 끔.
+- Validation: static·parse_all·spike_ledge·world1-5·world1-6·-Online adventure -Only w1 PASS. 멀티 2-2·5-1·8-2 미검증.
+- Human Verification: 반블록 위 플레이·모양은 사용자.
+- Notes: 그림 경로 실수 1회(수정 2회째에 고침). 장식 목록은 Explore 결과를 메인이 2건 코드로 확인.
