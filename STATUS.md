@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-20 — T2-A3 싱글 퍼즐 미리보기 그림 맞춤 (Claude, 도트 에셋 세션)
+
+- `scripts/stage_map_preview.gd`: 공중 위험물을 게임과 같은 스테이지별 그림으로(% 3: 0 전기 막 첫 프레임, 1 가시 덩굴, 2 가시 기둥, 게임의 `_draw_upright_art`와 같은 배치), 세로 가시 벽은 가시 기둥 그림, 땅 위에 밝은 선. 멀티 퍼즐 미리보기(상속)는 세로 가시 벽만 가시 기둥으로 바뀜(A5와 맞춤).
+- 검사: static_check·parse_all·stage_preview_grid·blink_hazard·orbit_hazard PASS(ge-qa, Sonnet). 리뷰 ge-reviewer(Opus): P3 3건 — 가로 회전 방향·정사각형 기준을 게임과 같게 고침(재검사 parse_all·stage_preview_grid PASS), 멀티 미리보기 변경은 의도(A5).
+- 추후 검증 필요: 스테이지 선택 화면에서 사용자 눈 확인.
+
 ## 2026-10-20 — T2-D1b 멀티 퍼즐 선택 화면 클리어 표시 (Claude, 개발 세션)
 
 - 메인 지시(D1 후속): 멀티 퍼즐 선택(`coop_stage_select.gd`, U2 새 구조)에도 D1과 같은 문제(개발자 모드에서 열린 끝 = STAGE_COUNT). U2는 그래서 클리어 표시를 안 넣었음 → 저장값 기준으로 추가.

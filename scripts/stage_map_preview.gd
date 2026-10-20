@@ -4,6 +4,7 @@ extends Control
 var bounds: Rect2
 var data: StageData
 var shapes: Array[Dictionary] = []
+var barrier_style: int = 0
 const PREVIEW_GRID_SPACING: float = 16.0
 # SP map palette (Ivory coordinate space + Warm World); Co-op overrides _draw.
 const SP_KIND_COLORS: Dictionary = {
@@ -17,6 +18,9 @@ func _init() -> void:
 
 
 func set_stage(stage: EscapeStage) -> void:
+	# Floating hazard style of the World (stage_13_entity_visual.gd): Stage N % 3.
+	var found: RegExMatch = RegEx.create_from_string("^Stage([0-9]+)$").search(String(stage.name))
+	barrier_style = int(found.get_string(1)) % 3 if found != null else 0
 	data = stage.data
 	bounds = data.get_play_bounds()
 	shapes.clear()
@@ -154,24 +158,48 @@ func _draw() -> void:
 				_draw_barrier(at, extent)
 				continue
 			_draw_entity(kind, at, extent, SP_KIND_COLORS.get(kind, shape["color"]) as Color, bool(shape["circle"]))
+			if kind == "terrain": # The World's light walkable top edge (T2-A3).
+				var top: float = at.y - maxf(extent.y, 2.0) * 0.5
+				draw_line(Vector2(at.x - extent.x * 0.5, top + 1.0), Vector2(at.x + extent.x * 0.5, top + 1.0), Color("#e9c290"), 2.0)
 			if kind == "blink_point":
 				draw_string(ThemeDB.fallback_font, at + Vector2(-5, -11), shape["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#eba672"))
 
 
-## Floating static hazard: Navy posts with a Coral zigzag, (the World draws Stage styles since R3-5: barrier, laser or spike column — the preview keeps one simple look).
+## Floating static hazard in its Stage's World picture (T2-A3): Stage N % 3 is
+## 0 electric barrier (first frame), 1 thorn pillar, 2 spike column.
 func _draw_barrier(at: Vector2, extent: Vector2) -> void:
-	var size_now: Vector2 = extent.max(Vector2(14, 8))
-	var half: Vector2 = size_now * 0.5
-	var post: float = maxf(2.0, size_now.x * 0.14)
-	draw_rect(Rect2(at - half + Vector2(post, 1), Vector2(size_now.x - post * 2.0, size_now.y - 2)), Color(0.88, 0.38, 0.31, 0.3))
-	var points: PackedVector2Array = PackedVector2Array()
-	var steps: int = maxi(3, int(size_now.x / 5.0))
-	for index: int in range(steps + 1):
-		var x: float = lerpf(-half.x + post, half.x - post, float(index) / float(steps))
-		points.append(at + Vector2(x, (half.y - 2.0) * (0.0 if index == 0 or index == steps else (1.0 if index % 2 == 0 else -1.0))))
-	draw_polyline(points, Color("#e0604f"), 1.5, true)
-	for side: float in [-1.0, 1.0]:
-		draw_rect(Rect2(at + Vector2(side * half.x - (0.0 if side < 0.0 else post), -half.y), Vector2(post, size_now.y)), Color("#21384f"))
+	match barrier_style:
+		1:
+			_draw_upright(_art("thorn_pillar"), at, extent, 12)
+		2:
+			_draw_upright(_art("spike_column"), at, extent, 0)
+		_:
+			_draw_upright(_art("barrier_red_0"), at, extent, 12)
+
+
+## A 16 px wide upright picture along the footprint's long side, as wide as its
+## thickness: `cap` rows at each end once, the rows between repeated (the same
+## layout as the World's _draw_upright_art, at preview scale).
+func _draw_upright(texture: Texture2D, at: Vector2, extent: Vector2, cap: int) -> void:
+	var tall: bool = extent.y > extent.x # The World's rule and turn (review R2/R3).
+	var length: float = maxf(extent.y if tall else extent.x, 6.0)
+	var pixel: float = maxf(extent.x if tall else extent.y, 4.0) / float(texture.get_width())
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	draw_set_transform(at, 0.0 if tall else -PI * 0.5, Vector2.ONE * pixel)
+	var half_width: float = texture.get_width() * 0.5
+	var height: float = float(texture.get_height())
+	var span: float = length / pixel
+	var end: float = minf(float(cap), span * 0.5)
+	if end > 0.0:
+		draw_texture_rect_region(texture, Rect2(-half_width, -span * 0.5, half_width * 2.0, end), Rect2(0, 0, half_width * 2.0, end))
+		draw_texture_rect_region(texture, Rect2(-half_width, span * 0.5 - end, half_width * 2.0, end), Rect2(0, height - end, half_width * 2.0, end))
+	var middle: float = height - cap * 2.0
+	var y: float = -span * 0.5 + end
+	while y < span * 0.5 - end - 0.01:
+		var piece: float = minf(middle, span * 0.5 - end - y)
+		draw_texture_rect_region(texture, Rect2(-half_width, y, half_width * 2.0, piece), Rect2(0, cap, half_width * 2.0, piece))
+		y += piece
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 const PREVIEW_ART_DIR: String = "res://assets/sprites/world/"
@@ -222,9 +250,8 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 				_draw_art("saw_0", at, Vector2(round_side, round_side))
 				return
 			var rect: Rect2 = Rect2(at - extent.max(Vector2(10, 8)) * 0.5, extent.max(Vector2(10, 8)))
-			if rect.size.y > rect.size.x * 2.0: # An upright spike wall: red bar, navy edge.
-				draw_rect(rect, Color("e0604f"))
-				draw_rect(rect, Color("21384f"), false, 1.5)
+			if rect.size.y > rect.size.x * 2.0: # An upright spike wall: the spike column picture (T2-A3).
+				_draw_upright(_art("spike_column"), at, rect.size, 0)
 				return
 			# Spike tiles along the strip (the World's spike picture).
 			texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
