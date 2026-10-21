@@ -2389,3 +2389,14 @@
 - Validation: ui 재실행 PASS, warm_ui 재실행 같은 실패(흔들림 아님), 빌드 헤드리스 exit 0·오류 0, 저장 파일 md5 같음.
 - Human Verification: 빌드 창 모드 실행·한 판.
 - Notes: 게임 코드 변경 없음. online_lobby·online_transport 미실행.
+
+## 2026-10-21 — S4 남은 화면 캡처 점검 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 스크립트 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음(파일 변경 없음).
+- Role: 메인 지시 S4, 2 UXUI.
+- Scope: STATUS·AI_WORKLOG만.
+- Main Changes: 없음(글꼴 문제 없음). UX 후보 5건 목록.
+- Validation: STATUS S4.
+- Human Verification: 멀티 모험·멀티 퍼즐 플레이 화면.
+- Notes: 멀티 모험 캡처 모드 실패(창 모드 타이밍).
