@@ -3,6 +3,17 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-21 — S 빌드 안정화 2차 S1~S3 (Claude, 개발 세션)
+
+- S1 전체 회귀 1회(ge-qa, HEAD `566dc75`): godot-test 표의 검사 33개. 새 실패 3개 — `late_stage_cycle`(옵션 없이), `ui`, `warm_ui`. 나머지 PASS(`-Online adventure` 전체·`-Only w1`·`-Only w3`·`-Online puzzle`·single_adventure 전체 포함). `online_lobby`·`online_transport`는 두 프로세스 수동 실행이라 이번에도 못 돌림.
+- S2 원인과 처리(게임 코드 변경 없음):
+  - `late_stage_cycle`(전체 경로): 옛 고정 경로가 2026-10-19 난이도 작업의 닿으면 죽는 문보다 먼저 만들어진 것 → known-failures에 기록(회귀는 `--bypass-only`).
+  - `ui`: 스테이지 5 `Hazard` → `Gate1`(난이도 작업), 아이템 키 A S D F → 1 2 3 4(2026-10-18), 결과 창 테마는 `window_theme()`(UI 개편), 인벤토리 칸은 글자만, 스테이지 7 코인은 한 줄 배치(R2) — UI 회귀 보류 동안 낡은 기대 6곳을 지금 게임에 맞춤. 재실행 PASS, SCRIPT ERROR 0.
+  - `warm_ui`: 로비 두 열(1584 px)이 **논리 화면 1280×720**에 안 들어감. 실제 게임은 1900×960·`expand`라 1280×720 창에서도 논리 화면 1900×1068 → 잘리지 않음. 1회 재실행도 같은 13줄 → 흔들림 아님, 게임 오류 아님으로 known-failures에 기록(UI 배치는 2 UXUI 몫).
+- S3 Windows 빌드 `build/r6/GraphEscape.exe`(release, pck 포함, 약 21초, 144 MB): 내보내기 로그에 Pretendard-Bold·`half_block_w1~3`·`falling_rock`·world 그림 131장 전부 있음, tests·tools·docs·UI_Imageset·build·thesis·JXJI·r4_candidates 없음. `--headless --quit-after 900` → exit 0, 오류 줄 0(끝의 ObjectDB 누수 경고 1줄만). 사용자 저장 파일 7개는 실행 전후 md5 같음. 저장 호환: 지금 저장 파일 사본을 게임 로더(모험·퍼즐·스테이지·싱글 모험·튜토리얼)로 읽어 값이 그대로(임시 스크립트, commit 안 함) PASS.
+- 리뷰(ge-reviewer Opus): 1차 P3 1건(known-failures 이유 문구 "벽에 막힘" → "문에 닿아 죽음") 고침, 재리뷰 지적 없음.
+- 추후 검증 필요: `online_lobby`·`online_transport` 수동 두 프로세스, key_settings version 1(A S D F) 옛 파일 이동은 자동 검사 없음, 빌드 창 모드 첫 화면·한 판(사용자).
+
 ## 2026-10-21 — T2-D6 밟을 수 있어 보이는 장식 그림 가볍게 (Claude, 도트 에셋 세션)
 
 - 메인 지시(사용자 결정 B, 위험도 낮음): 1 개발·검증 조사의 "판정 없는데 밟을 수 있어 보이는 그림" 7개를 그림만 바꿈. 판정·위치·크기 그대로. 후보 016e371을 그대로 적용.

@@ -2378,3 +2378,14 @@
 - Validation: static_check·parse_all·single_adventure cannon/clone·-Online adventure 전체 PASS, 리뷰 지적 없음.
 - Human Verification: 실제 화면 확인.
 - Notes: r4_d6.py가 world/ 대신 원래 R4 그림을 읽게 바꿔 다시 실행해도 두 번 덧입혀지지 않음.
+
+## 2026-10-21 — S 빌드 안정화 2차 S1~S3 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, --export-release)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-qa(Sonnet) 회귀·재실행, ge-reviewer(Opus) 리뷰 2회.
+- Role: 메인 지시 S1~S3, 1 개발·검증.
+- Scope: tests/ui_validation.gd, .claude/skills/godot-test/known-failures.md, STATUS. build/r6(저장소 밖).
+- Main Changes: 전체 회귀 새 실패 3개 분류 — ui 낡은 기대 6곳 수정, late_stage_cycle 전체 경로·warm_ui 로비 1280 논리 화면은 known-failures. Windows 빌드 r6 내보내기·실행·저장 호환 확인.
+- Validation: ui 재실행 PASS, warm_ui 재실행 같은 실패(흔들림 아님), 빌드 헤드리스 exit 0·오류 0, 저장 파일 md5 같음.
+- Human Verification: 빌드 창 모드 실행·한 판.
+- Notes: 게임 코드 변경 없음. online_lobby·online_transport 미실행.

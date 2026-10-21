@@ -337,7 +337,7 @@ func _validate_stage_13() -> void:
 	await process_frame
 	_check(not paused and order.size() == 1, "Integration apply/consume")
 	var number: InputEventKey = InputEventKey.new()
-	number.keycode = KEY_A
+	number.keycode = (root.get_node("/root/KeyBindings").call("code", "item1") as Key) # 1 2 3 4 since 2026-10-18.
 	number.pressed = true
 	editor.call("_unhandled_input", number)
 	_check((editor.get("gravity_panel") as Control).visible and paused, "Reindexed item shortcut")
@@ -361,7 +361,7 @@ func _validate_stage_13() -> void:
 	_check(bool(editor.get("stage_cleared")) and (editor.get("clear_overlay") as Control).visible, "Exit to Result")
 	var clear_details: Label = editor.get("clear_details") as Label
 	_check(clear_details.text.contains("점수"), "Result score")
-	_check((editor.get("clear_overlay") as Control).theme.resource_path == "res://themes/prototype_ui_theme.tres", "Result uses Gameplay palette")
+	_check((editor.get("clear_overlay") as Control).theme == editor.call("window_theme"), "Result uses Gameplay palette")
 	var saved: Dictionary = PROGRESS.load_progress("res://.godot/ui-progress-fixture.cfg")
 	_check((saved["cleared_stages"] as PackedInt32Array).has(12), "Clear progress saved in fixture")
 	if render_ui:
@@ -406,15 +406,8 @@ func _validate_regression() -> void:
 		_check(data.validate_formula("sin(x)").is_empty() and data.validate_formula("x^2").is_empty() and not data.validate_formula("sin(").is_empty(), "Stage %d allows supported formulas only" % (index + 1))
 		_check(main.get_node("Player/Polygon2D/WorldVisual") != null and stage.get_node("Coins").get_child(0).has_node("WorldVisual") and stage.get_node("Exit").has_node("WorldVisual"), "Stage %d uses Kenney World visuals" % (index + 1))
 		_check(stage.get_node("Ground").has_node("WorldVisual") and stage.get_node("GoalGround").has_node("WorldVisual"), "Stage %d Ground Visual without Scene replacement" % (index + 1))
-		if index == 6:
-			var upper_coin: Area2D = stage.get_node("Coins/Coin1") as Area2D
-			var lower_coin: Area2D = stage.get_node("Coins/Coin2") as Area2D
-			var player_shape: RectangleShape2D = (player.get_node("CollisionShape2D") as CollisionShape2D).shape as RectangleShape2D
-			var coin_shape: CircleShape2D = (upper_coin.get_node("CollisionShape2D") as CollisionShape2D).shape as CircleShape2D
-			var jump_height: float = 450.0 * 450.0 / (2.0 * float(player.get("gravity_strength")))
-			_check(lower_coin.position.y - upper_coin.position.y > jump_height + player_shape.size.y + 2.0 * coin_shape.radius, "Stage 7 alternating Coins exceed one flat Graph's jump reach")
 		if index == 4:
-			_check(stage.get_node("Hazard").has_node("WorldVisual") and stage.get_node("MovingHazardH").has_node("WorldVisual"), "Stage 5 static/moving Hazard Visual")
+			_check(stage.get_node("Gate1").has_node("WorldVisual") and stage.get_node("MovingHazardH").has_node("WorldVisual"), "Stage 5 static/moving Hazard Visual")
 		_check((editor.get("context_delete_button") as Button).text == "삭제", "Stage %d Delete label" % (index + 1))
 		_check((editor.get("inventory_box") as Control).get_child_count() == mini(3, data.allowed_items.size()), "Stage %d only shows available Item slots" % (index + 1))
 		var map_rect: Rect2 = (editor.get("map_host") as Control).get_global_rect()
@@ -482,7 +475,7 @@ func _validate_regression() -> void:
 		var play_map: Control = editor.get("map_host") as Control
 		_check(Rect2(play_map.get_global_transform_with_canvas().origin, play_map.size).end.y > map_rect.end.y, "Stage %d PLAY Map expands" % (index + 1))
 		var play_keys: String = (editor.get("key_guide_label") as Label).text
-		_check(play_keys.contains("A S D F  아이템") == not data.allowed_items.is_empty(), "Stage %d Item keys only with Items" % (index + 1))
+		_check(play_keys.contains(String(root.get_node("/root/KeyBindings").call("fmt", "{item1} {item2} {item3} {item4}  아이템"))) == not data.allowed_items.is_empty(), "Stage %d Item keys only with Items" % (index + 1))
 		_check(play_keys.contains("중력 아이템") == data.allowed_items.has("gravity"), "Stage %d Gravity keys only with Gravity" % (index + 1))
 		_check(root.get_visible_rect().encloses(guide.get_global_rect()) and root.get_visible_rect().encloses((editor.get("mini_hud") as Control).get_global_rect()), "Stage %d PLAY key guide and status fit 1280x720" % (index + 1))
 		if index in [4, 9, 11]:
@@ -490,11 +483,12 @@ func _validate_regression() -> void:
 			_check(bool(editor.call("collect_math_item", item_id)), "Stage %d allowed Item inventory" % (index + 1))
 			_check((editor.get("inventory_box") as Control).get_child_count() == mini(3, data.allowed_items.size()), "Stage %d collected Item slot" % (index + 1))
 			var item_slot: Button = (editor.get("inventory_box") as Control).get_child(0) as Button
-			_check(item_slot.icon != null and item_slot.icon.resource_path == preload("res://scripts/stage_13_entity_visual.gd").item_icon(item_id).resource_path, "Stage %d Item icon matches World" % (index + 1))
+			# Slots are text-only since the UI redesign (2026-10-17): key · short name.
+			_check(item_slot.text.contains(String((editor.get("ITEM_SHORT_NAMES") as Dictionary)[item_id])), "Stage %d Item slot names the Item" % (index + 1))
 			for child: Node in stage.get_children():
 				if child.get_script() == preload("res://scripts/math_item.gd") and child.get("item_id") == item_id:
 					var sprite: Sprite2D = child.get_node("WorldVisual").find_children("*", "Sprite2D", true, false)[0] as Sprite2D
-					_check(sprite.texture == item_slot.icon, "Stage %d World/Inventory Item texture matches" % (index + 1))
+					_check(sprite.texture == preload("res://scripts/stage_13_entity_visual.gd").item_icon(item_id), "Stage %d World Item uses the Item badge" % (index + 1))
 					break
 			var original_formula: String = (editor.get("graphs") as Array[GraphPlatform])[0].formula
 			var item_count: int = int((editor.get("inventory") as Dictionary).get(item_id, 0))
