@@ -39,8 +39,10 @@ CANDIDATE_PAGES = [
 
 
 class Doc:
-    def __init__(self, name, palette):
+    def __init__(self, name, palette, page_w=PAGE_W, image_w=720):
         self.name = name
+        self.page_w = page_w
+        self.image_w = image_w
         self.palette = palette
         self.lookup = {c: INDEX[i] for i, c in enumerate(palette)}
         self.assets = {}
@@ -93,10 +95,10 @@ class Doc:
             self.nodes[nid] = node
             children.append(nid)
 
-        add({"type": "text", "name": "제목", "x": 0, "y": 0, "w": PAGE_W, "h": 32,
+        add({"type": "text", "name": "제목", "x": 0, "y": 0, "w": self.page_w, "h": 32,
              "text": title, "fontSize": 24, "fontWeight": 700, "color": "#1C1917"})
         if note:
-            add({"type": "text", "name": "설명", "x": 0, "y": 36, "w": PAGE_W, "h": 20,
+            add({"type": "text", "name": "설명", "x": 0, "y": 36, "w": self.page_w, "h": 20,
                  "text": note, "fontSize": 14, "fontWeight": 400, "color": "#57534E"})
         x, y, row_h = 0, 76, 0
         world = None
@@ -115,10 +117,11 @@ class Doc:
                 scale = 3 if max(w, h) <= 48 else 2 if max(w, h) <= 96 else 1
                 dw, dh = w * scale, h * scale
             else:
-                dw, dh = min(w, 720), round(h * min(w, 720) / w)
+                dw = min(w, self.image_w)
+                dh = round(h * dw / w)
             cell_w = max(dw, 132) + 16
             cell_h = dh + 16 + 18 * len(lines) + 8
-            if x and x + cell_w > PAGE_W:
+            if x and x + cell_w > self.page_w:
                 x, y, row_h = 0, y + row_h + 20, 0
             add({"type": "rect", "name": name + " 판", "x": x, "y": y, "w": cell_w, "h": dh + 16,
                  "fill": card, "stroke": "#D6D3CC", "radius": 6})
@@ -141,7 +144,7 @@ class Doc:
             "format": "jxji", "version": 1,
             "meta": {"name": self.name, "revision": 1, "createdAt": NOW, "updatedAt": NOW},
             "settings": {"canvasBackground": "#F2F2EF", "gridSize": 8, "snap": True, "showReviews": True},
-            "palettes": {"pal_ge": {"name": "그래프 이스케이프 게임 (%d색)" % len(self.palette), "colors": self.palette}},
+            "palettes": {"pal_ge": {"name": "그래프 이스케이프 게임 (%d색)" % len(self.palette), "colors": self.palette}} if self.palette else {},
             "assets": self.assets, "pages": self.pages, "nodes": self.nodes, "reviews": [],
         }
         with open(os.path.join(OUT, filename), "w", encoding="utf-8") as f:
@@ -214,6 +217,34 @@ def palette(paths):
     return sorted(colours, key=lum)
 
 
+# S6 (user 2026-10-21): every map capture (JXJI/maps, by the UXUI session) as
+# plain images, one page per mode / world.
+MAP_PAGES = [
+    ("튜토리얼", "튜토리얼", None, "연습 단계 1~12"),
+    ("싱글 퍼즐", "싱글퍼즐", None, "스테이지 1~16, 편집 화면의 맵 영역"),
+    ("싱글 모험 · 월드 1", "싱글모험", None, "스테이지 1-1~1-6, 구역 1~3"),
+    ("멀티 퍼즐", "멀티퍼즐", None, "스테이지 1~6 · 연결 없이 찍어 플레이어가 없고 출구가 흰 상자로 보임"),
+    ("멀티 모험 · 월드 1", "멀티모험", 1, "스테이지 1~3, 구역 1~3 · 연결 없이 찍어 플레이어가 없음"),
+    ("멀티 모험 · 월드 2", "멀티모험", 2, "스테이지 4~6, 구역 1~3 · 연결 없이 찍어 플레이어가 없음"),
+    ("멀티 모험 · 월드 3", "멀티모험", 3, "스테이지 7~9, 구역 1~3 · 연결 없이 찍어 플레이어가 없음"),
+]
+
+
+def maps():
+    doc = Doc("그래프 이스케이프 · 맵 전체", [], page_w=1880, image_w=900)
+    for title, folder, world, note in MAP_PAGES:
+        items = []
+        for path in sorted(glob.glob(os.path.join(OUT, "maps", folder, "*.png")), key=_natural):
+            stem = os.path.splitext(os.path.basename(path))[0]
+            m = re.search(r"_(\d+)-(\d+)", stem)
+            if world and m and (int(m.group(1)) + 2) // 3 != world:
+                continue
+            image = load(path)
+            items.append(([stem, "%d×%d" % image.size], stem, [(stem, image, path)], "#FFFFFF"))
+        doc.page(title, note, items)
+    doc.save("맵_전체.jxji.json")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     world = glob.glob(os.path.join(SPRITES, "world", "*.png"))
@@ -250,7 +281,8 @@ def main():
     cands.page("R4 표본", "r4_samples · 처음 그림 방향을 정할 때 쓴 표본",
                [(label(n, f, ""), n, f, "#FFFFFF") for n, f in grouped(samples)])
     cands.save("후보_그림.jxji.json")
-    for name in ("게임_그림.jxji.json", "후보_그림.jxji.json"):
+    maps()
+    for name in ("게임_그림.jxji.json", "후보_그림.jxji.json", "맵_전체.jxji.json"):
         print(name, os.path.getsize(os.path.join(OUT, name)))
 
 
