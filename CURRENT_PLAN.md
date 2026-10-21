@@ -150,7 +150,7 @@ Implementation Owner **Claude**(개발 세션), Review **ge-reviewer·ge-qa**. �
 - 2026-10-20 R5-2 전체 회귀 1회(25/26 PASS, 미리보기 기준값만 낡음 → 다시 저장), 중복 후보 조사 [docs/r5_refactor_candidates.md](docs/r5_refactor_candidates.md)(대부분 지금 하지 않음). R5-3 남은 작은 P3 4건 완료. R5-4 Windows 빌드 `build/r5/GraphEscape.exe`(개발 폴더 제외, 헤드리스 실행 확인) 완료. R5-5 시연 순서·저장·라이선스 점검 [docs/release_check.md](docs/release_check.md) + `THIRD_PARTY_NOTICES.txt` 완료. R5-6 플레이 테스트 설문 2판(thesis/notes/playtest.md, 로컬) 완료. 남은 R5(모두 사용자 확인·결정 필요): 빌드 창 모드 확인, 두 PC 묶음과 네트워크 P3, 플레이 테스트 일정·모집, 후보(게임 안 크레딧 화면, 한글 글꼴 파일 넣기 — 외부 글꼴 받기는 사용자 허락 뒤).
 - Graph Escape 게임 아이콘은 정식 빌드 때 만든다(사용자 2026-10-20, 지금은 만들지 않음).
 - 크레딧 화면은 게임 출시 무렵에 넣는다(사용자 2026-10-21, 지금은 안 넣음).
-- 한글 글꼴(사용자 2026-10-21 "무료면 찾아와서 적용까지"): 2 UXUI가 무료(OFL 등) 글꼴을 공식 배포처에서 받아 테마에 적용, THIRD_PARTY_NOTICES·release_check에 라이선스 기록. 기본안 Pretendard(본문), 도트 제목 글꼴은 후보 캡처만.
+- 한글 글꼴(사용자 2026-10-21 "무료면 찾아와서 적용까지"): 2 UXUI가 무료(OFL 등) 글꼴을 공식 배포처에서 받아 테마에 적용, THIRD_PARTY_NOTICES·release_check에 라이선스 기록. 기본안 Pretendard(본문), 도트 제목 글꼴은 후보 캡처만. → 완료(eba7798, Pretendard 1.3.9 Bold, project.godot custom_font). 남은 확인: 튜토리얼·멀티 모험·클리어·일시정지 줄바꿈, 빌드 exe 글꼴.
 - 코드 중복 정리(R1에서 기록한 P3 후보 포함, 아래 "R5 후보").
 - 전체 회귀 1회, Windows 빌드, 저장·라이선스·시연 순서, 두 PC 확인 요청 묶음(아래).
 - 상황 보고: 언어 설정, 플레이 테스트 8명(설문은 빌드 뒤 Claude 설계), 새 스테이지.
