@@ -25,12 +25,13 @@
 | --- | --- | --- |
 | Godot Engine 4.7.2와 엔진 속 서드파티 | MIT 등(엔진이 직접 낸 문구) | `THIRD_PARTY_NOTICES.txt` 아래쪽(`Engine.get_license_text()`·`get_copyright_info()`·`get_license_info()`로 뽑음) |
 | Kenney UI·소리·배경·월드 팩, Kenney Future 글꼴 | CC0 | 각 폴더의 License.txt, `assets/audio/licenses/` |
+| Pretendard 1.3.9 Bold 글꼴(기본 글꼴, 2026-10-21) | SIL OFL 1.1 | `assets/fonts/Pretendard-OFL.txt`, `THIRD_PARTY_NOTICES.txt`에 전문 |
 | 음악 8곡(MintoDog) | CC0 | `assets/audio/README.md`, `assets/audio/licenses/mintodog-SOURCE.txt` |
 | 효과음 33개(`sfx/gen/`) | 직접 생성 | `tools/audio/generate_sfx.py` |
 | 도트 그림·R4 견본·후보 | 직접 제작 | `tools/pixel_icons/` 스크립트 |
 
 - 게임 안 크레딧 화면은 없다. Godot MIT 고지는 배포 파일과 함께 두는 것으로 충족(화면 추가는 후보).
-- 한글 글꼴: 프로젝트에 한글 글꼴 파일이 없고 Godot의 시스템 글꼴 대체(Windows 맑은 고딕 등)를 쓴다. 한국어 Windows에서는 문제없지만, 한글 글꼴이 없는 PC에서는 글자가 □로 보일 수 있다 → 다른 PC 시연 전 한 번 켜서 확인(필요하면 OFL 한글 글꼴을 넣는 것을 후보로).
+- 한글 글꼴(2026-10-21): Pretendard 1.3.9 Bold(OFL, `assets/fonts/Pretendard-Bold.otf`, 1.5 MB)를 프로젝트 기본 글꼴(`project.godot` `gui/theme/custom_font`)로 넣었다. 시스템 글꼴에 기대지 않아 한글 글꼴이 없는 PC에서도 같은 글자로 보인다(화면에 쓰는 기호 ⌫ ∫ ★ ▶ ◀ ✓ ← → · × √ π ² ≤ 등도 글꼴 파일에 있음을 fontTools로 확인. 글꼴에 없는 글자만 시스템 글꼴로 대체됨). 영문 로고는 그대로 Kenney Future. 내보내기 제외 목록(`tests/*, tools/*, docs/*, UI_Imageset/*, build/*`)에 `assets/fonts/`는 없어 빌드에 들어간다.
 
 ## 3. 시연 순서 제안 (약 10분, 발표 11/05)
 
@@ -50,4 +51,4 @@
 
 - 빌드 창 모드로 켜서 첫 화면·창 크기 바꾸기·한 판씩(헤드리스 확인은 그림을 보지 못함).
 - 두 PC 묶음: CURRENT_PLAN "추후 검증 필요 — 두 PC 묶음".
-- 한글 글꼴이 없는 PC에서 글자 확인(다른 PC 시연 때만).
+- 다른 PC에서 글자가 Pretendard로 보이는지 한 번 확인(빌드에 글꼴이 들어간 것은 내보내기 설정으로만 확인).

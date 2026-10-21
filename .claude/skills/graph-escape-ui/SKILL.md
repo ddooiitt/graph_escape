@@ -51,7 +51,7 @@ PICO PARK처럼 **단순하고 바로 읽히는** 화면이 목표다. 기존 �
 | 작은 글(최소) | 14~15 | 19~20 | 보통 |
 
 - **Godot에서 20 미만 글자는 쓰지 않는다**(1280×720에서 15px 아래는 읽기 어렵다 — 개편 전 화면의 가장 큰 문제였다).
-- 글꼴은 바꾸지 않는다. 영문 로고는 Kenney Future, 한글은 기존 fallback. Figma의 Noto Sans KR·Orbitron은 대용일 뿐이다.
+- 글꼴: 영문 로고는 Kenney Future, 나머지는 프로젝트 기본 글꼴 Pretendard Bold(`assets/fonts/`, `project.godot` `gui/theme/custom_font`, 2026-10-21). 화면별로 글꼴을 지정하지 않는다. 도트 글꼴(Galmuri)은 20/24/30/40 크기에서 흐려 쓰지 않기로 했다. Figma의 Noto Sans KR·Orbitron은 대용일 뿐이다.
 - 문구: 짧은 존댓말(~요). 키 이름은 영어(Enter, Esc, Space, ←). 기술 용어(UDP, 포트, phase)는 화면에 쓰지 않는다.
 
 ## 4. 모양 (StyleBoxFlat 값은 Godot 기준)

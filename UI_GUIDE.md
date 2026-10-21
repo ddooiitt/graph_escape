@@ -22,7 +22,7 @@
 - Graph 수 등 **정상/권장 범위 상태는 기존 UI와 어울리는 초록·Mint 계열**, 점수 기준을 초과한 경고 상태는 Coin Yellow 계열을 사용한다. 위험/경고 의미가 아닌 상태에 불필요하게 빨간색을 사용하지 않는다.
 - 얇은 테두리·둥근 모서리·낮은 대비 격자를 사용한다. 과한 glow/장식을 추가하지 않는다.
 - [home_theme.tres](themes/home_theme.tres)는 Home 전용, [prototype_ui_theme.tres](themes/prototype_ui_theme.tres)는 Stage Select 및 Gameplay 스타일 기반이다. [ui_theme.tres](ui_theme.tres)도 기존 코드에서 사용하므로 임의 삭제/통합하지 않는다.
-- Kenney Future는 영문 타이틀에 사용하고 한글 본문은 기존 fallback을 유지한다. 실제 표시와 글꼴은 OS별 직접 확인이 필요하다.
+- Kenney Future는 영문 타이틀에 사용한다. 그 밖의 모든 글자(한글·영문 본문, 맵 위 글자)는 프로젝트 기본 글꼴 Pretendard Bold(`project.godot` `gui/theme/custom_font`, 2026-10-21, OFL)다. 화면마다 글꼴을 따로 지정하지 않는다.
 
 ## Asset과 World 표현
 

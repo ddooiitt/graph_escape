@@ -3,6 +3,16 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-21 — 한글 글꼴 Pretendard 적용 (Claude, UXUI 세션)
+
+- 메인 지시(CURRENT_PLAN aee2132, 위험도 낮음, 사용자 "무료면 우리 스타일에 맞는 걸 찾아서 받아 적용까지"). 파일 받기는 이 세션에서 사용자에게 직접 허락을 받음.
+- 고른 것: **Pretendard 1.3.9 Bold**(SIL OFL 1.1, 공식 GitHub orioncactus/pretendard 태그 v1.3.9의 `Pretendard-Bold.otf` 1,576,660 B). 전에는 영문 Godot 기본 Open Sans SemiBold(600) + 한글 시스템 대체(맑은 고딕)였음. 비교 캡처(지금 / Pretendard Regular·SemiBold·Bold / Galmuri11, 1280×720 홈·퍼즐 편집·멀티 대기실)에서 Bold가 지금 굵기에 가장 가까워 Bold 한 개만 넣음. Galmuri11(OFL, v2.40.4)은 비교만 — 20/24/30/40 크기에서 흐리고 퍼즐 편집 키 안내가 넘쳐 줄바꿈되어 넣지 않음(임시 폴더에만 받음).
+- 적용: `project.godot` `[gui] theme/custom_font` → 모든 Theme(.tres 4개·`ui_style.gd`)가 글꼴을 따로 지정하지 않아 모든 화면이 Pretendard로, `ThemeDB.fallback_font`(맵 위 글자 draw_string)도 Pretendard 700으로 바뀐 것을 실행 로그로 확인. 글자 크기·색 그대로. 영문 로고 Kenney Future 그대로. `ui_style.gd`가 아니라 프로젝트 설정을 쓴 이유: 공용 Theme만 바꾸면 옛 .tres Theme 화면과 맵 위 글자는 시스템 대체로 남음.
+- 기록: `assets/fonts/Pretendard-Bold.otf`(+.import), `assets/fonts/Pretendard-OFL.txt`, `THIRD_PARTY_NOTICES.txt`(이름·버전·출처·라이선스 전문), `docs/release_check.md`, `UI_GUIDE.md`, UI 스킬 글꼴 줄. 내보내기 제외 목록에 `assets/fonts/`가 없어 빌드에 들어감(설정으로만 확인, 실제 내보내기는 안 함).
+- 확인: 임시 캡처 스크립트(지움)로 홈·퍼즐 선택·퍼즐 편집·싱글 모험 HUD·설정·멀티 대기실 1900×960·1280×720 — 넘침·잘림 없음(편집 화면 맵은 캡처 방식 탓에 안 그려짐, 글꼴 전과 같음). 화면 기호는 글꼴에 모두 있음(fontTools). ge-qa: static_check(줄 끝 공백 고친 뒤 PASS)·parse_all·home_validation PASS, 리뷰 R2 확인용 stage_minor_layout PASS. ge-reviewer(Opus): P3 2건 — R1 기호 대체 표현(글꼴에 기호가 있음을 확인해 문서에 적음), R2 글자 폭 변화(캡처·검사로 확인, 남은 화면은 사용자 확인).
+- UI 세션이 건드린 게임 파일: 없음(`project.godot`의 [gui] 한 줄).
+- 사용자 확인: 캡처하지 않은 화면(튜토리얼·멀티 모험·클리어·일시정지 등)의 줄바꿈, 다른 PC에서 Pretendard로 보이는지.
+
 ## 2026-10-20 — T2-D5 ② 매달린 가시 위 흙덩이 → 밟을 수 있는 반블록 땅 (Claude, 개발 세션)
 
 - 사용자 결정(방향 확정): A2(8f03186)의 흙덩이가 땅처럼 보이는데 판정이 없음 → 실제 반블록 땅. 충돌 높이 24 px(48 px 타일의 반), 폭 = 띠 폭, 띠 바로 위.

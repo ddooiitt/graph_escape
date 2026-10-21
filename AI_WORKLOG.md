@@ -2356,3 +2356,14 @@
 - Validation: JXJI 앱 번들의 문서 검사 규칙을 옮긴 스크립트로 두 파일 통과, 페이지 그림으로 배치 눈 확인. 앱에서 직접 열어 보기는 못 함(디버그 포트 실행이 권한 검사에서 막힘).
 - Human Verification: 설치본 JXJI에서 두 파일 열기.
 - Notes: 두 파일 합계 약 0.8 MB라 git에 넣음.
+
+## 2026-10-21 — 한글 글꼴 Pretendard 적용 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / curl(공식 GitHub raw) / Python(PIL·fontTools) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 스크립트 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 메인 지시 한글 글꼴, 2 UXUI.
+- Scope: project.godot([gui]), assets/fonts/, THIRD_PARTY_NOTICES.txt, docs/release_check.md, UI_GUIDE.md, .claude/skills/graph-escape-ui/SKILL.md, STATUS.
+- Main Changes: Pretendard 1.3.9 Bold(OFL)를 프로젝트 기본 글꼴로. Galmuri는 비교만.
+- Validation: STATUS 2026-10-21 한글 글꼴.
+- Human Verification: 남은 화면 줄바꿈, 다른 PC 표시.
+- Notes: 다운로드는 사용자 허락 뒤. 비교 시트를 SendUserFile로 보냄. 리뷰 P3 2건 처리.
