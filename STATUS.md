@@ -3,6 +3,14 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-21 — T2-D6 밟을 수 있어 보이는 장식 그림 가볍게 (Claude, 도트 에셋 세션)
+
+- 메인 지시(사용자 결정 B, 위험도 낮음): 1 개발·검증 조사의 "판정 없는데 밟을 수 있어 보이는 그림" 7개를 그림만 바꿈. 판정·위치·크기 그대로. 후보 016e371을 그대로 적용.
+- PNG 8장(`r4_d6.py` → `r4_candidates/t2/d6/` → `r4_apply.py`): 대포 받침(둥근 축·어깨 경사), 분신 부스 3프레임(둥근 지붕), 폭탄 발사대 몸통(양끝 경사), 전기탑 머리 3장(가로대 끝 깎음·밝은 윗선 뺌).
+- 코드 그림(`scripts/adventure_stage.gd`): 3-2 창틀 아래 턱 얇게 + 비스듬한 받침, 안뜰 띠 어둡게, 3-2 대포 레버 받침 2단 → 낮은 반원(같은 폭·높이). 설명은 `docs/r4_asset_mapping.md` T2-D6.
+- 당시 자동 실행: -Import, ge-qa static_check·parse_all·single_adventure --only=cannon·--only=clone·-Online adventure(전체) PASS. ge-reviewer(Opus): 지적 없음.
+- 사용자 확인: 실제 화면에서 덜 밟을 것처럼 보이는지(1-6 대포, 분신 부스, 9-2 발사대, 낮은 전기탑, 3-2 창틀·레버).
+
 ## 2026-10-21 — 한글 글꼴 Pretendard 적용 (Claude, UXUI 세션)
 
 - 메인 지시(CURRENT_PLAN aee2132, 위험도 낮음, 사용자 "무료면 우리 스타일에 맞는 걸 찾아서 받아 적용까지"). 파일 받기는 이 세션에서 사용자에게 직접 허락을 받음.

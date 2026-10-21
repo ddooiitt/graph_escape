@@ -481,13 +481,14 @@ func _add_cannon(data: Dictionary) -> void:
 	lever_hint.modulate.a = 0.75
 	lever_hint.hide()
 	lever_area.add_child(lever_hint)
-	for plate: Rect2 in [Rect2(-18, 22, 36, 8), Rect2(-11, 15, 22, 7)]:
-		var rect: ColorRect = ColorRect.new()
-		rect.position = plate.position
-		rect.size = plate.size
-		rect.color = Color("21384f")
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lever_area.add_child(rect)
+	# T2-D6: a low dome base (was two stacked plates that read as a step); same 36 x 15 span.
+	var mound: Polygon2D = Polygon2D.new()
+	var dome: PackedVector2Array = PackedVector2Array()
+	for step: int in range(17):
+		dome.append(Vector2(0, 30) + Vector2(cos(PI * step / 16.0) * 18.0, -sin(PI * step / 16.0) * 15.0))
+	mound.polygon = dome
+	mound.color = Color("21384f")
+	lever_area.add_child(mound)
 	var stick: Node2D = Node2D.new()
 	stick.position = Vector2(0, 15)
 	var shaft: Line2D = Line2D.new()
@@ -1011,10 +1012,15 @@ func _update_shields() -> void:
 func _add_window(rect: Rect2) -> void:
 	var frame: ColorRect = ColorRect.new()
 	frame.position = rect.position - Vector2(14, 14)
-	frame.size = rect.size + Vector2(28, 28)
+	frame.size = rect.size + Vector2(28, 20) # T2-D6: thinner bottom edge, bevelled sill below.
 	frame.color = Color("3a3346")
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world.add_child(frame)
+	var sill: Polygon2D = Polygon2D.new()
+	var bottom: float = rect.end.y + 6.0
+	sill.polygon = PackedVector2Array([Vector2(rect.position.x - 14, bottom), Vector2(rect.end.x + 14, bottom), Vector2(rect.end.x + 6, bottom + 8), Vector2(rect.position.x - 6, bottom + 8)])
+	sill.color = frame.color
+	world.add_child(sill)
 	var sky: ColorRect = ColorRect.new()
 	sky.position = rect.position
 	sky.size = rect.size
@@ -1024,7 +1030,7 @@ func _add_window(rect: Rect2) -> void:
 	var yard: ColorRect = ColorRect.new()
 	yard.position = Vector2(rect.position.x, rect.end.y - 46)
 	yard.size = Vector2(rect.size.x, 46)
-	yard.color = Color("42355a")
+	yard.color = Color("362d4c") # T2-D6: closer to the night sky so it reads as far away.
 	yard.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world.add_child(yard)
 	window_boss = make_boss(24.0)

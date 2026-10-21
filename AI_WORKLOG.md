@@ -2367,3 +2367,14 @@
 - Validation: STATUS 2026-10-21 한글 글꼴.
 - Human Verification: 남은 화면 줄바꿈, 다른 PC 표시.
 - Notes: 다운로드는 사용자 허락 뒤. 비교 시트를 SendUserFile로 보냄. 리뷰 P3 2건 처리.
+
+## 2026-10-21 — T2-D6 밟을 수 있어 보이는 장식 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus), ge-qa(Sonnet).
+- Role: 메인 지시 T2-D6(결정 B, 그림만), 3 도트 에셋.
+- Scope: tools/pixel_icons/r4_d6.py·r4_apply.py, assets/sprites/r4_candidates/t2/d6, assets/sprites/world 8장, scripts/adventure_stage.gd(3-2 창틀·레버 받침 그리기), docs/r4_asset_mapping.md, STATUS.
+- Main Changes: 판정 없는 장식 7개의 윗면을 둥글게·비스듬하게. 판정·위치·크기 그대로.
+- Validation: static_check·parse_all·single_adventure cannon/clone·-Online adventure 전체 PASS, 리뷰 지적 없음.
+- Human Verification: 실제 화면 확인.
+- Notes: r4_d6.py가 world/ 대신 원래 R4 그림을 읽게 바꿔 다시 실행해도 두 번 덧입혀지지 않음.

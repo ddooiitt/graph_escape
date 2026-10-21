@@ -71,6 +71,12 @@ for name in ("spike_clump_w1", "spike_clump_w2", "spike_clump_w3"):
 for name in ("half_block_w1", "half_block_w2", "half_block_w3"):
     FILES[name] = os.path.join(R4, "t2", name + ".png")
 
+# T2-D6 (user decision B 2026-10-21): decor without collision that looked
+# standable gets a round or sloped top (r4_d6.py); same size and anchor.
+for name in ("cannon_stand", "clone_booth_0", "clone_booth_1", "clone_booth_2", "launcher_pad",
+             "tower_top", "tower_on_0", "tower_on_1"):
+    FILES[name] = os.path.join(R4, "t2", "d6", name + ".png")
+
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).
 RECOLOURS = {

@@ -171,3 +171,10 @@
 - 조각: x 0~15 왼끝, 16~31 가운데(반복), 32~47 오른끝. `NinePatchRect`로 `patch_margin_left/right = 16`, 위아래 0, `axis_stretch_horizontal = TILE`, `texture_filter = NEAREST`. 블록 폭이 32 px(텍셀) 미만이면 여백을 폭의 절반으로.
 - 크기·기준: 3배(`ART.TILE_SCALE`)로 그리면 높이 24 px(48 px 타일의 반, 충돌 높이와 같음), 옆 땅 타일과 픽셀 크기가 같다. 높이를 다르게 정하면 배율 = 높이 / 8(가로도 같은 배율, 폭 텍셀 = 블록 폭 / 배율). 그림 윗변 = 충돌 윗면(밟는 면), 기준점은 블록 사각형 왼쪽 위(`position = -size * 0.5`, 기존 `_dress_tiles`와 같음).
 - 가운데가 16의 배수가 아니면 마지막 칸이 잘린다(무늬만 끊기고 테두리는 그대로).
+
+### T2-D6 밟을 수 있어 보이는 장식 (2026-10-21, 결정 B: 그림만 가볍게)
+
+- 대상: 1 개발·검증 조사(판정 없는 장식 7개). 크기·기준점·판정·위치는 그대로, 윗면 모양만 바꿈.
+- PNG(`tools/pixel_icons/r4_d6.py` → `r4_candidates/t2/d6/` → `r4_apply.py`): `cannon_stand`(위 회색 단 → 둥근 축, 어깨 경사), `clone_booth_0..2`(튀어나온 평평한 지붕 → 둥근 지붕), `launcher_pad`(넓은 어깨 → 양끝 경사, 밝은 윗선 뺌), `tower_top`·`tower_on_0..1`(가로대 끝 깎음, 밝은 윗선 뺌). 원본은 `fill/`·`gaps/`에 그대로.
+- 코드 그림(`scripts/adventure_stage.gd`): 3-2 창틀 아래 턱 14 px → 6 px + 비스듬한 받침 8 px(전체 높이 같음), 안뜰 띠 `42355a` → `362d4c`. 3-2 대포 레버 받침 2단 판 → 같은 폭·높이(36 × 15)의 낮은 반원.
+- 비교 시트: `r4_candidates/t2_d6_sheet.png`.

@@ -14,7 +14,6 @@ from PIL import Image, ImageDraw
 from r4_samples import ROOT
 from r4_sheet import CREAM, _font
 
-WORLD = os.path.join(ROOT, "assets", "sprites", "world")
 OUT = os.path.join(ROOT, "assets", "sprites", "r4_candidates", "t2", "d6")
 NAVY = (0x21, 0x38, 0x4F, 255)
 GREY = (0x8C, 0x92, 0x8F, 255)
@@ -23,8 +22,13 @@ WOOD = (0xC4, 0x89, 0x5A, 255)
 CLEAR = (0, 0, 0, 0)
 
 
+R4 = os.path.join(ROOT, "assets", "sprites", "r4_candidates")
+
+
 def _load(name):
-    return Image.open(os.path.join(WORLD, name + ".png")).convert("RGBA")
+    """The adopted R4 picture (not world/, which holds the D6 result once applied)."""
+    folder = "gaps" if name.startswith("tower") else "fill"
+    return Image.open(os.path.join(R4, folder, name + ".png")).convert("RGBA")
 
 
 def cannon_stand():
