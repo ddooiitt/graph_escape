@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-21 — S6 맵 전체 캡처 (Claude, UXUI 세션)
+
+- 메인 지시(CURRENT_PLAN S6, 사용자 요청). `JXJI/maps/<모드>/` 79장(1.6 MB): 싱글퍼즐 16·튜토리얼 12·싱글모험 월드 1 18구역·멀티퍼즐 6·멀티모험 27구역. 목록·찍은 방법은 [JXJI/maps/README.md](JXJI/maps/README.md). 3 도트 에셋이 `JXJI/맵_전체.jxji.json`으로 묶음.
+- 도구 `tools/capture_maps.gd`(남겨 둠, 다시 찍기용): 1900×960 창에서 퍼즐·튜토리얼은 편집 화면 맵 영역, 모험은 편집할 때의 구역 전체 보기(HUD 숨김). 멀티는 네트워크 연결 없이 Scene만 띄움(멀티퍼즐은 `camera_bounds`만 채우고 `_layout_world` 호출) → 플레이어 없음, 멀티퍼즐 출구는 흰 상자. 진행·설정 저장 없음(`remember`는 메모리만).
+- 확인: 모든 장을 축소 시트로 눈 확인. static_check·parse_all PASS. 게임 파일 변경 없음 → 리뷰 생략.
+
 ## 2026-10-21 — S4 남은 화면 캡처 점검 (Claude, UXUI 세션)
 
 - 메인 지시(CURRENT_PLAN S4). 임시 캡처 스크립트(지움)로 1900×960·1280×720: 튜토리얼 카드·자유 그래프·연습 1, 퍼즐 일시정지·클리어(진행 저장 없이 표시만), 설정 단축키 4탭·음향·화면, 싱글 모험 메뉴. 멀티 모험은 `-Online adventure -Capture`(창 모드)가 초반 "landed" 대기에서 실패(창 모드 타이밍, R3 때도 캡처 모드 멈춤) → 모드 창·잠긴 스테이지 선택 2장만(1280).

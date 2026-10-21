@@ -2400,3 +2400,14 @@
 - Validation: STATUS S4.
 - Human Verification: 멀티 모험·멀티 퍼즐 플레이 화면.
 - Notes: 멀티 모험 캡처 모드 실패(창 모드 타이밍).
+
+## 2026-10-21 — S6 맵 전체 캡처 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1) / Python(PIL, 자르기)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 S6, 2 UXUI.
+- Scope: tools/capture_maps.gd, JXJI/maps/(PNG 79·README), STATUS.
+- Main Changes: 맵 캡처 도구와 캡처. 게임 변경 없음.
+- Validation: STATUS S6.
+- Human Verification: 없음(기록용).
+- Notes: 멀티는 연결 없이 띄워 플레이어 없음.
