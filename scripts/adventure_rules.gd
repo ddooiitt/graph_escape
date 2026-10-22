@@ -171,7 +171,9 @@ static func _section_b(zone_id: String) -> Dictionary:
 				"edit_points": [{"id": "2-2/edit/2", "position": Vector2(2850, 640), "origin": Vector2(2900, 640), "x_max": 10.0},
 					{"id": "2-2/edit/3", "position": Vector2(3460, 440), "origin": Vector2(3500, 440), "x_max": 10.0},
 					{"id": "2-2/edit/4", "position": Vector2(4060, 340), "origin": Vector2(4100, 340), "x_max": 12.0}],
-				"launchers": [{"position": Vector2(3800, 8), "aim": "2-2/edit/3", "period": 170, "offset": 150, "speed": 400.0},
+				# T3-F1 (user 2026-10-22): the ceiling launcher left of the spiked
+				# bridge (it was right over it; its arrows grazed the ledge's corner).
+				"launchers": [{"position": Vector2(3560, 8), "aim": "2-2/edit/3", "period": 170, "offset": 150, "speed": 400.0},
 					{"position": Vector2(5592, 315), "angle": 180.0, "period": 190, "offset": 90, "speed": 400.0}]}
 		# A long climb to a high ledge, then two jumps over a narrow platform,
 		# arrows from the right at ledge height and from above.

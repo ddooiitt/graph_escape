@@ -60,6 +60,12 @@ func _ready() -> void:
 		_find_hazard_support()
 		if not hazard_grounded:
 			barrier_style = _stage_style()
+			if barrier_style in [0, 1] and get_parent().has_method("make_safe_caps"):
+				# T3-F4: the end caps (12 of the 48 picture rows at each end) are solid, safe blocks.
+				var tall: bool = extent.y > extent.x
+				var length: float = maxf(extent.x, extent.y)
+				var thickness: float = minf(extent.x, extent.y)
+				get_parent().call("make_safe_caps", minf(12.0 * thickness / 16.0, length * 0.5), tall)
 			texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST # Sharp barrier / column pictures.
 			set_process(true) # Barrier flicker only; no spike sprites in the air.
 			queue_redraw()

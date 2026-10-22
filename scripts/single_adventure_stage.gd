@@ -239,6 +239,7 @@ var shots: Array[Dictionary] = [] # {points, travelled, node}
 var portals: Dictionary[String, Dictionary] = {} # id -> {area, pair, dir}
 var portal_cooldown: Dictionary[Node2D, int] = {}
 var cannon_window: PanelContainer
+var _cannon_preview: Line2D # T3-F7: dotted path of the focused function.
 var cannon_editing: String = ""
 # SA5
 var clone: CharacterBody2D # The body you are not controlling (null = no clone).
@@ -1033,6 +1034,8 @@ func _close_edit() -> void:
 	cannon_editing = ""
 	if cannon_window != null:
 		cannon_window.hide()
+	if _cannon_preview != null and is_instance_valid(_cannon_preview):
+		_cannon_preview.hide() # T3-F7: the preview goes with the window.
 	if edit_window != null:
 		edit_window.call("close")
 	edit_banner.hide()
@@ -3959,12 +3962,16 @@ func _cancel_device() -> void:
 
 
 ## Dotted line look (Line2D texture tiled along the line).
-func _dash(graph: GraphPlatform, dotted: bool) -> void:
+func _dash_tex() -> void:
 	if _dash_texture == null:
 		var image: Image = Image.create(16, 4, false, Image.FORMAT_RGBA8)
 		image.fill(Color(1, 1, 1, 0))
 		image.fill_rect(Rect2i(0, 0, 9, 4), Color.WHITE)
 		_dash_texture = ImageTexture.create_from_image(image)
+
+
+func _dash(graph: GraphPlatform, dotted: bool) -> void:
+	_dash_tex()
 	var lines: Array[Line2D] = [graph.graph_line]
 	lines.append_array(graph.extra_lines)
 	for line: Line2D in lines:
@@ -4773,11 +4780,13 @@ func _show_cannon(id: String) -> void:
 
 ## y = f(x), x ≥ 0 from the muzzle, turned to the cannon angle, 600 px long at
 ## most, ending where it meets terrain or a Graph (layer 1) or leaves the zone.
-func _cannon_path(id: String) -> PackedVector2Array:
+func _cannon_path(id: String, fn: String = "") -> PackedVector2Array:
 	var cannon: Dictionary = cannons[id]
 	var points: PackedVector2Array = PackedVector2Array()
 	var formula: MathFormula = MathFormula.new()
-	if String(cannon["fn"]).is_empty() or not formula.compile(cannon["fn"]):
+	if fn.is_empty():
+		fn = cannon["fn"] # T3-F7: a preview passes the focused function instead.
+	if fn.is_empty() or not formula.compile(fn):
 		return points
 	var turn: float = -deg_to_rad(float(cannon["angle"]))
 	var muzzle: Vector2 = (cannon["pivot"] as Vector2) + Vector2.from_angle(turn) * 46.0
@@ -4947,6 +4956,8 @@ func _build_cannon_window() -> void:
 		button.add_theme_font_size_override("font_size", 22)
 		var formula: String = entry[1]
 		button.pressed.connect(func() -> void: choose_cannon_function(formula))
+		button.focus_entered.connect(_preview_cannon.bind(formula))
+		button.mouse_entered.connect(button.grab_focus) # The pointed one is the one Enter confirms (and previews).
 		row.add_child(button)
 	cannon_window.hide()
 	add_child(cannon_window)
@@ -4968,6 +4979,25 @@ func open_cannon(id: String) -> void:
 		if ADV_RULES.CANNON_FUNCTIONS[index][1] == cannons[id]["fn"]:
 			focus = index
 	(row.get_child(focus) as Button).grab_focus()
+	_preview_cannon(ADV_RULES.CANNON_FUNCTIONS[focus][1]) # Also when that button kept its focus.
+
+
+## T3-F7 (user 2026-10-22): the picked function's path as a dotted line from
+## the cannon at its current angle, cut like the real one.
+func _preview_cannon(formula: String) -> void:
+	if cannon_editing.is_empty():
+		return
+	if _cannon_preview == null or not is_instance_valid(_cannon_preview):
+		_dash_tex()
+		_cannon_preview = Line2D.new()
+		_cannon_preview.width = 4.0
+		_cannon_preview.default_color = Color(CANNON_BLUE, 0.85)
+		_cannon_preview.texture = _dash_texture
+		_cannon_preview.texture_mode = Line2D.LINE_TEXTURE_TILE
+		_cannon_preview.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		world.add_child(_cannon_preview)
+	_cannon_preview.points = _cannon_path(cannon_editing, formula)
+	_cannon_preview.visible = _cannon_preview.points.size() > 1
 
 
 func choose_cannon_function(formula: String) -> void:

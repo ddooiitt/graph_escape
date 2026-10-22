@@ -50,13 +50,13 @@ const FIXED: Dictionary = {
 	"puzzle": [KEY_UP, KEY_DOWN, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_TAB],
 	"multi_puzzle": [KEY_UP, KEY_DOWN, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9],
 	"single_adventure": [KEY_UP, KEY_DOWN, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_CTRL],
-	"multi_adventure": [KEY_UP, KEY_DOWN, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_CTRL],
+	"multi_adventure": [KEY_UP, KEY_DOWN, KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_CTRL],
 }
 const FIXED_TEXT: Dictionary = {
 	"puzzle": "고정: ↑ 점프 · ↑ ↓ 중력 · ESC 메뉴 · Enter 확정 · Tab",
 	"multi_puzzle": "고정: ↑ 점프 · ↑ ↓ 중력 · 1~9 아이템 · ESC 메뉴 · Enter 확정·준비 · Tab",
 	"single_adventure": "고정: ↑ 점프 · ↑ ↓ 장치 · ESC 메뉴 · Enter 확정 · Backspace 돌아가기 · Ctrl+Q W E R 역할",
-	"multi_adventure": "고정: ↑ 점프 · ↑ ↓ 장치 · ESC 메뉴 · Enter 확정 · Ctrl+Q W R 역할",
+	"multi_adventure": "고정: ↑ 점프 · ↑ ↓ 장치 · ESC 메뉴 · Enter 확정 · Backspace 둘 다 깃발로 · Ctrl+Q W R 역할",
 }
 
 signal changed

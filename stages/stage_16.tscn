@@ -30,6 +30,15 @@ size = Vector2(180, 30)
 [sub_resource type="RectangleShape2D" id="GoalShape"]
 size = Vector2(160, 30)
 
+[sub_resource type="RectangleShape2D" id="WallBlock5Shape"]
+size = Vector2(30, 24.2)
+
+[sub_resource type="RectangleShape2D" id="WallBlock8Shape"]
+size = Vector2(30, 50.7)
+
+[sub_resource type="RectangleShape2D" id="WallBlock10Shape"]
+size = Vector2(30, 58.8)
+
 [node name="Stage16" type="Node2D"]
 script = ExtResource("Stage")
 data = ExtResource("Data")
@@ -109,9 +118,13 @@ scale = Vector2(0.2500, 3.3597)
 position = Vector2(595.0, 563.1)
 scale = Vector2(0.2500, 6.4602)
 
-[node name="Gate5" parent="." instance=ExtResource("Hazard")]
+[node name="WallBlock5" type="StaticBody2D" parent="."]
 position = Vector2(595.0, 383.2)
-scale = Vector2(0.2500, 0.8071)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WallBlock5"]
+shape = SubResource("WallBlock5Shape")
+[node name="Polygon2D" type="Polygon2D" parent="WallBlock5"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-15, -12.1, 15, -12.1, 15, 12.1, -15, 12.1)
 
 [node name="Gate6" parent="." instance=ExtResource("Hazard")]
 position = Vector2(595.0, 196.7)
@@ -121,17 +134,25 @@ scale = Vector2(0.2500, 5.7824)
 position = Vector2(930.0, 574.4)
 scale = Vector2(0.2500, 5.7077)
 
-[node name="Gate8" parent="." instance=ExtResource("Hazard")]
+[node name="WallBlock8" type="StaticBody2D" parent="."]
 position = Vector2(930.0, 365.3)
-scale = Vector2(0.2500, 1.6893)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WallBlock8"]
+shape = SubResource("WallBlock8Shape")
+[node name="Polygon2D" type="Polygon2D" parent="WallBlock8"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-15, -25.35, 15, -25.35, 15, 25.35, -15, 25.35)
 
 [node name="Gate9" parent="." instance=ExtResource("Hazard")]
 position = Vector2(1045.0, 593.2)
 scale = Vector2(0.2500, 4.4537)
 
-[node name="Gate10" parent="." instance=ExtResource("Hazard")]
+[node name="WallBlock10" type="StaticBody2D" parent="."]
 position = Vector2(1045.0, 374.4)
-scale = Vector2(0.2500, 1.9597)
+[node name="CollisionShape2D" type="CollisionShape2D" parent="WallBlock10"]
+shape = SubResource("WallBlock10Shape")
+[node name="Polygon2D" type="Polygon2D" parent="WallBlock10"]
+color = Color(0.43, 0.5, 0.61, 1)
+polygon = PackedVector2Array(-15, -29.4, 15, -29.4, 15, 29.4, -15, 29.4)
 
 [node name="Gate11" parent="." instance=ExtResource("Hazard")]
 position = Vector2(1185.0, 471.0)

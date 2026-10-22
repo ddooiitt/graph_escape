@@ -34,6 +34,41 @@ func _apply_hitbox_grace() -> void:
 		node.set_meta("hitbox_grace", true)
 
 
+## T3-F4 (user 2026-10-22): a floating pillar's end caps (`cap` world px each)
+## become solid, safe blocks; the hit shape keeps only the body between. Called
+## by its picture (stage_13_entity_visual.gd) before the grace inset.
+func make_safe_caps(cap: float, tall: bool) -> void:
+	var shape_node: CollisionShape2D = get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape_node == null or shape_node.shape is not RectangleShape2D or cap <= 0.0 or get_parent() == null:
+		return
+	var scale_abs: Vector2 = global_scale.abs()
+	var box: RectangleShape2D = shape_node.shape.duplicate() as RectangleShape2D
+	var world_size: Vector2 = box.size * scale_abs
+	var axis: Vector2 = Vector2.DOWN if tall else Vector2.RIGHT
+	var length: float = world_size.y if tall else world_size.x
+	var thickness: float = world_size.x if tall else world_size.y
+	for side: float in [-1.0, 1.0]:
+		var block: StaticBody2D = StaticBody2D.new()
+		block.name = "%sCap%s" % [name, "A" if side < 0.0 else "B"]
+		block.position = position + axis * side * (length * 0.5 - cap * 0.5)
+		var solid: CollisionShape2D = CollisionShape2D.new()
+		solid.name = "CollisionShape2D"
+		var rect: RectangleShape2D = RectangleShape2D.new()
+		rect.size = Vector2(thickness, cap) if tall else Vector2(cap, thickness)
+		solid.shape = rect
+		block.add_child(solid)
+		get_parent().add_child.call_deferred(block)
+	var body: float = length - cap * 2.0
+	if body <= 0.5:
+		shape_node.set_deferred("disabled", true) # All cap: no hazard left.
+		return
+	if tall:
+		box.size.y = body / maxf(scale_abs.y, 0.001)
+	else:
+		box.size.x = body / maxf(scale_abs.x, 0.001)
+	shape_node.shape = box
+
+
 func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("player"):
 		return

@@ -1560,10 +1560,18 @@ func _cannon_flow() -> void:
 	await process_frame
 	_check(window.visible and root.gui_get_focus_owner() is Button, "T2-D4: F at the cannon opens the function buttons, focused")
 	await _capture("sa4c-window")
+	var preview: Line2D = stage.get("_cannon_preview")
+	_check(preview != null and preview.visible and preview.points == stage.call("_cannon_path", "c1", "x"), "T3-F7: the dotted preview shows y = x from the cannon")
+	_key(KEY_RIGHT)
+	await process_frame
+	_check(preview.visible and preview.points == stage.call("_cannon_path", "c1", "x^2") and preview.points != stage.call("_cannon_path", "c1", "x"), "T3-F7: → moves the preview to y = x²")
+	_key(KEY_LEFT)
+	await process_frame
 	_key(KEY_ENTER) # The first button: y = x.
 	await process_frame
 	await process_frame
 	_check(not window.visible and String(cannons["c1"]["fn"]) == "x" and (cannons["c1"]["path"] as Line2D).points.size() > 2, "Enter picks y = x: the blue path shows")
+	_check(not preview.visible, "T3-F7: the preview closes with the window")
 	player.position = Vector2(470, 610)
 	await _frames(4)
 	var stand_x: float = player.position.x

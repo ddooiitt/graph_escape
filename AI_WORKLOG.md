@@ -2433,3 +2433,14 @@
 - Validation: STATUS T3-F4.
 - Human Verification: 퍼즐·멀티 퍼즐 화면.
 - Notes: 1 개발의 받침 충돌(미커밋 `stage_13_entity_visual.gd`·`coop_hazard.gd`)과 그림 크기를 코드로 대조. 그 코드는 이 커밋에 넣지 않음.
+
+## 2026-10-22 — T3 F2·F1·F7·F5·F4·A1 구현, F3 분석 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-qa(Sonnet) 4회, ge-reviewer(Opus, effort high 3회·기본 1회).
+- Role: 메인 지시 T3, 1 개발·검증.
+- Scope: scripts/adventure_stage.gd·adventure_rules.gd·online_transport.gd·key_bindings.gd·single_adventure_stage.gd·hazard.gd·coop_hazard.gd·stage_13_entity_visual.gd, stages/stage_16.tscn, tests(online_adventure·single_adventure·puzzle_difficulty·safe_caps 새), godot-test SKILL, STATUS.
+- Main Changes: STATUS 2026-10-22 T3 절.
+- Validation: 위 절의 자동 검사 전부 PASS(world_visual 기준값 다시 저장).
+- Human Verification: 두 PC 항목·사용자 플레이(STATUS).
+- Notes: 같은 파일(adventure_stage.gd 등)에 여러 소작업이 겹쳐 한 commit으로 묶음. F3은 예측·보정 영역이라 Codex 권장(노트 t3-f3-client-late-stop.md).

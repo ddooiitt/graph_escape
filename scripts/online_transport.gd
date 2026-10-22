@@ -16,6 +16,7 @@ signal adventure_zone_changed
 signal arrow_blocked(id: int)
 signal adventure_cannons_changed
 signal adventure_boss_changed
+signal adventure_restart_requested # T3-A1: Backspace, both back to the last flag (Host acts).
 signal boss_fire_requested(slot: int, cannon: int)
 signal adventure_devices_changed
 var edit_requests: Dictionary[int, bool] = {1: false, 2: false}
@@ -786,6 +787,10 @@ func _receive_mp(id: int, bytes: PackedByteArray) -> void:
 	if data.get("kind") in ["adv_boss", "adv_fire", "adv_boss_choice", "adv_restore"]:
 		if bytes.size() <= 8192:
 			_receive_boss(id, data)
+		return
+	if data.get("kind") == "adv_restart":
+		if bytes.size() <= 512:
+			_receive_adventure_restart(id, data)
 		return
 	if data.get("kind") == "adv_block":
 		if bytes.size() <= 512:
@@ -2016,6 +2021,27 @@ func _practice_break(point: String) -> bool:
 			boss_state["broken"][point] = 0
 			return true
 	return false
+
+
+## T3-A1 (user 2026-10-22): Backspace sends both players back to the last lit
+## flag (else the zone start). The Client only asks; the Host runs it as a
+## joint death (objects and the flag snapshot reset the same way).
+func request_adventure_restart() -> Error:
+	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure" or adventure_clear:
+		return ERR_UNAUTHORIZED
+	if role == "client":
+		_send_mp({"kind": "adv_restart", "load": load_id, "transition": transition_id})
+	else:
+		adventure_restart_requested.emit()
+	return OK
+
+
+func _receive_adventure_restart(id: int, data: Dictionary) -> void:
+	if role != "host" or id != remote_id or _closing or phase != "play" or game_mode != "adventure" or adventure_clear:
+		return
+	if data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
+		return
+	adventure_restart_requested.emit()
 
 
 ## F at a broken wire's pencil (the Client asks; the Host checks the contact).

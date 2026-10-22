@@ -39,10 +39,10 @@ func _hazards(stage: Node2D, data: StageData, prefix: String = "") -> Array[Rect
 
 
 ## Platform rectangles (StaticBody2D), shrunk a little so standing on one is no hit.
-func _grounds(stage: Node2D, data: StageData) -> Array[Rect2]:
+func _grounds(stage: Node2D, data: StageData, prefix: String = "") -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for child: Node in stage.get_children():
-		if child is not StaticBody2D:
+		if child is not StaticBody2D or not String(child.name).begins_with(prefix):
 			continue
 		var shape: CollisionShape2D = child.get_node_or_null("CollisionShape2D") as CollisionShape2D
 		if shape == null or shape.shape is not RectangleShape2D:
@@ -69,6 +69,8 @@ func _check_stage(number: int, routes: Array, spans: Array = []) -> void:
 	var stage: Node2D = (load("res://stages/stage_%d.tscn" % number) as PackedScene).instantiate() as Node2D
 	var data: StageData = stage.get("data") as StageData
 	var rects: Array[Rect2] = _hazards(stage, data)
+	for block: Rect2 in _grounds(stage, data, "WallBlock"):
+		rects.append(block.grow(0.08)) # T3-F5: short wall pieces became solid blocks; they still block a body.
 	_check(rects.size() >= 10, "Stage %d has dense gate walls (%d pieces)" % [number, rects.size()])
 	for route: Array in routes:
 		var parser: MathFormula = _formula(String(route[0]))

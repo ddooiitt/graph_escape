@@ -1194,10 +1194,13 @@ func _b6a_client() -> void:
 	_check(not transport.edit_owners.has(point) and not window.visible, "T2-D4: the edit key no longer opens a cannon")
 	_tap_key(KEY_F)
 	await _wait(func() -> bool: return transport.edit_owners.get(point, 0) == 2 and window.visible and root.gui_get_focus_owner() is Button and (root.gui_get_focus_owner() as Button).text == "y = x", "T2-D4: F at the cannon opens its window, y = x focused")
+	_check(_preview_matches("x"), "T3-F7: the dotted preview follows y = x from the cannon")
 	_tap_key(KEY_RIGHT)
 	await _ticks(2)
+	_check(_preview_matches("x^2"), "T3-F7: → moves the preview to y = x²")
 	_tap_key(KEY_ENTER)
 	await _wait(func() -> bool: return transport.cannon_settings[1]["fn"] == "x^2" and not window.visible and ((_stage().get("cannons") as Dictionary)[1]["path"] as Line2D).visible, "T2-D4: → then Enter confirms y = x²; the blue path shows")
+	_check(not (_stage().get("_cannon_preview") as Line2D).visible, "T3-F7: the preview closes with the window")
 	_check(root.gui_get_focus_owner() == null or not window.is_ancestor_of(root.gui_get_focus_owner()), "T2-D4: the closed window keeps no focus")
 	_tap_key(KEY_F)
 	await _wait(func() -> bool: return window.visible and (root.gui_get_focus_owner() as Button).text == "y = x²", "T2-D4: reopened on the current function")
@@ -1268,8 +1271,11 @@ func _b6b_host() -> void:
 	await _wait(func() -> bool: return transport.boss_state.get("state") == "choice" and (transport.boss_state["downed"] as Array).is_empty(), "Both down: joint death, the fight stops for the Host choice")
 	_check((stage.get("boss_choice") as Control).visible and (stage.get("boss_choice_buttons") as Control).visible, "Host sees the 3-2 / continue choice")
 	await _sync("b6b-choice")
-	transport.reset_boss(transport.player_tick + 1) # "현재 스테이지에서 진행"
+	transport.reset_boss(transport.player_tick + 1) # "3-3  다시 도전"
 	_check(transport.boss_state.get("state") == "fight" and int(transport.boss_state["hp"]) == BOSS.HP, "Continue here: fight again with HP 6")
+	_check(((stage.get("boss_choice_buttons") as Control).get_child(1) as Button).text == "3-3  다시 도전", "T3-F2: the 3-3 button says \"3-3  다시 도전\"")
+	await _ticks(3)
+	_check((stage.get("title_label") as Label).text == "3-3  다시 도전", "T3-F2: the restart title says \"3-3  다시 도전\"")
 	await _sync("b6b-continue")
 	await _laser_through(stage, 2, 1)
 	await _laser_through(stage, 1, 1)
@@ -1320,10 +1326,15 @@ func _b6b_client() -> void:
 	await _wait(func() -> bool: return 2 in transport.boss_state.get("downed", []) and _body(2).get_node_or_null("DownedMark") != null, "Client: its P2 lies down with an X")
 	var x: float = _body(2).position.x
 	_hold(KEY_LEFT, true)
-	await _key(KEY_ESCAPE)
 	await _ticks(20)
+	_check(absf(_body(2).position.x - x) < 1.0, "Downed: no moving")
+	await _key(KEY_ESCAPE)
+	await _ticks(2)
 	_hold(KEY_LEFT, false)
-	_check(absf(_body(2).position.x - x) < 1.0 and not (_stage().get("menu") as Control).visible, "Downed: no moving, no menu")
+	_check((_stage().get("menu") as Control).visible, "Downed: Esc opens the menu (T3-F2)")
+	await _key(KEY_ESCAPE)
+	await _ticks(2)
+	_check(not (_stage().get("menu") as Control).visible, "Downed: Esc closes the menu again")
 	await _sync("b6b-downed")
 	await _wait(func() -> bool: return transport.boss_state.get("state") == "choice" and (_stage().get("boss_choice") as Control).visible and not (_stage().get("boss_choice_buttons") as Control).visible and _body(2).get_node_or_null("DownedMark") == null, "Client sees the choice panel without buttons")
 	await _sync("b6b-choice")
@@ -1872,7 +1883,14 @@ func _w23b_host() -> void:
 		await _key(KEY_F)
 		await _ticks(2)
 	await _wait(func() -> bool: return transport.edit_graphs.get("6-3/edit/" + lost) == W23_ANSWERS[lost] and not (transport.boss_state["broken"] as Dictionary).has("6-3/edit/" + lost), "F ×8 under its tower brings the orb-erased wire back")
-	# Both down → back to 6-2: the circuit is still there; back into 6-3.
+	# T3-F2 (user 2026-10-22): both down in 6-3 restarts the fight at once, no choice window.
+	var deaths_63: int = transport.adventure_deaths
+	stage.set("_death_reason", "test")
+	stage.set("_death_pending", true)
+	await _wait(func() -> bool: return transport.adventure_deaths > deaths_63 and transport.boss_state.get("state") == "fight" and int(transport.boss_state["hp"]) == BOSS.HP, "T3-F2: both down in 6-3 → the fight starts over (full HP)")
+	_check(stage.get("zone_id") == "6-3" and not (stage.get("boss_choice") as Control).visible and (stage.get("title_label") as Label).text == "6-3  다시 도전", "T3-F2: 6-3 shows \"6-3  다시 도전\", no choice window")
+	await _ticks(4)
+	# Both down → back to 6-2 (old Host API, kept): the circuit is still there; back into 6-3.
 	transport.boss_state["state"] = "choice"
 	transport.commit_boss()
 	await _ticks(3)
@@ -2369,6 +2387,12 @@ func _w1_only_host() -> void:
 	await _ticks(20)
 	_check(_body(1).position.distance_to(flag) < 80.0 and _body(2).position.distance_to(flag) < 80.0 and transport.adventure_flag == 0, "Both restart at the flag (P1 %s, P2 %s)" % [_body(1).position, _body(2).position])
 	await _sync("w1-respawn")
+	# T3-A1 (user 2026-10-22): the Client walks off and presses Backspace twice
+	# (question, then yes): the Host sends both back to the lit flag.
+	await _wait(func() -> bool: return transport.adventure_deaths == 2, "T3-A1: the Client's Backspace restarts both", 20000)
+	await _ticks(20)
+	_check(_body(1).position.distance_to(flag) < 80.0 and _body(2).position.distance_to(flag) < 80.0, "T3-A1: both back at the flag (P1 %s, P2 %s)" % [_body(1).position, _body(2).position])
+	await _sync("w1-a1")
 	# Every joined zone loads on both peers (World 1 and 2, 6-2's repair practice).
 	for target: Array in [[1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [4, 1], [4, 2], [4, 3], [5, 1], [5, 2], [5, 3], [6, 1], [6, 2], [7, 1], [7, 2], [7, 3], [8, 1], [8, 2], [8, 3], [9, 1], [9, 2]]:
 		var zone_name: String = "%d-%d" % target
@@ -2395,6 +2419,16 @@ func _w1_only_client() -> void:
 	var flag: Vector2 = (_stage().get("flag_points") as Array)[0]
 	_check(_body(2).position.distance_to(flag) < 80.0, "Client: our body restarts at the flag (%s)" % _body(2).position)
 	await _sync("w1-respawn")
+	await _walk_to(flag.x - 220.0)
+	_check(_body(2).position.distance_to(flag) > 150.0, "T3-A1: Client walked away from the flag")
+	await _key(KEY_BACKSPACE)
+	await _ticks(2)
+	_check((_stage().get("back_dialog") as Control).visible and transport.adventure_deaths == 1, "T3-A1: Backspace asks first (nothing happens yet)")
+	await _key(KEY_BACKSPACE)
+	await _wait(func() -> bool: return transport.adventure_deaths == 2 and not (_stage().get("back_dialog") as Control).visible, "T3-A1: Backspace again: the Host restarts both")
+	await _ticks(30)
+	_check(_body(2).position.distance_to(flag) < 80.0, "T3-A1: Client back at the flag (%s)" % _body(2).position)
+	await _sync("w1-a1")
 	for zone_name: String in ["1-2", "1-3", "2-1", "2-2", "2-3", "3-1", "4-1", "4-2", "4-3", "5-1", "5-2", "5-3", "6-1", "6-2", "7-1", "7-2", "7-3", "8-1", "8-2", "8-3", "9-1", "9-2"]:
 		await _wait(func() -> bool: return _zone_ready(zone_name), "Client: " + zone_name, 30000)
 		await _sync("w1-" + zone_name)
@@ -2759,6 +2793,32 @@ func _w34b_host() -> void:
 	boxes[0]["thrown"] = 60
 	stage.call("_place_box", 0, (stage.get("boss") as Node2D).position, Vector2.ZERO)
 	await _wait(func() -> bool: return int(transport.boss_state["hp"]) == BOSS.HP - 2, "A thrown bomb hitting the gatekeeper costs 1 HP too")
+	# T3-F2 (user 2026-10-22): a downed player takes no bomb and still opens the
+	# menu with Esc; both down = 9-3 starts over at once (no 9-2 choice).
+	await _wait(func() -> bool: return int(boxes[0]["carrier"]) == 0, "The floor bomb back in play")
+	var stand_at: Vector2 = _body(1).position
+	transport.boss_state["downed"] = [1] # Test: P1 down, as after a hit.
+	transport.commit_boss()
+	await _ticks(2)
+	_body(1).position = (stage.call("_box_at", 0) as Vector2) + Vector2(-40, 0) # Test: next to the floor bomb.
+	_body(1).set("grab_prev", false)
+	var reach: bool = int(stage.call("_reachable_box", _body(1))) == 0
+	stage.call("carry_step", _body(1), true, 0.0)
+	_check(reach and int(_body(1).get("carry")) < 0 and int(boxes[0]["carrier"]) == 0, "T3-F2: a downed player cannot pick up a bomb (in reach: %s)" % reach)
+	_body(1).position = stand_at
+	_tap_key(KEY_ESCAPE)
+	await _ticks(2)
+	_check((stage.get("menu") as Control).visible, "T3-F2: Esc opens the menu while downed")
+	await _ticks(10)
+	_check((stage.get("menu") as Control).visible, "T3-F2: the menu stays open while downed")
+	_tap_key(KEY_ESCAPE)
+	await _ticks(2)
+	_check(not (stage.get("menu") as Control).visible, "T3-F2: Esc closes it again")
+	var deaths_before: int = transport.adventure_deaths
+	stage.set("_death_reason", "test") # Both down = this joint death (developer mode keeps stray hits out).
+	stage.set("_death_pending", true)
+	await _wait(func() -> bool: return transport.adventure_deaths > deaths_before and transport.boss_state.get("state") == "fight" and int(transport.boss_state["hp"]) == BOSS.HP and (transport.boss_state["downed"] as Array).is_empty(), "T3-F2: both down → 9-3 starts over at once (full HP, nobody down)")
+	_check(stage.get("zone_id") == "9-3" and not (stage.get("boss_choice") as Control).visible and (stage.get("title_label") as Label).text.contains("다시 도전"), "T3-F2: no 9-2 choice, \"다시 도전\" shown")
 	for attempt: int in range(BOSS.HP):
 		if transport.boss_state.get("state") == "defeated":
 			break
@@ -2790,6 +2850,14 @@ func _w34b_client() -> void:
 	await _sync("w34b-defeated")
 	await _wait(func() -> bool: return (stage.get("door_area") as Area2D).visible, "Client: the exit is open")
 	await _walk_into_door()
+
+
+## T3-F7: cannon 1's dotted preview = the real path of `formula` at its angle.
+func _preview_matches(formula: String) -> bool:
+	var stage: Control = _stage()
+	var line: Line2D = stage.get("_cannon_preview") as Line2D
+	var want: PackedVector2Array = stage.call("cannon_path", {"fn": formula, "angle": float(transport.cannon_settings.get(1, {}).get("angle", 0.0))}, stage.call("cannon_muzzle", 1))
+	return line != null and line.visible and want.size() > 1 and line.points == want
 
 
 ## The arc dips to a lowest point and climbs again (a bounce).

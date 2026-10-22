@@ -150,6 +150,8 @@ var _spear_slots: Array[float] = [] # Pit spike centers taken by spears.
 var cannons: Dictionary[int, Dictionary] = {} # id -> nodes and pivots
 var cannon_edit_areas: Dictionary[String, Area2D] = {} # cannon point id -> its spot (F at the cannon, T2-D4)
 var cannon_window: PanelContainer
+var back_dialog: PanelContainer # T3-A1: "both back to the last flag?" (Backspace).
+var _cannon_preview: Line2D # T3-F7: dotted path of the focused function (local only).
 var door_lock_note: Label # 3-2: why the door stays shut.
 var door_needs: PackedStringArray = PackedStringArray() # W2-3a: switches (towers…) that must all be on.
 var _cannons_dirty: bool = false
@@ -232,6 +234,7 @@ func _ready() -> void:
 	_build_edit_ui()
 	_build_cannon_window()
 	_build_menu()
+	_build_back_dialog()
 	resized.connect(_fit_camera)
 	_fit_camera()
 	var stage: int = int(zone_id.get_slice("-", 0))
@@ -710,6 +713,8 @@ func _build_cannon_window() -> void:
 		button.add_theme_font_size_override("font_size", 22)
 		var formula: String = entry[1]
 		button.pressed.connect(func() -> void: transport.request_adventure_edit("confirm", transport.editing_point(owner_slot), formula))
+		button.focus_entered.connect(_preview_cannon.bind(formula))
+		button.mouse_entered.connect(button.grab_focus) # The pointed one is the one Enter confirms (and previews).
 		row.add_child(button)
 	var cancel: Button = Button.new()
 	cancel.text = "취소"
@@ -720,6 +725,28 @@ func _build_cannon_window() -> void:
 	box.add_child(cancel)
 	cannon_window.hide()
 	add_child(cannon_window)
+
+
+## T3-F7 (user 2026-10-22): the picked function's path as a dotted line from
+## the cannon at its current angle, on our screen only (no packet).
+func _preview_cannon(formula: String) -> void:
+	if not cannon_window.visible:
+		return
+	if _cannon_preview == null or not is_instance_valid(_cannon_preview):
+		_cannon_preview = Line2D.new()
+		_cannon_preview.width = 4.0
+		_cannon_preview.default_color = Color(CANNON_BLUE, 0.85)
+		_cannon_preview.texture = _dash_tex()
+		_cannon_preview.texture_mode = Line2D.LINE_TEXTURE_TILE
+		_cannon_preview.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		world.add_child(_cannon_preview)
+	var point: String = transport.editing_point(owner_slot)
+	_cannon_preview.points = PackedVector2Array()
+	for id: int in cannons:
+		if String(cannons[id]["point"]) == point:
+			var angle: float = float(transport.cannon_settings.get(id, {}).get("angle", 0.0))
+			_cannon_preview.points = cannon_path({"fn": formula, "angle": angle}, cannon_muzzle(id))
+	_cannon_preview.visible = _cannon_preview.points.size() > 1
 
 
 ## Arrow launcher: fixed direction, or aimed at the editor on a pencil.
@@ -948,7 +975,7 @@ func _turn_cannons(delta: float, turns: Dictionary) -> void:
 
 
 func _local_defend() -> int:
-	if (launchers.is_empty() and boss == null) or menu.visible or transport.is_editing(owner_slot) or not _alive(owner_slot):
+	if (launchers.is_empty() and boss == null) or menu.visible or back_dialog.visible or transport.is_editing(owner_slot) or not _alive(owner_slot):
 		_defend_order.clear()
 		return 0
 	var pressed: Array[bool] = []
@@ -1455,12 +1482,12 @@ func _build_hud() -> void:
 	add_child(dev_badge)
 	_build_key_guide()
 	# Pause button (UX 2026-10-17, as the single adventure): opens the local menu
-	# under the same conditions as ESC (playing, not editing, not downed).
+	# under the same conditions as ESC (playing, not editing; downed too, T3-F2).
 	var pause: Button = UI.icon_button("pause", Vector2(64, 60))
 	pause.name = "PauseButton"
 	pause.tooltip_text = "메뉴 (Esc)"
 	pause.pressed.connect(func() -> void:
-		if transport == null or transport.phase != "play" or menu.visible or edit_window.visible or cannon_window.visible or _downed(owner_slot):
+		if transport == null or transport.phase != "play" or menu.visible or back_dialog.visible or edit_window.visible or cannon_window.visible:
 			return
 		if settings_panel != null and settings_panel.visible:
 			return
@@ -1645,6 +1672,50 @@ func _build_menu() -> void:
 	menu.hide()
 
 
+## T3-A1: Backspace again (or the button) asks the Host to send both players to
+## the last flag; ESC (or 취소) closes it. Mouse buttons only (no key clash).
+func _build_back_dialog() -> void:
+	back_dialog = PanelContainer.new()
+	back_dialog.name = "BackDialog"
+	back_dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	back_dialog.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	back_dialog.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	back_dialog.add_child(box)
+	box.add_child(UI.window_title("둘 다 마지막 깃발로 돌아갈까요?", "flag"))
+	var note: Label = Label.new()
+	note.text = "친구도 함께 돌아가요. 그린 그래프는 그대로 남아요."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.theme_type_variation = &"SubLabel"
+	box.add_child(note)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	for entry: Array in [["돌아가기  Backspace", _confirm_back], ["취소  ESC", func() -> void: back_dialog.hide()]]:
+		var button: Button = Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(260, 60)
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(entry[1])
+		row.add_child(button)
+	back_dialog.hide()
+	add_child(back_dialog)
+
+
+func _confirm_back() -> void:
+	back_dialog.hide()
+	transport.request_adventure_restart()
+
+
+## Host: a Backspace restart (ours or the Client's) is a joint death at the flag.
+func _restart_at_flag() -> void:
+	if transport.role == "host" and not transport.adventure_clear and not _death_pending:
+		_death_pending = true
+		_death_reason = "restart"
+
+
 func _close_menu() -> void:
 	menu.hide()
 	if settings_panel != null and settings_panel.visible:
@@ -1737,6 +1808,7 @@ func bind_transport(value: Node) -> void:
 	_refresh_dev()
 	transport.adventure_edit_changed.connect(_apply_edit)
 	transport.adventure_zone_changed.connect(_apply_zone)
+	transport.adventure_restart_requested.connect(_restart_at_flag)
 	transport.respawns_changed.connect(_queue_respawns)
 	transport.arrow_blocked.connect(func(id: int) -> void:
 		_cue(&"shield_block") # Both peers get this signal.
@@ -1844,11 +1916,15 @@ func _apply_edit() -> void:
 	var cannon_mine: bool = cannon_edit_areas.has(my_point)
 	if cannon_mine != cannon_window.visible:
 		cannon_window.visible = cannon_mine
+		if cannon_mine:
+			back_dialog.hide() # T3-A1: an editor window that opens takes over from the question.
 		var focused: Control = get_viewport().gui_get_focus_owner()
 		if cannon_mine:
 			_focus_cannon_button(my_point)
 		elif focused != null and cannon_window.is_ancestor_of(focused):
 			focused.release_focus()
+		if not cannon_mine and _cannon_preview != null and is_instance_valid(_cannon_preview):
+			_cannon_preview.hide() # T3-F7: the preview goes with the window.
 		if _overview:
 			_apply_overview()
 	_refresh_power()
@@ -1858,6 +1934,7 @@ func _apply_edit() -> void:
 		# role, kept across zones (user feedback 2026-10-15).
 		edit_role = transport.edit_roles.get(my_point, "simple") if transport.edit_graphs.has(my_point) else transport.local_edit_role
 		edit_window.call("open", transport.edit_graphs.get(my_point, ""))
+		back_dialog.hide()
 		if _overview:
 			_apply_overview()
 	elif not mine and edit_window.visible:
@@ -2040,7 +2117,7 @@ func _apply_zone() -> void:
 		_sound(&"death")
 		_sound(&"respawn") # Waits for the death sound to end.
 		_clear_arrows()
-		_show_title(zone_id) # U04: same checkpoint, Graphs kept.
+		_show_title(zone_id + "  다시 도전" if boss_kind in ["gatekeeper", "generator"] and transport.boss_state.get("state") != "defeated" else zone_id) # U04: same checkpoint, Graphs kept.
 	_refresh_exit_status()
 	if transport.adventure_clear and not clear_panel.visible:
 		_sound(&"clear")
@@ -2156,10 +2233,11 @@ func _physics_process(delta: float) -> void:
 	_swap_request = false
 	# W3-2a: F held = a box stays overhead; a menu or the editor never lets go.
 	var grab: bool = Input.is_action_pressed("adv_interact")
-	_grab_now[1] = grab and not menu.visible
-	if menu.visible or transport.is_editing(owner_slot):
+	var still: bool = menu.visible or back_dialog.visible # T3-A1: the restart question stands still like the menu.
+	_grab_now[1] = grab and not still
+	if still or transport.is_editing(owner_slot):
 		grab = int(players[owner_slot].get("carry")) >= 0 or int(players[owner_slot].get("hold_ball")) >= 0 # A held ball stays held too (Codex review).
-	if menu.visible or transport.is_editing(owner_slot):
+	if still or transport.is_editing(owner_slot):
 		axis = 0.0 # Menu keys / the editor stands still (U11); physics still runs.
 		jump = false
 		held = false
@@ -2233,7 +2311,12 @@ func _physics_process(delta: float) -> void:
 			_reset_balls()
 			_restore_flag_snapshot() # D2: as they were at the last flag.
 			_remove_clones() # W3-3: the clones are gone (make them again).
-			if boss != null and transport.boss_state.get("state") == "fight":
+			if boss_kind in ["gatekeeper", "generator"] and transport.boss_state.get("state") == "fight":
+				# T3-F2 (user 2026-10-22): 9-3 and 6-3 start over at once (HP,
+				# launchers, bombs and arrows as at entry), no choice window.
+				_clear_homing()
+				transport.reset_boss(transport.player_tick + 1)
+			elif boss != null and transport.boss_state.get("state") == "fight":
 				# U34: the fight stops; the Host picks 3-2 or here (HP resets).
 				transport.boss_state["state"] = "choice"
 				transport.boss_state["shots"] = []
@@ -2580,6 +2663,17 @@ func _input(event: InputEvent) -> void:
 		return
 	if edit_window.visible:
 		return # The edit window owns typing, the confirm key and ESC.
+	if back_dialog.visible:
+		get_viewport().set_input_as_handled()
+		if event.keycode == KEY_BACKSPACE:
+			_confirm_back()
+		elif event.keycode == KEY_ESCAPE:
+			back_dialog.hide()
+		return
+	if event.keycode == KEY_BACKSPACE and not menu.visible and not cannon_window.visible and not transport.adventure_clear:
+		get_viewport().set_input_as_handled()
+		back_dialog.show() # T3-A1 (user 2026-10-22): like the single adventure's Backspace.
+		return
 	if kb.matches(event, "clone") and not (event as InputEventKey).ctrl_pressed and not menu.visible and not transport.is_editing(owner_slot) and _own_clone_known():
 		get_viewport().set_input_as_handled()
 		_swap_request = true # W3-3: trade places with our clone in this tick's step.
@@ -2593,9 +2687,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_keys = not _show_keys
 		return
-	if _downed(owner_slot):
+	if _downed(owner_slot) and event.keycode != KEY_ESCAPE and not menu.visible:
 		get_viewport().set_input_as_handled()
-		return # Downed: no menu, attack or defense until the boss falls.
+		return # Downed: no attack or defense until the boss falls; Esc and the open menu still work (T3-F2).
 	var fire_key: int = kb.group_index(event, "fire", 3)
 	if (boss != null or not bomb_launchers.is_empty()) and not menu.visible and fire_key >= 0:
 		get_viewport().set_input_as_handled()
@@ -3350,8 +3444,11 @@ func _box_ahead(body: CharacterBody2D, axis: float) -> int:
 func carry_step(body: CharacterBody2D, grab: bool, aim: float, _jump: bool = false) -> void:
 	if boxes.is_empty() and balls.is_empty() and clone_devices.is_empty():
 		return
-	var pressed: bool = grab and not bool(body.get("grab_prev"))
-	body.set("grab_prev", grab)
+	var downed: bool = _downed(int(body.get("slot")))
+	var pressed: bool = grab and not bool(body.get("grab_prev")) and not downed
+	body.set("grab_prev", grab) # F still held when getting up is no new press.
+	if downed:
+		grab = false # T3-F2: a downed body takes no bomb or box and lets go of one.
 	if pressed and transport.role == "host" and players.values().has(body):
 		var device: int = _clone_device_at(body)
 		if device >= 0:
@@ -5839,17 +5936,22 @@ func _show_device(id: String) -> void:
 
 ## Dotted line look (Line2D texture tiled along the line).
 func _dash(graph: GraphPlatform, dotted: bool) -> void:
-	if _dash_texture == null:
-		var image: Image = Image.create(16, 4, false, Image.FORMAT_RGBA8)
-		image.fill(Color(1, 1, 1, 0))
-		image.fill_rect(Rect2i(0, 0, 9, 4), Color.WHITE)
-		_dash_texture = ImageTexture.create_from_image(image)
+	_dash_tex()
 	var lines: Array[Line2D] = [graph.graph_line]
 	lines.append_array(graph.extra_lines)
 	for line: Line2D in lines:
 		line.texture = _dash_texture if dotted else null
 		line.texture_mode = Line2D.LINE_TEXTURE_TILE if dotted else Line2D.LINE_TEXTURE_NONE
 		line.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED if dotted else CanvasItem.TEXTURE_REPEAT_PARENT_NODE
+
+
+func _dash_tex() -> ImageTexture:
+	if _dash_texture == null:
+		var image: Image = Image.create(16, 4, false, Image.FORMAT_RGBA8)
+		image.fill(Color(1, 1, 1, 0))
+		image.fill_rect(Rect2i(0, 0, 9, 4), Color.WHITE)
+		_dash_texture = ImageTexture.create_from_image(image)
+	return _dash_texture
 
 
 ## Solid = walkable (layer 1); dotted = GHOST_LAYER, passed by every body.
@@ -5914,7 +6016,7 @@ func _standing_device() -> String:
 func _step_device_hold() -> bool:
 	if dials.is_empty() and repairs.is_empty():
 		return false
-	var busy: bool = menu.visible or transport.is_editing(owner_slot) or _downed(owner_slot)
+	var busy: bool = menu.visible or back_dialog.visible or transport.is_editing(owner_slot) or _downed(owner_slot)
 	if not _hold.is_empty() and (transport.adventure_deaths != int(_hold["deaths"]) or not _active(owner_slot)):
 		_hold.clear() # A death: the Host already dropped the preview.
 		_refresh_devices()
@@ -6393,9 +6495,9 @@ func _build_boss_hud() -> void:
 	boss_choice_buttons.add_theme_constant_override("separation", 12)
 	box.add_child(boss_choice_buttons)
 	var back_zone: String = "%s-%d" % [zone_id.get_slice("-", 0), int(zone_id.get_slice("-", 1)) - 1]
-	var choices: Array = [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], ["현재 스테이지에서 진행", func() -> void: transport.reset_boss(transport.player_tick + 1)]]
+	var choices: Array = [["%s로 돌아가기" % back_zone, func() -> void: transport.boss_retreat()], [zone_id + "  다시 도전", func() -> void: transport.reset_boss(transport.player_tick + 1)]] # T3-F2: one wording for the three bosses.
 	if boss_kind == "generator":
-		choices = [["다시 시작", func() -> void: transport.reset_boss(transport.player_tick + 1)]] # User 2026-10-18: no way back to 6-2.
+		choices = [[zone_id + "  다시 도전", func() -> void: transport.reset_boss(transport.player_tick + 1)]] # User 2026-10-18: no way back to 6-2 (T3-F2: a joint death restarts at once anyway).
 	for entry: Array in choices:
 		var button: Button = Button.new()
 		button.text = entry[0]
@@ -6507,12 +6609,10 @@ func _apply_boss() -> void:
 		_boss_seen_hits[slot - 1] = int(hits[slot - 1])
 	for slot: int in players:
 		_mark_downed(slot, _downed(slot))
-	if _downed(owner_slot) and menu.visible:
-		_close_menu() # A downed player takes no part (no menu, attack, defense).
 	boss_choice.visible = phase_name == "choice"
 	boss_choice_buttons.visible = transport.role == "host"
 	if boss_kind == "generator":
-		boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 다시 시작하세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 다시 시작합니다"
+		boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 다시 도전하세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 다시 도전합니다"
 	else:
 		boss_choice_note.text = "보스 HP가 처음으로 돌아갑니다 · 이어서 할 곳을 고르세요" if transport.role == "host" else "보스 HP가 처음으로 돌아갑니다 · 호스트가 고르는 중입니다"
 	if phase_name == "defeated" and _boss_seen_state != "defeated":
@@ -6526,7 +6626,7 @@ func _apply_boss() -> void:
 		_show_title({"generator": "발전기 격파!", "gatekeeper": "문지기 격파!"}.get(boss_kind, "마왕 격파!"))
 		_clear_homing()
 	elif phase_name == "fight" and _boss_seen_state == "choice":
-		_show_title(zone_id) # Restarted here.
+		_show_title(zone_id + "  다시 도전") # Restarted here (T3-F2 wording).
 	_boss_seen_state = phase_name
 	_refresh_exit_status()
 	if phase_name != "fight":

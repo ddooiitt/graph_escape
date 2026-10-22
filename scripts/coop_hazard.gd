@@ -65,7 +65,35 @@ func _find_sockets() -> void:
 			touches = Rect2(other_node.position - footprint * 0.5, footprint).grow(4.0).has_point(end)
 		if touches:
 			socket_ends.append(side)
+	_solid_sockets()
 	queue_redraw()
+
+
+## T3-F4 (user 2026-10-22): each socket is a solid, safe block (stand on it,
+## bump a head on it); the hit area keeps only the column between. Built the
+## same on both peers from the scene data (no packet).
+func _solid_sockets() -> void:
+	var shape_node: CollisionShape2D = get_node_or_null("Shape") as CollisionShape2D
+	if socket_ends.is_empty() or shape_node == null or shape_node.shape is not RectangleShape2D:
+		return
+	var thickness: float = hazard_size.y
+	var depth: float = thickness * 0.7 # The 16 x 8 socket drawn at thickness * 1.4 / 16 a pixel.
+	var box: RectangleShape2D = shape_node.shape.duplicate() as RectangleShape2D
+	for side: float in socket_ends:
+		var block: StaticBody2D = StaticBody2D.new()
+		block.name = "%sSocket%s" % [name, "A" if side < 0.0 else "B"]
+		block.position = position + Vector2(side * (hazard_size.x * 0.5 - depth * 0.5), 0).rotated(rotation)
+		block.rotation = rotation
+		var solid: CollisionShape2D = CollisionShape2D.new()
+		solid.name = "CollisionShape2D"
+		var rect: RectangleShape2D = RectangleShape2D.new()
+		rect.size = Vector2(depth, thickness * 1.4)
+		solid.shape = rect
+		block.add_child(solid)
+		get_parent().add_child(block)
+		box.size.x = maxf(box.size.x - depth, 1.0)
+		shape_node.position.x -= side * depth * 0.5
+	shape_node.shape = box
 
 
 func _draw() -> void:
