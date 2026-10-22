@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-22 — T3-F8 싱글 퍼즐 미리보기 레이저·떨어지는 돌 (Claude, 도트 에셋 세션)
+
+- 원인: 선택 화면 미리보기(`scripts/stage_map_preview.gd`)가 주기 레이저(퍼즐 4)와 떨어지는 돌(퍼즐 3)을 톱 그림(`saw_0`)으로 그렸다. 공중 채움 벽(가시 덩굴)은 게임과 이미 같았다(S6 맵 캡처로 확인).
+- 수정: 레이저 = 게임처럼 남색 발사기 두 개 + 옅은 빔·밝은 심, 떨어지는 돌 = `falling_rock_0` 그림. 다른 스테이지는 이 둘만 해당(레이저·돌은 3·4에만 있음).
+- 당시 자동 실행: parse_all, stage_preview_grid --render PASS(4 확대 확인). 위험도 낮음, 리뷰 생략.
+
 ## 2026-10-22 — T3-F6 1-5 넓이 승강기 열린 문·발판 그림 (Claude, 도트 에셋 세션)
 
 - 열린 문(`area_door_open`): 어두운 구멍 대신 가운데를 비워 실제 배경이 보이게, 위에 말려 올라간 셔터와 양옆 기둥만. 발판(`area_lift`, 33 × 7, 약 3배): 파란 막대 → 승강기 파랑 금속판 도트. `single_adventure_stage.gd`는 발판 그림 한 줄(파란 ColorRect는 투명으로 두고 판정 그대로). 그림은 `tools/pixel_icons/r4_t3.py` → `r4_apply.py`, JXJI `게임_그림.jxji.json` 장치·물건 페이지에 도트 에셋으로 들어감.

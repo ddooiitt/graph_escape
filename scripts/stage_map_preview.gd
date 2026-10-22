@@ -54,8 +54,10 @@ func _snapshot(node: Node, parent_transform: Transform2D) -> void:
 	if own_path.ends_with("periodic_laser.gd") or own_path.ends_with("falling_rock.gd"):
 		# T1-H: their shapes are made in _ready from the exports.
 		var length: float = float(node.get("beam_length")) if own_path.ends_with("periodic_laser.gd") else 0.0
-		var size: Vector2 = Vector2(40, 46) if length <= 0.0 else (Vector2(12, length) if bool(node.get("vertical")) else Vector2(length, 12))
-		shapes.append({"position": transform.origin, "size": size * transform.get_scale().abs(), "color": Color("#ee7a78"), "circle": false, "kind": "moving_hazard", "source": String(node.name)})
+		var size: Vector2 = Vector2(48, 56) if length <= 0.0 else (Vector2(12, length) if bool(node.get("vertical")) else Vector2(length, 12))
+		# T3-F8: drawn like the World (emitters + beam, the hanging rock), not as a saw.
+		var drawn: String = "laser" if length > 0.0 else "falling_rock"
+		shapes.append({"position": transform.origin, "size": size * transform.get_scale().abs(), "color": Color("#ee7a78"), "circle": false, "kind": drawn, "source": String(node.name)})
 		return
 	if node is CollisionShape2D:
 		var shape: Shape2D = (node as CollisionShape2D).shape
@@ -236,6 +238,21 @@ func _draw_entity(kind: String, at: Vector2, extent: Vector2, color: Color, circ
 		"differentiate", "integrate", "gravity":
 			var item: String = {"differentiate": "item_derivative", "integrate": "item_integral", "gravity": "item_gravity"}[kind]
 			_draw_art(item, at, Vector2(20, 20))
+			return
+		"falling_rock": # periodic_laser.gd / falling_rock.gd look (T3-F8): the hanging rock picture.
+			_draw_art("falling_rock_0", at, extent.max(Vector2(12, 14)))
+			return
+		"laser": # Calm beam between two navy emitters (periodic_laser.gd _draw, on).
+			var tall: bool = extent.y > extent.x
+			var beam: Vector2 = extent.max(Vector2(3, 3))
+			draw_rect(Rect2(at - beam * 0.5, beam), Color("#e0604f", 0.35))
+			var core: Vector2 = Vector2(maxf(1.0, beam.x * 0.25), beam.y) if tall else Vector2(beam.x, maxf(1.0, beam.y * 0.25))
+			draw_rect(Rect2(at - core * 0.5, core), Color("#f5aaa0", 0.85))
+			for side: float in [-1.0, 1.0]: # Emitter boxes outside each end, 1.8 beam widths across.
+				var end: Vector2 = at + (Vector2(0, side * beam.y * 0.5) if tall else Vector2(side * beam.x * 0.5, 0))
+				var box: Vector2 = Vector2(beam.x * 1.8, beam.x) if tall else Vector2(beam.y, beam.y * 1.8)
+				var corner: Vector2 = end - Vector2(box.x * 0.5, 0.0 if side > 0.0 else box.y) if tall else end - Vector2(0.0 if side > 0.0 else box.x, box.y * 0.5)
+				draw_rect(Rect2(corner, box), Color("#21384f"))
 			return
 		"moving_hazard": # The world's saw picture, first frame (R4-12C, review R1).
 			var hazard_side: float = maxf(16.0, extent.x)
