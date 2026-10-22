@@ -25,7 +25,7 @@ GAME_PAGES = [
     ("캐릭터", "플레이어 그림. p1·p2 = 멀티 1P·2P, single = 싱글", r"^(p1_|p2_|player_)"),
     ("땅·발판", "월드별 땅 타일·턱·반 블록·판. tile/ledge는 16 px 여백 9-patch", r"^(tile_|half_block|plate|gate_tile|column_socket)"),
     ("위험물", "가시·톱·떨어지는 돌·막대 등", r"^(spike|thorn|saw|falling_rock|moving_hazard|barrier|spear)"),
-    ("장치·물건", "복제기·대포·발사대·레버·상자 등", r"^(clone|cannon|launcher|lever|dial|box|ball|arrow|bomb|pencil|shield|repair|target|area_door|gate)"),
+    ("장치·물건", "복제기·대포·발사대·레버·상자 등", r"^(clone|cannon|launcher|lever|dial|box|ball|arrow|bomb|pencil|shield|repair|target|area_door|area_lift|gate)"),
     ("문·코인·깃발·아이템", "", r"^(door|coin|flag|item_)"),
     ("보스·탑", "", r"^(boss|tower)"),
     ("사망·폭발 연출", "프레임을 넘겨 보면 움직임 순서", r"^(death|explosion)"),

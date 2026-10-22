@@ -77,6 +77,11 @@ for name in ("cannon_stand", "clone_booth_0", "clone_booth_1", "clone_booth_2", 
              "tower_top", "tower_on_0", "tower_on_1"):
     FILES[name] = os.path.join(R4, "t2", "d6", name + ".png")
 
+# T3-F6 (user 2026-10-22): 1-5 area lift — open door shows the real background,
+# pixel lift instead of the blue bar (r4_t3.py).
+for name in ("area_door_open", "area_lift"):
+    FILES[name] = os.path.join(R4, "t3", name + ".png")
+
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).
 RECOLOURS = {

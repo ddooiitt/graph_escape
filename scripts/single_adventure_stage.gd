@@ -4504,7 +4504,9 @@ func _add_area_lift(data: Dictionary) -> void:
 	face.size = rect.size
 	face.color = AREA_COLOR
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.self_modulate.a = 0.0 # T3-F6: pixel lift picture (33 x 7, about 3x) instead of the plain bar.
 	body.add_child(face)
+	body.add_child(ART.sprite("area_lift", rect.size.x))
 	var sensor: Area2D = Area2D.new()
 	sensor.collision_layer = 0
 	sensor.collision_mask = 2 | OBJECT_LAYER

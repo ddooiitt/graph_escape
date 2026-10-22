@@ -3,6 +3,12 @@
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
 
+## 2026-10-22 — T3-F6 1-5 넓이 승강기 열린 문·발판 그림 (Claude, 도트 에셋 세션)
+
+- 열린 문(`area_door_open`): 어두운 구멍 대신 가운데를 비워 실제 배경이 보이게, 위에 말려 올라간 셔터와 양옆 기둥만. 발판(`area_lift`, 33 × 7, 약 3배): 파란 막대 → 승강기 파랑 금속판 도트. `single_adventure_stage.gd`는 발판 그림 한 줄(파란 ColorRect는 투명으로 두고 판정 그대로). 그림은 `tools/pixel_icons/r4_t3.py` → `r4_apply.py`, JXJI `게임_그림.jxji.json` 장치·물건 페이지에 도트 에셋으로 들어감.
+- 당시 자동 실행: -Import, parse_all, single_adventure --only=world1-5 PASS(위험도 낮음, 리뷰 생략).
+- 사용자 확인: 1-5 구역 3에서 문이 열린 모습·발판.
+
 ## 2026-10-21 — S6 맵 전체 캡처 (Claude, UXUI 세션)
 
 - 메인 지시(CURRENT_PLAN S6, 사용자 요청). `JXJI/maps/<모드>/` 79장(1.6 MB): 싱글퍼즐 16·튜토리얼 12·싱글모험 월드 1 18구역·멀티퍼즐 6·멀티모험 27구역. 목록·찍은 방법은 [JXJI/maps/README.md](JXJI/maps/README.md). 3 도트 에셋이 `JXJI/맵_전체.jxji.json`으로 묶음.
