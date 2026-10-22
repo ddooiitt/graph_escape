@@ -2455,3 +2455,14 @@
 - Validation: STATUS의 같은 날짜 "T3 Codex 리뷰·F3" 절 참조. 실제 충돌 발판의 정지 입력 12틱 지연 검사·재시도 요청 검증을 기존 replay 검사에 추가.
 - Human Verification: 두 PC 역할 교환·가장자리 정지·보스 전멸 초기화·Backspace·잡기/방어/회전(STATUS). F3 변경 자체의 별도 리뷰는 대기.
 - Notes: commit/push 하지 않음. 기존 미추적 `tools/capture_maps.gd.uid`는 작업 범위에 넣지 않음.
+
+## 2026-10-22 — T3-F3 2차 확인(Codex 291a034 리뷰) (개발 세션)
+
+- Tool: Claude Code (desktop)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, effort high).
+- Role: 위험도 높음 2회 중 두 번째 확인, 1 개발·검증.
+- Scope: 291a034 diff 읽기 리뷰. STATUS, tools/capture_maps.gd.uid commit.
+- Main Changes: 없음(P1·P2 없음). P3 3건 STATUS 기록.
+- Validation: Codex 검사 결과 사용(재실행 없음).
+- Human Verification: 두 PC.
+- Notes: 없음.
