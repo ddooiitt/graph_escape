@@ -2444,3 +2444,14 @@
 - Validation: 위 절의 자동 검사 전부 PASS(world_visual 기준값 다시 저장).
 - Human Verification: 두 PC 항목·사용자 플레이(STATUS).
 - Notes: 같은 파일(adventure_stage.gd 등)에 여러 소작업이 겹쳐 한 commit으로 묶음. F3은 예측·보정 영역이라 Codex 권장(노트 t3-f3-client-late-stop.md).
+
+## 2026-10-22 — T3 독립 리뷰·F3 Host 입력 소비 수정 (Codex)
+
+- Tool: Codex desktop / Godot 4.7.2 CLI(`tools/godot_test.ps1` 잠금).
+- Model: Codex 기본 코딩 모델 / High(사용자 지정). 실제 세부 모델 ID는 세션에서 확인되지 않음. 서브에이전트 없음.
+- Role: Claude 구현 c74fa25 멀티 모험 읽기 전용 리뷰를 먼저 보고, P1이 없어 사용자 지정 F3 구현·검증.
+- Scope: `scripts/online_transport.gd`, `scripts/coop_stage.gd`, `scripts/adventure_stage.gd`, `tests/online_prediction_replay_validation.gd`, CURRENT_PLAN·STATUS·AI_WORKLOG.
+- Main Changes: 입력 소비 표식으로 빈 Host 틱의 P2 simulate 금지(퍼즐·모험), 250ms held 해제와 편집 중 물체 유지 보존. 리뷰 P2의 지연 재시도 요청은 사망 횟수로 무효화, 쓰러진 P2의 F 기록 소실도 함께 보완. Client 예측·reconcile 변경 없음.
+- Validation: STATUS의 같은 날짜 "T3 Codex 리뷰·F3" 절 참조. 실제 충돌 발판의 정지 입력 12틱 지연 검사·재시도 요청 검증을 기존 replay 검사에 추가.
+- Human Verification: 두 PC 역할 교환·가장자리 정지·보스 전멸 초기화·Backspace·잡기/방어/회전(STATUS). F3 변경 자체의 별도 리뷰는 대기.
+- Notes: commit/push 하지 않음. 기존 미추적 `tools/capture_maps.gd.uid`는 작업 범위에 넣지 않음.

@@ -2328,15 +2328,27 @@ func _physics_process(delta: float) -> void:
 	var intent: Dictionary = intents[0]
 	var extra: Dictionary = intents[1] if intents.size() > 1 else {}
 	if transport.is_editing(2) or _downed(2):
-		intent = {"axis": 0.0, "jump": false} # Host enforces the frozen editor / downed body.
-		extra = {} if extra.is_empty() else intent
+		# Keep the step marker and downed F history: only carry_step decides
+		# whether a downed body may grab. An empty tick never becomes a step.
+		for blocked: Dictionary in intents:
+			blocked["axis"] = 0.0
+			blocked["jump"] = false
+			blocked["held"] = false
+			blocked["door"] = false
+			blocked["swap"] = false
+			if not _downed(2):
+				blocked["grab"] = false
 	defend_masks[2] = transport.client_defend() if _alive(2) and not transport.is_editing(2) else 0
 	if _active(1):
 		players[1].call("simulate", delta, axis, jump, held, door, grab, swap)
 	if _active(2):
-		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)), bool(intent.get("swap", false)))
+		if int(intent["step"]) == 1:
+			players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)), bool(intent.get("door", false)), bool(intent.get("grab", false)), bool(intent.get("swap", false)))
+		elif not transport.is_editing(2) and (not bool(intent.get("grab", false)) or _downed(2)):
+			# Silence still releases a held object, without an unnumbered move.
+			carry_step(players[2], bool(intent.get("grab", false)), 0.0)
 		_grab_now[2] = bool(intent.get("grab", false))
-		if not extra.is_empty():
+		if not extra.is_empty() and int(extra["step"]) == 1:
 			players[2].call("simulate", delta, extra["axis"], extra["jump"], bool(extra.get("held", false)), bool(extra.get("door", false)), bool(extra.get("grab", false)), bool(extra.get("swap", false)))
 	if not clones.is_empty():
 		_step_clones(delta)

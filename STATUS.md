@@ -2,6 +2,17 @@
 
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로 옮겼다(2026-10-19). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
+## 2026-10-22 — T3 Codex 리뷰(c74fa25)·F3 Host Client 입력 소비 수정
+
+- 사용자 직접 지정: 1단계는 무수정 리뷰를 먼저 보고한 뒤, P1이 없어 2단계 F3 구현. 리뷰 결과 P1 없음, P2 1건(늦은 `adv_restart`가 새 시도를 다시 초기화), P3 2건(옛 Backspace 키 설정이면 모드 전체 기본값 복원, 쓰러진 P2의 F 유지 기록 소실).
+- F3(`online_transport.gd`, `coop_stage.gd`, `adventure_stage.gd`): `take_client_input()`의 `step=1`은 번호 있는 입력을 소비한 경우뿐. 큐가 비거나 250ms 조용하면 `step=0`, 퍼즐·모험 모두 P2 `simulate`를 건너뛴다. 빈 틱 axis=0으로 물체·상대 밀기도 지어내지 않는다. backlog 두 입력 소비는 각각 한 틱, 편집·쓰러짐 덮어쓰기도 step 표식을 보존한다. Client 예측·reconcile(`coop_player.gd`) 변경 없음.
+- 250ms 정책: 0 입력으로 추가 물리 틱을 실행하는 부분은 제거(중력·감속도 Client 이력에 없는 한 틱이므로 같은 불일치). reliable 대기 입력·ACK 보존 및 shield/turn/grab 해제는 유지한다. 짧은 빈 틱은 shield/turn/grab 유지. 모험은 몸을 움직이지 않고 `carry_step`으로 잡기 해제를 처리하되 편집 중 유지하는 물체는 놓지 않는다.
+- 함께 수정: P2 재시도 요청에 `adventure_deaths`를 넣고 Host가 현재 횟수와 비교해 지난 사망/재시도 전 요청을 거부한다(같은 틱 중복은 기존 `_death_pending`으로 합침). P3 쓰러진 P2의 원래 grab을 `carry_step`까지 전달해 F 유지 기록을 보존한다. 옛 Backspace 키 설정의 모드 전체 초기화(`key_bindings.gd:100`)는 미수정. 6-3의 끊긴 전선 유지와 보스전 Backspace 허용도 기존 정책 그대로.
+- 자동 검증: static_check·parse_all(197개)·online_prediction_replay·`-Online puzzle`(83초)·`-Online adventure` 전체(466초)·실제 Client Backspace 경로인 `-Online adventure -Only w1`(31초) PASS, SCRIPT ERROR 0. 새 replay 검사: 정지 입력 도착을 12틱 지연시킨 실제 SegmentShape2D 발판에서 입력 60개 = Host 물리 60틱, 빈 소비 46회, Host/Client 최종 좌표 모두 (75.00001, -15.0209), 발판 끝 x=100 안·바닥 접촉 유지. 재시도 중복·지난 사망·session/load/transition·로딩·클리어 거부도 PASS.
+- 실행 환경: 첫 퍼즐 검사는 샌드박스 안에서 localhost 연결 시간 초과(PLAY 미진입) → 제한 밖 같은 잠금 래퍼에서 PASS(83초). 단일 스크립트 검사의 샌드박스 `user://logs/godot.log` 쓰기 오류는 별도 캡처 로그 생성·종료 코드 0·SCRIPT ERROR 0과 구분. 종료 시 기존 ObjectDB/resource 경고는 known-failures 참고.
+- 미검증/남은 일: F3 변경의 별도 리뷰어 확인, 두 PC(LAN)/인터넷, 패킷 손실·장시간 실행, 실제 플레이 체감·UI 배치. 전체 싱글 회귀·빌드·새 전체 클리어 경로 검사는 범위 밖으로 생략. commit/push 없음. 기존 미추적 `tools/capture_maps.gd.uid` 보존.
+- 두 PC 사용자 확인 요청: 역할을 바꿔 퍼즐·모험 Client가 가장자리에서 멈출 때 Host 화면에서도 떨어지지 않는지, 250ms 이상 입력 지연 후 방어·회전·잡기 해제/복구, 편집 중 물체 유지, 쓰러진 P2의 폭탄 놓기·Esc, F를 누른 채 일어날 때 재잡기 없음, 6-3·9-3 전멸 뒤 HP·장전·폭탄·위치·X/유도 화살 표시 일치, Client Backspace 1회만 재시작(전환 중 지난 요청 무시).
+
 
 ## 2026-10-22 — T3-F4 그림: 퍼즐 기둥 양 끝 받침을 단단한 블록으로 (Claude, 도트 에셋 세션)
 

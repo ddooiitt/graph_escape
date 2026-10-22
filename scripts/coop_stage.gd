@@ -914,7 +914,8 @@ func _physics_process(delta: float) -> void:
 		return
 	players[1].call("simulate", delta, axis, jump, held)
 	for intent: Dictionary in transport.take_client_inputs():
-		players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)))
+		if int(intent["step"]) == 1:
+			players[2].call("simulate", delta, intent["axis"], intent["jump"], bool(intent.get("held", false)))
 	for slot: int in [1, 2]:
 		if not transport.exited[slot] and not (players[slot].call("_expanded_play_bounds") as Rect2).has_point(players[slot].position):
 			_death_pending = true # Joint reset on the next tick (outside this step).

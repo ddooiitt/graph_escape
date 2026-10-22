@@ -4,6 +4,8 @@ func _run() -> void:
 	for kind: String in ["floor", "gentle", "steep", "valley", "intersection", "sin", "air", "wall"]:
 		await _replay_fixture(kind)
 	_input_contract()
+	_restart_contract()
+	await _jitter_edge_stop()
 	await _jump_feel_replay()
 	for failure: String in failures:
 		push_error(failure)
@@ -93,9 +95,20 @@ func _input_contract() -> void:
 	for step: int in range(4):
 		if receiver.take_client_input()["jump"]:
 			jumps += 1
-	_check(jumps == 2 and receiver.last_input_sequence == 4 and not receiver.take_client_input()["jump"], "Burst preserves two different jump sequences and consumes each once")
+	_check(jumps == 2 and receiver.last_input_sequence == 4 and int(receiver.take_client_input()["step"]) == 0, "Burst preserves two different jump sequences and consumes each once; an empty queue has no step")
+	receiver.set("_input_defend", 1)
+	receiver.set("_input_turn", 1)
+	receiver.set("_input_grab", true)
+	var idle: Dictionary = receiver.take_client_input()
+	_check(int(idle["step"]) == 0 and float(idle["axis"]) == 0.0 and bool(idle["grab"]) and receiver.client_defend() == 1 and receiver.client_turn() == 1, "Short gap: no movement step or stale push, held shield/turn/grab stay")
 	receiver.set("_input_received_ms", Time.get_ticks_msec() - 251)
-	_check(receiver.take_client_input() == {"axis": 0.0, "jump": false}, "250ms silence expires axis and jump")
+	var silent: Dictionary = receiver.take_client_input()
+	_check(int(silent["step"]) == 0 and not bool(silent.get("grab", false)) and receiver.client_defend() == 0 and receiver.client_turn() == 0, "250ms silence releases held actions without an unnumbered physics step")
+	var waiting: Array = receiver.get("_host_inputs")
+	waiting.append({"sequence": 5, "axis": 0.0, "jump": true, "held": true, "defend": 0, "turn": 0})
+	_check(int(receiver.take_client_input()["step"]) == 0 and waiting.size() == 1 and receiver.last_input_sequence == 4, "Silence preserves queued reliable edges without ACK or simulation")
+	receiver.set("_input_received_ms", Time.get_ticks_msec())
+	_check(bool(receiver.take_client_input()["jump"]) and waiting.is_empty() and receiver.last_input_sequence == 5, "Recovery consumes the preserved edge once")
 	var bad: Dictionary = {"kind": "player_input", "session": "contract", "load": 0, "transition": 0, "phase": "play", "slot": 2, "generation": 0, "sequence": 5, "axis": 1.0, "jump": true, "grounded": true}
 	receiver.call("_receive_players", 42, bad)
 	_check(receiver.get("_received_input_sequence") == 4, "Client grounded forgery rejected")
@@ -115,6 +128,93 @@ func _input_contract() -> void:
 	sender.call("_reset_players")
 	_check(sender.input_history.is_empty() and sender.get("_input_sequence") == 0 and sender.last_ack == 0, "Reset clears Client sequence/history/ACK")
 	sender.free()
+
+
+func _restart_contract() -> void:
+	var host: Node = load("res://scripts/online_transport.gd").new()
+	root.add_child(host)
+	host.role = "host"
+	host.remote_id = 42
+	host.phase = "play"
+	host.game_mode = "adventure"
+	host.session_id = "restart-contract"
+	host.adventure_restart_requested.connect(func() -> void: host.begin_adventure_death("restart"))
+	var packet: Dictionary = {"session": host.session_id, "load": host.load_id, "transition": host.transition_id, "deaths": 0}
+	host.call("_receive_adventure_restart", 42, packet)
+	_check(host.adventure_deaths == 1, "Restart: current Client request accepted by the Host")
+	host.call("_receive_adventure_restart", 42, packet)
+	_check(host.adventure_deaths == 1, "Restart: a delayed duplicate cannot reset the new attempt")
+	packet["deaths"] = 1
+	host.begin_adventure_death("test")
+	host.call("_receive_adventure_restart", 42, packet)
+	_check(host.adventure_deaths == 2, "Restart: request sent before another joint death is stale")
+	packet["deaths"] = 2
+	for field: String in ["session", "load", "transition", "deaths"]:
+		var stale: Dictionary = packet.duplicate()
+		stale[field] = "old" if field == "session" else -1
+		host.call("_receive_adventure_restart", 42, stale)
+	host.call("_receive_adventure_restart", 99, packet)
+	host.phase = "stage_loading"
+	host.call("_receive_adventure_restart", 42, packet)
+	host.phase = "play"
+	host.adventure_clear = true
+	host.call("_receive_adventure_restart", 42, packet)
+	_check(host.adventure_deaths == 2, "Restart: wrong identity/tokens, loading and clear rejected")
+	host.free()
+
+
+## A short real collision ledge; reliable inputs arrive in bursts, with the
+## stop held back for twelve Host ticks. No unnumbered motion may cross its end.
+func _jitter_edge_stop() -> void:
+	var holder: Node2D = Node2D.new()
+	root.add_child(holder)
+	_segment(holder, Vector2(-500, 0), Vector2(100, 0), 0.0)
+	var host: CharacterBody2D = load("res://scenes/coop_player.tscn").instantiate() as CharacterBody2D
+	var predicted: CharacterBody2D = load("res://scenes/coop_player.tscn").instantiate() as CharacterBody2D
+	host.set("authoritative", true)
+	predicted.set("predicted", true)
+	for body: CharacterBody2D in [host, predicted]:
+		body.set("slot", 2)
+		body.position = Vector2(0, -160)
+		holder.add_child(body)
+	var receiver: Node = load("res://scripts/online_transport.gd").new()
+	holder.add_child(receiver)
+	receiver.role = "host"
+	receiver.remote_id = 42
+	receiver.phase = "play"
+	receiver.session_id = "jitter-edge"
+	for tick: int in range(50):
+		await physics_frame
+		for body: CharacterBody2D in [host, predicted]:
+			body.call("simulate", 1.0 / 60.0, 0.0, false)
+	var sent: int = 0
+	var received: int = 0
+	var steps: int = 0
+	var empty_ticks: int = 0
+	for tick: int in range(1, 101):
+		await physics_frame
+		if tick <= 60:
+			sent += 1
+			predicted.call("simulate", 1.0 / 60.0, 1.0 if sent <= 18 else 0.0, false)
+		var deliver: int = sent
+		if tick >= 3 and tick < 8:
+			deliver = 2
+		elif tick >= 19 and tick < 31:
+			deliver = 18
+		for sequence: int in range(received + 1, deliver + 1):
+			receiver.call("_receive_players", 42, {"kind": "player_input", "session": receiver.session_id, "load": 0, "transition": 0, "phase": "play", "slot": 2, "generation": 0, "sequence": sequence, "axis": 1.0 if sequence <= 18 else 0.0, "jump": false})
+			received = sequence
+		for intent: Dictionary in receiver.take_client_inputs():
+			if int(intent["step"]) == 1:
+				steps += 1
+				host.call("simulate", 1.0 / 60.0, float(intent["axis"]), bool(intent["jump"]))
+			else:
+				empty_ticks += 1
+	_check(empty_ticks >= 12 and steps == sent and receiver.last_input_sequence == sent, "Jitter edge: exactly one physics step per numbered input, none during gaps")
+	_check(host.position.x < 100.0 and host.is_on_floor() and host.position.distance_to(predicted.position) < 0.1, "Jitter edge: Host-confirmed stop remains inside the ledge and matches Client prediction")
+	print("F3 JITTER EDGE host=%s client=%s steps=%d empty_ticks=%d" % [host.position, predicted.position, steps, empty_ticks])
+	holder.free()
+	await process_frame
 
 ## Adventure jump feel (2026-10-11): held jump repeats on landing, and a jump
 ## buffered before landing survives reconciliation because the timers are part

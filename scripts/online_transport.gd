@@ -1434,7 +1434,7 @@ func take_client_input() -> Dictionary:
 	if exited[2] or coop_clear or coop_paused:
 		_input_defend = 0
 		_input_turn = 0
-		return {"axis": 0.0, "jump": false}
+		return {"axis": 0.0, "jump": false, "step": 0}
 	if Time.get_ticks_msec() - _input_received_ms > 250:
 		_input_axis = 0.0
 		_input_held = false
@@ -1443,7 +1443,7 @@ func take_client_input() -> Dictionary:
 		_input_turn = 0
 		# Preserve each reliable edge for recovery, but do not run queued movement
 		# while the sender is silent. ACK never claims these steps were simulated.
-		return {"axis": 0.0, "jump": false}
+		return {"axis": 0.0, "jump": false, "step": 0}
 	if not _host_inputs.is_empty():
 		var input: Dictionary = _host_inputs.pop_front()
 		last_input_sequence = int(input["sequence"])
@@ -1452,8 +1452,11 @@ func take_client_input() -> Dictionary:
 		_input_turn = int(input["turn"])
 		_input_held = bool(input["held"])
 		_input_grab = bool(input.get("grab", false))
-		return {"axis": _input_axis, "jump": input["jump"], "held": _input_held, "door": bool(input.get("door", false)), "grab": _input_grab, "swap": bool(input.get("swap", false))}
-	return {"axis": _input_axis, "jump": false, "held": _input_held, "grab": _input_grab}
+		return {"axis": _input_axis, "jump": input["jump"], "held": _input_held, "door": bool(input.get("door", false)), "grab": _input_grab, "swap": bool(input.get("swap", false)), "step": 1}
+	# No numbered input means no body step (including gravity or braking).
+	# Adventure's held shield/turn/grab survive short gaps, as before; axis is
+	# zero so the Stage cannot push a body or object with stale movement either.
+	return {"axis": 0.0, "jump": false, "grab": _input_grab, "step": 0}
 
 
 ## Host: the Client's held Adventure defense mask, as of the last
@@ -2030,7 +2033,7 @@ func request_adventure_restart() -> Error:
 	if role not in ["host", "client"] or _closing or remote_id == 0 or phase != "play" or game_mode != "adventure" or adventure_clear:
 		return ERR_UNAUTHORIZED
 	if role == "client":
-		_send_mp({"kind": "adv_restart", "load": load_id, "transition": transition_id})
+		_send_mp({"kind": "adv_restart", "load": load_id, "transition": transition_id, "deaths": adventure_deaths})
 	else:
 		adventure_restart_requested.emit()
 	return OK
@@ -2041,6 +2044,8 @@ func _receive_adventure_restart(id: int, data: Dictionary) -> void:
 		return
 	if data.get("session") != session_id or data.get("load") != load_id or data.get("transition") != transition_id:
 		return
+	if not _whole_number(data.get("deaths")) or int(data["deaths"]) != adventure_deaths:
+		return # A request from before a joint death/restart cannot reset the new attempt.
 	adventure_restart_requested.emit()
 
 
