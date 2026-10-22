@@ -2422,3 +2422,14 @@
 - Validation: -Import·parse_all·single_adventure world1-5 PASS.
 - Human Verification: 1-5 구역 3 화면.
 - Notes: 그림은 JXJI 문서 형식의 도트 에셋으로 만들었다(JXJI 창 조작은 디버그 포트 실행이 권한 검사에서 막혀 못 함).
+
+## 2026-10-22 — T3-F4 받침 블록 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T3-F4 그림 부분(보통), 3 도트 에셋. 충돌은 1 개발·검증.
+- Scope: tools/pixel_icons/r4_t3.py·r4_apply.py, assets/sprites/r4_candidates/t3(thorn_pillar·barrier_v_0/1·column_socket), world/thorn_pillar·barrier_red_0/1·column_socket, JXJI 문서 2개, STATUS.
+- Main Changes: 퍼즐 기둥 양 끝 받침을 리벳 금속 블록으로, 받침 위로 튀어나온 나무 없앰. 멀티 받침도 같은 모양. 크기·위치 그대로.
+- Validation: STATUS T3-F4.
+- Human Verification: 퍼즐·멀티 퍼즐 화면.
+- Notes: 1 개발의 받침 충돌(미커밋 `stage_13_entity_visual.gd`·`coop_hazard.gd`)과 그림 크기를 코드로 대조. 그 코드는 이 커밋에 넣지 않음.

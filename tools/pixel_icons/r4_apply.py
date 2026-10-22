@@ -81,11 +81,14 @@ for name in ("cannon_stand", "clone_booth_0", "clone_booth_1", "clone_booth_2", 
 # pixel lift instead of the blue bar (r4_t3.py).
 for name in ("area_door_open", "area_lift"):
     FILES[name] = os.path.join(R4, "t3", name + ".png")
+# T3-F4: puzzle thorn pillar / socket with solid block caps (r4_t3.py).
+for name in ("thorn_pillar", "column_socket"):
+    FILES[name] = os.path.join(R4, "t3", name + ".png")
 
 # The puzzle's electric barrier: sets/barrier_v in the puzzle's danger red
 # instead of teal (every puzzle hazard is red; teal is player 1's colour).
 RECOLOURS = {
-    "barrier_red_%d" % index: os.path.join(R4, "sets", "barrier_v_%d.png" % index) for index in range(2)
+    "barrier_red_%d" % index: os.path.join(R4, "t3", "barrier_v_%d.png" % index) for index in range(2)  # T3-F4 block caps
 }
 TEAL_TO_RED = {
     (0x19, 0x5D, 0x5A): (0x9E, 0x35, 0x27),

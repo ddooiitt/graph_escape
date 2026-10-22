@@ -76,10 +76,56 @@ def picture(rows):
     return image
 
 
+# T3-F4 (user 2026-10-22): the square end caps of the puzzle thorn pillar and
+# electric barrier become solid blocks (safe to stand on and bump), so they are
+# drawn like a riveted metal block across the whole width; the vine no longer
+# sticks out above the cap. Cap height stays 12 rows (the World draws
+# _draw_upright_art(picture, span, 12)); the multiplayer socket gets the same look.
+BLOCK_CAP = [
+    "KKKKKKKKKKKKKKKK",
+    "KBBBBBBBBBBBBBBK",
+    "KAAAAAAAAAAAAAAK",
+    "KAKAAAAAAAAAAKAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAKAAAAAAAAAAKAK",
+    "KAAAAAAAAAAAAAAK",
+    "KaaaaaaaaaaaaaaK",
+    "KKKKKKKKKKKKKKKK",
+]
+SOCKET = [
+    "KKKKKKKKKKKKKKKK",
+    "KBBBBBBBBBBBBBBK",
+    "KAKAAAAAAAAAAKAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAAAAAAAAAAAAAAK",
+    "KAKAAAAAAAAAAKAK",
+    "KaaaaaaaaaaaaaaK",
+    "KKKKKKKKKKKKKKKK",
+]
+COLOURS["a"] = "7A7F88"
+
+
+def capped(source, cap):
+    """The picture with both 12-row ends replaced by the block cap."""
+    image = Image.open(source).convert("RGBA")
+    block = picture(cap)
+    image.paste(block, (0, 0))
+    image.paste(block, (0, image.height - len(cap)))
+    return image
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     picture(DOOR_OPEN).save(os.path.join(OUT, "area_door_open.png"))
     picture(LIFT).save(os.path.join(OUT, "area_lift.png"))
+    r4 = os.path.join(ROOT, "assets", "sprites", "r4_candidates")
+    capped(os.path.join(r4, "t2", "thorn_pillar.png"), BLOCK_CAP).save(os.path.join(OUT, "thorn_pillar.png"))
+    for index in range(2):  # Teal source; r4_apply.py recolours it red (the cap greys stay).
+        capped(os.path.join(r4, "sets", "barrier_v_%d.png" % index), BLOCK_CAP).save(os.path.join(OUT, "barrier_v_%d.png" % index))
+    picture(SOCKET).save(os.path.join(OUT, "column_socket.png"))
 
 
 if __name__ == "__main__":
