@@ -2466,3 +2466,14 @@
 - Validation: Codex 검사 결과 사용(재실행 없음).
 - Human Verification: 두 PC.
 - Notes: 없음.
+
+## 2026-10-22 — 허수 세계·3D 구상 그림 문서 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Python(PIL)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시(사용자 요청, 낮음), 3 도트 에셋.
+- Scope: tools/pixel_icons/jxji_ideas.py, JXJI/허수_3D_구상.jxji.json, STATUS.
+- Main Changes: docs/idea_imaginary_and_3d.md의 구상 그림 8페이지. 곡선은 계산으로 그림.
+- Validation: JXJI 형식 검사 OK. 게임 파일 변경 없음.
+- Human Verification: JXJI 창에서 열어 보기.
+- Notes: 미리보기 시트는 jxji_ideas.py --sheet <png>로 만든다.
