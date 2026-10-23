@@ -2499,3 +2499,14 @@
 - Validation: STATUS T4-E1.
 - Human Verification: 편집 중 확대 체감.
 - Notes: 세로 "격자 전체" 조건은 확대를 막아 사용자 요청 우선.
+
+## 2026-10-23 — T4-E3 멀티 모험 편집 중 평소 카메라 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T4-E3, 2 UXUI.
+- Scope: scripts/adventure_stage.gd(편집 카메라), STATUS.
+- Main Changes: E1 확대·구역 전체 보기 제거, 넓은 격자만 가로 이동.
+- Validation: STATUS T4-E3.
+- Human Verification: 편집 중 화면, 낮은 x축이 편집 창에 가려지는지.
+- Notes: 사용자 B안.

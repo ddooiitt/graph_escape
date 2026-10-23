@@ -84,10 +84,9 @@ var edit_hints: Dictionary[String, Label] = {}
 var edit_graphs: Dictionary[String, GraphPlatform] = {}
 var edit_previews: Dictionary[String, GraphPlatform] = {}
 var edit_grids: Dictionary[String, Node2D] = {}
-## T4-E1: each edit point's grid x range plus 5 units each side (world px).
-var edit_spans: Dictionary[String, Rect2] = {}
-var edit_axis_y: Dictionary[String, float] = {} # Grid x axis (origin y) per edit point.
-var _focus_point: String = "" # The point this screen is editing; the camera zooms to it.
+## T4-E3: each edit grid's x range (world px, left and right edge).
+var edit_spans: Dictionary[String, Vector2] = {}
+var _focus_point: String = "" # The point this screen is editing; the camera may slide to it.
 var edit_window: PanelContainer
 var edit_banner: Label
 var _overview: bool = false
@@ -131,8 +130,6 @@ var _death_reason: String = ""
 var _pending_respawns: Dictionary[int, Dictionary] = {}
 const ENTRY_SECONDS: float = 0.5
 const OUTSIDE_COLOR: Color = Color("a9a091")
-const EDIT_VIEW_MARGIN: float = 5.0 # T4-E1: grid units shown left and right of an edit grid.
-const EDIT_VIEW_LIFT: float = 1.0 # T4-E1: the edit view centres this many units above the x axis.
 # B6a: zone width per layout, spears (3-1) and cannons (3-2).
 var zone_size: Vector2 = RULES.ZONE_SIZE
 # Stage 3 is a little darker (user decision 2026-10-09).
@@ -758,11 +755,21 @@ func _preview_cannon(formula: String) -> void:
 ## Arrow launcher: fixed direction, or aimed at the editor on a pencil.
 func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
 	var at: Vector2 = data["position"]
-	var direction: Vector2 = Vector2.from_angle(-deg_to_rad(float(data.get("angle", 0.0))))
-	if data.has("aim"):
-		for point: Dictionary in layout["edit_points"]:
-			if point["id"] == data["aim"]:
-				direction = ((point["position"] as Vector2) + Vector2(0, -DEFENSE.BODY_HALF) - at).normalized()
+	var ceiling: bool = at.y <= 20.0
+	var direction: Vector2 = Vector2.ZERO
+	for pass_index: int in range(2 if ceiling else 1):
+		direction = Vector2.from_angle(-deg_to_rad(float(data.get("angle", 0.0))))
+		if data.has("aim"):
+			for point: Dictionary in layout["edit_points"]:
+				if point["id"] == data["aim"]:
+					direction = ((point["position"] as Vector2) + Vector2(0, -DEFENSE.BODY_HALF) - at).normalized()
+		if ceiling and pass_index == 0:
+			# T4-E4 (user 2026-10-22): hang the block under the ceiling slab
+			# (y 0..20) instead of inside it; arrows leave from there.
+			var top: float = INF
+			for corner: Vector2 in [Vector2(-18, -14), Vector2(22, -14), Vector2(22, 14), Vector2(-18, 14)]:
+				top = minf(top, corner.rotated(direction.angle()).y)
+			at.y = 20.0 - top
 	var node: Node2D = Node2D.new()
 	node.position = at
 	node.rotation = direction.angle()
@@ -786,7 +793,7 @@ func _add_launcher(data: Dictionary, layout: Dictionary) -> void:
 	node.add_child(solid)
 	world.add_child(node)
 	var rids: Array = [solid.get_rid()]
-	var mount: Rect2 = Rect2(at.x - 32.0, 0.0, 64.0, 20.0) if at.y <= 20.0 else Rect2(at.x - 20.0, at.y + LAUNCHER_SIZE.y * 0.5, 40.0, 20.0)
+	var mount: Rect2 = Rect2(at.x - 32.0, 0.0, 64.0, 20.0) if ceiling else Rect2(at.x - 20.0, at.y + LAUNCHER_SIZE.y * 0.5, 40.0, 20.0)
 	_add_solid("LauncherMount%d" % launchers.size(), mount, ground_color)
 	rids.append((world.get_child(-1) as StaticBody2D).get_rid())
 	launchers.append({"position": at, "direction": direction, "period": int(data["period"]), "offset": int(data["offset"]), "speed": float(data["speed"]), "node": node, "aimed": data.has("aim"), "rids": rids})
@@ -1303,9 +1310,7 @@ func _add_edit_point(point: Dictionary) -> void:
 	var y_min: float = float(point.get("y_min", -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)))
 	var y_max: float = float(point.get("y_max", floorf(origin.y / RULES.PIXELS_PER_UNIT)))
 	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, y_max)
-	var unit: float = RULES.PIXELS_PER_UNIT
-	edit_axis_y[id] = origin.y
-	edit_spans[id] = Rect2(origin.x - EDIT_VIEW_MARGIN * unit, origin.y - y_max * unit, (float(point["x_max"]) + 2.0 * EDIT_VIEW_MARGIN) * unit, (y_max - y_min) * unit)
+	edit_spans[id] = Vector2(origin.x, origin.x + float(point["x_max"]) * RULES.PIXELS_PER_UNIT)
 	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
 		graph.clip_y_min = y_min # Nothing is drawn or solid outside the grid.
 		graph.clip_y_max = y_max
@@ -1779,31 +1784,10 @@ func _apply_overview() -> void:
 	elif cannon_window.visible:
 		bottom = size.y - cannon_window.get_combined_minimum_size().y - 28.0
 	var area: Rect2 = Rect2(12.0, top, size.x - 24.0, maxf(bottom - top, 80.0))
-	if edit_spans.has(_focus_point):
-		_apply_edit_view(area, edit_spans[_focus_point])
-		return
 	var shown: Vector2 = Vector2(zone_size.x, RULES.VIEW_BOTTOM)
 	var zoom: float = minf(area.size.x / shown.x, area.size.y / shown.y)
 	camera.zoom = Vector2.ONE * zoom
 	camera.position = shown * 0.5 - (area.get_center() - size * 0.5) / zoom
-	camera.reset_smoothing()
-	camera.force_update_scroll()
-
-
-## T4-E1 (user 2026-10-23): the grid's x range ±5 units fills the screen width.
-## Vertically the same scale, centred a little above the grid's x axis and kept
-## inside the zone; the grid itself and the edit rules are unchanged.
-func _apply_edit_view(area: Rect2, span: Rect2) -> void:
-	var zoom: float = area.size.x / span.size.x
-	var shown_height: float = area.size.y / zoom
-	var center_y: float = float(edit_axis_y.get(_focus_point, span.get_center().y)) - EDIT_VIEW_LIFT * RULES.PIXELS_PER_UNIT
-	if shown_height < RULES.VIEW_BOTTOM:
-		center_y = clampf(center_y, shown_height * 0.5, RULES.VIEW_BOTTOM - shown_height * 0.5)
-	else:
-		center_y = RULES.VIEW_BOTTOM * 0.5
-	var shown_center: Vector2 = Vector2(span.get_center().x, center_y)
-	camera.zoom = Vector2.ONE * zoom
-	camera.position = shown_center - (area.get_center() - size * 0.5) / zoom
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
@@ -1980,13 +1964,9 @@ func _apply_edit() -> void:
 			if transport.is_editing(slot) and (slot == owner_slot) == mine:
 				editors.append("P%d %s" % [slot, display_names.get(slot, "")])
 		edit_banner.text = "%s 편집 중 · %s" % [", ".join(editors), "Enter 확정 · ESC 취소" if mine else "편집하는 동안 지켜 주세요"]
-	# T4-E1: the editor's own screen zooms to its grid (±5 units); a watcher keeps the whole zone.
-	var focus: String = my_point if mine and not fixed_view and edit_spans.has(my_point) else ""
-	if focus != _focus_point:
-		_focus_point = focus
-		if _overview:
-			_apply_overview()
-	_set_overview(editing)
+	# T4-E3 (user 2026-10-23, replaces the whole-zone view U11 and T4-E1's zoom):
+	# both screens keep the play camera; the editor's slides to a grid wider than it.
+	_focus_point = my_point if mine and edit_spans.has(my_point) else ""
 
 
 func present_phase(value: String) -> void:
@@ -2520,6 +2500,12 @@ func _process(_delta: float) -> void:
 		# While our player waits in the door, follow the partner.
 		var target: int = owner_slot if _active(owner_slot) or not _active(3 - owner_slot) else 3 - owner_slot
 		var follow: Vector2 = _camera_target(target)
+		if edit_spans.has(_focus_point):
+			# T4-E3: same zoom and height; a grid wider than the screen is centred,
+			# a narrower one leaves the camera on the player.
+			var span: Vector2 = edit_spans[_focus_point]
+			if span.y - span.x > size.x / camera.zoom.x:
+				follow.x = (span.x + span.y) * 0.5
 		var jumped: bool = camera.position.distance_to(follow) > 300.0 # Through a door: no slide across the zone.
 		camera.position = follow
 		if jumped:
