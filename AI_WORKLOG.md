@@ -2510,3 +2510,14 @@
 - Validation: STATUS T4-E3.
 - Human Verification: 편집 중 화면, 낮은 x축이 편집 창에 가려지는지.
 - Notes: 사용자 B안.
+
+## 2026-10-23 — T4-E4 천장 화살 발사대 겹침 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, capture_maps)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T4-E4, 1 개발·검증.
+- Scope: scripts/adventure_stage.gd(_add_launcher), STATUS.
+- Main Changes: 멀티 모험 천장 발사대 24개를 천장 판 아래로 매달고 발사 위치도 함께 내림. 코드는 7c55294(UXUI E3)에 같이 commit됨.
+- Validation: STATUS T4-E4.
+- Human Verification: 천장 발사대 모양·화살 타이밍.
+- Notes: 싱글 모험엔 천장 발사대 없음.
