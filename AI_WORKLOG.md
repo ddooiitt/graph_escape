@@ -2488,3 +2488,14 @@
 - Validation: STATUS T4-E2.
 - Human Verification: 월드 2 전선 감전 화면.
 - Notes: 멀티 퍼즐은 감전 원인 없음(가시 기둥·톱만).
+
+## 2026-10-23 — T4-E1 멀티 모험 편집 화면 확대 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T4-E1, 2 UXUI.
+- Scope: scripts/adventure_stage.gd(편집 카메라), STATUS.
+- Main Changes: 편집하는 사람 화면만 격자 ±5 단위로 확대. 판정·네트워크 그대로.
+- Validation: STATUS T4-E1.
+- Human Verification: 편집 중 확대 체감.
+- Notes: 세로 "격자 전체" 조건은 확대를 막아 사용자 요청 우선.

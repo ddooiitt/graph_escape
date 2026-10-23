@@ -84,6 +84,10 @@ var edit_hints: Dictionary[String, Label] = {}
 var edit_graphs: Dictionary[String, GraphPlatform] = {}
 var edit_previews: Dictionary[String, GraphPlatform] = {}
 var edit_grids: Dictionary[String, Node2D] = {}
+## T4-E1: each edit point's grid x range plus 5 units each side (world px).
+var edit_spans: Dictionary[String, Rect2] = {}
+var edit_axis_y: Dictionary[String, float] = {} # Grid x axis (origin y) per edit point.
+var _focus_point: String = "" # The point this screen is editing; the camera zooms to it.
 var edit_window: PanelContainer
 var edit_banner: Label
 var _overview: bool = false
@@ -127,6 +131,8 @@ var _death_reason: String = ""
 var _pending_respawns: Dictionary[int, Dictionary] = {}
 const ENTRY_SECONDS: float = 0.5
 const OUTSIDE_COLOR: Color = Color("a9a091")
+const EDIT_VIEW_MARGIN: float = 5.0 # T4-E1: grid units shown left and right of an edit grid.
+const EDIT_VIEW_LIFT: float = 1.0 # T4-E1: the edit view centres this many units above the x axis.
 # B6a: zone width per layout, spears (3-1) and cannons (3-2).
 var zone_size: Vector2 = RULES.ZONE_SIZE
 # Stage 3 is a little darker (user decision 2026-10-09).
@@ -1297,6 +1303,9 @@ func _add_edit_point(point: Dictionary) -> void:
 	var y_min: float = float(point.get("y_min", -floorf((RULES.FALL_DEATH_Y + 15.0 - origin.y) / RULES.PIXELS_PER_UNIT)))
 	var y_max: float = float(point.get("y_max", floorf(origin.y / RULES.PIXELS_PER_UNIT)))
 	edit_grids[id] = _new_grid(origin, float(point["x_max"]), y_min, y_max)
+	var unit: float = RULES.PIXELS_PER_UNIT
+	edit_axis_y[id] = origin.y
+	edit_spans[id] = Rect2(origin.x - EDIT_VIEW_MARGIN * unit, origin.y - y_max * unit, (float(point["x_max"]) + 2.0 * EDIT_VIEW_MARGIN) * unit, (y_max - y_min) * unit)
 	for graph: GraphPlatform in [edit_graphs[id], edit_previews[id]]:
 		graph.clip_y_min = y_min # Nothing is drawn or solid outside the grid.
 		graph.clip_y_max = y_max
@@ -1770,10 +1779,31 @@ func _apply_overview() -> void:
 	elif cannon_window.visible:
 		bottom = size.y - cannon_window.get_combined_minimum_size().y - 28.0
 	var area: Rect2 = Rect2(12.0, top, size.x - 24.0, maxf(bottom - top, 80.0))
+	if edit_spans.has(_focus_point):
+		_apply_edit_view(area, edit_spans[_focus_point])
+		return
 	var shown: Vector2 = Vector2(zone_size.x, RULES.VIEW_BOTTOM)
 	var zoom: float = minf(area.size.x / shown.x, area.size.y / shown.y)
 	camera.zoom = Vector2.ONE * zoom
 	camera.position = shown * 0.5 - (area.get_center() - size * 0.5) / zoom
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+
+
+## T4-E1 (user 2026-10-23): the grid's x range ±5 units fills the screen width.
+## Vertically the same scale, centred a little above the grid's x axis and kept
+## inside the zone; the grid itself and the edit rules are unchanged.
+func _apply_edit_view(area: Rect2, span: Rect2) -> void:
+	var zoom: float = area.size.x / span.size.x
+	var shown_height: float = area.size.y / zoom
+	var center_y: float = float(edit_axis_y.get(_focus_point, span.get_center().y)) - EDIT_VIEW_LIFT * RULES.PIXELS_PER_UNIT
+	if shown_height < RULES.VIEW_BOTTOM:
+		center_y = clampf(center_y, shown_height * 0.5, RULES.VIEW_BOTTOM - shown_height * 0.5)
+	else:
+		center_y = RULES.VIEW_BOTTOM * 0.5
+	var shown_center: Vector2 = Vector2(span.get_center().x, center_y)
+	camera.zoom = Vector2.ONE * zoom
+	camera.position = shown_center - (area.get_center() - size * 0.5) / zoom
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
@@ -1950,6 +1980,12 @@ func _apply_edit() -> void:
 			if transport.is_editing(slot) and (slot == owner_slot) == mine:
 				editors.append("P%d %s" % [slot, display_names.get(slot, "")])
 		edit_banner.text = "%s 편집 중 · %s" % [", ".join(editors), "Enter 확정 · ESC 취소" if mine else "편집하는 동안 지켜 주세요"]
+	# T4-E1: the editor's own screen zooms to its grid (±5 units); a watcher keeps the whole zone.
+	var focus: String = my_point if mine and not fixed_view and edit_spans.has(my_point) else ""
+	if focus != _focus_point:
+		_focus_point = focus
+		if _overview:
+			_apply_overview()
 	_set_overview(editing)
 
 
