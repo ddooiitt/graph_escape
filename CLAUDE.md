@@ -110,7 +110,7 @@
 - 분석·리뷰만 한 작업에서는 CURRENT/STATUS를 수정하지 않는다.
 - Claude가 Batch Owner로 완료했을 때만 필요에 따라 STATUS / AI_WORKLOG / CURRENT_PLAN을 갱신한다. CURRENT_GOAL은 Cycle이 바뀔 때만 갱신한다.
 - AI_WORKLOG는 Codex와 공용이다. 구현, 설계 확정, 구조 분석, 중요한 UI/UX 리뷰, 리팩터링 판단처럼 후속 개발의 근거가 되는 작업을 기록할 수 있다. 단순 질의나 사소한 프롬프트 검수는 기록하지 않는다.
-- 파일 끝에 새 항목으로 추가하고 다른 AI의 기존 항목은 수정·삭제하지 않는다. Tool / Model / Role / Scope / Main Changes / Validation / Human Verification / Notes 형식을 유지하며, 확인할 수 없는 값은 추측하지 않고 Unknown으로 둔다.
+- 파일 끝에 새 항목으로 추가하고 다른 AI의 기존 항목은 수정·삭제하지 않는다(사용자 승인 원문 보관 이동은 예외, AGENTS). Tool / Model / Role / Scope / Main Changes / Validation / Human Verification / Notes 형식을 유지하며, 확인할 수 없는 값은 추측하지 않고 Unknown으로 둔다.
 
 ## 보고 방식
 
