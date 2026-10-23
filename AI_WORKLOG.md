@@ -2477,3 +2477,14 @@
 - Validation: JXJI 형식 검사 OK. 게임 파일 변경 없음.
 - Human Verification: JXJI 창에서 열어 보기.
 - Notes: 미리보기 시트는 jxji_ideas.py --sheet <png>로 만든다.
+
+## 2026-10-23 — T4-E2 멀티 감전 죽음 그림 (도트 에셋 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T4-E2(낮음), 3 도트 에셋.
+- Scope: scripts/adventure_stage.gd(_show_death 한 줄), STATUS.
+- Main Changes: 멀티 모험 감전 죽음이 감전 그림으로 보임. 판정·네트워크 그대로.
+- Validation: STATUS T4-E2.
+- Human Verification: 월드 2 전선 감전 화면.
+- Notes: 멀티 퍼즐은 감전 원인 없음(가시 기둥·톱만).

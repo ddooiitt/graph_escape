@@ -2179,11 +2179,12 @@ func _respawn_slot(slot: int, at: Vector2 = Vector2.INF) -> void:
 
 
 ## R4-12D: the body breaks where it stood before a respawn moves it (Host and
-## Client alike). The respawn carries no death kind, so always spikes.
+## Client alike). The respawn carries no death kind, so each peer looks at the
+## spot itself: a body on a live wire is shocked, any other breaks (T4-E2).
 func _show_death(slot: int) -> void:
 	var body: CharacterBody2D = players.get(slot) as CharacterBody2D
 	if is_instance_valid(body) and body.is_visible_in_tree():
-		ART.death_burst(body.get_parent(), body.position, "spike", slot, 34.0 / 16.0)
+		ART.death_burst(body.get_parent(), body.position, "shock" if _touches_live_wire(body) else "spike", slot, 34.0 / 16.0)
 
 
 func _active(slot: int) -> bool:
