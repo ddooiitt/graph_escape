@@ -1345,3 +1345,14 @@
 - Validation: STATUS T4-E4.
 - Human Verification: 천장 발사대 모양·화살 타이밍.
 - Notes: 싱글 모험엔 천장 발사대 없음.
+
+## 2026-10-25 — T4-E5 멀티 모험 편집 화면 격자 ±5칸 맞춤 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1, 임시 캡처 지움)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, effort high 1차·medium 재리뷰).
+- Role: 메인 지시 T4-E5, 2 UXUI.
+- Scope: scripts/adventure_stage.gd(편집 카메라·고정 구역 limit), scripts/adventure_edit_window.gd(compact), tests/online_adventure_validation.gd, STATUS.
+- Main Changes: 편집하는 사람 화면만 격자 ±5칸·세로 전체 맞춤(평소 배율 상한), 지켜보는 사람은 평소 카메라, 멀티 편집창 낮춤, 고정 구역 limit, E3 코드 제거.
+- Validation: STATUS T4-E5.
+- Human Verification: 편집하는 사람 화면(사용자 OK), 지켜보는 사람 평소 화면, 작은 편집창, 고정 구역 평소 화면.
+- Notes: 지금 화면비에서는 세로 조건이 먼저 걸려 보이는 가로가 ±5칸보다 넓음.

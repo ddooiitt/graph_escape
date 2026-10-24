@@ -661,7 +661,7 @@ func _edit_host() -> void:
 	await _wait(func() -> bool: return _body(1).is_on_floor(), "Gravity returns after editing")
 	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "E opens the editor after Host confirmation")
-	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and not bool(_stage().get("_overview")) and String(_stage().get("_focus_point")) == POINT and _formula().has_focus() and _formula().is_editing(), "Editor: own grid, play camera kept (T4-E3), typing focus in edit mode")
+	_check((_stage().get("edit_grids")[POINT] as Node2D).visible and bool(_stage().get("_overview")) and String(_stage().get("_focus_point")) == POINT and _formula().has_focus() and _formula().is_editing(), "Editor: own grid, framed grid ±5 view (T4-E5), typing focus in edit mode")
 	var x: float = _body(1).position.x
 	_hold(KEY_RIGHT, true)
 	await _ticks(15)
@@ -683,7 +683,7 @@ func _edit_host() -> void:
 	_check(transport.edit_owners.get(POINT, 0) == 1 and transport.edit_graphs.is_empty() and (_window().get("error_label") as Label).text.contains("완전하지") and not _formula().text.contains("\\"), "Incomplete formula: warning, editor stays open, nothing confirmed")
 	await _wait(func() -> bool: return transport.edit_drafts.get(POINT, "") == "", "Incomplete text clears the partner preview")
 	await _key(KEY_ESCAPE)
-	await _wait(func() -> bool: return not transport.edit_owners.has(POINT) and not _window().visible and String(_stage().get("_focus_point")).is_empty(), "ESC cancels the draft; camera follows the player again")
+	await _wait(func() -> bool: return not transport.edit_owners.has(POINT) and not _window().visible and not bool(_stage().get("_overview")) and String(_stage().get("_focus_point")).is_empty(), "ESC cancels the draft; camera follows the player again")
 	_check(transport.edit_graphs.is_empty() and not _graph().visible and not (_stage().get("menu") as Control).visible, "Cancel keeps no Graph; ESC did not open the menu")
 	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and _window().visible, "Re-open the editor")
@@ -720,7 +720,7 @@ func _edit_host() -> void:
 func _edit_client() -> void:
 	await _sync("edit-start")
 	await _sync("p1-editing")
-	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and (_stage().get("edit_banner") as Control).visible and not bool(_stage().get("_overview")) and String(_stage().get("_focus_point")).is_empty(), "Partner: banner, own play camera while P1 edits (T4-E3)")
+	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 1 and (_stage().get("edit_banner") as Control).visible and not bool(_stage().get("_overview")) and String(_stage().get("_focus_point")).is_empty(), "Partner: banner, own play camera while P1 edits (T4-E5)")
 	_check(not _window().visible and not (_stage().get("edit_grids")[POINT] as Node2D).visible, "Partner has no edit window or grid")
 	var x: float = _body(2).position.x
 	_hold(KEY_RIGHT, true)
@@ -741,7 +741,7 @@ func _edit_client() -> void:
 	var preview: GraphPlatform = _stage().get("edit_previews")[POINT] as GraphPlatform
 	await _wait(func() -> bool: return preview.visible and preview.formula == "1" and not preview.collision_active, "Partner sees the draft preview without collision")
 	await _sync("draft-seen")
-	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and _graph().visible and _graph().collision_active and String(_stage().get("_focus_point")).is_empty() and not preview.visible, "Confirmed Graph on the Client; camera back")
+	await _wait(func() -> bool: return transport.edit_graphs.get(POINT) == "1" and _graph().visible and _graph().collision_active and not bool(_stage().get("_overview")) and String(_stage().get("_focus_point")).is_empty() and not preview.visible, "Confirmed Graph on the Client; camera back")
 	await _sync("p1-confirmed")
 	await _key(KEY_G)
 	await _wait(func() -> bool: return transport.edit_owners.get(POINT, 0) == 2 and _window().visible, "Anyone can re-edit (Client)")

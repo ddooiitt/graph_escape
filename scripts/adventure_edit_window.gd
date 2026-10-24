@@ -27,14 +27,18 @@ var error_label: Label
 var buttons: Array[Button] = []
 var confirm_button: Button
 var cancel_button: Button
+var hint: Label
+## Multi adventure (T4-E5, user 2026-10-24): a lower window, so more of the map
+## shows above it. Set before add_child; single adventure keeps the full size.
+var compact: bool = false
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 28, 20))
+	add_theme_stylebox_override("panel", UI.padded(UI.flat(UI.SURFACE, UI.NAVY, 3, 8, 13), 28, 10 if compact else 20))
 	var margin: MarginContainer = MarginContainer.new()
 	add_child(margin)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 6 if compact else 10)
 	margin.add_child(box)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -45,7 +49,7 @@ func _ready() -> void:
 	prefix.add_theme_color_override("font_color", UI.TEXT_SUB)
 	row.add_child(prefix)
 	formula_input = LineEdit.new()
-	formula_input.custom_minimum_size = Vector2(420, 52)
+	formula_input.custom_minimum_size = Vector2(420, 46 if compact else 52)
 	formula_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	formula_input.max_length = RULES.MAX_FORMULA_LENGTH
 	formula_input.placeholder_text = "예: 0.5x+1"
@@ -60,9 +64,10 @@ func _ready() -> void:
 	error_label = Label.new()
 	error_label.add_theme_font_size_override("font_size", 20)
 	error_label.add_theme_color_override("font_color", UI.RED)
-	box.add_child(error_label)
+	if not compact:
+		box.add_child(error_label)
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = COLUMNS
+	grid.columns = 14 if compact else COLUMNS # Compact: the same keys in two rows.
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL # Buttons share the full width.
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
@@ -70,7 +75,7 @@ func _ready() -> void:
 	for entry: Array in KEYS:
 		var button: Button = Button.new()
 		button.text = entry[0]
-		button.custom_minimum_size = Vector2(64, 52)
+		button.custom_minimum_size = Vector2(64, 40 if compact else 52)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override("font_size", 24)
 		# White key caps; erase and clear stay the neutral fill (S11b).
@@ -81,17 +86,20 @@ func _ready() -> void:
 		buttons.append(button)
 	formula_input.focus_neighbor_top = NodePath(".") # Arrows never leave the line.
 	formula_input.focus_neighbor_bottom = NodePath(".")
-	var hint: Label = Label.new()
+	hint = Label.new()
 	hint.text = "키보드로 입력 · 버튼은 마우스 · Enter 또는 \\ 확정 · ESC 취소(확정된 그래프는 유지)"
 	hint.theme_type_variation = &"SubLabel"
 	box.add_child(hint)
+	if compact:
+		box.add_child(error_label) # Compact: an error takes the hint's line.
+		error_label.hide()
 	hide()
 
 
 func _action(parent: Node, text: String, callback: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(170, 60)
+	button.custom_minimum_size = Vector2(170, 46 if compact else 60)
 	button.add_theme_font_size_override("font_size", 24)
 	button.focus_mode = Control.FOCUS_NONE
 	button.pressed.connect(callback)
@@ -103,7 +111,7 @@ func _action(parent: Node, text: String, callback: Callable) -> Button:
 func open(formula: String) -> void:
 	formula_input.text = formula
 	formula_input.caret_column = formula.length()
-	error_label.text = ""
+	_show_error("")
 	show()
 	_focus_line()
 
@@ -126,7 +134,7 @@ func close() -> void:
 func try_confirm() -> void:
 	var error: String = RULES.validate_formula(formula_input.text)
 	if not error.is_empty():
-		error_label.text = error + MULTIPLY_HINT # The editor stays open; nothing is sent.
+		_show_error(error + MULTIPLY_HINT) # The editor stays open; nothing is sent.
 		return
 	confirm_requested.emit(formula_input.text.strip_edges())
 
@@ -156,9 +164,16 @@ func _insert(token: String) -> void:
 
 
 func _on_text_changed(text: String) -> void:
-	error_label.text = ""
+	_show_error("")
 	# Only complete formulas reach the partner's preview; otherwise it clears.
 	draft_changed.emit(text.strip_edges() if RULES.validate_formula(text).is_empty() else "")
+
+
+func _show_error(text: String) -> void:
+	error_label.text = text
+	if compact:
+		error_label.visible = not text.is_empty()
+		hint.visible = text.is_empty()
 
 
 func _input(event: InputEvent) -> void:

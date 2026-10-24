@@ -23,6 +23,7 @@ const PLATE_OFF: Color = Color("edc76b")
 const PLATE_ON: Color = Color("f2a33a")
 const PLATE_HEIGHT: float = 8.0
 const CONTACT_SLACK: float = 30.0 # Host lever/device contact margin for Client latency.
+const EDIT_VIEW_MARGIN: float = 5.0 * RULES.PIXELS_PER_UNIT # T4-E5: shown on each side of an edited grid.
 var levers: Dictionary[String, Dictionary] = {} # id -> {area, handle}
 var plates: Dictionary[String, Dictionary] = {} # id -> {area, top}
 var gates: Array[Dictionary] = [] # {rect, shape, visual, needs, any}
@@ -86,7 +87,7 @@ var edit_previews: Dictionary[String, GraphPlatform] = {}
 var edit_grids: Dictionary[String, Node2D] = {}
 ## T4-E3: each edit grid's x range (world px, left and right edge).
 var edit_spans: Dictionary[String, Vector2] = {}
-var _focus_point: String = "" # The point this screen is editing; the camera may slide to it.
+var _focus_point: String = "" # The graph point the edit view frames (T4-E5); empty = whole zone.
 var edit_window: PanelContainer
 var edit_banner: Label
 var _overview: bool = false
@@ -256,6 +257,13 @@ func _build_zone() -> void:
 		ground_color = Color("9f9384")
 		margin_fill.color = Color("8a8294")
 	camera.limit_right = roundi(zone_size.x)
+	if fixed_view:
+		# _apply_overview places a fixed zone below the HUD; limits would pull it up
+		# until the first edit lifted them (T4-E5 review).
+		camera.limit_left = -10000000
+		camera.limit_top = -10000000
+		camera.limit_right = 10000000
+		camera.limit_bottom = 10000000
 	var wall: float = layout["wall"]
 	spawn_position = layout["spawn"]
 	flag_points.clear()
@@ -1390,6 +1398,7 @@ func _build_edit_ui() -> void:
 	edit_banner.hide()
 	add_child(edit_banner)
 	edit_window = EDIT_WINDOW.new() as PanelContainer
+	edit_window.set("compact", true) # T4-E5: a lower window leaves more map above it.
 	edit_window.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	edit_window.offset_left = 48 # Spans the play width (user 2026-10-08).
 	edit_window.offset_right = -48
@@ -1748,7 +1757,8 @@ func _fit_camera() -> void:
 		_apply_overview() # A fixed zone is always shown whole (U31).
 
 
-## While anyone edits, BOTH screens show the whole zone (U11); rendering only.
+## While this screen's player edits, it shows the zone, or the edited grid
+## ±5 units (T4-E5), above the HUD and the edit window (U11); rendering only.
 func _set_overview(enabled: bool) -> void:
 	if _overview == enabled:
 		return
@@ -1774,8 +1784,11 @@ func _set_overview(enabled: bool) -> void:
 		camera.reset_smoothing()
 
 
-## Fit the whole zone into the screen area left free by the HUD and, for the
-## editor, by the edit window, so no part of the region is hidden.
+## Fit the zone into the screen area left free by the HUD and, for the
+## editor, by the edit window, so no part of the region is hidden. While a
+## graph point is edited only its grid ±5 units is fitted (T4-E5), always with
+## the full height and never closer than the play camera; a zoom bound by those
+## shows more on the sides, kept in the zone.
 func _apply_overview() -> void:
 	var top: float = 84.0
 	var bottom: float = size.y - 12.0
@@ -1784,10 +1797,25 @@ func _apply_overview() -> void:
 	elif cannon_window.visible:
 		bottom = size.y - cannon_window.get_combined_minimum_size().y - 28.0
 	var area: Rect2 = Rect2(12.0, top, size.x - 24.0, maxf(bottom - top, 80.0))
-	var shown: Vector2 = Vector2(zone_size.x, RULES.VIEW_BOTTOM)
-	var zoom: float = minf(area.size.x / shown.x, area.size.y / shown.y)
+	var left: float = 0.0
+	var right: float = zone_size.x
+	if not fixed_view and not cannon_window.visible and edit_spans.has(_focus_point):
+		var span: Vector2 = edit_spans[_focus_point]
+		var width: float = minf(span.y - span.x + 2.0 * EDIT_VIEW_MARGIN, zone_size.x)
+		left = clampf((span.x + span.y - width) * 0.5, 0.0, zone_size.x - width)
+		right = left + width
+	var shown: Rect2 = Rect2(left, 0.0, right - left, RULES.VIEW_BOTTOM)
+	var zoom: float = minf(area.size.x / shown.size.x, area.size.y / shown.size.y)
+	if right - left < zone_size.x:
+		zoom = minf(zoom, maxf(size.y / RULES.ZONE_SIZE.y, 0.25)) # A small grid: no closer than play.
+	var center: Vector2 = shown.get_center()
+	var half_seen: float = area.size.x * 0.5 / zoom
+	if half_seen * 2.0 <= zone_size.x:
+		center.x = clampf(center.x, half_seen, zone_size.x - half_seen)
+	else:
+		center.x = zone_size.x * 0.5
 	camera.zoom = Vector2.ONE * zoom
-	camera.position = shown * 0.5 - (area.get_center() - size * 0.5) / zoom
+	camera.position = center - (area.get_center() - size * 0.5) / zoom
 	camera.reset_smoothing()
 	camera.force_update_scroll()
 
@@ -1964,9 +1992,13 @@ func _apply_edit() -> void:
 			if transport.is_editing(slot) and (slot == owner_slot) == mine:
 				editors.append("P%d %s" % [slot, display_names.get(slot, "")])
 		edit_banner.text = "%s 편집 중 · %s" % [", ".join(editors), "Enter 확정 · ESC 취소" if mine else "편집하는 동안 지켜 주세요"]
-	# T4-E3 (user 2026-10-23, replaces the whole-zone view U11 and T4-E1's zoom):
-	# both screens keep the play camera; the editor's slides to a grid wider than it.
+	# T4-E5 (user 2026-10-25, replaces T4-E3's play camera): only an editor's screen
+	# changes — its grid ±5 units with the full height above its window (a cannon:
+	# the whole zone). The partner keeps playing with the usual camera.
 	_focus_point = my_point if mine and edit_spans.has(my_point) else ""
+	_set_overview(not my_point.is_empty())
+	if _overview:
+		_apply_overview()
 
 
 func present_phase(value: String) -> void:
@@ -2500,12 +2532,6 @@ func _process(_delta: float) -> void:
 		# While our player waits in the door, follow the partner.
 		var target: int = owner_slot if _active(owner_slot) or not _active(3 - owner_slot) else 3 - owner_slot
 		var follow: Vector2 = _camera_target(target)
-		if edit_spans.has(_focus_point):
-			# T4-E3: same zoom and height; a grid wider than the screen is centred,
-			# a narrower one leaves the camera on the player.
-			var span: Vector2 = edit_spans[_focus_point]
-			if span.y - span.x > size.x / camera.zoom.x:
-				follow.x = (span.x + span.y) * 0.5
 		var jumped: bool = camera.position.distance_to(follow) > 300.0 # Through a door: no slide across the zone.
 		camera.position = follow
 		if jumped:
