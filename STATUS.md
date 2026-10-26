@@ -2,6 +2,16 @@
 
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로, 2026-10-17~10-20의 나머지 절(자동 진행 R1~R5, UI 전면 개편, 10-17~10-19 구현)은 [docs/archive/STATUS_2026-10-17_to_10-20.md](docs/archive/STATUS_2026-10-17_to_10-20.md)로 옮겼다(2026-10-19, 2026-10-24). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
+## 2026-10-27 — T6 미분·적분 아이템 확장·결과 정리 (Claude, 개발 세션)
+
+- 메인 지시(CURRENT_PLAN T6 I1~I3, 위험도 보통, 사용자 승인). 호출부(퍼즐 아이템, 싱글 모험 1-6, 멀티 `coop_graph_rules.item_result`)와 네트워크 동작은 바꾸지 않음.
+- I1 구현 확인: 적분 `^`는 밑이 일차식 ax+b(a≠0)·지수 상수(−64~64, ≠−1)면 (ax+b)^(n+1)/(a(n+1)) — 분모가 0에 가까우면 거부. `sqrt(ax+b)` 적분. 미분은 `abs(f)` = f/abs(f)·f′, 지수 −64~64 실수 상수. 사용자 발견 `0.001(x-1)^2` 적분 → `0.001(x-1)^3/3`.
+- I2 구현 확인: 새 `scripts/math_simplify.gd`가 미분·적분 결과를 정리(상수 접기, 숫자 계수 하나, ×1·+0·−(−a) 제거, 필요한 괄호만, 숫자·`)` 뒤 암시적 곱). 예 `(0.001)*((2)*((x)-(1)))` → `0.002(x-1)`. 안전장치: x −30~30 241점에서 값·NaN 위치가 같아야 하고 아니면 정리 전 문자열. 적분 결과에 붙는 `+C`는 호출부가 붙이므로 `(…)+(2)` 모양은 그대로.
+- I3 당시 자동 실행: 새 `tests/math_item_validation.gd`(미분 22·적분 20식 수치 동치, 정리 사례 11, NaN 보존 7, 제외 항목 거부 11) PASS. fix·post_play_fix(`abs` 미분 지원으로 기대값 바꿈)·current_fix `--phase=5`·puzzle_difficulty·single_adventure `--only=calculus`·`-Online puzzle` PASS(ge-qa), 리뷰 수정 뒤 앞 4개 다시 PASS. static_check·parse_all PASS.
+- 스테이지 의도("적용 불가"에 기대던 풀이) 확인: 깨지는 곳 없음. 싱글 5·12는 `abs` 그래프에 d/dx가 새로 되지만 같은 모양을 `abs`·`/`로 직접 쓸 수 있어 새 길은 아님. 10·11은 상수·직선 변환이라 영향 없음(11은 `^0.5`로 꺾인 그래프를 직접 쓰는 기존 길이 있음 — T6과 무관). 13~16은 G가 주 풀이. 멀티 3·5·6은 상수·직선 변환, 모험 1-6은 x²/8·0.2 다항식이라 영향 없음.
+- 남긴 리뷰 지적(P3): 분모 여러 개를 하나로 합쳐 0 판정 경계가 아주 좁은 띠에서 달라질 수 있음(예 d/dx `sqrt(sqrt(x))`의 x≈1e-8, 값이 커서 화면 밖).
+- 직접 확인 필요: 싱글 퍼즐 5·11·12 아이템 결과 글자, 모험 1-6 미분·적분 장치, 멀티 퍼즐 3 localhost. 서브에이전트: ge-reviewer(Opus, medium, 1차+재리뷰), ge-qa(Sonnet).
+
 ## 2026-10-27 — T5 논문 측정 (Claude, 개발 세션)
 
 - 메인 지시(CURRENT_PLAN T5, 위험도 낮음). 게임 코드 변경 없음, 측정 스크립트만 `tests/measure/`. 결과 표·조건은 `thesis/notes/verification.md` "논문 측정 T5 (2026-10-27)"(git 제외 폴더).

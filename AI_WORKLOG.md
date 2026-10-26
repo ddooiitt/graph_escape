@@ -1367,3 +1367,14 @@
 - Validation: 기존 싱글 퍼즐 경로 검사 7종 현재 HEAD PASS(late_stage_cycle 전체 모드는 알려진 실패만), static_check PASS.
 - Human Verification: 없음(측정만). M6 창 모드 재측정·13~16 사람 클리어 기록은 미확인.
 - Notes: 측정 기준 커밋 9884923, Core Ultra 5 125H, headless.
+
+## 2026-10-27 — T6 미분·적분 아이템 확장·결과 정리 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: ge-reviewer(Opus, effort medium, 1차+재리뷰), ge-qa(Sonnet).
+- Role: 메인 지시 T6 I1~I3, 1 개발·검증.
+- Scope: scripts/math_integration.gd, scripts/math_derivative.gd, scripts/math_simplify.gd(새), tests/math_item_validation.gd(새), tests/post_play_fix_validation.gd, STATUS.
+- Main Changes: 적분 (ax+b)^n·sqrt(ax+b), 미분 abs·실수/음수 지수, 결과 정리기(81→241점 안전장치 x −30~30). 호출부·네트워크 변경 없음.
+- Validation: STATUS T6.
+- Human Verification: 싱글 퍼즐 5·11·12, 모험 1-6, 멀티 퍼즐 3 localhost.
+- Notes: 새 스크립트는 class_name 대신 preload. 리뷰 R4(분모 합치기 0 판정 띠)는 남김.

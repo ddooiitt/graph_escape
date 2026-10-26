@@ -14,6 +14,8 @@ class Term:
 		is_constant = constant
 		value = number
 
+const SIMPLIFY: GDScript = preload("res://scripts/math_simplify.gd")
+
 var last_error: String = ""
 
 
@@ -58,7 +60,7 @@ func differentiate(source: String) -> String:
 			return ""
 		if not stack.is_empty() and stack.back().derivative.length() > 4096:
 			return _fail("미분 결과가 너무 깁니다. 수식을 간단하게 정리하세요.")
-	var output: String = stack[0].derivative
+	var output: String = SIMPLIFY.simplify(stack[0].derivative) # T6-I2: player-style text.
 	var check: MathFormula = MathFormula.new()
 	if not check.compile(output):
 		return _fail("미분 결과를 해석할 수 없습니다: " + check.last_error)
@@ -91,14 +93,16 @@ func _operator(operator: String, left: Term, right: Term) -> Term:
 		"/":
 			slope = "0" if left.derivative == "0" else "(%s)/(%s)" % [left.derivative, right.expression]
 		"^":
-			if not right.is_constant or right.value < 0.0 or right.value > 64.0 or right.value != floorf(right.value):
-				_fail("거듭제곱 미분은 0~64의 정수 상수 지수만 지원합니다. e^x는 exp(x)를 사용하세요.")
+			# T6-I1 (user 2026-10-27): any constant exponent from -64 to 64, not only
+			# whole numbers; a negative base with a fractional power stays NaN as before.
+			if not right.is_constant or not is_finite(right.value) or right.value < -64.0 or right.value > 64.0:
+				_fail("거듭제곱 미분은 -64~64의 상수 지수만 지원합니다. e^x는 exp(x)를 사용하세요.")
 				return null
 			if right.value == 0.0:
 				return Term.new("1", "0", true, 1.0)
 			if right.value == 1.0:
 				return left
-			var power: String = left.expression if right.value == 2.0 else "(%s)^%s" % [left.expression, _number(right.value - 1.0)]
+			var power: String = left.expression if right.value == 2.0 else "(%s)^(%s)" % [left.expression, _number(right.value - 1.0)]
 			slope = _product(_product(_number(right.value), power), left.derivative)
 		_:
 			_fail("지원하지 않는 미분 연산자: " + operator)
@@ -107,7 +111,7 @@ func _operator(operator: String, left: Term, right: Term) -> Term:
 
 
 func _function(function_name: String, argument: Term) -> Term:
-	if function_name not in ["sin", "cos", "exp", "tan", "log", "sqrt"]:
+	if function_name not in ["sin", "cos", "exp", "tan", "log", "sqrt", "abs"]:
 		_fail("%s 함수의 미분은 아직 지원하지 않습니다." % function_name)
 		return null
 	var expression: String = "%s(%s)" % [function_name, argument.expression]
@@ -132,6 +136,9 @@ func _function(function_name: String, argument: Term) -> Term:
 			outer_slope = "1/(%s)" % argument.expression
 		"sqrt":
 			outer_slope = "1/(2*sqrt(%s))" % argument.expression
+		"abs":
+			# T6-I1: |f|' = f/|f| * f' (undefined where f = 0, like the corner itself).
+			outer_slope = "(%s)/abs(%s)" % [argument.expression, argument.expression]
 	return Term.new(expression, _product(outer_slope, argument.derivative))
 
 

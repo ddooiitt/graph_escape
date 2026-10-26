@@ -30,6 +30,8 @@ class Term:
 		affine_b = number if constant else 0.0
 
 
+const SIMPLIFY: GDScript = preload("res://scripts/math_simplify.gd")
+
 var last_error: String = ""
 
 
@@ -91,7 +93,7 @@ func integrate(source: String) -> String:
 
 	if stack.size() != 1:
 		return _unsupported()
-	var output: String = stack[0].integral
+	var output: String = SIMPLIFY.simplify(stack[0].integral) # T6-I2: player-style text.
 	var check: MathFormula = MathFormula.new()
 	if not check.compile(output):
 		return _fail("적분 결과를 해석할 수 없습니다: " + check.last_error)
@@ -130,7 +132,9 @@ func _operator(operator: String, left: Term, right: Term) -> Term:
 				return _constant_term(_number(value), value)
 			return _affine(Term.new(expression, "(%s)/(%s)" % [left.integral, right.expression]), left.is_affine, left.affine_a / right.constant_value, left.affine_b / right.constant_value)
 		"^":
-			if not left.is_x or not right.is_constant:
+			# T6-I1 (user 2026-10-27): any linear base ax+b (a ≠ 0), not only x:
+			# ∫(ax+b)^n = (ax+b)^(n+1) / (a(n+1)), n ≠ −1.
+			if not left.is_affine or is_zero_approx(left.affine_a) or not right.is_constant:
 				return _unsupported_term()
 			var power: float = right.constant_value
 			if not is_finite(power) or is_equal_approx(power, -1.0) or power < -64.0 or power > 64.0:
@@ -138,14 +142,18 @@ func _operator(operator: String, left: Term, right: Term) -> Term:
 			if power == 0.0: return _constant_term("1", 1.0)
 			if power == 1.0: return left
 			var next_power: float = power + 1.0
-			var numerator: String = "x" if next_power == 1.0 else "x^%s" % _number(next_power)
-			return Term.new(expression, "(%s)/(%s)" % [numerator, _number(next_power)])
+			if is_zero_approx(left.affine_a * next_power):
+				return _unsupported_term() # MathFormula reads that divisor as 0: NaN everywhere.
+			if left.is_x:
+				var numerator: String = "x" if next_power == 1.0 else "x^%s" % _number(next_power)
+				return Term.new(expression, "(%s)/(%s)" % [numerator, _number(next_power)])
+			return Term.new(expression, "((%s)^(%s))/(%s)" % [left.expression, _number(next_power), _number(left.affine_a * next_power)])
 	return _unsupported_term()
 
 
 func _function(function_name: String, argument: Term) -> Term:
 	# Match MathFormula's division safety threshold; never emit an unusable denominator.
-	if not argument.is_affine or is_zero_approx(argument.affine_a) or function_name not in ["sin", "cos", "exp"]:
+	if not argument.is_affine or is_zero_approx(argument.affine_a) or function_name not in ["sin", "cos", "exp", "sqrt"]:
 		return _unsupported_term()
 	var inner: String = argument.expression
 	var expression: String = "%s(%s)" % [function_name, inner]
@@ -157,6 +165,9 @@ func _function(function_name: String, argument: Term) -> Term:
 			integral = "sin(%s)" % inner
 		"exp":
 			integral = expression
+		"sqrt":
+			# T6-I1: ∫sqrt(ax+b) = (ax+b)^1.5 / (1.5a); NaN below 0 like sqrt.
+			integral = "((%s)^1.5)/1.5" % inner
 	if argument.affine_a != 1.0:
 		integral = "(%s)/(%s)" % [integral, _number(argument.affine_a)]
 	return Term.new(expression, integral)

@@ -850,7 +850,7 @@ func _help() -> void:
 func _derivatives() -> void:
 	var holder: Node2D = Node2D.new()
 	root.add_child(holder)
-	for source: String in ["7", "3x^3+2x-5", "x*sin(x)", "sin(2x)", "sin(x^2)", "cos(3x+1)", "exp(-x^2)", "tan(2x)", "log(x+3)", "sqrt(x+4)"]:
+	for source: String in ["7", "3x^3+2x-5", "x*sin(x)", "sin(2x)", "sin(x^2)", "cos(3x+1)", "exp(-x^2)", "tan(2x)", "log(x+3)", "sqrt(x+4)", "abs(x-1)", "(x+2)^0.5"]: # T6: abs, real powers
 		var engine: MathDerivative = MathDerivative.new()
 		var output: String = engine.differentiate(source)
 		var original: MathFormula = MathFormula.new()
@@ -868,7 +868,7 @@ func _derivatives() -> void:
 		_check(graph.collision_body.get_child_count() > 0, "Actual derivative graph renders and builds segments: " + source)
 		holder.remove_child(graph)
 		graph.free()
-	for source: String in ["abs(x)", "x^x", "2^x", "x^sin(x)"]:
+	for source: String in ["x^x", "2^x", "x^sin(x)"]: # abs(x) is supported since T6.
 		var engine: MathDerivative = MathDerivative.new()
 		_check(engine.differentiate(source).is_empty() and not engine.last_error.is_empty(), "Derivative safely unsupported: " + source)
 	root.remove_child(holder)
