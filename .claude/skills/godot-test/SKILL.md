@@ -67,6 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot_test.ps1 -Import
 | 모험 점프 소리 간격(공용 coop_player) | `tests/jump_sound_validation.gd` | 없음 |
 | 모험 매달린 가시 위 반블록 땅(배치 검사, 싱글·멀티 두 구역) | `tests/spike_ledge_validation.gd` | 없음 |
 | 퍼즐 기둥 양 끝 받침(단단·안전, 싱글 hazard·멀티 coop_hazard 소켓)·스테이지 16 벽 블록 | `tests/safe_caps_validation.gd` | 없음 |
+| 미분·적분 아이템 결과·식 정리(`math_derivative`·`math_integration`·`math_simplify`, 수치 동치·NaN 보존·제외 항목 거부) | `tests/math_item_validation.gd` | 없음 |
 | 싱글 모험 | `single_adventure` | `--only=kinds\|roles\|carry\|devices\|menu\|calculus\|cannon\|clone` 또는 `--only=world1-2`~`world1-6`, 그림 `--render-ui` |
 | 멀티 모험 | `-Online adventure` | `-Only w1`(월드 1 새 부분·깃발), `-Only w3`(월드 3만). 전체는 5~6분 |
 | 멀티 퍼즐 | `-Online puzzle` | 없음 |
