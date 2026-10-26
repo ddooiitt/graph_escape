@@ -55,7 +55,7 @@ func _coordinate() -> void:
 		if args.has("fps-list"):
 			rates = Array(str(args["fps-list"]).split(":")).map(func(value: String) -> int: return int(value))
 		for fps: int in rates:
-			_report("M6", fps, 0, _run_pair("m6-fps%d" % fps, fps, 0))
+			_report("M6", fps, 0, _run_pair(("m6w-fps%d" if args.has("window") else "m6-fps%d") % fps, fps, 0))
 	if only.is_empty() or only == "m7":
 		print("## M7 지연: 60 fps, 한 방향마다 지연 추가(왕복 +2배)")
 		print("M7 | 지연 ms(한 방향) | 측정 프레임 | P1 평균 흔들림 px | P1 최대 px | 보정 횟수(받은 스냅샷) | 0.5px 넘는 보정 | 평균 보정 px | 최대 보정 px | 순간이동(snap) | 확인 안 된 입력 평균 | 결과")
@@ -86,10 +86,21 @@ func _run_pair(tag: String, fps: int, delay: int) -> Dictionary:
 			if FileAccess.file_exists(OUT + tag + "-" + mark):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(OUT + tag + "-" + mark))
 	var exe: String = OS.get_executable_path()
-	var base: PackedStringArray = PackedStringArray(["--path", ProjectSettings.globalize_path("res://"), "--headless", "-s", "res://tests/measure/m67_net.gd", "--"])
-	var host_args: PackedStringArray = PackedStringArray(["--log-file", ProjectSettings.globalize_path(OUT + tag + "-host.log")]) + base
+	# M6b `--window`: two real windows side by side (960x540), vsync off so the fps
+	# cap is the only pacing; otherwise both run headless.
+	var window: bool = args.has("window")
+	var base: PackedStringArray = PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
+	base.append_array(PackedStringArray(["--resolution", "960x540"]) if window else PackedStringArray(["--headless"]))
+	base.append_array(PackedStringArray(["-s", "res://tests/measure/m67_net.gd", "--"]))
+	var host_args: PackedStringArray = PackedStringArray(["--log-file", ProjectSettings.globalize_path(OUT + tag + "-host.log")])
+	if window:
+		host_args.append_array(PackedStringArray(["--position", "0,40"]))
+	host_args.append_array(base)
 	host_args.append_array(PackedStringArray(["--role=host", "--tag=" + tag, "--fps=%d" % fps, "--port=%d" % HOST_PORT]))
-	var client_args: PackedStringArray = PackedStringArray(["--log-file", ProjectSettings.globalize_path(OUT + tag + "-client.log")]) + base
+	var client_args: PackedStringArray = PackedStringArray(["--log-file", ProjectSettings.globalize_path(OUT + tag + "-client.log")])
+	if window:
+		client_args.append_array(PackedStringArray(["--position", "970,40"]))
+	client_args.append_array(base)
 	client_args.append_array(PackedStringArray(["--role=client", "--tag=" + tag, "--fps=%d" % fps, "--port=%d" % (RELAY_PORT if delay > 0 else HOST_PORT)]))
 	var host_pid: int = OS.create_process(exe, host_args)
 	OS.delay_msec(800)
@@ -152,6 +163,8 @@ func _run_role() -> void:
 	var role: String = str(args["role"])
 	var tag: String = str(args["tag"])
 	Engine.max_fps = int(args.get("fps", "60"))
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var source: GDScript = load("res://scripts/online_transport.gd")
 	source.source_code = source.source_code.replace("const PORT: int = 7777", "const PORT: int = %d" % int(args["port"]))
 	if source.reload() != OK:
@@ -238,7 +251,7 @@ func _walk_and_record(role: String) -> Dictionary:
 	var own: CharacterBody2D = _body(2)
 	var drawn_remote: CanvasItem = remote.get("visual") as CanvasItem
 	var shake: Array[float] = []
-	var csv: PackedStringArray = PackedStringArray(["frame_usec,physics_tick,leg,p1_screen_x,p1_screen_y,p2_screen_x,p1_world_x,p2_world_x,correction_error"])
+	var csv: PackedStringArray = PackedStringArray(["frame_usec,physics_tick,leg,p1_screen_x,p1_screen_y,p2_screen_x,p1_world_x,p2_world_x,correction_error,p2_body_screen_x"])
 	var reconciles: int = 0
 	var over: int = 0
 	var snaps: int = 0
@@ -270,7 +283,7 @@ func _walk_and_record(role: String) -> Dictionary:
 			continue
 		var at: Vector2 = drawn_remote.get_global_transform_with_canvas().origin
 		var own_at: Vector2 = (own.get("visual") as CanvasItem).get_global_transform_with_canvas().origin
-		csv.append("%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f" % [Time.get_ticks_usec(), tick, leg, at.x, at.y, own_at.x, (drawn_remote as Node2D).global_position.x, (own.get("visual") as Node2D).global_position.x, float((own.get("last_reconcile") as Dictionary).get("correction_error", 0.0))])
+		csv.append("%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f" % [Time.get_ticks_usec(), tick, leg, at.x, at.y, own_at.x, (drawn_remote as Node2D).global_position.x, (own.get("visual") as Node2D).global_position.x, float((own.get("last_reconcile") as Dictionary).get("correction_error", 0.0)), own.get_global_transform_with_canvas().origin.x])
 		if tick - leg_started_tick >= SETTLE_TICKS and previous != Vector2.INF:
 			shake.append(at.distance_to(previous))
 		previous = at
@@ -297,7 +310,7 @@ func _walk_and_record(role: String) -> Dictionary:
 	var total: float = 0.0
 	for value: float in shake:
 		total += value
-	return {"ok": true, "frames": shake.size(),
+	return {"ok": true, "frames": shake.size(), "display": DisplayServer.get_name(), "refresh_hz": DisplayServer.screen_get_refresh_rate(), "vsync": DisplayServer.window_get_vsync_mode() if DisplayServer.get_name() != "headless" else -1,
 		"shake_mean": total / maxf(1.0, float(shake.size())), "shake_max": sorted.back() if not sorted.is_empty() else 0.0,
 		"shake_p95": sorted[int(sorted.size() * 0.95)] if not sorted.is_empty() else 0.0,
 		"reconciles": reconciles, "corrections_over": over, "snaps": snaps,
