@@ -1356,3 +1356,14 @@
 - Validation: STATUS T4-E5.
 - Human Verification: 편집하는 사람 화면(사용자 OK), 지켜보는 사람 평소 화면, 작은 편집창, 고정 구역 평소 화면.
 - Notes: 지금 화면비에서는 세로 조건이 먼저 걸려 보이는 가로가 ±5칸보다 넓음.
+
+## 2026-10-27 — T5 논문 측정 M1~M8 (개발 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 지시 T5, 1 개발·검증.
+- Scope: tests/measure/(새 측정 스크립트 9개), STATUS. 결과는 thesis/notes/verification.md(git 제외).
+- Main Changes: 게임 코드 변경 없음. M5 → M1·M2 → M3 → M4 → M8 → M6·M7 측정·기록(커밋 b8bfc8c, 0331a92, f74c253, 2296f5e, 67c1962, e2fb81d).
+- Validation: 기존 싱글 퍼즐 경로 검사 7종 현재 HEAD PASS(late_stage_cycle 전체 모드는 알려진 실패만), static_check PASS.
+- Human Verification: 없음(측정만). M6 창 모드 재측정·13~16 사람 클리어 기록은 미확인.
+- Notes: 측정 기준 커밋 9884923, Core Ultra 5 125H, headless.
