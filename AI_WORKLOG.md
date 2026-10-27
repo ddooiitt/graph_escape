@@ -1378,3 +1378,14 @@
 - Validation: STATUS T6.
 - Human Verification: 싱글 퍼즐 5·11·12, 모험 1-6, 멀티 퍼즐 3 localhost.
 - Notes: 새 스크립트는 class_name 대신 preload. 리뷰 R4(분모 합치기 0 판정 띠)는 남김.
+
+## 2026-10-27 — T4-E6 고정 구역 카메라 (UXUI 세션)
+
+- Tool: Claude Code (desktop) / Godot 4.7.2 CLI(godot_test.ps1)
+- Model: Claude Opus 5.5 (claude-opus-5-5). 서브에이전트: 없음.
+- Role: 메인 긴급 지시 T4-E6, 2 UXUI.
+- Scope: scripts/adventure_stage.gd(_spawn_players 카메라), tests/online_adventure_validation.gd, STATUS.
+- Main Changes: 고정 구역은 플레이어 생성 때 플레이어 중심 대신 구역 전체 맞춤(E5 limit 해제 회귀 수정).
+- Validation: STATUS T4-E6.
+- Human Verification: 고정·보스 구역 첫 진입 화면.
+- Notes: 회귀 원인은 E5 리뷰 수정(2781641). 위험도 낮음이라 리뷰 생략.

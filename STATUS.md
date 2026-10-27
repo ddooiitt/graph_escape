@@ -2,6 +2,14 @@
 
 날짜별 절이 위에서부터 최신순이다. **구현 확인**과 **당시 자동 실행**, **직접 확인 필요**를 구분한다. 2026-10-16 이전 절과 초기 요약(2026-10-01 기준 `4384be4`)은 [docs/archive/STATUS_2026-10-01_to_10-16.md](docs/archive/STATUS_2026-10-01_to_10-16.md)로, 2026-10-17~10-20의 나머지 절(자동 진행 R1~R5, UI 전면 개편, 10-17~10-19 구현)은 [docs/archive/STATUS_2026-10-17_to_10-20.md](docs/archive/STATUS_2026-10-17_to_10-20.md)로 옮겼다(2026-10-19, 2026-10-24). 자동 검사의 알려진 실패는 [.claude/skills/godot-test/known-failures.md](.claude/skills/godot-test/known-failures.md)에만 둔다.
 
+## 2026-10-27 — T4-E6 고정 구역 카메라가 플레이어에 잡히던 문제 (Claude, UXUI 세션)
+
+- 메인 긴급 지시(위험도 낮음, 렌더링만). 사용자: 고정 구역(3-2·3-3·6-2·6-3·9-3)에 들어가면 Host·Client 모두 맵이 오른쪽으로 밀리고 잘림. 3-2·6-2는 편집점에 들어갔다 나오면 괜찮아지는데 보스전은 안 고쳐짐.
+- 원인(코드 확인): T4-E5 리뷰 수정(2781641)이 고정 구역 camera limit을 풀었는데, `_spawn_players`가 구역 종류와 상관없이 카메라를 플레이어 중심에 둠. 전에는 limit이 구역 안으로 눌러 줬음. 편집점을 열고 닫으면 `_set_overview`가 `_apply_overview`를 불러 바로잡혔지만, 보스 구역은 편집이 막혀 있어(예: 6-3 발전기는 `_edit_contact`가 거부) 그 길이 없었음.
+- `adventure_stage.gd`(UI 세션이 건드린 게임 파일) `_spawn_players`: 고정 구역이면 smoothing을 끄고 `_apply_overview()`로 구역 전체를 HUD 아래 가운데에 둠. 일반 구역의 따라가는 카메라와 편집 화면(E5)은 그대로. 고정 구역에서 카메라를 옮기는 다른 경로는 없음(`_process` 따라가기는 고정 구역 제외, 흔들림은 offset만).
+- `online_adventure_validation`: 3-2·3-3·6-2·6-3에 들어간 직후 화면 가운데가 구역 가운데인지 검사 추가. static_check·parse_all PASS, `-Online adventure` 전체 PASS.
+- 사용자 확인: 고정 구역·보스 구역에 처음 들어갈 때 구역 전체가 보이는지(9-3은 자동 검사에 없음, 같은 코드 경로).
+
 ## 2026-10-27 — T6 미분·적분 아이템 확장·결과 정리 (Claude, 개발 세션)
 
 - 메인 지시(CURRENT_PLAN T6 I1~I3, 위험도 보통, 사용자 승인). 호출부(퍼즐 아이템, 싱글 모험 1-6, 멀티 `coop_graph_rules.item_result`)와 네트워크 동작은 바꾸지 않음.

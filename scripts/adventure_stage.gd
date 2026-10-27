@@ -2033,10 +2033,15 @@ func _spawn_players() -> void:
 		players[slot] = player
 		player.call("set_display_name", display_names.get(slot, ""))
 		player.call("apply_shared_gravity", Vector2.DOWN)
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 12.0
-	camera.position = _camera_target(owner_slot)
-	camera.reset_smoothing()
+	if fixed_view:
+		# T4-E6: no limits hold a fixed zone (T4-E5), so place it whole, never on the player.
+		camera.position_smoothing_enabled = false
+		_apply_overview()
+	else:
+		camera.position_smoothing_enabled = true
+		camera.position_smoothing_speed = 12.0
+		camera.position = _camera_target(owner_slot)
+		camera.reset_smoothing()
 	transport.physics_trace("adventure_spawn", {"zone": zone_id, "position": str(spawn_position)})
 	_seen_deaths = transport.adventure_deaths
 	_quiet_until = Time.get_ticks_msec() + 400

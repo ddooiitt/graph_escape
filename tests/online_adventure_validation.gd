@@ -885,6 +885,13 @@ func _at_spawn(slot: int) -> bool:
 	var spawn: Vector2 = RULES.zone_layout(_stage().get("zone_id"))["spawn"]
 	return _body(slot).visible and absf(_body(slot).position.x - (spawn.x + (-20.0 if slot == 1 else 20.0))) < 10.0 # A held key may add one tick. and _body(slot).position.y < 641.0
 
+## T4-E6: a fixed zone is shown whole from entry, centred, never on the player.
+func _whole_zone_shown() -> bool:
+	var stage: Control = _stage()
+	var camera: Camera2D = stage.get("camera")
+	return bool(stage.get("fixed_view")) and absf(camera.get_screen_center_position().x - (stage.get("zone_size") as Vector2).x * 0.5) < 2.0
+
+
 func _zone_ready(zone: String) -> bool:
 	return transport.phase == "play" and _stage() != null and _stage().get("zone_id") == zone and (_stage().get("players") as Dictionary).size() == 2
 
@@ -1147,6 +1154,7 @@ func _b6a_host() -> void:
 	transport.call("_begin_zone_load", 2) # Test shortcut (the 3-1 door path).
 	await _wait(func() -> bool: return _zone_ready("3-2"), "3-2 loads", 20000)
 	_check(bool(_stage().get("fixed_view")) and (_stage().get("cannons") as Dictionary).size() == 3, "3-2: fixed screen, three cannons")
+	_check(_whole_zone_shown(), "3-2: the whole zone is shown from entry (T4-E6)")
 	_check(is_equal_approx(float(transport.cannon_settings[1]["angle"]), 270.0), "3-2 cannons hang under the catwalk aiming down")
 	await _sync("b6-3-2")
 	# Test shortcut: P2 straight onto the catwalk (the steps are walked by people).
@@ -1160,6 +1168,7 @@ func _b6a_host() -> void:
 	await _capture("cannons")
 	transport.call("_begin_zone_load", 3)
 	await _wait(func() -> bool: return _zone_ready("3-3"), "3-3 loads", 20000)
+	_check(_whole_zone_shown(), "3-3 boss: the whole zone is shown from entry (T4-E6)")
 	_check(transport.cannon_settings[1]["fn"] == "x^2" and float(transport.cannon_settings[1]["angle"]) < 250.0, "Cannon settings are kept into 3-3")
 	await _sync("b6-3-3")
 	await _b6b_host()
@@ -1725,6 +1734,7 @@ func _w23_host() -> void:
 	stage = _stage()
 	_check(absf(_body(1).position.y - 625.0) < 3.0 and absf(_body(2).position.y - 625.0) < 3.0, "World 2 zones start on the floor, no drop (user feedback 2026-10-15; y %.0f / %.0f)" % [_body(1).position.y, _body(2).position.y])
 	_check(bool(stage.get("fixed_view")) and (stage.get("towers") as Dictionary).size() == 4 and not bool(stage.call("_door_open")), "6-2: one fixed screen, power + three attack towers, the door shut")
+	_check(_whole_zone_shown(), "6-2: the whole zone is shown from entry (T4-E6)")
 	await _hop_to(1190.0) # Over P2 at the start, to the shut door.
 	await _ticks(4)
 	_check((stage.get("door_lock_note") as Label).visible and not transport.exited[1], "At the shut door: its note shows, nobody gets in")
@@ -1787,6 +1797,7 @@ const W23_ANSWERS: Dictionary = {"0": "x/2+1.5", "1": "-x/2+5.5", "2": "x/2+1.5"
 
 func _w23b_host() -> void:
 	await _wait(func() -> bool: return _zone_ready("6-3"), "Both through the 6-2 door: 6-3 loads", 20000)
+	_check(_whole_zone_shown(), "6-3 boss: the whole zone is shown from entry (T4-E6)")
 	transport.set_dev_mode(true) # Arrows and shocks only flash; the boss mechanics are real.
 	var stage: Control = _stage()
 	var towers: Dictionary = stage.get("towers")
