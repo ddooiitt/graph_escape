@@ -10,6 +10,7 @@ import json
 import os
 import re
 import base64
+import io
 
 from PIL import Image
 
@@ -139,6 +140,52 @@ class Doc:
             row_h = max(row_h, cell_h)
         self.pages.append({"id": pid, "name": title, "children": children})
 
+    def gif_asset(self, name, frames, ms):
+        """frames: [(frame name, RGBA image, path)] -> one looping GIF (transparent back)."""
+        buf = io.BytesIO()
+        images = [image for _, image, _ in frames]
+        images[0].save(buf, "GIF", save_all=True, append_images=images[1:], duration=ms, loop=0, disposal=2, optimize=False)
+        w, h = images[0].size
+        aid = self._id("img")
+        self.assets[aid] = {"kind": "image", "name": name + ".gif", "mime": "image/gif", "w": w, "h": h,
+                            "data": "data:image/gif;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}
+        return aid
+
+    def gif_page(self, title, note, items):
+        """items: [(asset name, frames, frame ms)] shown as moving GIFs, 4x and nearest."""
+        pid = self._id("pg")
+        children = []
+
+        def add(node):
+            nid = self._id({"text": "txt", "rect": "rct", "image": "img"}[node["type"]])
+            node["parent"] = pid
+            self.nodes[nid] = node
+            children.append(nid)
+
+        add({"type": "text", "name": "제목", "x": 0, "y": 0, "w": self.page_w, "h": 32,
+             "text": title, "fontSize": 24, "fontWeight": 700, "color": "#1C1917"})
+        add({"type": "text", "name": "설명", "x": 0, "y": 36, "w": self.page_w, "h": 20,
+             "text": note, "fontSize": 14, "fontWeight": 400, "color": "#57534E"})
+        x, y, row_h = 0, 76, 0
+        for name, frames, ms in items:
+            w, h = frames[0][1].size
+            scale = 4 if max(w, h) <= 48 else 2
+            dw, dh = w * scale, h * scale
+            cell_w = max(dw, 140) + 16
+            if x and x + cell_w > self.page_w:
+                x, y, row_h = 0, y + row_h + 20, 0
+            add({"type": "rect", "name": name + " 판", "x": x, "y": y, "w": cell_w, "h": dh + 16,
+                 "fill": "#FFFFFF", "stroke": "#D6D3CC", "radius": 6})
+            add({"type": "image", "name": name, "x": x + (cell_w - dw) // 2, "y": y + 8, "w": dw, "h": dh,
+                 "asset": self.gif_asset(name, frames, ms), "fit": "contain", "pixelated": True})
+            for i, line in enumerate([name, "%d×%d · %d프레임 · %d ms" % (w, h, len(frames), ms)]):
+                add({"type": "text", "name": name + " 이름표", "x": x, "y": y + dh + 20 + 18 * i, "w": cell_w, "h": 16,
+                     "text": line, "fontSize": 12, "fontWeight": 700 if i == 0 else 400,
+                     "color": "#1C1917" if i == 0 else "#78716C"})
+            x += cell_w + 20
+            row_h = max(row_h, dh + 16 + 44)
+        self.pages.append({"id": pid, "name": title, "children": children})
+
     def save(self, filename):
         doc = {
             "format": "jxji", "version": 1,
@@ -149,6 +196,15 @@ class Doc:
         }
         with open(os.path.join(OUT, filename), "w", encoding="utf-8") as f:
             json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def _frame_ms(name):
+    """About the game's speed: deaths and explosions 12.5 fps, walking 8, the rest 6 (GIF counts in 10 ms)."""
+    if name.startswith(("death", "explosion")):
+        return 80
+    if "walk" in name or name.startswith("saw"):
+        return 120
+    return 160
 
 
 def base62(n):
@@ -268,6 +324,10 @@ def main():
         game.page("기타", "위 분류에 안 들어간 그림", [(label(n, f, ""), n, f, "#FFFFFF") for n, f in rest])
     game.page("UI 아이콘", "메뉴·HUD 아이콘(흰색이라 어두운 판 위에 둠)",
               [(label(n, f, ""), n, f, "#2B2F37") for n, f in grouped(ui)])
+    # User 2026-10-30: JXJI plays GIFs, so every picture with frames also moves.
+    moving = [(n, f, _frame_ms(n)) for n, f in groups if len(f) > 1]
+    moving.sort(key=lambda it: _natural(it[0]))
+    game.gif_page("움직이는 그림 (GIF)", "프레임이 여럿인 그림을 게임 속도로 돌린 GIF · 4배(큰 그림 2배) · 위 페이지의 도트 에셋과 같은 그림", moving)
     game.save("게임_그림.jxji.json")
 
     cands = Doc("그래프 이스케이프 · 후보 그림", pal)
