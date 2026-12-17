@@ -5,7 +5,7 @@ $taskLogs = [IO.Path]::GetFullPath((Join-Path $taskRoot '.godot/adventure'))
 if ($taskLogs -ne (Join-Path $taskRoot '.godot\adventure')) { throw 'Unexpected artifact directory' }
 New-Item -ItemType Directory -Path $taskLogs -Force | Out-Null
 Get-ChildItem -LiteralPath $taskLogs -File | Where-Object { $_.Extension -eq '' } | Remove-Item -Force
-$taskGodot = 'C:\Users\USER\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe'
+$taskGodot = if ($env:GODOT_CONSOLE) { $env:GODOT_CONSOLE } else { Join-Path $env:USERPROFILE 'Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
 $taskProcesses = @()
 foreach ($taskRole in @('host','client')) {
     $taskArgs = @('--path',$taskRoot,'--resolution','1280x720','--log-file',"$taskLogs/$Label-$taskRole.engine.log",'--script','res://tests/online_adventure_validation.gd')

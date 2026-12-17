@@ -22,7 +22,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$godot = if ($env:GODOT_CONSOLE) { $env:GODOT_CONSOLE } else { 'C:\Users\USER\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' }
+$godot = if ($env:GODOT_CONSOLE) { $env:GODOT_CONSOLE } else { (Join-Path $env:USERPROFILE 'Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe') }
 $logDir = Join-Path $root '.godot\test-logs'
 $lock = Join-Path $root '.godot\godot_test.lock'
 

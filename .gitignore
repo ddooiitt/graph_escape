@@ -2,8 +2,26 @@
 .godot/
 /android/
 
-# Development documents and their archive are versionable.
-
 /UI_Imageset/
 
 /build/
+
+# Local working notes, AI agent files and art review tools (not part of the game).
+/AGENTS.md
+/CLAUDE.md
+/AI_WORKLOG.md
+/CURRENT_GOAL.md
+/CURRENT_PLAN.md
+/STATUS.md
+/PLAN.md
+/GOAL.md
+/UI_GUIDE.md
+/GPT_DEEP_RESEARCH.md
+/CLAUDE_DEEP_RESEARCH.md
+/CLAUDE_RESEARCH_SYNTHESIS.md
+/.claude/
+/docs/
+/JXJI/
+/thesis/
+/tests/measure/
+/assets/sprites/r4_candidates/
